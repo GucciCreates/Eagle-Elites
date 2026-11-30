@@ -65,6 +65,13 @@ const data = {
   notifications: [{ id: 'n1', title: 'Winter timings', message: 'Pickups move 15 minutes later.', created_at: '2026-11-25T09:00:00Z' }],
 };
 
+// FAKE_PROFILE_STATUS puts the signed-in user's own profile at an onboarding
+// stage (incomplete, payment_pending, pending, rejected) for onboarding tests.
+if (process.env.FAKE_PROFILE_STATUS) {
+  data.profiles = [{ ...students[0], id: 'u1', status: process.env.FAKE_PROFILE_STATUS, amount_due: 10500, payment_reference: 'EE-7K3P9', applied_at: new Date(Date.now() - 3 * 3600e3).toISOString(), requested_route_id: 'r1', wants_ac: false, routes: { name: 'Wah Cantt → Islamabad' } }, ...students.slice(1)];
+  data.admin_users = [];
+}
+
 http
   .createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -82,7 +89,10 @@ http
       res.statusCode = 404;
       return res.end('{}');
     }
-    const rows = data[match[1]] ?? [];
+    let rows = data[match[1]] ?? [];
+    // Honour ?id=eq.<id> so "my own row" lookups return one row, like PostgREST.
+    const idFilter = new URL(req.url, 'http://x').searchParams.get('id');
+    if (idFilter?.startsWith('eq.')) rows = rows.filter((row) => String(row.id) === idFilter.slice(3));
     if (req.method === 'HEAD') return res.end();
     if (String(req.headers.accept || '').includes('vnd.pgrst.object')) {
       if (!rows.length) {
