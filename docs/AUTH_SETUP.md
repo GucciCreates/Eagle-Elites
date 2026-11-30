@@ -36,18 +36,37 @@ members of your Supabase team**, and only a few emails an hour. Students never
 receive their confirmation or reset emails. This is the most likely reason
 "reset password doesn't work".
 
-Turn on **Custom SMTP** with an email service. Any of these works; the free
-tiers cover a transport company's volume:
+### Now: send through the business Gmail (free, no domain needed)
 
-| Service | Free tier | Notes |
-|---|---|---|
-| Resend | 3,000 emails / month | Simplest setup; needs a domain you own |
-| Brevo | 300 emails / day | Works with a domain you own |
-| Gmail (Google Workspace) | Workspace plan | Only if you already pay for Workspace |
+Gmail lets other apps send mail through it with an **app password**: a
+separate 16-letter password that only works for sending. Gmail allows about
+500 emails a day, which is plenty for sign-ups and resets.
 
-You'll need a domain (for example `eagleelites.pk`) to send from an address
-like `no-reply@eagleelites.pk`. Choosing the service is your decision; it
-involves an account and possibly a domain purchase.
+1. Sign in to the business Gmail account at myaccount.google.com.
+2. **Security → 2-Step Verification**: turn it on (app passwords need it).
+3. Open myaccount.google.com/apppasswords, name it `Supabase`, and copy the
+   16-letter password it shows. Paste it only into Supabase in the next
+   step. Don't send it in chat, email or WhatsApp.
+4. In Supabase, **Authentication → Emails → SMTP Settings**, turn on
+   **Enable custom SMTP** and fill in:
+
+   | Field | Value |
+   |---|---|
+   | Sender email | the business Gmail address |
+   | Sender name | Eagle Elites |
+   | Host | `smtp.gmail.com` |
+   | Port | `465` |
+   | Username | the business Gmail address |
+   | Password | the 16-letter app password |
+
+5. Save, then sign up on the site with a personal email to check that the
+   confirmation email arrives (check spam the first time).
+
+### Later: once you have a domain
+
+Move to a sending service on your own domain (for example Resend, with
+3,000 emails a month free) so emails come from `no-reply@yourdomain` and land
+in spam less often. Only the SMTP fields above change; nothing in the code does.
 
 After SMTP is on, raise **Authentication → Rate Limits → emails sent per
 hour** to around 100.
