@@ -163,29 +163,27 @@ export default function AuthShell({
           {panel && <SidePanel variant={panel} />}
           <div className="ee-enter mx-auto flex w-full max-w-md flex-col justify-center lg:py-6">
             {top}
-            <div className="mb-6 text-center">
+            <div className="mb-5 text-center">
               <Link
                 href="/"
                 aria-label="Eagle Elites home"
-                className="mx-auto mb-4 flex w-fit rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/60"
+                className="mx-auto mb-3 flex w-fit rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/60 lg:hidden"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
                 <img
                   src={BRAND.logoSrc}
                   alt=""
-                  width={56}
-                  height={56}
-                  className="h-14 w-14 rounded-2xl shadow-[0_14px_32px_rgba(232,187,64,0.22)]"
+                  width={40}
+                  height={40}
+                  className="h-10 w-10 rounded-xl"
                 />
               </Link>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-yellow-300/80">
-                {eyebrow ?? 'Eagle Elites'}
-              </p>
-              <h1 className="mt-2 text-2xl font-black tracking-tight text-white sm:text-3xl">
+              {eyebrow && <p className="mb-1.5 text-[13px] font-semibold text-yellow-200">{eyebrow}</p>}
+              <h1 className="text-2xl font-black tracking-tight text-white sm:text-3xl">
                 {title}
               </h1>
               {subtitle && (
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-zinc-400">
+                <p className="mx-auto mt-2 max-w-sm text-[15px] leading-6 text-zinc-300">
                   {subtitle}
                 </p>
               )}
@@ -196,14 +194,14 @@ export default function AuthShell({
             </div>
 
             {footer && (
-              <div className="mt-6 text-center text-sm text-zinc-400">
+              <div className="mt-5 text-center text-[15px] text-zinc-300">
                 {footer}
               </div>
             )}
           </div>
         </main>
 
-        <p className="text-center text-xs text-zinc-600">
+        <p className="text-center text-xs text-zinc-500">
           © {BRAND.legalName}
         </p>
       </div>

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import Icon from '@/components/ui/icons';
-import { WHATSAPP_GENERAL, whatsappLink } from '@/lib/brand';
+import { whatsappLink } from '@/lib/brand';
 import { useSessionDestination } from '@/lib/auth/use-session-destination';
 import { formatPkr } from '@/lib/onboarding/pricing';
 import { answerCoverage, placeMatches, routeEnds, stopsForRoute } from '@/lib/public/coverage';
@@ -37,30 +37,33 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
   const suggestions = zones.slice(0, 4);
+  // "Wah Cantt, Rawalpindi and Hassan Abdal": where the routes start, from live data.
+  const origins = [...new Set(routes.map((r) => routeEnds(r.name).from))];
+  const places = origins.length ? origins : [...cities];
+  const placeList = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : places[0];
 
   return (
     <section id="home" className="relative isolate scroll-mt-24 overflow-hidden">
       <div aria-hidden="true" className="ee-network-grid absolute inset-0 -z-10" />
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-16 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:gap-14 lg:pb-24">
+      <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-14 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-start lg:gap-14 lg:pb-20">
         <div className="ee-stagger min-w-0">
-          <p className="ee-mono flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] uppercase tracking-[0.14em] text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 text-yellow-200"><Icon name="shield" size={14} />SECP registered</span>
-            <span aria-hidden="true" className="hidden text-zinc-600 sm:inline">/</span>
-            <span>{cities.join(' · ')}</span>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-yellow-200"><Icon name="shield" size={15} />SECP registered</span>
+            <span aria-hidden="true" className="text-zinc-600">·</span>
+            <span>Students and staff</span>
           </p>
 
-          <h1 className="ee-display mt-5 max-w-[13ch] text-[2.6rem] text-white sm:text-6xl xl:text-[4.6rem]">
-            Your daily ride to campus, <span className="text-yellow-300">handled.</span>
+          <h1 className="ee-display mt-5 max-w-[17ch] text-[2.35rem] text-white sm:text-[3.4rem] xl:text-[4rem]">
+            Door-to-campus vans from <span className="text-yellow-300">{placeList}.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-base leading-7 text-zinc-300 sm:text-lg sm:leading-8">
-            Door-to-campus transport for students and staff. Set your week&apos;s times once, see your van and driver before you leave home, and get updates on WhatsApp.
+          <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
+            Set your week&apos;s times once, know your van and driver before you leave home, and get every update on WhatsApp.
           </p>
 
           {/* Is my area covered? */}
           <div className="mt-8 max-w-xl rounded-[1.25rem] border border-white/10 bg-[#0b1018]/90 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)] sm:p-4">
-            <label htmlFor={inputId} className="flex items-center justify-between px-1 text-sm font-semibold text-white">
+            <label htmlFor={inputId} className="block px-1 text-[15px] font-semibold text-white">
               Is my area covered?
-              <span className="ee-mono text-[10px] font-normal uppercase tracking-[0.14em] text-zinc-500">Instant answer</span>
             </label>
             <div className="relative mt-2.5">
               <Icon name="search" size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500" />
@@ -80,9 +83,9 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             <div id={answerId} aria-live="polite" className="px-1">
               {answer.kind === 'idle' && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-zinc-500">Try</span>
+                  <span className="text-[13px] text-zinc-400">Try</span>
                   {suggestions.map((zone) => (
-                    <button key={zone} type="button" onClick={() => setQuery(zone)} className="min-h-9 rounded-full border border-white/10 px-3 text-xs font-medium text-zinc-300 transition hover:border-yellow-300/40 hover:text-white">
+                    <button key={zone} type="button" onClick={() => setQuery(zone)} className="min-h-9 rounded-full border border-white/10 px-3 text-[13px] font-medium text-zinc-200 transition hover:border-yellow-300/40 hover:text-white">
                       {zone}
                     </button>
                   ))}
@@ -143,18 +146,13 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             </div>
           </div>
 
-          {/* On phones the sticky bar at the bottom carries these two actions. */}
+          {/* On phones the sticky bar at the bottom carries this action. */}
           <div className="mt-6 hidden gap-3 sm:flex">
             <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary ee-btn-lg">
               {reserveLabel} <Icon name="arrow-right" size={18} />
             </Link>
-            <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary ee-btn-lg">
-              <Icon name="whatsapp" size={20} className="text-[#25d366]" /> Ask on WhatsApp
-            </a>
           </div>
-          <p className="mt-3 max-w-xl text-xs leading-5 text-zinc-500">
-            Applying doesn&apos;t confirm a seat. Your seat is confirmed once your payment is verified. <span className="sr-only">{registration}.</span>
-          </p>
+          <p className="sr-only">{registration}.</p>
         </div>
 
         <RouteLine
@@ -198,11 +196,11 @@ function RouteLine({
   const badge = active ? seatBadge(active.seatsLeft) : null;
 
   return (
-    <aside aria-label="Route line" className="ee-enter relative mx-auto w-full max-w-md self-center [animation-delay:120ms] lg:max-w-none">
+    <aside aria-label="Route line" className="ee-enter relative mx-auto w-full max-w-md [animation-delay:120ms] lg:mt-10 lg:max-w-none">
       <div className="overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#0b1018] shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
-          <p className="ee-mono text-[11px] uppercase tracking-[0.16em] text-zinc-400">{active ? 'Line' : 'Network'}</p>
-          <p className="ee-mono text-[11px] uppercase tracking-[0.16em] text-zinc-500">{routes.length ? `${routes.length} routes` : `${zones.length} pickup areas`}</p>
+          <p className="text-[13px] font-semibold text-zinc-200">{active ? 'Route' : 'Pickup areas'}</p>
+          <p className="text-[13px] text-zinc-400">{routes.length ? `${routes.length} routes` : `${zones.length} areas`}</p>
         </div>
 
         {routes.length > 1 && (
@@ -241,7 +239,7 @@ function RouteLine({
               <Icon name="bus" size={13} strokeWidth={2.4} />
             </span>
             <span className="min-w-0">
-              <span className="block text-[11px] uppercase tracking-[0.14em] text-zinc-500">To campus</span>
+              <span className="block text-[13px] text-zinc-400">To campus</span>
               <span className="block truncate text-base font-bold text-white">{terminus}</span>
             </span>
           </li>
@@ -250,7 +248,7 @@ function RouteLine({
         {active && (
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-dashed border-white/15 px-5 py-4">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.14em] text-zinc-500">Monthly fare</p>
+              <p className="text-[13px] text-zinc-400">Monthly fare</p>
               <p className="ee-mono mt-1 text-2xl text-yellow-200 tabular-nums">{formatPkr(fare)}</p>
             </div>
             {badge && <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${badge.tone}`}>{badge.text}</span>}

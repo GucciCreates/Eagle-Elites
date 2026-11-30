@@ -15,24 +15,22 @@ import {
   PASSWORD_MIN_LENGTH,
   friendlyAuthError,
   normalizeEmail,
-  validateConfirmPassword,
   validateEmail,
   validateNewPassword,
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
+import Stepper from '@/components/onboarding/stepper';
 
 type Errors = {
   name?: string;
   email?: string;
   password?: string;
-  confirm?: string;
 };
 
 export default function SignUp() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -45,7 +43,6 @@ export default function SignUp() {
     name: name.trim() ? undefined : 'Enter your full name.',
     email: validateEmail(email),
     password: validateNewPassword(password),
-    confirm: validateConfirmPassword(password, confirm),
   });
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -124,10 +121,7 @@ export default function SignUp() {
           Can&apos;t find it? Check your spam folder, or wait a minute and try
           again.
         </Alert>
-        <Link
-          href="/auth/login"
-          className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-500 px-4 py-3 font-semibold text-black transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300"
-        >
+        <Link href="/auth/login" className="ee-btn ee-btn-primary w-full">
           Go to log in
         </Link>
         <button
@@ -144,22 +138,14 @@ export default function SignUp() {
   return (
     <AuthShell
       panel="signup"
-      eyebrow="New account"
-      title="Create your account"
-      subtitle="Book your seat and manage your daily commute."
+      top={<Stepper current={1} />}
+      title="Reserve your seat"
+      subtitle="About five minutes. First, your account."
       footer={
         <>
           Already have an account?{' '}
           <Link href="/auth/login" className={linkClass}>
             Log in
-          </Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/driver/login" className={linkClass}>
-            Driver
-          </Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/admin/login" className={linkClass}>
-            Admin
           </Link>
         </>
       }
@@ -214,27 +200,8 @@ export default function SignUp() {
           required
         />
 
-        <Field
-          id="confirm-password"
-          label="Confirm password"
-          password
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          onBlur={() =>
-            confirm &&
-            setErrors((prev) => ({
-              ...prev,
-              confirm: validateConfirmPassword(password, confirm),
-            }))
-          }
-          error={errors.confirm}
-          placeholder="Re-enter your password"
-          required
-        />
-
         <SubmitButton loading={loading} loadingText="Creating account…">
-          Create account
+          Continue
         </SubmitButton>
       </form>
     </AuthShell>

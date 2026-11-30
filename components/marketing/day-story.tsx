@@ -1,6 +1,4 @@
-'use client';
-
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 
 type Step = { time: string; title: string; body: string; icon: IconName; screen: ReactNode };
@@ -15,7 +13,7 @@ const DAYS = [
 
 const STEPS: Step[] = [
   {
-    time: 'Sunday night',
+    time: 'Sunday',
     title: 'Set your whole week in one go',
     body: 'Pick your stop and your morning and return times for each day, once. Classes moved on Thursday? Change just that day.',
     icon: 'calendar',
@@ -95,7 +93,7 @@ function Bubble({ children }: { children: ReactNode }) {
 
 function Phone({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`relative mx-auto w-full max-w-[17.5rem] rounded-[2.4rem] border border-white/12 bg-[#05070a] p-2.5 shadow-[0_40px_90px_rgba(0,0,0,0.55)] ${className}`}>
+    <div className={`relative mx-auto w-full max-w-[15.5rem] rounded-[2.2rem] border border-white/12 bg-[#05070a] p-2.5 shadow-[0_40px_90px_rgba(0,0,0,0.55)] ${className}`}>
       <div className="relative overflow-hidden rounded-[1.9rem] bg-[#0b1018] px-4 pb-5 pt-9">
         <span aria-hidden="true" className="absolute left-1/2 top-2.5 h-5 w-20 -translate-x-1/2 rounded-full bg-black" />
         <span className="absolute right-3 top-3 rounded-full border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Sample</span>
@@ -105,58 +103,26 @@ function Phone({ children, className = '' }: { children: ReactNode; className?: 
   );
 }
 
-/** "A day with Eagle Elites": three moments, with the matching dashboard screen. */
+/** "A day with Eagle Elites": three moments with the matching dashboard screen. Swipes sideways on phones. */
 export default function DayStory() {
-  const [active, setActive] = useState(0);
-  const refs = useRef<(HTMLLIElement | null)[]>([]);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setActive(Number((entry.target as HTMLElement).dataset.index));
-        }
-      },
-      { rootMargin: '-45% 0px -45% 0px' },
-    );
-    refs.current.forEach((node) => node && observer.observe(node));
-    return () => observer.disconnect();
-  }, []);
-
   return (
-    <div className="mt-12 grid gap-12 lg:grid-cols-[1fr_0.8fr] lg:gap-20">
-      <ol className="relative space-y-14 lg:space-y-[22vh] lg:py-[8vh]">
-        <span aria-hidden="true" className="absolute bottom-2 left-[1.2rem] top-2 w-px bg-gradient-to-b from-yellow-300/60 via-white/10 to-transparent" />
-        {STEPS.map((step, index) => (
-          <li
-            key={step.title}
-            ref={(node) => {
-              refs.current[index] = node;
-            }}
-            data-index={index}
-            className="relative pl-14"
-          >
-            <span aria-hidden="true" className={`absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-xl border transition-colors duration-300 ${active === index ? 'border-yellow-300/50 bg-yellow-300 text-[#15110a]' : 'border-white/10 bg-[#0b1018] text-zinc-400'}`}>
-              <Icon name={step.icon} size={18} />
-            </span>
-            <p className="ee-mono text-[11px] uppercase tracking-[0.16em] text-yellow-200/80">{step.time}</p>
-            <h3 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">{step.title}</h3>
-            <p className="mt-3 max-w-md text-base leading-7 text-zinc-400">{step.body}</p>
-            <div className="mt-8 lg:hidden">
-              <Phone>{step.screen}</Phone>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="hidden lg:block">
-        <div className="sticky top-[18vh]">
-          <Phone>
-            <div key={active} className="ee-enter">{STEPS[active].screen}</div>
-          </Phone>
-          <p className="mt-4 text-center text-xs text-zinc-500">Sample screens from the rider dashboard</p>
-        </div>
-      </div>
-    </div>
+    <ol
+      aria-label="A day with Eagle Elites"
+      className="-mx-5 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-0"
+    >
+      {STEPS.map((step) => (
+        <li key={step.title} className="w-[84%] shrink-0 snap-start rounded-[1.75rem] border border-white/[0.08] bg-white/[0.02] p-5 sm:w-[60%] sm:p-6 lg:w-auto">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-yellow-200">
+            <Icon name={step.icon} size={16} />
+            <span className="ee-mono">{step.time}</span>
+          </p>
+          <h3 className="mt-3 text-xl font-bold tracking-tight text-white">{step.title}</h3>
+          <p className="mt-2 text-[15px] leading-6 text-zinc-300">{step.body}</p>
+          <div className="mt-6">
+            <Phone>{step.screen}</Phone>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
