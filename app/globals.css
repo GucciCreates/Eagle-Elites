@@ -522,13 +522,14 @@ select {
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.32);
 }
 
-/* Sections reveal while scrolling: CSS-only, no JavaScript. Browsers without
-   scroll-driven animations simply show the content. */
+/* Sections settle into place while scrolling. Movement only: text is never
+   faded, so nothing reads half-transparent mid-scroll. CSS-only; browsers
+   without scroll-driven animations simply show the content. */
 @supports (animation-timeline: view()) {
   .ee-reveal {
-    animation: ee-fade-up linear both;
+    animation: ee-rise linear both;
     animation-timeline: view();
-    animation-range: entry 0% entry 35%;
+    animation-range: entry 0% entry 20%;
   }
 }
 

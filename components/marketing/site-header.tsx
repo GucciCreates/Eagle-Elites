@@ -9,7 +9,7 @@ import { WHATSAPP_GENERAL } from '@/lib/brand';
 
 const NAV = [
   ['Fares', '/#fares'],
-  ['Your day', '/#your-day'],
+  ['Dashboard', '/#your-day'],
   ['How it works', '/#how-it-works'],
   ['Parents', '/#parents'],
   ['FAQ', '/#faq'],

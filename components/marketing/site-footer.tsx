@@ -12,21 +12,33 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
           <div>
             <Logo />
             <p className="mt-4 text-sm font-semibold text-zinc-300">{BRAND.legalName}</p>
-            <p className="mt-1 text-xs text-zinc-500">{BRAND.registration}</p>
-            <p className="mt-1 text-xs text-zinc-500">© {new Date().getFullYear()} {BRAND.name}. All rights reserved.</p>
+            <p className="mt-1 text-[13px] text-zinc-400">{BRAND.registration}</p>
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.address)}`} target="_blank" rel="noopener noreferrer" className="mt-3 flex max-w-xs items-start gap-2 text-[13px] leading-5 text-zinc-300 hover:text-white">
+              <Icon name="pin" size={16} className="mt-0.5 shrink-0 text-yellow-200" />
+              {BRAND.address}
+            </a>
+            <a href={`mailto:${BRAND.email}`} className="mt-2 flex items-center gap-2 text-[13px] text-zinc-300 hover:text-white">
+              <Icon name="mail" size={16} className="shrink-0 text-yellow-200" />
+              {BRAND.email}
+            </a>
+            <p className="mt-4 text-[13px] text-zinc-500">© {new Date().getFullYear()} {BRAND.name}. All rights reserved.</p>
           </div>
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-1 text-sm text-zinc-400">
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-x-12 gap-y-1 text-[15px] text-zinc-300">
             <Link prefetch={false} href="/auth/signup" className="py-2 hover:text-white">Reserve a seat</Link>
-            <Link prefetch={false} href="/admin/login" className="py-2 hover:text-white">Admin portal</Link>
             <Link prefetch={false} href="/auth/login" className="py-2 hover:text-white">Rider login</Link>
-            <Link prefetch={false} href="/driver/login" className="py-2 hover:text-white">Driver portal</Link>
             <Link href="/#faq" className="py-2 hover:text-white">FAQ</Link>
             <a href="#top" className="py-2 hover:text-white">Back to top</a>
+            <p className="col-span-2 mt-3 text-[13px] text-zinc-500">
+              Staff:{' '}
+              <Link prefetch={false} href="/driver/login" className="text-zinc-300 hover:text-white">Driver login</Link>
+              {' · '}
+              <Link prefetch={false} href="/admin/login" className="text-zinc-300 hover:text-white">Admin login</Link>
+            </p>
           </nav>
         </div>
       </footer>
 
-      {/* WhatsApp is always one tap away: sticky bar on phones, button on desktop. */}
+      {/* On phones WhatsApp and Reserve stay one tap away; desktop has them in the header. */}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#070b10]/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl md:hidden">
         <div className="grid grid-cols-2 gap-2">
           <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp">
@@ -37,15 +49,6 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
           </Link>
         </div>
       </div>
-      <a
-        href={whatsapp}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Chat with Eagle Elites on WhatsApp"
-        className="ee-btn ee-btn-whatsapp fixed bottom-6 right-6 z-40 hidden h-14 w-14 rounded-full px-0 shadow-xl shadow-black/40 md:inline-flex"
-      >
-        <Icon name="whatsapp" size={26} />
-      </a>
     </>
   );
 }

@@ -120,23 +120,28 @@ export default function Login() {
   return (
     <AuthShell
       panel="login"
-      eyebrow="Welcome back"
-      title="Log in to your account"
-      subtitle="Manage your route, seat and payments."
+      title="Welcome back"
+      subtitle="Log in to see your trip, seat and payments."
       footer={
         <>
-          Don&apos;t have an account?{' '}
+          New here?{' '}
           <Link href="/auth/signup" className={linkClass}>
-            Sign up
+            Reserve a seat
           </Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/driver/login" className={linkClass}>
-            Driver
-          </Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/admin/login" className={linkClass}>
-            Admin
-          </Link>
+          <p className="mt-3 text-[13px] text-zinc-500">
+            Staff:{' '}
+            <Link href="/driver/login" className="text-zinc-300 hover:text-white">
+              Driver login
+            </Link>
+            {' · '}
+            <Link href="/admin/login" className="text-zinc-300 hover:text-white">
+              Admin login
+            </Link>
+            {' · '}
+            <button type="button" onClick={handleDemoLogin} className="text-zinc-300 underline-offset-4 hover:text-white hover:underline">
+              Try the demo
+            </button>
+          </p>
         </>
       }
     >
@@ -186,19 +191,6 @@ export default function Login() {
         </SubmitButton>
       </form>
 
-      <div className="my-5 flex items-center gap-3 text-zinc-500">
-        <div className="h-px flex-1 bg-zinc-800" />
-        <span className="text-[10px] uppercase tracking-[0.22em]">or</span>
-        <div className="h-px flex-1 bg-zinc-800" />
-      </div>
-
-      <button
-        type="button"
-        onClick={handleDemoLogin}
-        className="w-full rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
-      >
-        Try the demo
-      </button>
     </AuthShell>
   );
 }

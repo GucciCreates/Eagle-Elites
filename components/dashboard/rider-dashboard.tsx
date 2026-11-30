@@ -10,8 +10,11 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { getPostLoginPath } from '@/lib/auth/post-login-path';
 import {
+  addDays,
   getPakistanDate,
   getPakistanDateForWeekday,
+  getPakistanTime,
+  weekdayOf,
 } from '@/lib/date/pakistan';
 import { createClient } from '@/lib/supabase/client';
 import TimeSelect from '@/components/time-select';
@@ -133,19 +136,21 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       };
     }
 
-    const now = new Date();
-    const weekdayIndex = now.getDay() === 0 ? 6 : now.getDay() - 1;
+    // Pakistan time, so the day matches the trip data wherever the phone is.
+    const weekday = weekdayOf(getPakistanDate());
 
     return {
-      todayName: DAYS[weekdayIndex],
+      todayName: weekday,
       nextWeekRange: getNextWeekRange(),
-      isSundayToday: now.getDay() === 0,
-      isFridaySaturdayToday: [5, 6].includes(now.getDay()),
+      isSundayToday: weekday === 'Sunday',
+      isFridaySaturdayToday: weekday === 'Friday' || weekday === 'Saturday',
     };
   });
 
   const { todayName, nextWeekRange, isSundayToday, isFridaySaturdayToday } =
     todayInfo;
+  // Departure slots close at 10:00 AM Pakistan time.
+  const [slotsClosed] = useState(() => getPakistanTime() >= '10:00');
 
   useEffect(() => {
     const init = async () => {
@@ -237,7 +242,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           setHolidays([
             {
               id: 'demo-holiday',
-              date: new Date().toISOString(),
+              date: addDays(getPakistanDate(), 9),
               reason: 'National holiday',
             },
           ]);
@@ -617,6 +622,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   };
 
   const todaySchedule = schedules.find((s) => s.day_of_week === todayName);
+  // Departure slots only take space on the home screen when there is something to pick.
+  const showSlots = Boolean(myDepartureGroup) && todaySlots.length > 0;
   const unpaidPayments = payments.filter((p) => p.status === 'unpaid');
 
   const summaryCards = [
@@ -649,9 +656,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
   const tabs: Array<{ key: DashboardTab; label: string; short: string; icon: IconName }> = [
     { key: 'home', label: 'Home', short: 'Home', icon: 'home' },
-    { key: 'schedule', label: 'My schedule', short: 'Schedule', icon: 'route' },
+    { key: 'schedule', label: 'My week', short: 'My week', icon: 'route' },
     { key: 'payments', label: 'Payments', short: 'Payments', icon: 'wallet' },
-    { key: 'timetable', label: 'Timetable', short: 'Classes', icon: 'calendar' },
+    { key: 'timetable', label: 'Class timetable', short: 'Timetable', icon: 'calendar' },
     { key: 'profile', label: 'My profile', short: 'Profile', icon: 'user' },
     { key: 'help', label: 'Help & support', short: 'Help', icon: 'help' },
   ];
@@ -850,45 +857,28 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         <div key={activeTab} className="ee-enter">
         {activeTab === 'home' && (
           <div className="space-y-6">
-            <section className="relative overflow-hidden rounded-3xl border border-white/[0.09] bg-[radial-gradient(ellipse_at_85%_0%,rgba(232,187,64,0.12),transparent_35%),linear-gradient(135deg,#151a22_0%,#0e131a_64%,#0b1016_100%)] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.2)] sm:p-7">
-              <div className="pointer-events-none absolute -right-12 -top-24 h-64 w-64 rounded-full border border-yellow-300/[0.08]" />
-              <div className="pointer-events-none absolute -right-3 -top-16 h-48 w-48 rounded-full border border-yellow-300/[0.06]" />
-              <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-yellow-200/75">Your campus commute</p>
-                  <h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">Welcome, {profile?.full_name?.split(' ')[0] || 'student'}</h1>
-                  <p className="mt-2 text-sm text-zinc-400">A clear view of your rides, schedule, and account.</p>
-                  <div className="mt-4 flex flex-wrap items-center gap-2">
-                    {profile?.institution && <span className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-xs font-medium text-zinc-200"><span className="text-yellow-300" aria-hidden="true">⌖</span>{profile.institution}</span>}
-                    {profile?.route_id && <span className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-2 text-xs font-medium text-zinc-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Route assigned</span>}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                  <span className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs font-medium text-zinc-300">{todayName}</span>
-                  <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${profile?.fee_status === 'paid' ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-200' : 'border-amber-300/20 bg-amber-300/10 text-amber-100'}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${profile?.fee_status === 'paid' ? 'bg-emerald-300' : 'bg-amber-300'}`} />
-                    {profile?.fee_status === 'paid' ? 'Account up to date' : 'Fee payment pending'}
-                  </span>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Hi, {profile?.full_name?.split(' ')[0] || 'there'}</h1>
+                <p className="mt-1 text-[15px] text-zinc-400">
+                  {todayName}
+                  {profile?.institution ? ` · ${profile.institution}` : ''}
+                </p>
               </div>
-            </section>
+              <button type="button" onClick={() => changeTab('payments')} className={`inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-[13px] font-semibold ${profile?.fee_status === 'paid' ? 'border-emerald-400/20 bg-emerald-400/10 text-emerald-200' : 'border-amber-300/20 bg-amber-300/10 text-amber-100'}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${profile?.fee_status === 'paid' ? 'bg-emerald-300' : 'bg-amber-300'}`} />
+                {profile?.fee_status === 'paid' ? 'Fees paid' : 'Fee payment pending'}
+              </button>
+            </div>
 
             {isFridaySaturdayToday && <div className="flex items-start gap-3 rounded-2xl border border-yellow-400/15 bg-yellow-400/[0.07] px-4 py-3.5"><span className="mt-0.5 text-yellow-200" aria-hidden="true">◷</span><p className="text-sm leading-6 text-yellow-100/90">Submit your schedule for next week before Sunday midnight.</p><button type="button" onClick={() => changeTab('schedule')} className="ml-auto shrink-0 text-xs font-semibold text-yellow-200 hover:text-white">Open schedule →</button></div>}
 
             {unpaidPayments.length > 0 && <div className="flex items-start gap-3 rounded-2xl border border-red-400/15 bg-red-400/[0.07] px-4 py-3.5"><span className="mt-0.5 text-red-200" aria-hidden="true">!</span><p className="text-sm leading-6 text-red-100/90">You have {unpaidPayments.length} unpaid payment{unpaidPayments.length > 1 ? 's' : ''}. Please review your balance.</p><button type="button" onClick={() => changeTab('payments')} className="ml-auto shrink-0 text-xs font-semibold text-red-200 hover:text-white">Review fees →</button></div>}
 
-            <div className="ee-stagger grid gap-3 sm:grid-cols-3">
-              {summaryCards.map((item) => <button key={item.label} type="button" onClick={() => changeTab(item.tab)} className="ee-lift group rounded-2xl border border-white/[0.08] bg-[#10151d]/90 p-4 text-left hover:border-yellow-300/25 hover:bg-[#141a23] sm:rounded-3xl sm:p-5">
-                <div className="flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">{item.label}</span><IconTile name={item.icon} /></div>
-                <p className={`mt-4 text-2xl font-semibold tracking-tight ${item.accent}`}>{item.value}</p>
-                <div className="mt-2 flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">{item.hint}</span><span className="text-xs text-zinc-600 transition group-hover:text-yellow-200">Open →</span></div>
-              </button>)}
-            </div>
-
-            <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
+            <div className={`grid gap-4 ${showSlots ? 'xl:grid-cols-[1.15fr_0.85fr]' : ''}`}>
               <section className="rounded-3xl border border-white/[0.08] bg-[#10151d] p-5 shadow-[0_18px_42px_rgba(0,0,0,0.14)] sm:p-6">
                 <div className="mb-5 flex items-start justify-between gap-3">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-yellow-200/70">Travel plan</p><h2 className="mt-1 text-lg font-semibold text-white">Today&apos;s trip</h2></div>
+                  <h2 className="text-xl font-semibold text-white">Today&apos;s trip</h2>
                   {todaySchedule && (
                     <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/15 bg-emerald-400/[0.07] px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />Scheduled</span>
                   )}
@@ -896,76 +886,25 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
                 {todaySchedule ? (
                   <>
-                    <div className="relative mb-5 h-24 overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0b1016]">
-                      <div className="absolute inset-0 flex items-center px-4">
-                        <div className="h-0.5 w-full bg-zinc-700" />
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="rounded-2xl border border-yellow-300/20 bg-yellow-300/[0.06] p-4">
+                        <p className="text-[13px] text-zinc-300">Pickup</p>
+                        <p className="ee-mono mt-1 whitespace-nowrap text-2xl text-white sm:text-3xl">{formatTime(todaySchedule.arrival_time)}</p>
                       </div>
-                      <div className="absolute inset-0 flex items-center justify-around px-8">
-                        {[...Array(6)].map((_, i) => (
-                          <div
-                            key={i}
-                            className="h-2 w-2 rounded-full bg-yellow-400/30"
-                          />
-                        ))}
-                      </div>
-                      <div className="absolute left-3 top-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                        home
-                      </div>
-                      <div className="absolute right-3 top-2 text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                        {profile?.institution || 'destination'}
-                      </div>
-                      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" aria-hidden="true">
-                        <svg viewBox="0 0 48 32" className="h-8 w-12 text-yellow-300" fill="none">
-                          <path d="M8 5.5h25a5 5 0 0 1 5 5V24H7V6.5a1 1 0 0 1 1-1Z" fill="currentColor" fillOpacity=".16" stroke="currentColor" strokeWidth="1.6" />
-                          <path d="M10 9h10v7H10zM23 9h10v7H23zM38 14h3.5a2 2 0 0 1 2 2v5H38" stroke="currentColor" strokeWidth="1.5" />
-                          <path d="M10 20h28" stroke="currentColor" strokeWidth="1.5" />
-                          <circle cx="14" cy="25" r="3" fill="#0b0f14" stroke="currentColor" strokeWidth="1.5" />
-                          <circle cx="33" cy="25" r="3" fill="#0b0f14" stroke="currentColor" strokeWidth="1.5" />
-                        </svg>
-                      </div>
-                      <div className="absolute right-4 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.5">
-                          <path strokeLinejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M8 9h.01M12 9h.01M16 9h.01M8 12h.01M16 12h.01" />
-                        </svg>
+                      <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-4">
+                        <p className="text-[13px] text-zinc-300">Return</p>
+                        <p className="ee-mono mt-1 whitespace-nowrap text-2xl text-white sm:text-3xl">{formatTime(todaySchedule.departure_time)}</p>
                       </div>
                     </div>
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                          Pickup
-                        </p>
-                        <p className="mt-2 text-xl font-black text-white">
-                          {formatTime(todaySchedule.arrival_time)}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                          Return
-                        </p>
-                        <p className="mt-2 text-xl font-black text-white">
-                          {formatTime(todaySchedule.departure_time)}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                          Pickup point
-                        </p>
-                        <p className="mt-2 text-sm font-bold text-white">
-                          {todaySchedule.pickup_points?.name}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5">
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                          Time changes
-                        </p>
-                        <p
-                          className={`mt-2 text-sm font-bold ${todaySchedule.change_count >= 1 ? 'text-red-400' : 'text-emerald-400'}`}
-                        >
-                          {todaySchedule.change_count}/1 used
-                        </p>
-                      </div>
-                    </div>
+                    <p className="mt-3 flex items-center gap-2 text-[15px] text-zinc-200">
+                      <Icon name="pin" size={17} className="shrink-0 text-yellow-200" />
+                      {todaySchedule.pickup_points?.name ?? 'Pickup point not set'}
+                    </p>
+                    <p className="mt-1.5 text-[13px] text-zinc-400">
+                      {todaySchedule.change_count >= 1
+                        ? 'You’ve used this week’s time change for today.'
+                        : 'You can change today’s time once, up to 8 hours before the trip.'}
+                    </p>
                   </>
                 ) : !profile?.route_id ? (
                   <div className="rounded-2xl border border-sky-300/15 bg-[radial-gradient(circle_at_90%_0%,rgba(56,189,248,0.1),transparent_38%),#0b1119] p-5 sm:p-6">
@@ -974,7 +913,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                       <div>
                         <p className="font-semibold text-white">Your route is not assigned yet</p>
                         <p className="mt-2 text-sm leading-6 text-zinc-400">The transport team needs to assign a route before your pickup times appear here. Send a message with your name and institution, and they’ll guide you through the next step.</p>
-                        <button type="button" onClick={() => changeTab('help')} className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-yellow-400 px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-yellow-300">Get help with route assignment</button>
+                        <button type="button" onClick={() => changeTab('help')} className="ee-btn ee-btn-primary mt-4">Get help with my route</button>
                       </div>
                     </div>
                   </div>
@@ -998,19 +937,20 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 {todaySchedule && assignment && <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Your ride</p>
-                    <p className="mt-2 text-lg font-semibold text-yellow-200">Vehicle {assignment.coasters?.coaster_number ? `#${assignment.coasters.coaster_number}` : 'assigned'}</p>
+                    <p className="mt-2 text-lg font-semibold text-yellow-200">{assignment.coasters?.coaster_number ? `Vehicle ${assignment.coasters.coaster_number}` : 'Vehicle assigned'}</p>
                     <p className="mt-1 text-sm text-zinc-300">{assignment.driver_name || 'Driver details pending'}</p>
                     {assignment.driver_contact && <a href={`tel:${assignment.driver_contact}`} className="mt-2 inline-flex text-xs font-medium text-zinc-400 transition hover:text-yellow-200">Call driver · {assignment.driver_contact}</a>}
                   </div>
                   <div className={`rounded-xl border p-4 ${assignment.seat_confirmed ? 'border-emerald-400/15 bg-emerald-400/[0.06]' : 'border-white/[0.07] bg-white/[0.025]'}`}>
                     <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Seat confirmation</p>
                     <p className="mt-2 text-sm font-semibold text-white">{assignment.seat_confirmed ? `Confirmed · ${formatDate(assignment.confirmed_at)}` : 'Please confirm your seat'}</p>
-                    {!assignment.seat_confirmed && <button type="button" onClick={handleConfirmSeat} disabled={confirmingSeat} className="mt-3 inline-flex min-h-9 items-center rounded-lg bg-yellow-400 px-3 py-2 text-xs font-bold text-slate-950 transition hover:bg-yellow-300 disabled:opacity-50">{confirmingSeat ? 'Confirming…' : 'Confirm seat'}</button>}
+                    {!assignment.seat_confirmed && <button type="button" onClick={handleConfirmSeat} disabled={confirmingSeat} aria-busy={confirmingSeat} data-loading={confirmingSeat ? 'true' : undefined} className="ee-btn ee-btn-primary mt-3 w-full">Confirm my seat</button>}
                   </div>
                 </div>}
                 {todaySchedule && assignment && <TripStatus supabase={supabase} driverId={assignment.driver_id ?? null} demo={demo} />}
               </section>
 
+              {showSlots && (
               <section className="rounded-3xl border border-white/[0.08] bg-[#10151d] p-5 shadow-[0_18px_42px_rgba(0,0,0,0.14)] sm:p-6">
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <div>
@@ -1090,7 +1030,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                           type="button"
                           disabled={
                             slot.status !== 'available' ||
-                            new Date().getHours() >= 10
+                            slotsClosed
                           }
                           onClick={() => setSelectedSlotId(slot.id)}
                           className={`w-full rounded-2xl border p-3 text-left transition ${
@@ -1139,7 +1079,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                       </div>
                     )}
 
-                    {new Date().getHours() >= 10 ? (
+                    {slotsClosed ? (
                       <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
                         Selection closed at 10:00 AM
                         {mySelection &&
@@ -1171,7 +1111,18 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   </>
                 )}
               </section>
+              )}
 
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              {summaryCards.map((item) => (
+                <button key={item.label} type="button" onClick={() => changeTab(item.tab)} className="ee-lift rounded-2xl border border-white/[0.08] bg-[#10151d]/90 p-3 text-left hover:border-yellow-300/25 sm:p-4">
+                  <span className="block text-[12px] font-medium text-zinc-400 sm:text-[13px]">{item.label}</span>
+                  <span className={`mt-1 block text-lg font-semibold sm:text-xl ${item.accent}`}>{item.value}</span>
+                  <span className="mt-0.5 block truncate text-[12px] text-zinc-500">{item.hint}</span>
+                </button>
+              ))}
             </div>
 
             {profile?.route_id && <RideDays supabase={supabase} studentId={profile.id} holidays={holidays} demo={demo} />}
@@ -1193,7 +1144,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     </div>
                   </div>
                   <span className="rounded-full border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-zinc-400">
-                    {holidays.length} dates
+                    {holidays.length} {holidays.length === 1 ? 'date' : 'dates'}
                   </span>
                 </div>
 

@@ -2,23 +2,24 @@ import { expect, test } from '@playwright/test';
 import { horizontalOverflow, trackErrors } from './helpers';
 
 test.describe('public site', () => {
-  test('landing page shows live fares and the fare calculator works', async ({ page }) => {
+  test('landing page shows live fares and each route opens its first payment', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to campus');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Door-to-campus vans from Wah Cantt, Rawalpindi and Hassan Abdal');
     const fares = page.locator('#fares');
-    const airUni = fares.getByRole('listitem').filter({ hasText: 'E-9 / Air Uni' });
+    const airUni = fares.getByRole('button', { name: /E-9 \/ Air Uni/ });
     await expect(airUni).toContainText('Hassan Abdal');
     await expect(airUni).toContainText('PKR 11,000');
     await expect(airUni).toContainText('Full · join waitlist');
     await expect(fares.getByText('Only 3 seats left')).toBeVisible();
 
-    const calculator = page.locator('dl[aria-live="polite"]');
-    await page.getByLabel('Your route').selectOption('r3');
-    await page.getByRole('switch', { name: /Air-conditioned/ }).click();
-    await expect(calculator).toContainText('PKR 11,500'); // 11,000 + 500 AC
-    await expect(calculator).toContainText('PKR 12,500'); // + 1,000 reservation
-    await expect(page.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
+    await airUni.click();
+    await expect(airUni).toHaveAttribute('aria-expanded', 'true');
+    await fares.getByRole('switch', { name: /Air-conditioned/ }).click();
+    const receipt = fares.locator('dl[aria-live="polite"]');
+    await expect(receipt).toContainText('PKR 11,500'); // 11,000 + 500 AC
+    await expect(receipt).toContainText('PKR 12,500'); // + 1,000 reservation
+    await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 
     expect(errors).toEqual([]);
   });
