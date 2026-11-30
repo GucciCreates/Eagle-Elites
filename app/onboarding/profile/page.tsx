@@ -26,6 +26,7 @@ import { clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
 import { uploadPath } from '@/lib/upload/compress';
+import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
 
 type DepartureGroup = {
   id: string;
@@ -86,7 +87,7 @@ export default function OnboardingProfile() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const [userId, setUserId] = useState<string | null>(null);
-  const [stage, setStage] = useState<'details' | 'route'>('details');
+  const [stage, setStage] = useState<'details' | 'route'>('route');
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
@@ -212,14 +213,10 @@ export default function OnboardingProfile() {
           university: group?.university ?? '',
           departmentId: profile.departure_group_id ?? '',
           idNumber: profile.cnic_last4 ?? '',
-          phone: profile.phone
-            ? `0${String(profile.phone).replace(/^\+?92/, '')}`
-            : '',
+          phone: phoneForField(profile.phone),
           whatsappOptIn: profile.whatsapp_opt_in ?? true,
           guardianName: profile.guardian_name ?? '',
-          guardianPhone: profile.guardian_phone
-            ? `0${String(profile.guardian_phone).replace(/^\+?92/, '')}`
-            : '',
+          guardianPhone: phoneForField(profile.guardian_phone),
           guardianRelation: profile.guardian_relation ?? '',
           routeId: profile.requested_route_id ?? '',
           wantsAc: Boolean(profile.wants_ac),
@@ -240,6 +237,11 @@ export default function OnboardingProfile() {
       );
       if (draft?.form) next = { ...next, ...draft.form };
       if (draft?.stage) setStage(draft.stage);
+      // Start with the route they picked on the landing page, if any.
+      const picked = loadPickedRoute();
+      if (!next.routeId && picked && (routeRows ?? []).some((r: { id: string }) => r.id === picked.routeId)) {
+        next = { ...next, routeId: picked.routeId, wantsAc: picked.wantsAc };
+      }
       setForm(next);
       setUserId(uid);
       setReady(true);
@@ -307,16 +309,16 @@ export default function OnboardingProfile() {
     return e;
   };
 
-  const goToRoute = (event: React.FormEvent) => {
+  const goToDetails = (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    const e = validateDetails();
+    const e = validateRoute();
     setErrors(e);
     if (Object.keys(e).length) {
       setError('Please fix the highlighted fields.');
       return;
     }
-    setStage('route');
+    setStage('details');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -326,7 +328,7 @@ export default function OnboardingProfile() {
     const e = { ...validateDetails(), ...validateRoute() };
     setErrors(e);
     if (Object.keys(e).length) {
-      if (Object.keys(validateDetails()).length) setStage('details');
+      if (Object.keys(validateRoute()).length) setStage('route');
       setError('Please fix the highlighted fields.');
       return;
     }
@@ -374,6 +376,7 @@ export default function OnboardingProfile() {
         .eq('id', userId);
       if (updateError) throw updateError;
       clearDraft(`profile:${userId}`);
+      clearPickedRoute();
       router.push('/onboarding/payment');
     } catch (err) {
       setError(
@@ -401,12 +404,12 @@ export default function OnboardingProfile() {
 
   if (loadError) {
     return (
-      <AuthShell wide eyebrow="Onboarding" title="We couldn’t load your profile">
+      <AuthShell wide title="We couldn’t load your application">
         <Alert tone="error">{loadError}</Alert>
         <button
           type="button"
           onClick={() => window.location.reload()}
-          className="mt-4 w-full rounded-xl bg-yellow-400 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-yellow-300"
+          className="ee-btn ee-btn-primary mt-4 w-full"
         >
           Try again
         </button>
@@ -419,14 +422,14 @@ export default function OnboardingProfile() {
   return (
     <AuthShell
       wide
-      eyebrow={rejection ? 'Fix and resubmit' : 'Onboarding'}
-      title={stage === 'details' ? 'Tell us about you' : 'Choose your route'}
+      eyebrow={rejection ? 'Fix and resubmit' : stage === 'route' ? 'Part 1 of 2' : 'Part 2 of 2'}
+      title={stage === 'route' ? 'Choose your ride' : 'About you'}
       subtitle={
-        stage === 'details'
-          ? 'We use this to match you with the right departure slots.'
-          : 'See the price and seats before you pay.'
+        stage === 'route'
+          ? 'Your route, pickup stop and times. You’ll see the exact first payment.'
+          : 'So the team can verify you and reach you about your ride.'
       }
-      top={<Stepper current={stage === 'details' ? 2 : 3} />}
+      top={<Stepper current={2} />}
     >
       {rejection && (
         <Alert tone="info">
@@ -444,213 +447,8 @@ export default function OnboardingProfile() {
       )}
       {error && <Alert tone="error">{error}</Alert>}
 
-      {stage === 'details' ? (
-        <form onSubmit={goToRoute} noValidate className="space-y-5">
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-zinc-300">
-              I am a
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(['student', 'faculty'] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={form.userType === type}
-                  onClick={() => set('userType', type)}
-                  className={`rounded-xl border py-3 text-sm font-semibold transition ${form.userType === type ? 'border-yellow-400 bg-yellow-400 text-black' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'}`}
-                >
-                  {type === 'student' ? 'Student' : 'Faculty / Staff'}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <div>
-            <label
-              htmlFor="university"
-              className="mb-1.5 block text-sm font-medium text-zinc-300"
-            >
-              University / Institution
-            </label>
-            {universities.length === 0 ? (
-              <Alert tone="info">
-                No institutions are listed yet. Message us on WhatsApp and we’ll
-                add yours.
-              </Alert>
-            ) : (
-              <select
-                id="university"
-                value={form.university}
-                aria-invalid={Boolean(errors.university)}
-                onChange={(e) => {
-                  set('university', e.target.value);
-                  set('departmentId', '');
-                }}
-                className={selectClass}
-              >
-                <option value="">Select your institution…</option>
-                {universities.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            )}
-            {errors.university && (
-              <p className="mt-1.5 text-xs text-red-300">{errors.university}</p>
-            )}
-          </div>
-
-          {form.university && departments.length > 0 && (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-zinc-300">
-                Department / Program
-              </p>
-              <div className="space-y-2">
-                {departments.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={form.departmentId === d.id}
-                    onClick={() => set('departmentId', d.id)}
-                    className={`flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${form.departmentId === d.id ? 'border-yellow-400/50 bg-yellow-400/10' : 'border-zinc-700/80 bg-zinc-900/80 hover:border-zinc-500'}`}
-                  >
-                    <span>
-                      <span className="block font-medium text-white">
-                        {d.department}
-                      </span>
-                      {d.description && (
-                        <span className="mt-0.5 block text-xs text-zinc-400">
-                          {d.description}
-                        </span>
-                      )}
-                    </span>
-                    {form.departmentId === d.id && (
-                      <span className="text-yellow-300">✓</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {errors.departmentId && (
-                <p className="mt-1.5 text-xs text-red-300">
-                  {errors.departmentId}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="idNumber"
-              label={isStudent ? 'Enrolment number' : 'Employee / faculty code'}
-              value={form.idNumber}
-              onChange={(e) => set('idNumber', e.target.value)}
-              error={errors.idNumber}
-              autoComplete="off"
-              placeholder={
-                isStudent ? 'e.g. 01-235678-001' : 'e.g. FAC-2024-045'
-              }
-              hint={isStudent ? 'As printed on your student card.' : undefined}
-            />
-            <Field
-              id="phone"
-              label="Mobile number"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              error={errors.phone}
-              placeholder="0300 1234567"
-            />
-          </div>
-
-          <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
-            <input
-              type="checkbox"
-              checked={form.whatsappOptIn}
-              onChange={(e) => set('whatsappOptIn', e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-yellow-400"
-            />
-            <span>
-              Send me WhatsApp updates on this number (approval, fee reminders,
-              holidays, vehicle changes). You can turn this off anytime.
-            </span>
-          </label>
-
-          <fieldset className="space-y-4 rounded-2xl border border-zinc-800 p-4">
-            <legend className="px-1 text-sm font-medium text-zinc-300">
-              Parent / guardian contact{' '}
-              <span className="text-zinc-500">(recommended)</span>
-            </legend>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                id="guardianName"
-                label="Name"
-                value={form.guardianName}
-                autoComplete="off"
-                onChange={(e) => set('guardianName', e.target.value)}
-                error={errors.guardianName}
-              />
-              <Field
-                id="guardianPhone"
-                label="Mobile number"
-                type="tel"
-                inputMode="tel"
-                value={form.guardianPhone}
-                onChange={(e) => set('guardianPhone', e.target.value)}
-                error={errors.guardianPhone}
-                placeholder="0300 1234567"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="guardianRelation"
-                className="mb-1.5 block text-sm font-medium text-zinc-300"
-              >
-                Relation
-              </label>
-              <select
-                id="guardianRelation"
-                value={form.guardianRelation}
-                onChange={(e) => set('guardianRelation', e.target.value)}
-                className={selectClass}
-              >
-                <option value="">Select…</option>
-                {[
-                  'Father',
-                  'Mother',
-                  'Guardian',
-                  'Sibling',
-                  'Spouse',
-                  'Other',
-                ].map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Only used to reach someone in an emergency or about the ride.
-            </p>
-          </fieldset>
-
-          {isStudent && (
-            <FilePicker
-              label="Student ID card (optional)"
-              file={idCardFile}
-              onChange={setIdCardFile}
-              onError={setError}
-              existingLabel={existingIdCard ? 'uploaded' : null}
-              hint="Speeds up verification. Stored privately; only our admin team can see it."
-            />
-          )}
-
-          <SubmitButton loading={false} loadingText="">
-            Continue to route →
-          </SubmitButton>
-        </form>
-      ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      {stage === 'route' ? (
+        <form onSubmit={goToDetails} noValidate className="space-y-5">
           <div>
             <p className="mb-1.5 text-sm font-medium text-zinc-300">Route</p>
             {routes.length === 0 ? (
@@ -840,21 +638,237 @@ export default function OnboardingProfile() {
             </div>
           )}
 
+          <SubmitButton loading={false} loadingText="">
+            Continue
+          </SubmitButton>
+          <p className="text-center text-[13px] text-zinc-400">
+            Your progress is saved on this device.
+          </p>
+        </form>
+      ) : (
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-zinc-300">
+              I am a
+            </legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(['student', 'faculty'] as const).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={form.userType === type}
+                  onClick={() => set('userType', type)}
+                  className={`rounded-xl border py-3 text-sm font-semibold transition ${form.userType === type ? 'border-yellow-400 bg-yellow-400 text-black' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'}`}
+                >
+                  {type === 'student' ? 'Student' : 'Faculty / Staff'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <label
+              htmlFor="university"
+              className="mb-1.5 block text-sm font-medium text-zinc-300"
+            >
+              University / Institution
+            </label>
+            {universities.length === 0 ? (
+              <Alert tone="info">
+                No institutions are listed yet. Message us on WhatsApp and we’ll
+                add yours.
+              </Alert>
+            ) : (
+              <select
+                id="university"
+                value={form.university}
+                aria-invalid={Boolean(errors.university)}
+                onChange={(e) => {
+                  set('university', e.target.value);
+                  set('departmentId', '');
+                }}
+                className={selectClass}
+              >
+                <option value="">Select your institution…</option>
+                {universities.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            )}
+            {errors.university && (
+              <p className="mt-1.5 text-xs text-red-300">{errors.university}</p>
+            )}
+          </div>
+
+          {form.university && departments.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-zinc-300">
+                Department / Program
+              </p>
+              <div className="space-y-2">
+                {departments.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    aria-pressed={form.departmentId === d.id}
+                    onClick={() => set('departmentId', d.id)}
+                    className={`flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${form.departmentId === d.id ? 'border-yellow-400/50 bg-yellow-400/10' : 'border-zinc-700/80 bg-zinc-900/80 hover:border-zinc-500'}`}
+                  >
+                    <span>
+                      <span className="block font-medium text-white">
+                        {d.department}
+                      </span>
+                      {d.description && (
+                        <span className="mt-0.5 block text-xs text-zinc-400">
+                          {d.description}
+                        </span>
+                      )}
+                    </span>
+                    {form.departmentId === d.id && (
+                      <span className="text-yellow-300">✓</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+              {errors.departmentId && (
+                <p className="mt-1.5 text-xs text-red-300">
+                  {errors.departmentId}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="idNumber"
+              label={isStudent ? 'Enrolment number' : 'Employee / faculty code'}
+              value={form.idNumber}
+              onChange={(e) => set('idNumber', e.target.value)}
+              error={errors.idNumber}
+              autoComplete="off"
+              placeholder={
+                isStudent ? 'e.g. 01-235678-001' : 'e.g. FAC-2024-045'
+              }
+              hint={isStudent ? 'As printed on your student card.' : undefined}
+            />
+            <Field
+              id="phone"
+              label="Mobile number"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={form.phone}
+              onChange={(e) => set('phone', e.target.value)}
+              error={errors.phone}
+              placeholder="0300 1234567"
+            />
+          </div>
+
+          <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
+            <input
+              type="checkbox"
+              checked={form.whatsappOptIn}
+              onChange={(e) => set('whatsappOptIn', e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-yellow-400"
+            />
+            <span>
+              Send me WhatsApp updates on this number (approval, fee reminders,
+              holidays, vehicle changes). You can turn this off anytime.
+            </span>
+          </label>
+
+          <details
+            open={Boolean(form.guardianName || form.guardianPhone || errors.guardianName || errors.guardianPhone)}
+            className="group rounded-2xl border border-zinc-800 [&_summary::-webkit-details-marker]:hidden"
+          >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
+              <span>
+                Add a parent or guardian{' '}
+                <span className="font-normal text-zinc-400">(recommended)</span>
+              </span>
+              <span aria-hidden="true" className="text-yellow-300 transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <div className="space-y-4 px-4 pb-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                id="guardianName"
+                label="Name"
+                value={form.guardianName}
+                autoComplete="off"
+                onChange={(e) => set('guardianName', e.target.value)}
+                error={errors.guardianName}
+              />
+              <Field
+                id="guardianPhone"
+                label="Mobile number"
+                type="tel"
+                inputMode="tel"
+                value={form.guardianPhone}
+                onChange={(e) => set('guardianPhone', e.target.value)}
+                error={errors.guardianPhone}
+                placeholder="0300 1234567"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="guardianRelation"
+                className="mb-1.5 block text-sm font-medium text-zinc-300"
+              >
+                Relation
+              </label>
+              <select
+                id="guardianRelation"
+                value={form.guardianRelation}
+                onChange={(e) => set('guardianRelation', e.target.value)}
+                className={selectClass}
+              >
+                <option value="">Select…</option>
+                {[
+                  'Father',
+                  'Mother',
+                  'Guardian',
+                  'Sibling',
+                  'Spouse',
+                  'Other',
+                ].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </div>
+            <p className="text-xs text-zinc-500">
+              Only used to reach someone in an emergency or about the ride.
+            </p>
+            </div>
+          </details>
+
+          {isStudent && (
+            <FilePicker
+              label="Student ID card (optional)"
+              file={idCardFile}
+              onChange={setIdCardFile}
+              onError={setError}
+              existingLabel={existingIdCard ? 'uploaded' : null}
+              hint="Speeds up verification. Stored privately; only our admin team can see it."
+            />
+          )}
+
           <div className="flex gap-3">
             <button
               type="button"
-              onClick={() => setStage('details')}
-              className="rounded-xl border border-zinc-700 px-4 py-3 text-sm text-zinc-200 hover:border-zinc-500"
+              onClick={() => setStage('route')}
+              className="ee-btn ee-btn-secondary"
             >
-              ← Back
+              Back
             </button>
             <div className="flex-1">
               <SubmitButton loading={loading} loadingText="Saving…">
-                Continue to payment →
+                Continue to payment
               </SubmitButton>
             </div>
           </div>
-          <p className="text-center text-xs text-zinc-500">
+          <p className="text-center text-[13px] text-zinc-400">
             Your progress is saved on this device.
           </p>
         </form>

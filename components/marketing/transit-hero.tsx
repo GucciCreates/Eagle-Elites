@@ -9,6 +9,7 @@ import { formatPkr } from '@/lib/onboarding/pricing';
 import { answerCoverage, placeMatches, routeEnds, stopsForRoute } from '@/lib/public/coverage';
 import type { LiveRoute, PickupStop } from '@/lib/public/landing-data';
 import { seatBadge } from '@/lib/public/seats';
+import { savePickedRoute } from '@/lib/onboarding/picked-route';
 import { useCountUp } from '@/lib/ui/use-count-up';
 
 type Props = {
@@ -119,7 +120,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                                 Join waitlist
                               </a>
                             ) : (
-                              <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary min-h-11 px-4 text-sm">
+                              <Link prefetch={false} href={reserveHref} onClick={() => savePickedRoute(route.id)} className="ee-btn ee-btn-primary min-h-11 px-4 text-sm">
                                 Reserve <Icon name="arrow-right" size={16} />
                               </Link>
                             )}

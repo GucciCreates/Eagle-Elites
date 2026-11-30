@@ -18,6 +18,7 @@ import { formatPkr, RESERVATION_FEE } from '@/lib/onboarding/pricing';
 import { clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { uploadPath } from '@/lib/upload/compress';
+import { WHATSAPP_GENERAL } from '@/lib/brand';
 
 type Profile = {
   status: string;
@@ -136,7 +137,7 @@ export default function OnboardingPayment() {
     const tx = transactionId.trim();
     if (tx.length < 4) {
       setTxError(
-        'Enter the transaction / reference ID from your receipt (at least 4 characters).',
+        'Enter the transaction ID from your bank receipt or SMS (at least 4 characters).',
       );
       return;
     }
@@ -196,10 +197,9 @@ export default function OnboardingPayment() {
   return (
     <AuthShell
       wide
-      eyebrow="Onboarding"
-      title="Pay and upload proof"
-      subtitle="Transfer the exact amount, then upload your receipt."
-      top={<Stepper current={4} />}
+      title="Pay and upload your receipt"
+      subtitle="Transfer the exact amount with your reference code, then upload the receipt."
+      top={<Stepper current={3} />}
     >
       {error && <Alert tone="error">{error}</Alert>}
 
@@ -210,9 +210,7 @@ export default function OnboardingPayment() {
           <section className="rounded-2xl border border-yellow-400/30 bg-yellow-400/5 p-4">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-zinc-400">
-                  Amount due
-                </p>
+                <p className="text-[13px] text-zinc-300">Amount to send</p>
                 <p className="mt-1 text-3xl font-black text-yellow-300">
                   {formatPkr(amount)}
                 </p>
@@ -221,7 +219,7 @@ export default function OnboardingPayment() {
                 <CopyButton value={String(amount)} label="amount" />
               )}
             </div>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-[13px] text-zinc-300">
               {profile.routes?.name
                 ? `${profile.routes.name}${profile.wants_ac ? ' · AC' : ''} · `
                 : ''}
@@ -238,9 +236,7 @@ export default function OnboardingPayment() {
             )}
             <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-black/30 px-3 py-2.5">
               <div>
-                <p className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">
-                  Your reference code
-                </p>
+                <p className="text-[13px] text-zinc-300">Your reference code</p>
                 <p className="font-mono text-lg font-bold tracking-wider text-white">
                   {reference}
                 </p>
@@ -249,14 +245,14 @@ export default function OnboardingPayment() {
                 <CopyButton value={reference} label="reference code" />
               )}
             </div>
-            <p className="mt-2 text-xs text-zinc-400">
-              Add this code in the transfer note so we can match your payment
-              fast.
+            <p className="mt-2 text-[13px] text-zinc-300">
+              Write this code in the transfer note or remarks so we can match
+              your payment fast.
             </p>
           </section>
 
           <section>
-            <p className="mb-2 text-sm font-medium text-zinc-300">Pay to</p>
+            <p className="mb-2 text-[15px] font-semibold text-white">Send it to</p>
             <dl className="divide-y divide-zinc-800 rounded-2xl border border-zinc-800 bg-zinc-950/60">
               {rows.map((row) => (
                 <div
@@ -264,10 +260,8 @@ export default function OnboardingPayment() {
                   className="flex items-center justify-between gap-3 px-4 py-3"
                 >
                   <div className="min-w-0">
-                    <dt className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
-                      {row.label}
-                    </dt>
-                    <dd className="break-all font-mono text-sm text-white">
+                    <dt className="text-[13px] text-zinc-400">{row.label}</dt>
+                    <dd className={`text-[15px] text-white ${row.label === 'IBAN' || row.label === 'Account no.' ? 'ee-mono break-all' : 'font-medium'}`}>
                       {row.value}
                     </dd>
                   </div>
@@ -280,8 +274,8 @@ export default function OnboardingPayment() {
           </section>
 
           <section>
-            <p className="mb-2 text-sm font-medium text-zinc-300">How to pay</p>
-            <div className="mb-3 flex gap-1.5 overflow-x-auto" role="tablist">
+            <p className="mb-2 text-[15px] font-semibold text-white">How to pay</p>
+            <div className="mb-3 flex flex-wrap gap-1.5" role="tablist">
               {METHODS.map((m) => (
                 <button
                   key={m.key}
@@ -289,13 +283,13 @@ export default function OnboardingPayment() {
                   role="tab"
                   aria-selected={method === m.key}
                   onClick={() => setMethod(m.key)}
-                  className={`flex-none rounded-lg px-3 py-1.5 text-sm ${method === m.key ? 'bg-yellow-400 font-semibold text-black' : 'bg-zinc-900 text-zinc-300'}`}
+                  className={`min-h-10 rounded-lg px-3.5 text-sm ${method === m.key ? 'bg-yellow-400 font-semibold text-black' : 'border border-zinc-800 bg-zinc-900 text-zinc-200'}`}
                 >
                   {m.label}
                 </button>
               ))}
             </div>
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-zinc-300">
+            <ol className="list-decimal space-y-1.5 pl-5 text-[15px] leading-6 text-zinc-200">
               {steps.map((s) => (
                 <li key={s}>{s}</li>
               ))}
@@ -309,7 +303,7 @@ export default function OnboardingPayment() {
           >
             <Field
               id="transactionId"
-              label="Transaction / reference ID"
+              label="Transaction ID"
               value={transactionId}
               autoComplete="off"
               onChange={(e) => {
@@ -318,7 +312,7 @@ export default function OnboardingPayment() {
               }}
               error={txError}
               placeholder="e.g. 0123456789"
-              hint="Printed on your receipt or SMS."
+              hint="The bank's ID for your transfer, printed on the receipt or SMS. Not your reference code."
             />
             <FilePicker
               label="Payment receipt"
@@ -333,42 +327,29 @@ export default function OnboardingPayment() {
             <SubmitButton loading={loading} loadingText="Submitting…">
               Submit for review
             </SubmitButton>
-            <div className="flex justify-between text-xs">
+            <p className="text-center text-[13px] leading-5 text-zinc-400">
+              We only take payments to{' '}
+              <span className="text-zinc-200">{settings.account_title}</span>,
+              never to a personal number. Your receipt is private to our admin
+              team.
+            </p>
+            <div className="flex flex-wrap justify-between gap-2 text-[13px]">
               <Link
                 href="/onboarding/profile"
-                className="text-zinc-400 hover:text-white"
+                className="text-zinc-300 hover:text-white"
               >
-                ← Edit route or details
+                Change route or details
               </Link>
-              <span className="text-zinc-500">
-                Progress saved on this device
-              </span>
-            </div>
-          </form>
-
-          <section className="grid gap-2 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 text-xs text-zinc-400 sm:grid-cols-3">
-            <p>
-              Payments go only to the registered account{' '}
-              <span className="text-zinc-200">{settings.account_title}</span>.
-              We never ask you to pay a personal number.
-            </p>
-            <p>
-              Your receipt and ID are stored privately and visible only to
-              our admin team.
-            </p>
-            <p>
-              Questions?{' '}
               <a
-                href="https://wa.me/923225166580"
+                href={WHATSAPP_GENERAL}
                 target="_blank"
                 rel="noreferrer"
-                className="text-yellow-300"
+                className="text-yellow-200 hover:text-yellow-100"
               >
-                WhatsApp us
+                Questions? WhatsApp us
               </a>
-              . We reply quickly 7 days a week.
-            </p>
-          </section>
+            </div>
+          </form>
         </div>
       )}
     </AuthShell>

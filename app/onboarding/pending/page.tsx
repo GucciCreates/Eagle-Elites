@@ -9,6 +9,7 @@ import AuthShell from '@/components/auth/auth-shell';
 import Stepper from '@/components/onboarding/stepper';
 import { EXPECTED_REVIEW_HOURS, formatPkr } from '@/lib/onboarding/pricing';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
+import { whatsappLink } from '@/lib/brand';
 
 type Profile = {
   status: string;
@@ -86,17 +87,15 @@ export default function OnboardingPending() {
       <AuthShell
         wide
         title="Checking your application…"
-        top={<Stepper current={5} />}
+        top={<Stepper current={4} />}
       >
         <div className="h-40 animate-pulse rounded-2xl bg-zinc-900" />
       </AuthShell>
     );
   }
 
-  const secondary =
-    'inline-flex flex-1 items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm font-medium text-white transition hover:border-zinc-500';
-  const primary =
-    'inline-flex flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-500 px-4 py-3 text-sm font-semibold text-black';
+  const secondary = 'ee-btn ee-btn-secondary flex-1';
+  const primary = 'ee-btn ee-btn-primary flex-1';
 
   if (profile.status === 'rejected') {
     const reason = findRejectionReason(profile.rejection_code);
@@ -106,7 +105,7 @@ export default function OnboardingPending() {
         eyebrow="Application update"
         title="Your application needs a fix"
         subtitle="Nothing is lost. Update the details below and resubmit."
-        top={<Stepper current={5} />}
+        top={<Stepper current={4} />}
       >
         <div className="space-y-5">
           <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100">
@@ -124,10 +123,10 @@ export default function OnboardingPending() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link href="/onboarding/profile" className={primary}>
-              Fix and resubmit →
+              Fix and resubmit
             </Link>
             <a
-              href="https://wa.me/923225166580?text=Hi%20Eagle%20Elites%2C%20my%20application%20needs%20a%20fix."
+              href={whatsappLink('Hi Eagle Elites, my application needs a fix.')}
               target="_blank"
               rel="noreferrer"
               className={secondary}
@@ -138,7 +137,7 @@ export default function OnboardingPending() {
           <button
             type="button"
             onClick={logout}
-            className="w-full text-center text-xs text-zinc-500 hover:text-zinc-300"
+            className="w-full text-center text-[13px] text-zinc-400 hover:text-white"
           >
             Log out
           </button>
@@ -172,9 +171,9 @@ export default function OnboardingPending() {
     <AuthShell
       wide
       eyebrow="Under review"
-      title="Application submitted"
+      title="We’re checking your payment"
       subtitle={`Most applications are reviewed within ${EXPECTED_REVIEW_HOURS} hours (Mon–Sat).`}
-      top={<Stepper current={5} />}
+      top={<Stepper current={4} />}
     >
       <div className="space-y-6">
         <ol className="relative space-y-5 border-l border-zinc-800 pl-6">
@@ -189,7 +188,7 @@ export default function OnboardingPending() {
                 {step.label}
               </p>
               {step.detail && (
-                <p className="mt-0.5 text-xs text-zinc-500">{step.detail}</p>
+                <p className="mt-0.5 text-[13px] text-zinc-400">{step.detail}</p>
               )}
             </li>
           ))}
@@ -211,36 +210,34 @@ export default function OnboardingPending() {
 
         <div className="grid grid-cols-2 gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4 text-sm">
           <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
-              Reference
-            </p>
+            <p className="text-[13px] text-zinc-400">Reference</p>
             <p className="font-mono text-white">{profile.payment_reference}</p>
           </div>
           <div>
-            <p className="text-[11px] uppercase tracking-[0.18em] text-zinc-500">
-              Paid
-            </p>
+            <p className="text-[13px] text-zinc-400">Amount sent</p>
             <p className="text-white">{formatPkr(profile.amount_due)}</p>
           </div>
         </div>
 
-        <p className="text-center text-xs text-zinc-500">
-          This page refreshes automatically. You’ll be taken to your dashboard
-          as soon as you’re approved.
+        <p className="text-center text-[13px] text-zinc-400">
+          You can close this page. It updates by itself, and you’ll get a
+          WhatsApp message when your seat is confirmed.
         </p>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <a
-            href={`https://wa.me/923225166580?text=${encodeURIComponent(`Hi Eagle Elites, I submitted my application (ref ${profile.payment_reference ?? ''}).`)}`}
-            target="_blank"
-            rel="noreferrer"
-            className={secondary}
-          >
-            Follow up on WhatsApp
-          </a>
-          <button type="button" onClick={logout} className={secondary}>
-            Log out
-          </button>
-        </div>
+        <a
+          href={whatsappLink(`Hi Eagle Elites, I submitted my application (ref ${profile.payment_reference ?? ''}).`)}
+          target="_blank"
+          rel="noreferrer"
+          className="ee-btn ee-btn-secondary w-full"
+        >
+          Follow up on WhatsApp
+        </a>
+        <button
+          type="button"
+          onClick={logout}
+          className="w-full text-center text-[13px] text-zinc-400 hover:text-white"
+        >
+          Log out
+        </button>
       </div>
     </AuthShell>
   );

@@ -1,14 +1,15 @@
 import Icon from '@/components/ui/icons';
 
-const STEPS = ['Account', 'Details', 'Route', 'Payment', 'Review'];
+/** The same four stops the landing page promises. */
+const STEPS = ['Account', 'Your ride', 'Payment', 'Confirmation'];
 
-/** 5-step onboarding progress. `current` is 1-based. */
+/** 4-step onboarding progress. `current` is 1-based. */
 export default function Stepper({ current }: { current: number }) {
   const progress = ((current - 1) / (STEPS.length - 1)) * 100;
 
   return (
     <nav aria-label="Onboarding progress" className="mb-7">
-      <p className="mb-3 text-center text-xs text-zinc-400 sm:hidden">
+      <p className="mb-3 text-center text-[13px] text-zinc-300 sm:hidden">
         Step {current} of {STEPS.length}:{' '}
         <span className="font-semibold text-white">{STEPS[current - 1]}</span>
       </p>
@@ -43,7 +44,7 @@ export default function Stepper({ current }: { current: number }) {
                   <span className="sr-only">{done ? ' (done)' : ''}</span>
                 </span>
                 <span
-                  className={`hidden text-[11px] sm:block ${active ? 'font-semibold text-white' : done ? 'text-yellow-200/80' : 'text-zinc-500'}`}
+                  className={`hidden text-[12px] sm:block ${active ? 'font-semibold text-white' : done ? 'text-yellow-200/80' : 'text-zinc-500'}`}
                 >
                   {label}
                 </span>

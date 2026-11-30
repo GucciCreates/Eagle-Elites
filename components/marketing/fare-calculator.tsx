@@ -8,6 +8,7 @@ import { AC_SURCHARGE, RESERVATION_FEE, amountDue, formatPkr, monthlyFee } from 
 import { routeEnds } from '@/lib/public/coverage';
 import type { LiveRoute } from '@/lib/public/landing-data';
 import { seatBadge } from '@/lib/public/seats';
+import { savePickedRoute } from '@/lib/onboarding/picked-route';
 
 /**
  * Every route's monthly fare in one list. Opening a route shows its receipt:
@@ -102,7 +103,7 @@ export default function FaresBoard({ routes }: { routes: LiveRoute[] }) {
                         Join the waitlist
                       </a>
                     ) : (
-                      <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-ink">
+                      <Link prefetch={false} href="/auth/signup" onClick={() => savePickedRoute(route.id, wantsAc)} className="ee-btn ee-btn-ink">
                         Reserve this route <Icon name="arrow-right" size={16} />
                       </Link>
                     )}

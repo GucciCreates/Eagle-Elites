@@ -18,5 +18,8 @@ export function friendlyOnboardingError(
     return 'We couldn’t save that. Please sign in again and retry.';
   if (/failed to fetch|network/i.test(message))
     return 'You seem to be offline. Your progress is saved on this device. Try again when connected.';
+  // Raw database wording ("JSON object requested…", PGRST codes) means nothing to a student.
+  if (/json object requested|pgrst|syntax error|column .* does not exist|relation .* does not exist/i.test(message))
+    return fallback;
   return friendlyAuthError(err, fallback);
 }
