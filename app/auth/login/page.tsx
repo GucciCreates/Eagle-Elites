@@ -11,10 +11,13 @@ import {
   SubmitButton,
   linkClass,
 } from '@/components/auth/form-ui';
-import { getPostLoginPath } from '@/lib/auth/post-login-path';
+import ResendEmailButton from '@/components/auth/resend-email-button';
+import { destinationFor } from '@/lib/auth/destination';
 import {
+  AUTH_NOTICES,
   friendlyAuthError,
   normalizeEmail,
+  takeAuthNotice,
   validateEmail,
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
@@ -26,22 +29,16 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   useEffect(() => {
-    const authCode = new URLSearchParams(window.location.search).get('auth');
-    if (!authCode) return;
-    const messages: Record<string, string> = {
-      google_failed: 'Google sign in did not finish. Please try again or use your email and password.',
-      setup_failed: 'Your sign in worked, but we could not finish setting up your student profile. Please try again.',
-    };
-    if (messages[authCode]) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError(messages[authCode]);
-    }
-    window.history.replaceState(null, '', window.location.pathname);
+    const found = takeAuthNotice();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (found) setNotice(found);
   }, []);
 
   // The demo lives on its own public page and never touches the real session.
@@ -59,6 +56,8 @@ export default function Login() {
     setErrors(nextErrors);
     if (nextErrors.email || nextErrors.password) return;
 
+    setNotice(null);
+    setUnconfirmed('');
     setLoading(true);
     let signedIn = false;
     try {
@@ -72,42 +71,13 @@ export default function Login() {
       if (authError) throw authError;
       signedIn = true;
 
-      const { data: admin, error: adminError } = await supabase
-        .from('admin_users')
-        .select('id')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (adminError) throw adminError;
-      if (admin) {
-        router.push('/admin/dashboard');
-        return;
-      }
-
-      const { data: driver, error: driverError } = await supabase
-        .from('drivers')
-        .select('id')
-        .eq('id', data.user.id)
-        .eq('active', true)
-        .maybeSingle();
-      if (driverError) throw driverError;
-      if (driver) {
-        router.push('/driver/dashboard');
-        return;
-      }
-
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('status, role')
-        .eq('id', data.user.id)
-        .maybeSingle();
-      if (profileError) throw profileError;
-      if (!profile || profile.role !== 'student') {
-        throw new Error('We could not find a student account for this login. Try the admin or driver sign-in, or contact support.');
-      }
-
-      router.push(getPostLoginPath(profile?.status));
+      const destination = await destinationFor(supabase, data.user, 'student');
+      if (!destination.ok) throw new Error(AUTH_NOTICES[destination.reason].text);
+      router.push(destination.path);
     } catch (err) {
       if (signedIn) await supabase.auth.signOut();
+      const text = err instanceof Error ? err.message.toLowerCase() : '';
+      if (text.includes('email not confirmed')) setUnconfirmed(normalizeEmail(email));
       setError(friendlyAuthError(err, 'Login failed. Please try again.'));
       setLoading(false);
     }
@@ -145,7 +115,9 @@ export default function Login() {
         </>
       }
     >
+      {notice && !error && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
+      {unconfirmed && <ResendEmailButton email={unconfirmed} className="mb-5" />}
 
       <GoogleAuthOption portal="student" disabled={loading} />
 

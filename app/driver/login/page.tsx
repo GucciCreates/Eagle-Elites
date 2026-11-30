@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import AuthShell from '@/components/auth/auth-shell';
 import GoogleAuthOption from '@/components/auth/google-auth-option';
 import { Alert, Field, SubmitButton, linkClass } from '@/components/auth/form-ui';
-import { friendlyAuthError, normalizeEmail, validateEmail } from '@/lib/auth/form';
+import { friendlyAuthError, normalizeEmail, takeAuthNotice, validateEmail } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
 
 export default function DriverLogin() {
@@ -18,15 +18,9 @@ export default function DriverLogin() {
   const [supabase] = useState(() => createClient());
 
   useEffect(() => {
-    const authCode = new URLSearchParams(window.location.search).get('auth');
-    if (!authCode) return;
-    if (authCode === 'driver_only') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError('This Google account is not linked to an active driver account. Ask an administrator to invite you.');
-    } else if (authCode === 'google_failed') {
-      setError('Google sign in did not finish. Please try again or use your email and password.');
-    }
-    window.history.replaceState(null, '', window.location.pathname);
+    const notice = takeAuthNotice();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (notice) setError(notice.text);
   }, []);
 
   const handleLogin = async (event: React.FormEvent) => {

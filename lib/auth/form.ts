@@ -72,13 +72,46 @@ export function friendlyAuthError(err: unknown, fallback: string): string {
     message.includes('expired') ||
     (message.includes('invalid') && message.includes('token'))
   ) {
-    return 'This reset link is invalid or has expired. Please request a new one.';
+    return 'This link is invalid or has expired. Please request a new one.';
   }
   if (message.includes('failed to fetch') || message.includes('network')) {
     return 'Can’t reach the server. Check your connection and try again.';
+  }
+  if (message.includes('provider is not enabled') || message.includes('unsupported provider')) {
+    return 'Google sign-in isn’t switched on yet. Please use your email and password for now.';
+  }
+  if (message.includes('error sending') || message.includes('sending confirmation') || message.includes('sending recovery')) {
+    return 'We couldn’t send the email just now. Please try again in a few minutes, or message us on WhatsApp.';
   }
   if (message.includes('signups not allowed')) {
     return 'Sign-ups are currently closed. Please contact us on WhatsApp.';
   }
   return raw || fallback;
+}
+
+/**
+ * Messages for `?auth=…` codes that sign-in links and Google send people
+ * back with. Each login page shows the matching one.
+ */
+export const AUTH_NOTICES: Record<string, { tone: 'error' | 'info' | 'success'; text: string }> = {
+  google_failed: { tone: 'error', text: 'Google sign-in didn’t finish. Please try again, or use your email and password.' },
+  google_cancelled: { tone: 'info', text: 'Google sign-in was cancelled. You can try again, or use your email and password.' },
+  google_unavailable: { tone: 'error', text: 'Google sign-in isn’t switched on yet. Please use your email and password for now.' },
+  setup_failed: { tone: 'error', text: 'You signed in, but we couldn’t finish setting up your account. Please try again.' },
+  not_student: { tone: 'error', text: 'This account isn’t a student account. Try the admin or driver sign-in, or contact us.' },
+  admin_only: { tone: 'error', text: 'This account isn’t registered for the admin portal. Use an authorised admin account.' },
+  driver_only: { tone: 'error', text: 'This account isn’t linked to an active driver. Ask an administrator to invite you.' },
+  link_invalid: { tone: 'error', text: 'That email link has expired or was already used. Log in, or ask for a new link.' },
+  confirmed_login: { tone: 'success', text: 'Your email is confirmed. Log in to continue.' },
+};
+
+/** Reads and clears `?auth=…` (or an error Supabase put in the URL hash). */
+export function takeAuthNotice() {
+  const params = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  let code = params.get('auth');
+  if (!code && (hash.get('error_code') || hash.get('error'))) code = 'link_invalid';
+  if (!code) return null;
+  window.history.replaceState(null, '', window.location.pathname);
+  return AUTH_NOTICES[code] ?? null;
 }

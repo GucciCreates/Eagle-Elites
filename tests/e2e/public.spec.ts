@@ -89,6 +89,19 @@ test.describe('public site', () => {
     expect(scripts.some((source) => source.includes('GoTrueClient')), 'Supabase SDK loaded before the landing page finished').toBe(false);
   });
 
+  test('an expired email link explains itself on the login page', async ({ page }) => {
+    await page.goto('/auth/confirm?token_hash=&type=signup');
+    await expect(page).toHaveURL(/\/auth\/login$/);
+    await expect(page.getByText(/email link has expired or was already used/)).toBeVisible();
+  });
+
+  test('a sign-in code that lands on the home page is passed on, not dropped', async ({ page }) => {
+    await page.goto('/?code=not-a-real-code');
+    // The code is handed to the sign-in route, which reports that it failed.
+    await expect(page).toHaveURL(/\/auth\/login$/);
+    await expect(page.getByText(/Google sign-in didn’t finish/)).toBeVisible();
+  });
+
   test('unknown pages show the not-found screen', async ({ page }) => {
     const response = await page.goto('/this-page-does-not-exist');
     expect(response?.status()).toBe(404);

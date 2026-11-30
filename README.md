@@ -54,6 +54,7 @@ The public homepage (`app/page.tsx`, `components/marketing/`) shows live route f
 - **Contacts, legal name, address:** edit `lib/brand.ts`; the landing page, login screens and search-engine data all read from it.
 - **Fees shown in the fare calculator** come from `lib/onboarding/pricing.ts`. Keep it in step with `public.onboarding_amount_due()` in the database.
 - **Google sign-in** must be enabled in Supabase; see [docs/GOOGLE_OAUTH_SETUP.md](docs/GOOGLE_OAUTH_SETUP.md).
+- **Sign-up and password-reset emails** need a custom email sender, the right redirect URLs and two updated email templates; see [docs/AUTH_SETUP.md](docs/AUTH_SETUP.md).
 
 ## Security model
 

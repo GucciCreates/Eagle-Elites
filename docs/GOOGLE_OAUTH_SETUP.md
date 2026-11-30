@@ -16,6 +16,8 @@ person to the student, admin, or driver area.
    production site and allow these redirects:
    - `https://eagle-elites-liard.vercel.app/auth/callback`
    - `http://localhost:3000/auth/callback` for local development
+   - the full list, including email links and preview deployments, is in
+     [AUTH_SETUP.md](AUTH_SETUP.md)
 5. Add the production domain and `http://localhost:3000` as Google **Authorized
    JavaScript origins** if using Google Identity Services settings that request
    origins.
