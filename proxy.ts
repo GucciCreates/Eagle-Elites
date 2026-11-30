@@ -24,7 +24,26 @@ function loginPathFor(pathname: string) {
   return '/auth/login';
 }
 
+/**
+ * When a sign-in address isn't on Supabase's Redirect URLs list, Supabase
+ * sends people to the Site URL (the home page) with the one-time code
+ * attached. Pass it on to the route that finishes signing in, instead of
+ * leaving them on the home page signed out.
+ */
+function rescueAuthRedirect(request: NextRequest) {
+  const { pathname, searchParams, search } = request.nextUrl;
+  if (pathname !== '/') return null;
+  const target = searchParams.has('token_hash') ? '/auth/confirm' : searchParams.has('code') ? '/auth/callback' : null;
+  if (!target) return null;
+  const redirect = NextResponse.redirect(new URL(`${target}${search}`, request.url));
+  redirect.headers.set('Cache-Control', 'no-store');
+  return redirect;
+}
+
 export async function proxy(request: NextRequest) {
+  const rescued = rescueAuthRedirect(request);
+  if (rescued) return rescued;
+
   const { pathname } = request.nextUrl;
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
@@ -68,5 +87,13 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*', '/onboarding/:path*', '/admin/:path*', '/driver/:path*'],
+  matcher: [
+    '/dashboard/:path*',
+    '/onboarding/:path*',
+    '/admin/:path*',
+    '/driver/:path*',
+    // The home page only when it carries a sign-in code (see rescueAuthRedirect).
+    { source: '/', has: [{ type: 'query', key: 'code' }] },
+    { source: '/', has: [{ type: 'query', key: 'token_hash' }] },
+  ],
 };

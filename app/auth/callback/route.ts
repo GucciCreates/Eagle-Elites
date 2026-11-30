@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getPostLoginPath } from '@/lib/auth/post-login-path';
+import { destinationFor, type DestinationFailure, type Portal } from '@/lib/auth/destination';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
-type Portal = 'student' | 'admin' | 'driver';
-
-function loginPath(portal: Portal, reason: string) {
-  const path = portal === 'admin'
-    ? '/admin/login'
-    : portal === 'driver'
-      ? '/driver/login'
-      : '/auth/login';
-  return `${path}?auth=${reason}`;
-}
+const LOGIN: Record<Portal, string> = {
+  student: '/auth/login',
+  admin: '/admin/login',
+  driver: '/driver/login',
+};
 
 function redirect(origin: string, path: string) {
   const response = NextResponse.redirect(new URL(path, origin));
@@ -19,124 +14,43 @@ function redirect(origin: string, path: string) {
   return response;
 }
 
+/** Why Google sent the user back without a code, in our own words. */
+function providerReason(description: string | null) {
+  const text = (description ?? '').toLowerCase();
+  if (text.includes('not enabled') || text.includes('unsupported provider')) return 'google_unavailable';
+  if (text.includes('access_denied') || text.includes('denied') || text.includes('cancel')) return 'google_cancelled';
+  return 'google_failed';
+}
+
+/**
+ * Google sign-in lands here. Exchanges the one-time code for a session and
+ * sends the user on: admins and drivers to their dashboards, new students
+ * to onboarding, returning students to their current step.
+ */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const requestedPortal = url.searchParams.get('portal');
-  const portal: Portal =
-    requestedPortal === 'admin' || requestedPortal === 'driver'
-      ? requestedPortal
-      : 'student';
+  const requested = url.searchParams.get('portal');
+  const portal: Portal = requested === 'admin' || requested === 'driver' ? requested : 'student';
   const code = url.searchParams.get('code');
 
-  if (!code) return redirect(url.origin, loginPath(portal, 'google_failed'));
+  if (!code) {
+    const reason = providerReason(url.searchParams.get('error_description') ?? url.searchParams.get('error'));
+    return redirect(url.origin, `${LOGIN[portal]}?auth=${reason}`);
+  }
 
   const supabase = await createServerSupabaseClient();
-  const { data: authData, error: authError } =
-    await supabase.auth.exchangeCodeForSession(code);
-  const user = authData.user;
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error || !data.user) return redirect(url.origin, `${LOGIN[portal]}?auth=google_failed`);
 
-  if (authError || !user) return redirect(url.origin, loginPath(portal, 'google_failed'));
+  const destination = await destinationFor(supabase, data.user, portal);
+  if (destination.ok) return redirect(url.origin, destination.path);
 
-  if (portal === 'admin') {
-    const { data: admin, error } = await supabase
-      .from('admin_users')
-      .select('id')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    if (error || !admin) {
-      await supabase.auth.signOut();
-      return redirect(url.origin, loginPath('admin', 'admin_only'));
-    }
-    return redirect(url.origin, '/admin/dashboard');
-  }
-
-  if (portal === 'driver') {
-    const { data: driver, error } = await supabase
-      .from('drivers')
-      .select('id')
-      .eq('id', user.id)
-      .eq('active', true)
-      .maybeSingle();
-
-    if (error || !driver) {
-      await supabase.auth.signOut();
-      return redirect(url.origin, loginPath('driver', 'driver_only'));
-    }
-    return redirect(url.origin, '/driver/dashboard');
-  }
-
-  const { data: admin, error: adminError } = await supabase
-    .from('admin_users')
-    .select('id')
-    .eq('id', user.id)
-    .maybeSingle();
-  if (adminError) {
-    await supabase.auth.signOut();
-    return redirect(url.origin, loginPath('student', 'setup_failed'));
-  }
-  if (admin) return redirect(url.origin, '/admin/dashboard');
-
-  const { data: driver, error: driverError } = await supabase
-    .from('drivers')
-    .select('id')
-    .eq('id', user.id)
-    .eq('active', true)
-    .maybeSingle();
-  if (driverError) {
-    await supabase.auth.signOut();
-    return redirect(url.origin, loginPath('student', 'setup_failed'));
-  }
-  if (driver) return redirect(url.origin, '/driver/dashboard');
-
-  if (user.user_metadata?.account_type === 'driver') {
-    await supabase.auth.signOut();
-    return redirect(url.origin, loginPath('driver', 'driver_only'));
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, role, status, full_name')
-    .eq('id', user.id)
-    .maybeSingle();
-  if (profileError) {
-    await supabase.auth.signOut();
-    return redirect(url.origin, loginPath('student', 'setup_failed'));
-  }
-
-  const fullName = String(
-    user.user_metadata?.full_name ||
-      user.user_metadata?.name ||
-      user.email?.split('@')[0] ||
-      'Eagle Elites student',
-  ).trim();
-
-  if (!profile) {
-    const { error } = await supabase.from('profiles').insert({
-      id: user.id,
-      email: user.email ?? '',
-      full_name: fullName,
-      role: 'student',
-      status: 'incomplete',
-    });
-    if (error) {
-      await supabase.auth.signOut();
-      return redirect(url.origin, loginPath('student', 'setup_failed'));
-    }
-    return redirect(url.origin, '/onboarding/profile');
-  }
-
-  if (profile.role !== 'student') {
-    await supabase.auth.signOut();
-    return redirect(url.origin, loginPath('student', 'google_failed'));
-  }
-
-  if (!profile.full_name && fullName) {
-    await supabase
-      .from('profiles')
-      .update({ full_name: fullName })
-      .eq('id', user.id);
-  }
-
-  return redirect(url.origin, getPostLoginPath(profile.status));
+  await supabase.auth.signOut();
+  const where: Record<DestinationFailure, string> = {
+    admin_only: '/admin/login?auth=admin_only',
+    driver_only: '/driver/login?auth=driver_only',
+    setup_failed: `${LOGIN[portal]}?auth=setup_failed`,
+    not_student: '/auth/login?auth=not_student',
+  };
+  return redirect(url.origin, where[destination.reason]);
 }

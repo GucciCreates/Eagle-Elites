@@ -15,6 +15,7 @@ import {
   friendlyAuthError,
   normalizeEmail,
   validateEmail,
+  takeAuthNotice,
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
 
@@ -30,15 +31,9 @@ export default function AdminLogin() {
   const [supabase] = useState(() => createClient());
 
   useEffect(() => {
-    const authCode = new URLSearchParams(window.location.search).get('auth');
-    if (!authCode) return;
-    if (authCode === 'admin_only') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setError('This Google account is not registered for the admin portal. Use an authorised admin account.');
-    } else if (authCode === 'google_failed') {
-      setError('Google sign in did not finish. Please try again or use your email and password.');
-    }
-    window.history.replaceState(null, '', window.location.pathname);
+    const notice = takeAuthNotice();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (notice) setError(notice.text);
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {

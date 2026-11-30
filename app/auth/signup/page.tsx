@@ -20,6 +20,7 @@ import {
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
 import Stepper from '@/components/onboarding/stepper';
+import ResendEmailButton from '@/components/auth/resend-email-button';
 
 type Errors = {
   name?: string;
@@ -62,7 +63,11 @@ export default function SignUp() {
         email: cleanEmail,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/login`,
+          // The confirmation link signs the student in and opens onboarding.
+          emailRedirectTo: `${window.location.origin}/auth/confirm`,
+          // Kept with the account so the profile can be created after the
+          // email is confirmed (there is no session to create it before).
+          data: { full_name: name.trim() },
         },
       });
 
@@ -73,28 +78,24 @@ export default function SignUp() {
         throw new Error('User already registered');
       }
 
-      if (authData.user) {
-        const { error: profileError } = await supabase.from('profiles').upsert(
-          {
-            id: authData.user.id,
-            email: cleanEmail,
-            full_name: name.trim(),
-            role: 'student',
-            status: 'incomplete',
-          },
-          { onConflict: 'id' },
-        );
-
-        // Without a session (email confirmation on) the profile can be
-        // completed after the user confirms, so don't block on it.
-        if (profileError && authData.session) throw profileError;
-      }
-
       if (!authData.session) {
         setSentTo(cleanEmail);
         setLoading(false);
         return;
       }
+
+      // Email confirmation is off: signed in already, so create the profile now.
+      const { error: profileError } = await supabase.from('profiles').upsert(
+        {
+          id: authData.user!.id,
+          email: cleanEmail,
+          full_name: name.trim(),
+          role: 'student',
+          status: 'incomplete',
+        },
+        { onConflict: 'id' },
+      );
+      if (profileError) throw profileError;
 
       router.push('/onboarding/profile');
     } catch (err) {
@@ -112,17 +113,18 @@ export default function SignUp() {
         subtitle={
           <>
             We sent a confirmation link to{' '}
-            <span className="font-medium text-white">{sentTo}</span>. Open it to
-            activate your account, then log in.
+            <span className="font-medium text-white">{sentTo}</span>. Open it
+            and you&apos;ll go straight to choosing your ride.
           </>
         }
       >
         <Alert tone="info">
-          Can&apos;t find it? Check your spam folder, or wait a minute and try
-          again.
+          Can&apos;t find it? Check your spam or promotions folder. Emails can
+          take a few minutes.
         </Alert>
-        <Link href="/auth/login" className="ee-btn ee-btn-primary w-full">
-          Go to log in
+        <ResendEmailButton email={sentTo} />
+        <Link href="/auth/login" className="ee-btn ee-btn-secondary mt-3 w-full">
+          I&apos;ve confirmed, log in
         </Link>
         <button
           type="button"
