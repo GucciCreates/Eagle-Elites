@@ -23,6 +23,15 @@ export function routeEnds(name: string) {
   return { from: parts[0], to: parts[parts.length - 1] };
 }
 
+/**
+ * Short campus name for a route: "Air University (E-9 Campus)" → "Air University",
+ * "Rawalpindi → H-11 / NUST" → "H-11 / NUST".
+ */
+export function campusLabel(name: string) {
+  const { to, from } = routeEnds(name);
+  return (to ?? from).replace(/\s*\([^)]*\)\s*$/, '').trim() || name;
+}
+
 export type RouteMatch = { route: LiveRoute; stops: string[] };
 
 export type CoverageAnswer =

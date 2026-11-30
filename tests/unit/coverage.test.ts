@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerCoverage, normalizePlace, placeMatches, routeEnds, stopsForRoute } from '@/lib/public/coverage';
+import { answerCoverage, campusLabel, normalizePlace, placeMatches, routeEnds, stopsForRoute } from '@/lib/public/coverage';
 
 const routes = [
   { id: 'r1', name: 'Wah Cantt → Islamabad', price: 9500, seatsLeft: 14 },
@@ -69,5 +69,14 @@ describe('answerCoverage', () => {
 describe('stopsForRoute', () => {
   it('keeps order and removes duplicates', () => {
     expect(stopsForRoute('r1', stops)).toEqual(['Wah Model Town', 'GT Road / Taxila']);
+  });
+});
+
+describe('campusLabel', () => {
+  it('uses the campus part of a route name', () => {
+    expect(campusLabel('Air University (E-9 Campus)')).toBe('Air University');
+    expect(campusLabel('NUST University (H-12)')).toBe('NUST University');
+    expect(campusLabel('Rawalpindi → H-11 / NUST')).toBe('H-11 / NUST');
+    expect(campusLabel('FAST NUCES')).toBe('FAST NUCES');
   });
 });

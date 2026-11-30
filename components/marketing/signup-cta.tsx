@@ -13,7 +13,7 @@ export default function SignupCta() {
   const signedIn = session.state === 'signed-in';
 
   return (
-    <div className="flex w-full max-w-sm flex-col gap-3">
+    <div className="flex w-full max-w-sm flex-col gap-3" data-page-cta>
       <Link prefetch={false} href={signedIn ? session.href : '/auth/signup'} className="ee-btn ee-btn-primary ee-btn-lg">
         {signedIn ? session.label : 'Reserve my seat'} <Icon name="arrow-right" size={18} />
       </Link>
