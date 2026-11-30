@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import Logo from '@/components/brand/logo';
+import MobileActionBar from '@/components/marketing/mobile-action-bar';
 import Icon from '@/components/ui/icons';
 import { BRAND, WHATSAPP_GENERAL } from '@/lib/brand';
 
@@ -39,16 +40,7 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
       </footer>
 
       {/* On phones WhatsApp and Reserve stay one tap away; desktop has them in the header. */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#070b10]/95 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl md:hidden">
-        <div className="grid grid-cols-2 gap-2">
-          <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp">
-            <Icon name="whatsapp" size={20} /> WhatsApp
-          </a>
-          <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-primary">
-            Reserve my seat
-          </Link>
-        </div>
-      </div>
+      <MobileActionBar whatsapp={whatsapp} />
     </>
   );
 }

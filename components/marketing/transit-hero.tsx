@@ -35,6 +35,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const matchedRouteId = answer.kind === 'covered' ? answer.routes[0]?.route.id : undefined;
   // The phone shows the searched route's campus, or the first route's.
   const activeRoute = routes.find((r) => r.id === matchedRouteId) ?? routes[0] ?? null;
+  const campus = activeRoute ? campusLabel(activeRoute.name) : 'campus';
 
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
@@ -50,7 +51,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
         <span className="ee-aurora-b absolute left-[66%] top-[44%] h-[46%] w-[40%] rounded-full bg-[radial-gradient(circle,rgba(232,140,60,0.26),transparent_65%)]" />
         <span className="ee-aurora-a absolute left-[44%] top-[48%] h-[40%] w-[36%] rounded-full bg-[radial-gradient(circle,rgba(110,120,220,0.18),transparent_65%)] [animation-direction:reverse] [animation-duration:22s]" />
       </div>
-      <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-14 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:pb-20">
+      <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-12 pt-6 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:pb-20">
         <div className="ee-stagger min-w-0">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300">
             <span className="inline-flex items-center gap-1.5 font-semibold text-yellow-200"><Icon name="shield" size={15} />SECP registered</span>
@@ -64,6 +65,11 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
             Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get every update on WhatsApp.
           </p>
+
+          {/* Phones: the notifications at real size, right under the promise. */}
+          <div className="mt-7 lg:hidden">
+            <LockScreenPhone variant="compact" campus={campus} />
+          </div>
 
           {/* Is my area covered? */}
           <div className="mt-8 max-w-xl rounded-[1.25rem] border border-white/10 bg-[#0b1018]/90 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)] sm:p-4">
@@ -151,17 +157,16 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             </div>
           </div>
 
-          {/* On phones the sticky bar at the bottom carries this action. */}
-          <div className="mt-6 hidden gap-3 sm:flex">
-            <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary ee-btn-lg">
+          <div className="mt-6 flex gap-3" data-page-cta>
+            <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary ee-btn-lg w-full sm:w-auto">
               {reserveLabel} <Icon name="arrow-right" size={18} />
             </Link>
           </div>
           <p className="sr-only">{registration}.</p>
         </div>
 
-        <div className="ee-enter [animation-delay:120ms]">
-          <LockScreenPhone campus={activeRoute ? campusLabel(activeRoute.name) : 'campus'} />
+        <div className="ee-enter hidden [animation-delay:120ms] lg:block">
+          <LockScreenPhone campus={campus} />
         </div>
       </div>
     </section>

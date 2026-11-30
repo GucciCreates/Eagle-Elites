@@ -34,7 +34,7 @@ test.describe('public site', () => {
     await expect(hero.getByText('Rawalpindi → H-11 / NUST')).toBeVisible();
     await expect(hero.getByRole('link', { name: /^Reserve/ }).first()).toHaveAttribute('href', '/auth/signup');
     // The phone's live tracker switches to that route's campus.
-    await expect(hero.getByText('Van to H-11 / NUST')).toBeAttached();
+    await expect(hero.getByText('Van to H-11 / NUST').first()).toBeAttached();
     expect(errors).toEqual([]);
   });
 
