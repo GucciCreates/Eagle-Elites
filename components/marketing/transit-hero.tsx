@@ -6,11 +6,11 @@ import Icon from '@/components/ui/icons';
 import { whatsappLink } from '@/lib/brand';
 import { useSessionDestination } from '@/lib/auth/use-session-destination';
 import { formatPkr } from '@/lib/onboarding/pricing';
-import { answerCoverage, placeMatches, routeEnds, stopsForRoute } from '@/lib/public/coverage';
+import { answerCoverage, campusLabel } from '@/lib/public/coverage';
 import type { LiveRoute, PickupStop } from '@/lib/public/landing-data';
 import { seatBadge } from '@/lib/public/seats';
 import { savePickedRoute } from '@/lib/onboarding/picked-route';
-import { useCountUp } from '@/lib/ui/use-count-up';
+import LockScreenPhone from '@/components/marketing/lock-screen-phone';
 
 type Props = {
   routes: LiveRoute[];
@@ -21,32 +21,36 @@ type Props = {
 };
 
 /**
- * Hero: the visitor's first question ("do you come to my area, and what
- * does it cost?") answered in place, next to the real route line.
+ * Hero: what riding with us feels like (a phone lock screen with live
+ * updates) next to the visitor's first question, "do you come to my area,
+ * and what does it cost?", answered in place.
  */
 export default function TransitHero({ routes, zones, stops, cities, registration }: Props) {
   const [query, setQuery] = useState('');
-  const [pickedRouteId, setPickedRouteId] = useState<string | null>(null);
   const inputId = useId();
   const answerId = useId();
   const session = useSessionDestination();
 
   const answer = useMemo(() => answerCoverage(query, { zones, stops, routes }), [query, zones, stops, routes]);
   const matchedRouteId = answer.kind === 'covered' ? answer.routes[0]?.route.id : undefined;
-  const activeRoute = routes.find((r) => r.id === (matchedRouteId ?? pickedRouteId)) ?? routes[0] ?? null;
+  // The phone shows the searched route's campus, or the first route's.
+  const activeRoute = routes.find((r) => r.id === matchedRouteId) ?? routes[0] ?? null;
 
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
   const suggestions = zones.slice(0, 4);
-  // "Wah Cantt, Rawalpindi and Hassan Abdal": where the routes start, from live data.
-  const origins = [...new Set(routes.map((r) => routeEnds(r.name).from))];
-  const places = origins.length ? origins : [...cities];
-  const placeList = places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : places[0];
+  // Route names are campuses ("Air University (E-9 Campus)"), so where we
+  // pick up from comes from the brand's city list, not the route names.
+  const placeList = cities.length > 1 ? `${cities.slice(0, -1).join(', ')} and ${cities.at(-1)}` : cities[0];
 
   return (
     <section id="home" className="relative isolate scroll-mt-24 overflow-hidden">
-      <div aria-hidden="true" className="ee-network-grid absolute inset-0 -z-10" />
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 pb-14 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-start lg:gap-14 lg:pb-20">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-[-20%] -z-10 opacity-75 blur-[70px]">
+        <span className="ee-aurora-a absolute left-[55%] top-[12%] h-[52%] w-[46%] rounded-full bg-[radial-gradient(circle,rgba(240,201,74,0.42),transparent_65%)]" />
+        <span className="ee-aurora-b absolute left-[66%] top-[44%] h-[46%] w-[40%] rounded-full bg-[radial-gradient(circle,rgba(232,140,60,0.26),transparent_65%)]" />
+        <span className="ee-aurora-a absolute left-[44%] top-[48%] h-[40%] w-[36%] rounded-full bg-[radial-gradient(circle,rgba(110,120,220,0.18),transparent_65%)] [animation-direction:reverse] [animation-duration:22s]" />
+      </div>
+      <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-14 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:pb-20">
         <div className="ee-stagger min-w-0">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-zinc-300">
             <span className="inline-flex items-center gap-1.5 font-semibold text-yellow-200"><Icon name="shield" size={15} />SECP registered</span>
@@ -54,11 +58,11 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             <span>Students and staff</span>
           </p>
 
-          <h1 className="ee-display mt-5 max-w-[17ch] text-[2.35rem] text-white sm:text-[3.4rem] xl:text-[4rem]">
-            Door-to-campus vans from <span className="text-yellow-300">{placeList}.</span>
+          <h1 className="ee-display mt-5 max-w-[14ch] text-[2.6rem] text-white sm:text-[3.6rem] xl:text-[4.4rem]">
+            Your van, <span className="text-yellow-300">right on your lock screen.</span>
           </h1>
           <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
-            Set your week&apos;s times once, know your van and driver before you leave home, and get every update on WhatsApp.
+            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get every update on WhatsApp.
           </p>
 
           {/* Is my area covered? */}
@@ -156,109 +160,11 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           <p className="sr-only">{registration}.</p>
         </div>
 
-        <RouteLine
-          routes={routes}
-          zones={zones}
-          stops={stops}
-          active={activeRoute}
-          query={query}
-          onPick={(id) => {
-            setPickedRouteId(id);
-            setQuery('');
-          }}
-        />
+        <div className="ee-enter [animation-delay:120ms]">
+          <LockScreenPhone campus={activeRoute ? campusLabel(activeRoute.name) : 'campus'} />
+        </div>
       </div>
     </section>
   );
 }
 
-function RouteLine({
-  routes,
-  zones,
-  stops,
-  active,
-  query,
-  onPick,
-}: {
-  routes: LiveRoute[];
-  zones: string[];
-  stops: PickupStop[];
-  active: LiveRoute | null;
-  query: string;
-  onPick: (routeId: string) => void;
-}) {
-  const ends = active ? routeEnds(active.name) : null;
-  const routeStops = active ? stopsForRoute(active.id, stops) : [];
-  // No named stops for this route (or no routes at all): show the start
-  // point, or the pickup areas as a network overview.
-  const stations = routeStops.length ? routeStops : active ? [ends!.from] : zones.slice(0, 6);
-  const terminus = ends?.to ?? 'Your campus';
-  const fare = useCountUp(active?.price ?? 0);
-  const badge = active ? seatBadge(active.seatsLeft) : null;
-
-  return (
-    <aside aria-label="Route line" className="ee-enter relative mx-auto w-full max-w-md [animation-delay:120ms] lg:mt-10 lg:max-w-none">
-      <div className="overflow-hidden rounded-[1.75rem] border border-white/10 bg-[#0b1018] shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
-          <p className="text-[13px] font-semibold text-zinc-200">{active ? 'Route' : 'Pickup areas'}</p>
-          <p className="text-[13px] text-zinc-400">{routes.length ? `${routes.length} routes` : `${zones.length} areas`}</p>
-        </div>
-
-        {routes.length > 1 && (
-          <div role="group" aria-label="Choose a route" className="flex gap-1.5 overflow-x-auto border-b border-white/[0.06] px-4 py-3 [scrollbar-width:none]">
-            {routes.map((route) => {
-              const selected = route.id === active?.id;
-              return (
-                <button
-                  key={route.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onPick(route.id)}
-                  className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition ${selected ? 'bg-yellow-300 text-[#15110a]' : 'border border-white/10 text-zinc-300 hover:border-white/25 hover:text-white'}`}
-                >
-                  {routeEnds(route.name).from}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <ol key={active?.id ?? 'network'} className="ee-line relative px-6 py-6">
-          <span aria-hidden="true" className="ee-line-track absolute bottom-[2.6rem] left-[2.05rem] top-[2.1rem] w-[3px] rounded-full" />
-          {stations.map((station, index) => {
-            const here = query.trim() && placeMatches(station, query);
-            return (
-              <li key={`${station}-${index}`} className="ee-station relative flex min-h-11 items-center gap-4" style={{ animationDelay: `${180 + index * 90}ms` }}>
-                <span aria-hidden="true" className={`relative z-10 ml-[0.2rem] h-3.5 w-3.5 shrink-0 rounded-full border-[3px] ${here ? 'border-yellow-300 bg-yellow-300 shadow-[0_0_0_6px_rgba(232,187,64,0.2)]' : 'border-yellow-300 bg-[#0b1018]'}`} />
-                <span className={`text-sm ${here ? 'font-semibold text-white' : 'text-zinc-300'}`}>{station}</span>
-                {here && <span className="ee-mono rounded-full bg-yellow-300/15 px-2 py-0.5 text-[10px] uppercase tracking-[0.12em] text-yellow-200">Your stop</span>}
-              </li>
-            );
-          })}
-          <li className="ee-station relative mt-1 flex min-h-12 items-center gap-4" style={{ animationDelay: `${180 + stations.length * 90}ms` }}>
-            <span aria-hidden="true" className="relative z-10 flex h-[1.15rem] w-[1.15rem] shrink-0 items-center justify-center rounded-md bg-yellow-300 text-[#15110a]">
-              <Icon name="bus" size={13} strokeWidth={2.4} />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] text-zinc-400">To campus</span>
-              <span className="block truncate text-base font-bold text-white">{terminus}</span>
-            </span>
-          </li>
-        </ol>
-
-        {active && (
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-dashed border-white/15 px-5 py-4">
-            <div>
-              <p className="text-[13px] text-zinc-400">Monthly fare</p>
-              <p className="ee-mono mt-1 text-2xl text-yellow-200 tabular-nums">{formatPkr(fare)}</p>
-            </div>
-            {badge && <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${badge.tone}`}>{badge.text}</span>}
-            <a href="#fares" className="ee-btn ee-btn-ghost -mr-2 min-h-11 px-3 text-sm">
-              All fares <Icon name="arrow-right" size={16} />
-            </a>
-          </div>
-        )}
-      </div>
-    </aside>
-  );
-}
