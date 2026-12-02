@@ -1,0 +1,343 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import Icon, { type IconName } from '@/components/ui/icons';
+import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton } from '@/components/student/ui';
+import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
+import { RIDE_ISSUES, STAGE_TEXT, initials, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
+
+export type Banner = { tone: 'gold' | 'red' | 'blue'; icon: IconName; text: string; action: string; onAction: () => void };
+
+export type TodayRide = {
+  pickup: string | null;
+  dropoff: string | null;
+  stop: string | null;
+  vehicle: string | null;
+  driverName: string | null;
+  driverPhone: string | null;
+  seatConfirmed: boolean;
+};
+
+export type Tomorrow = {
+  /** e.g. "Pickup 7:15 AM", "Holiday: Quaid-e-Azam Day", "Seat paused". */
+  text: string;
+  /** Riding switch state; null when it can't be changed. */
+  skip: { skipped: boolean; locked: boolean } | null;
+};
+
+const BANNER_TONE = {
+  gold: 'border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  red: 'border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
+  blue: 'border-sky-300/25 bg-[var(--st-info-soft)] text-[var(--st-info-text)]',
+} as const;
+
+const telHref = (phone: string) => {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('92')) return `tel:+${digits}`;
+  if (digits.startsWith('0')) return `tel:+92${digits.slice(1)}`;
+  return `tel:${phone}`;
+};
+
+export default function HomeTab({
+  name,
+  dateLabel,
+  banner,
+  ride,
+  live,
+  tripNote,
+  onConfirmSeat,
+  confirming,
+  tomorrow,
+  onToggleTomorrow,
+  onChangeTime,
+  canChangeTime,
+  rating,
+  slots,
+  nextHoliday,
+}: {
+  name: string;
+  dateLabel: string;
+  banner: Banner | null;
+  ride: TodayRide | null;
+  live: LiveTrip | null;
+  /** Shown instead of the trip card when there's no ride today. */
+  tripNote: { title: string; text: string; action?: { label: string; onClick: () => void } } | null;
+  onConfirmSeat: () => void;
+  confirming: boolean;
+  tomorrow: Tomorrow;
+  onToggleTomorrow: () => void;
+  onChangeTime: () => void;
+  canChangeTime: boolean;
+  rating: { leg: TripLeg; onSubmit: (stars: number, issues: RideIssue[], note: string) => Promise<boolean> } | null;
+  slots: ReactNode;
+  nextHoliday: { date: string; reason: string } | null;
+}) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="st-rise flex items-end justify-between gap-3 lg:hidden">
+          <div className="min-w-0">
+            <p className="text-sm text-[var(--st-muted)]">{dateLabel}</p>
+            <h1 className="truncate text-[28px] font-extrabold tracking-tight">Hi, {name}</h1>
+          </div>
+        </div>
+        <div className="st-rise hidden lg:block">
+          <p className="text-sm text-[var(--st-muted)]">{dateLabel}</p>
+          <h1 className="text-3xl font-extrabold tracking-tight">Hi, {name}</h1>
+        </div>
+
+        {banner && (
+          <button
+            type="button"
+            onClick={banner.onAction}
+            className={`st-rise st-press flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left ${BANNER_TONE[banner.tone]}`}
+          >
+            <Icon name={banner.icon} size={20} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-[15px] font-semibold">{banner.text}</span>
+            <span className="flex shrink-0 items-center gap-1 text-sm font-bold">
+              {banner.action}
+              <Glyph name="chevron" size={16} />
+            </span>
+          </button>
+        )}
+
+        {ride ? (
+          <TripCard ride={ride} live={live} onConfirmSeat={onConfirmSeat} confirming={confirming} />
+        ) : tripNote ? (
+          <section aria-label="Today's ride" className="st-card st-rise-2 flex flex-col items-start gap-2 p-6">
+            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--st-raised)] text-[var(--st-muted)]">
+              <Icon name="calendar" size={22} />
+            </span>
+            <h2 className="mt-1 text-xl font-bold">{tripNote.title}</h2>
+            <p className="text-[15px] leading-6 text-[var(--st-muted)]">{tripNote.text}</p>
+            {tripNote.action && (
+              <GhostButton onClick={tripNote.action.onClick} className="mt-2">
+                {tripNote.action.label}
+              </GhostButton>
+            )}
+          </section>
+        ) : null}
+
+        <div className="st-rise-3 grid grid-cols-2 gap-3">
+          <QuickAction
+            icon="calendar"
+            label={tomorrow.skip?.skipped ? 'Riding tomorrow? Undo' : 'Not riding tomorrow'}
+            active={Boolean(tomorrow.skip?.skipped)}
+            disabled={!tomorrow.skip || tomorrow.skip.locked}
+            hint={tomorrow.skip?.locked ? 'Closed for tomorrow' : undefined}
+            onClick={onToggleTomorrow}
+          />
+          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} onClick={onChangeTime} />
+        </div>
+
+        {slots}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <section aria-label="Coming up" className="st-card st-rise-3 divide-y divide-[var(--st-line)] px-5">
+          {ride && (
+            <Row icon="route" label="Return today" value={ride.dropoff ?? 'Not set'} />
+          )}
+          <Row icon="calendar" label="Tomorrow" value={tomorrow.text} />
+          {nextHoliday && <Row icon="snow" label={`No service · ${nextHoliday.date}`} value={nextHoliday.reason} />}
+        </section>
+
+        {rating && <RateRide key={rating.leg} leg={rating.leg} onSubmit={rating.onSubmit} />}
+      </div>
+    </div>
+  );
+}
+
+function Row({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 py-3">
+      <Icon name={icon} size={18} className="shrink-0 text-[var(--st-muted)]" />
+      <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-300">{label}</span>
+      <span className="shrink-0 text-right text-[15px] font-semibold">{value}</span>
+    </div>
+  );
+}
+
+function QuickAction({ icon, label, onClick, active, disabled, hint }: { icon: IconName; label: string; onClick: () => void; active?: boolean; disabled?: boolean; hint?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={active ?? undefined}
+      className={`st-press flex min-h-[76px] flex-col items-start justify-center gap-1.5 rounded-[20px] border px-4 py-3 text-left disabled:opacity-45 ${
+        active ? 'border-red-300/40 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]' : 'border-[var(--st-line-strong)] bg-[var(--st-card)] hover:border-yellow-300/30'
+      }`}
+    >
+      <Icon name={icon} size={20} className={active ? '' : 'text-[var(--st-gold)]'} />
+      <span className="text-[15px] font-semibold leading-tight">{label}</span>
+      {hint && <span className="text-xs text-[var(--st-muted)]">{hint}</span>}
+    </button>
+  );
+}
+
+const STEPS: Record<TripLeg, string[]> = {
+  morning: ['Left', 'On the way', 'Near', 'Picked up'],
+  evening: ['Campus', 'On the way', '', 'Home'],
+};
+
+function TripCard({ ride, live, onConfirmSeat, confirming }: { ride: TodayRide; live: LiveTrip | null; onConfirmSeat: () => void; confirming: boolean }) {
+  const leg = live?.leg ?? 'morning';
+  const stage = live?.stage ?? 'waiting';
+  const moving = stage === 'left' || stage === 'near';
+  const time = leg === 'morning' ? ride.pickup : ride.dropoff;
+  const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
+
+  return (
+    <section
+      aria-label="Today's ride"
+      className="st-rise-2 relative overflow-hidden rounded-[28px] border border-yellow-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(232,187,64,0.16),transparent_55%),var(--st-card)] p-5 sm:p-6"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p role="status" className={`flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.1em] ${live?.problem ? 'text-[var(--st-bad-text)]' : stage === 'waiting' ? 'text-[var(--st-muted)]' : 'text-[var(--st-good-text)]'}`}>
+          <span className={`h-2 w-2 rounded-full ${live?.problem ? 'bg-red-300' : stage === 'waiting' ? 'bg-zinc-500' : 'bg-emerald-300'} ${moving || live?.problem ? 'st-live' : ''}`} />
+          {statusText}
+        </p>
+        <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-zinc-300">{leg === 'morning' ? 'Morning' : 'Return'}</span>
+      </div>
+
+      <p className="ee-mono mt-4 text-[44px] font-semibold leading-none tracking-tight sm:text-5xl">{time ?? '—'}</p>
+      <p className="mt-2 flex items-center gap-2 text-[15px] text-zinc-200">
+        <Icon name="pin" size={17} className="shrink-0 text-[var(--st-gold)]" />
+        <span className="min-w-0 truncate">
+          {leg === 'morning' ? 'Pickup' : 'Drop-off'} · {ride.stop ?? 'Stop not set'}
+        </span>
+      </p>
+
+      <div className="mt-6" aria-hidden="true">
+        <div className="relative h-2 rounded-full bg-white/[0.08]">
+          <div className="st-fill absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-yellow-300/60 to-[var(--st-gold)]" style={{ width: `${live?.progress ?? 4}%` }} />
+          <span
+            className={`st-van absolute top-1/2 grid h-9 w-9 place-items-center rounded-full bg-[var(--st-gold)] text-[#06080c] shadow-[0_6px_18px_rgba(232,187,64,0.45)] ${moving ? 'st-van-bob' : ''}`}
+            style={{ left: `${Math.min(Math.max(live?.progress ?? 4, 5), 95)}%`, transform: 'translate(-50%, -50%)' }}
+          >
+            <Icon name="van" size={18} />
+          </span>
+        </div>
+        <div className="mt-3 grid grid-cols-4 text-[11px] font-medium text-[var(--st-muted)]">
+          {STEPS[leg].map((step, index) => (
+            <span key={index} className={index === 0 ? 'text-left' : index === 3 ? 'text-right' : 'text-center'}>
+              {step}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center gap-3 rounded-2xl bg-black/25 p-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--st-raised)] text-sm font-bold">{initials(ride.driverName ?? 'Driver')}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-semibold">
+            {ride.driverName ?? 'Driver'}
+            {ride.vehicle ? ` · Van ${ride.vehicle}` : ''}
+          </p>
+          <p className="text-[13px] text-[var(--st-muted)]">Your driver today</p>
+        </div>
+        {ride.driverPhone && (
+          <a href={telHref(ride.driverPhone)} className="st-press flex min-h-11 items-center gap-2 rounded-xl bg-[var(--st-good-soft)] px-4 text-sm font-bold text-[var(--st-good-text)]">
+            <Icon name="phone" size={17} /> Call
+          </a>
+        )}
+      </div>
+
+      {!ride.seatConfirmed && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-yellow-300/20 bg-[var(--st-gold-soft)] p-3 pl-4">
+          <p className="text-[15px] font-semibold text-[var(--st-gold-text)]">Will you ride today?</p>
+          <button
+            type="button"
+            onClick={onConfirmSeat}
+            disabled={confirming}
+            className="st-press min-h-11 rounded-xl bg-[var(--st-gold)] px-4 text-sm font-bold text-[#06080c] disabled:opacity-60"
+          >
+            {confirming ? 'Confirming…' : 'Confirm my seat'}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RateRide({ leg, onSubmit }: { leg: TripLeg; onSubmit: (stars: number, issues: RideIssue[], note: string) => Promise<boolean> }) {
+  const [stars, setStars] = useState(0);
+  const [issues, setIssues] = useState<RideIssue[]>([]);
+  const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [done, setDone] = useState(false);
+
+  if (done) {
+    return (
+      <section aria-label="Rate your ride" className="st-card st-rise flex items-center gap-3 p-5">
+        <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--st-good-soft)] text-[var(--st-good-text)]">
+          <Icon name="check" size={20} />
+        </span>
+        <p className="text-[15px] font-semibold">Thanks! Your feedback goes straight to the office.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="rate-title" className="st-card st-rise-4 p-5">
+      <CardHead id="rate-title" title={`How was ${leg === 'morning' ? "this morning's" : "today's return"} ride?`} hint="Only the office sees this." />
+      <div role="radiogroup" aria-label="Stars" className="flex justify-between gap-1">
+        {[1, 2, 3, 4, 5].map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={stars === value}
+            aria-label={`${value} star${value === 1 ? '' : 's'}`}
+            onClick={() => setStars(value)}
+            className={`st-star st-press grid h-12 w-12 place-items-center rounded-2xl ${value <= stars ? 'text-[var(--st-gold)]' : 'text-zinc-700'}`}
+          >
+            <Glyph name="star" size={34} />
+          </button>
+        ))}
+      </div>
+      {stars > 0 && (
+        <div className="st-rise mt-4 grid gap-3">
+          {stars <= 3 && (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-zinc-300">What went wrong?</p>
+              <div className="flex flex-wrap gap-2">
+                {RIDE_ISSUES.map((issue) => {
+                  const on = issues.includes(issue.key);
+                  return (
+                    <button
+                      key={issue.key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setIssues((list) => (on ? list.filter((item) => item !== issue.key) : [...list, issue.key]))}
+                      className={`st-press min-h-10 rounded-full border px-3.5 text-sm font-semibold ${on ? 'border-red-300/40 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'}`}
+                    >
+                      {issue.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <label className="text-sm font-semibold text-zinc-300">
+            {stars <= 3 ? 'Tell us more' : 'Anything to add?'} <span className="font-normal text-[var(--st-muted)]">(optional)</span>
+            <textarea value={note} maxLength={500} rows={2} onChange={(event) => setNote(event.target.value)} className={`${inputClass} mt-2 py-3`} />
+          </label>
+          <PrimaryButton
+            busy={sending}
+            disabled={sending}
+            onClick={async () => {
+              setSending(true);
+              const ok = await onSubmit(stars, stars <= 3 ? issues : [], note);
+              setSending(false);
+              if (ok) setDone(true);
+            }}
+          >
+            {sending ? 'Sending…' : 'Send feedback'}
+          </PrimaryButton>
+        </div>
+      )}
+    </section>
+  );
+}

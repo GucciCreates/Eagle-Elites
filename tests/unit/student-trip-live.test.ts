@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { activeLeg, daysBetween, initials, liveTrip, monthLabel, monthStart, rateableLeg, type LiveEvent } from '@/lib/student/trip-live';
+
+const ev = (leg: LiveEvent['leg'], kind: LiveEvent['kind'], at: string, extra: Partial<LiveEvent> = {}): LiveEvent => ({
+  leg,
+  kind,
+  problem_type: null,
+  created_at: `2026-12-02T${at}:00Z`,
+  resolved_at: null,
+  ...extra,
+});
+
+describe('student live trip', () => {
+  it('waits until the driver starts', () => {
+    expect(liveTrip({ events: [], leg: 'morning', attendance: null })).toMatchObject({ stage: 'waiting', progress: 4, problem: null });
+  });
+
+  it('moves along the track with driver updates', () => {
+    const events = [ev('morning', 'on_the_way', '01:30')];
+    expect(liveTrip({ events, leg: 'morning', attendance: null }).stage).toBe('left');
+    events.push(ev('morning', 'arriving', '01:50'));
+    expect(liveTrip({ events, leg: 'morning', attendance: null })).toMatchObject({ stage: 'near', progress: 72 });
+    expect(liveTrip({ events, leg: 'morning', attendance: 'present' }).stage).toBe('onboard');
+    events.push(ev('morning', 'arrived', '02:40'));
+    expect(liveTrip({ events, leg: 'morning', attendance: 'present' }).stage).toBe('done');
+  });
+
+  it('shows an open problem until it is resolved or the trip is done', () => {
+    const events = [ev('morning', 'on_the_way', '01:30'), ev('morning', 'problem', '01:40', { problem_type: 'traffic' })];
+    expect(liveTrip({ events, leg: 'morning', attendance: null }).problem).toBe('traffic');
+    events[1].resolved_at = '2026-12-02T01:55:00Z';
+    expect(liveTrip({ events, leg: 'morning', attendance: null }).problem).toBeNull();
+  });
+
+  it('ignores the other leg', () => {
+    expect(liveTrip({ events: [ev('morning', 'arrived', '02:40')], leg: 'evening', attendance: 'present' }).stage).toBe('waiting');
+  });
+
+  it('switches to the return trip after the morning is done or at noon', () => {
+    expect(activeLeg([], '07:00', true)).toBe('morning');
+    expect(activeLeg([ev('morning', 'arrived', '02:40')], '08:00', true)).toBe('evening');
+    expect(activeLeg([], '12:30', true)).toBe('evening');
+    expect(activeLeg([], '12:30', false)).toBe('morning');
+  });
+
+  it('offers a rating once a leg is finished and not yet rated', () => {
+    expect(rateableLeg({ events: [], now: '08:00', attendance: null, rated: [] })).toBeNull();
+    expect(rateableLeg({ events: [ev('morning', 'arrived', '02:40')], now: '08:00', attendance: 'present', rated: [] })).toBe('morning');
+    expect(rateableLeg({ events: [], now: '13:00', attendance: 'present', rated: [] })).toBe('morning');
+    expect(rateableLeg({ events: [], now: '13:00', attendance: 'present', rated: ['morning'] })).toBeNull();
+    expect(rateableLeg({ events: [ev('evening', 'arrived', '12:00')], now: '17:30', attendance: 'present', rated: ['morning'] })).toBe('evening');
+    expect(rateableLeg({ events: [ev('morning', 'arrived', '02:40')], now: '13:00', attendance: 'absent', rated: [] })).toBeNull();
+  });
+
+  it('formats months, ranges and initials', () => {
+    expect(monthStart('2026-12-14')).toBe('2026-12-01');
+    expect(monthLabel('2026-12-01')).toBe('December 2026');
+    expect(daysBetween('2026-12-20', '2026-12-31')).toBe(12);
+    expect(initials('Ayesha Khan')).toBe('AK');
+    expect(initials('Bilal')).toBe('B');
+    expect(initials('')).toBe('S');
+  });
+});
