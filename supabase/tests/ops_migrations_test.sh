@@ -3,6 +3,7 @@
 #   psql -h /tmp -p 55432 -U postgres -f supabase/tests/ops_stub_schema.sql
 #   psql ... -d ops -f supabase/migrations/20261127030000_driver_operations.sql
 #   psql ... -d ops -f supabase/migrations/20261127040000_admin_operations.sql
+#   psql ... -d ops -f supabase/migrations/20261202000000_driver_app_v2.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -85,5 +86,28 @@ check "accounts staff can't change trips (no rows changed)" "UPDATE 0" "$(as $A3
 check "accounts staff can still read trips" "2" "$(as $A3 "select count(*) from daily_assignments where assignment_date = '$TODAY'" | tail -1)"
 check "operations staff can add holidays" "INSERT 0 1" "$(as $A2 "insert into holidays (date, reason) values ('$TODAY'::date + 6, 'Ops holiday')" | tail -1)"
 check "drivers unaffected by staff rules (vehicle check update)" "UPDATE 1" "$(as $D1 "update vehicle_checks set brakes_ok = true where driver_id = '$D1'" | tail -1)"
+
+echo "--- Driver app v2: phone numbers, expenses, leave"
+check "driver sees phone numbers for today's riders" "03000000001
+03000000002" "$(as $D1 "select phone from driver_trip_stops('$TODAY') order by phone" | grep -v '^SET')"
+check "but not for tomorrow's" "0" "$(as $D1 "select count(phone) from driver_trip_stops('$TOMORROW')" | tail -1)"
+check "another driver sees no numbers" "0" "$(as $D2 "select count(*) from driver_trip_stops('$TODAY')" | tail -1)"
+check "driver logs today's fuel" "INSERT 0 1" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, coaster_id, expense_date, kind, amount_pkr, receipt_path) values ('$D1', '$D1', '$C1', '$TODAY', 'fuel', 8000, '$D1/r1.jpg')" | tail -1)"
+fails "driver can't log for another driver" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, expense_date, kind, amount_pkr) values ('$D2', '$D1', '$TODAY', 'fuel', 100)")"
+fails "driver can't log an 'other' expense" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, expense_date, kind, amount_pkr) values ('$D1', '$D1', '$TODAY', 'other', 100)")"
+fails "driver can't backdate past a week" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, expense_date, kind, amount_pkr) values ('$D1', '$D1', '$TODAY'::date - 8, 'fuel', 100)")"
+fails "driver can't point at someone else's receipt" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, expense_date, kind, amount_pkr, receipt_path) values ('$D1', '$D1', '$TODAY', 'fuel', 100, '$D2/x.jpg')")"
+fails "amount must be positive" "$(as $D1 "insert into vehicle_expenses (driver_id, recorded_by, expense_date, kind, amount_pkr) values ('$D1', '$D1', '$TODAY', 'fuel', 0)")"
+check "other drivers can't see it" "0" "$(as $D2 "select count(*) from vehicle_expenses" | tail -1)"
+check "students can't see it" "0" "$(as $S1 "select count(*) from vehicle_expenses" | tail -1)"
+check "admin sees it" "1" "$(as $A1 "select count(*) from vehicle_expenses" | tail -1)"
+check "driver can't change a logged expense (no rows)" "UPDATE 0" "$(as $D1 "update vehicle_expenses set amount_pkr = 1" | tail -1)"
+check "driver asks for leave" "INSERT 0 1" "$(as $D1 "insert into driver_leave_requests (driver_id, start_date, end_date, reason) values ('$D1', '$TOMORROW', '$TOMORROW'::date + 1, 'Family wedding')" | tail -1)"
+fails "can't ask for leave in the past" "$(as $D1 "insert into driver_leave_requests (driver_id, start_date, end_date) values ('$D1', '$TODAY'::date - 1, '$TODAY')")"
+fails "can't approve own leave" "$(as $D1 "insert into driver_leave_requests (driver_id, start_date, end_date, status) values ('$D1', '$TOMORROW', '$TOMORROW', 'approved')")"
+fails "end before start is refused" "$(as $D1 "insert into driver_leave_requests (driver_id, start_date, end_date) values ('$D1', '$TOMORROW'::date + 2, '$TOMORROW')")"
+check "driver can't change the decision (no rows)" "UPDATE 0" "$(as $D1 "update driver_leave_requests set status = 'approved'" | tail -1)"
+check "other drivers can't see it" "0" "$(as $D2 "select count(*) from driver_leave_requests" | tail -1)"
+check "admin approves" "UPDATE 1" "$(as $A1 "update driver_leave_requests set status = 'approved', decided_by = '$A1', decided_at = now()" | tail -1)"
 
 echo; echo "$pass passed, $fail failed"

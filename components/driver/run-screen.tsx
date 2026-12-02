@@ -1,0 +1,160 @@
+'use client';
+
+import Icon from '@/components/ui/icons';
+import type { TripLeg } from '@/lib/ops/trip-messages';
+
+export type RunStop = { id: string; name: string; place: string | null; time: string | null; tel: string | null };
+
+/** The trip itself: one student at a time, big buttons, the next few below. */
+export default function RunScreen({
+  leg,
+  total,
+  handled,
+  current,
+  upcoming,
+  onChoose,
+  onDone,
+  onAbsent,
+  onHere,
+  hereStatus,
+  canMessage,
+  busy,
+  onProblem,
+}: {
+  leg: TripLeg;
+  total: number;
+  handled: number;
+  current: RunStop;
+  upcoming: (RunStop & { n: number })[];
+  onChoose: (id: string) => void;
+  onDone: () => void;
+  onAbsent: () => void;
+  onHere: () => void;
+  hereStatus: string | null;
+  /** False until trip WhatsApps are available. */
+  canMessage: boolean;
+  busy: boolean;
+  onProblem: () => void;
+}) {
+  const morning = leg === 'morning';
+  const position = handled + 1;
+
+  return (
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-baseline gap-2">
+            <span className="ee-mono text-[30px] font-semibold leading-none">
+              {handled}/{total}
+            </span>
+            <span className="text-base text-[var(--d-muted)]">{morning ? 'done' : 'dropped off'}</span>
+          </p>
+          <div
+            role="progressbar"
+            aria-label="Trip progress"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={handled}
+            className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--d-line)]"
+          >
+            <div className="d-bar h-full rounded-full bg-[var(--d-good)]" style={{ width: `${(handled / Math.max(total, 1)) * 100}%` }} />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onProblem}
+          className="d-press flex min-h-[52px] items-center gap-1.5 rounded-2xl border-2 border-[var(--d-bad-line)] px-4 text-base font-bold text-[var(--d-bad-text)]"
+        >
+          <Icon name="alert" size={20} /> Problem
+        </button>
+      </div>
+
+      <section key={current.id} aria-label="Current student" className="d-rise flex flex-col gap-4 rounded-[28px] border-2 border-[var(--d-gold)] bg-[var(--d-card)] p-5">
+        <div className="flex items-center gap-4">
+          <span className="ee-mono d-pulse grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[var(--d-gold)] text-2xl font-semibold text-[#06080c]">
+            {position}
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-bold uppercase tracking-[0.08em] text-[var(--d-gold-text)]">
+              Now{current.time ? ` · ${current.time}` : ''}
+            </p>
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{current.name}</h1>
+          </div>
+        </div>
+        {current.place && (
+          <p className="flex items-start gap-2 text-[19px] font-semibold">
+            <Icon name="pin" size={24} className="mt-0.5 shrink-0 text-[var(--d-gold)]" />
+            {current.place}
+          </p>
+        )}
+        <div className={`grid gap-2.5 ${morning && canMessage ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {morning && canMessage && (
+            <button
+              type="button"
+              onClick={onHere}
+              disabled={Boolean(hereStatus)}
+              className="d-press flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-wa-line)] bg-[var(--d-good-soft)] px-2 text-lg font-bold text-[var(--d-wa-text)] disabled:opacity-70"
+            >
+              <Icon name="whatsapp" size={24} />
+              {hereStatus ?? "I'm here"}
+            </button>
+          )}
+          {current.tel ? (
+            <a
+              href={current.tel}
+              className="d-press flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-call-line)] bg-[rgba(96,165,250,0.1)] text-lg font-bold text-[var(--d-call-text)]"
+            >
+              <Icon name="phone" size={24} /> Call
+            </a>
+          ) : (
+            <span className="flex min-h-[60px] items-center justify-center rounded-2xl border-2 border-dashed border-[var(--d-line)] px-2 text-center text-base text-[var(--d-muted)]">
+              No number
+            </span>
+          )}
+        </div>
+      </section>
+
+      <button
+        type="button"
+        onClick={onDone}
+        disabled={busy}
+        className="d-press flex min-h-[88px] items-center justify-center gap-3 rounded-[26px] bg-[var(--d-good)] text-[26px] font-extrabold text-[var(--d-good-ink)] shadow-[0_12px_30px_rgba(74,222,128,0.25)] disabled:opacity-60"
+      >
+        <Icon name="check" size={34} strokeWidth={3} />
+        {morning ? 'PICKED UP' : 'DROPPED OFF'}
+      </button>
+      {morning && (
+        <button
+          type="button"
+          onClick={onAbsent}
+          disabled={busy}
+          className="d-press min-h-[58px] rounded-[20px] border-2 border-[var(--d-line)] text-[19px] font-bold disabled:opacity-60"
+        >
+          Not coming today
+        </button>
+      )}
+
+      {upcoming.length > 0 && (
+        <section aria-labelledby="next-title" className="mt-auto pt-2">
+          <h2 id="next-title" className="mb-1 text-sm font-bold uppercase tracking-[0.08em] text-[var(--d-muted)]">
+            Next · tap to go there first
+          </h2>
+          <ul>
+            {upcoming.map((stop) => (
+              <li key={stop.id} className="border-t border-[var(--d-line)]">
+                <button type="button" onClick={() => onChoose(stop.id)} className="d-press flex min-h-14 w-full items-center gap-3 text-left">
+                  <span className="ee-mono grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-[var(--d-line)] text-base">{stop.n}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-lg font-semibold">{stop.name}</span>
+                    {stop.place && <span className="block truncate text-sm text-[var(--d-muted)]">{stop.place}</span>}
+                  </span>
+                  {stop.time && <span className="ee-mono shrink-0 text-base text-[var(--d-muted)]">{stop.time}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -57,13 +57,22 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('link', { name: 'Open admin dashboard' }).first()).toBeVisible();
   });
 
-  test('driver sees today’s roster from the privacy-safe roster function', async ({ page }) => {
+  test('driver checks the van before the big Start button unlocks', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/driver/dashboard');
-    await expect(page.getByRole('heading', { name: 'Ayesha Khan' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Hira Malik' })).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: 'Roster marked' })).toBeVisible();
-    expect(errors).toEqual([]);
+    await expect(page.getByRole('heading', { name: 'Imran Ali' })).toBeVisible();
+    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
+    const trip = page.getByRole('region', { name: "Today's trip" });
+    await expect(trip.getByText('3 students')).toBeVisible();
+    await expect(trip.getByText('EE-12')).toBeVisible();
+    const start = page.getByRole('button', { name: 'START TRIP' });
+    await expect(start).toBeDisabled();
+    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors, horn']) {
+      await page.getByRole('button', { name: item, exact: true }).first().click();
+    }
+    await expect(page.getByRole('region', { name: 'Van check' }).getByText('Van checked')).toBeVisible();
+    await expect(start).toBeEnabled();
+    expect(errors.filter((e) => !/\/api\/driver\//.test(e))).toEqual([]);
   });
 
   test('admin morning checklist shows driver problems', async ({ page }) => {
@@ -93,14 +102,40 @@ test.describe('signed-in staff', () => {
     expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
   });
 
-  test('driver can send trip updates and report a problem', async ({ page }) => {
+  test('driver runs the morning trip one student at a time', async ({ page }) => {
     await page.goto('/driver/dashboard');
-    const trip = page.getByRole('region', { name: 'Trip status' });
-    await expect(trip).toBeVisible();
-    await trip.getByRole('button', { name: 'morning' }).click();
-    await expect(trip.getByRole('button', { name: /Left for pickups/ })).toBeVisible();
-    await trip.getByRole('button', { name: /Report a problem/ }).click();
-    await expect(trip.getByRole('radio', { name: 'Vehicle breakdown' })).toBeVisible();
+    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
+    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors, horn']) {
+      await page.getByRole('button', { name: item, exact: true }).first().click();
+    }
+    await page.getByRole('button', { name: 'START TRIP' }).click();
+
+    // Ayesha is already marked, so Bilal is first, with a call button.
+    const now = page.getByRole('region', { name: 'Current student' });
+    await expect(now.getByRole('heading', { name: 'Bilal Ahmed' })).toBeVisible();
+    await expect(now.getByRole('link', { name: 'Call' })).toHaveAttribute('href', 'tel:+923001234561');
+    await expect(page.getByRole('progressbar', { name: 'Trip progress' })).toHaveAttribute('aria-valuenow', '1');
+
+    await page.getByRole('button', { name: 'PICKED UP' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Bilal picked up' })).toBeVisible();
+    await expect(now.getByRole('heading', { name: 'Hira Malik' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Problem' }).click();
+    const sheet = page.getByRole('dialog', { name: 'What happened?' });
+    await expect(sheet.getByRole('button', { name: 'Stuck in traffic' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByRole('button', { name: 'Not coming today' }).click();
+    await expect(page.getByRole('button', { name: 'WE ARRIVED' })).toBeVisible();
+  });
+
+  test('driver can open the fuel and day-off forms', async ({ page }) => {
+    await page.goto('/driver/dashboard');
+    await page.getByRole('button', { name: 'Fuel', exact: true }).last().click();
+    await expect(page.getByRole('dialog', { name: 'Add fuel' }).getByLabel('Amount (Rs)')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Day off' }).click();
+    await expect(page.getByRole('dialog', { name: 'Ask for a day off' }).getByRole('button', { name: 'Send request' })).toBeVisible();
   });
 
   test('accounting page loads', async ({ page }) => {

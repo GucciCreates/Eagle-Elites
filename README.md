@@ -89,6 +89,16 @@ Two migrations switch on the operations features. Apply them in order, after a b
 
 Until they are applied the screens still load and say that the feature needs the database update.
 
+A third migration, `20261202000000_driver_app_v2.sql` (rollback in `supabase/rollback/`, tested in the same script), backs the new driver app:
+
+- `driver_trip_stops` also returns each student's phone number, for the Call button. It does so only for today's trips, so the "Tomorrow" list shows no numbers.
+- `vehicle_expenses`: fuel and repair costs. Drivers can add their own fuel and repair entries from the last 7 days, with an optional receipt photo in the private `expense-receipts` storage bucket. Staff see and manage all entries.
+- `driver_leave_requests`: drivers ask for days off; staff approve or decline.
+
+Without it the driver app still runs trips; Call shows "No number", and Fuel and Day off say they need the database update.
+
+The driver app shows one student at a time with big buttons: check the van, START TRIP, then PICKED UP or "Not coming today" for each stop, then WE ARRIVED. Each tick tells the next student on WhatsApp that the van is coming to them. Ticks made without signal are kept on the phone and sent later, and every tick can be undone for a few seconds. It is dark by default with a sunlight switch.
+
 What each piece does:
 
 - **Plan a Day** (admin): builds a day's trips from weekly schedules, each rider in their route's usual vehicle with its usual driver. It never replaces a trip set by hand and leaves out "not riding" days. Preview first, then publish.

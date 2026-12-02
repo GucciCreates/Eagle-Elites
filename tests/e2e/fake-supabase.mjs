@@ -55,12 +55,15 @@ const data = {
   'rpc/driver_trip_stops': students.slice(0, 3).map((s, i) => ({
     student_id: s.id, full_name: s.full_name, institution: s.institution, cnic_last4: s.cnic_last4,
     pickup_point: ['B-17 MultiGardens', 'Saddar', null][i], morning_time: ['07:10:00', '07:25:00', null][i], evening_time: '16:30:00',
+    phone: s.phone,
   })),
   trip_events: [{
     id: 'e1', driver_id: 'u1', trip_date: today, leg: 'morning', kind: 'problem', problem_type: 'traffic',
     note: 'Stuck near Golra Mor', created_at: `${today}T02:10:00Z`, resolved_at: null, riders_notified: 2,
   }],
   vehicle_checks: [],
+  vehicle_expenses: [],
+  driver_leave_requests: [],
   holidays: [{ id: 'h1', date: '2026-12-25', reason: 'Quaid-e-Azam Day' }],
   notifications: [{ id: 'n1', title: 'Winter timings', message: 'Pickups move 15 minutes later.', created_at: '2026-11-25T09:00:00Z' }],
 };
