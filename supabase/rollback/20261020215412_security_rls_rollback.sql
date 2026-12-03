@@ -1,4 +1,4 @@
--- Rollback for 20261021000000_security_rls.sql
+-- Rollback for 20261020215412_security_rls.sql
 -- Restores the previous (insecure) policies and removes the guard triggers.
 BEGIN;
 
