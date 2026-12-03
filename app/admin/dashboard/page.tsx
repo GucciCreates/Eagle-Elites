@@ -33,12 +33,20 @@ const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading
 const MorningChecklist = dynamic(() => import('@/components/admin/morning-checklist'), { loading: () => <SectionLoading /> });
 const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
+const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
+const NeedsYou = dynamic(() => import('@/components/admin/needs-you'), { loading: () => <SectionLoading /> });
+const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading /> });
+const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading /> });
+const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading /> });
+const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
+const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
+const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading /> });
 
 type StaffRole = 'owner' | 'operations' | 'accounts';
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
-  operations: ['fees', 'pricing'],
+  operations: ['fees', 'pricing', 'receipts', 'clean-month'],
   accounts: ['staff'],
 };
 
@@ -134,13 +142,14 @@ type DailyAssignment = { id: string; student_id: string; assignment_date: string
 type WeeklyPlanRow = { student_id: string; week_start: string; day_of_week: string; profiles?: { full_name: string; route_id: string | null; routes?: { name: string } | null } | null; pickup_points?: { name: string } | null };
 type FeePayment = { student_id: string; fee_month: string; amount: number; recorded_at: string };
 
+/** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
 const ADMIN_NAV_GROUPS = [
-  { key: 'workspace', label: 'Workspace', tabs: ['overview', 'activity', 'staff'] },
-  { key: 'people', label: 'People', tabs: ['students', 'applications', 'drivers', 'messages'] },
-  { key: 'operations', label: 'Operations', tabs: ['plan', 'schedule', 'assignments', 'departures', 'attendance', 'vehicles', 'holidays', 'times'] },
-  { key: 'finance', label: 'Finance', tabs: ['fees', 'pricing', 'settings'] },
-  { key: 'communications', label: 'Communications', tabs: ['announcements', 'whatsapp'] },
-] as const;
+  { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'activity'] },
+  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'messages', 'punctuality', 'drivers', 'performance'] },
+  { key: 'trips', label: 'Trips', icon: 'van', tabs: ['plan', 'assignments', 'attendance', 'departures', 'schedule', 'leave', 'holidays'] },
+  { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'clean-month', 'pricing'] },
+  { key: 'setup', label: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'vehicles', 'announcements', 'whatsapp', 'staff'] },
+] as const satisfies readonly { key: string; label: string; icon: IconName; tabs: readonly string[] }[];
 
 const ADMIN_TAB_GROUP = Object.fromEntries(
   ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key])),
@@ -164,7 +173,7 @@ export default function AdminDashboard() {
   const [departureStatusError, setDepartureStatusError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const attendanceTabOpen = activeTab === 'attendance';
-  const [activeNavGroup, setActiveNavGroup] = useState('workspace');
+  const [activeNavGroup, setActiveNavGroup] = useState('today');
   const [messageFilter, setMessageFilter] = useState<'open' | 'resolved' | 'all' | 'unread'>('open');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
@@ -298,7 +307,7 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const changeTab = (tab: string) => {
-    setActiveNavGroup(ADMIN_TAB_GROUP[tab] ?? 'workspace');
+    setActiveNavGroup(ADMIN_TAB_GROUP[tab] ?? 'today');
     startTabTransition(() => setActiveTab(tab));
   };
 
@@ -1097,7 +1106,13 @@ export default function AdminDashboard() {
   const unassignedActiveStudents = students.filter((student) => student.status === 'active' && !student.route_id).length;
 
   const allTabs = [
-    { key: 'overview', icon: 'chart' as IconName, title: 'Overview' },
+    { key: 'overview', icon: 'home' as IconName, title: 'Today' },
+    { key: 'punctuality', icon: 'flag' as IconName, title: 'Punctuality' },
+    { key: 'performance', icon: 'star' as IconName, title: 'Driver Ratings' },
+    { key: 'leave', icon: 'calendar' as IconName, title: 'Driver Leave' },
+    { key: 'receipts', icon: 'receipt' as IconName, title: 'Receipts' },
+    { key: 'expenses', icon: 'fuel' as IconName, title: 'Expenses' },
+    { key: 'clean-month', icon: 'gift' as IconName, title: 'Clean Month' },
     { key: 'plan', icon: 'calendar' as IconName, title: 'Plan a Day' },
     { key: 'staff', icon: 'shield' as IconName, title: 'Staff Roles' },
     { key: 'schedule', icon: 'calendar' as IconName, title: 'Weekly Schedule' },
@@ -1149,12 +1164,16 @@ export default function AdminDashboard() {
     settings: 1,
   }[key] ?? 0);
   const navGroupAttention = (groupKey: string) => ({
-    workspace: 0,
+    today: 0,
     people: applications.length + unreadMessages,
-    operations: Math.max(0, students.filter((student) => student.status === 'active').length - selectedDepartureIds.length) + attendanceRows.filter((row) => row.attendance_status === null).length,
-    finance: unpaidCount,
-    communications: 0,
+    trips: Math.max(0, students.filter((student) => student.status === 'active').length - selectedDepartureIds.length) + attendanceRows.filter((row) => row.attendance_status === null).length,
+    money: staffRole === 'operations' ? 0 : unpaidCount,
+    setup: 0,
   }[groupKey] ?? 0);
+  /** The tabs this staff member sees in a section, in the section's own order. */
+  const tabsOf = (groupKey: string) =>
+    (ADMIN_NAV_GROUPS.find((group) => group.key === groupKey)?.tabs ?? []).flatMap((key) => tabs.filter((tab) => tab.key === key));
+  const firstTabOf = (groupKey: string) => tabsOf(groupKey)[0]?.key ?? 'overview';
 
   if (loading) {
     return <BrandLoader label="Loading admin panel" />;
@@ -1194,7 +1213,7 @@ export default function AdminDashboard() {
         </div>
       </nav>
 
-      <main className="mx-auto max-w-[90rem] px-4 py-6 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:px-8">
+      <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-6 sm:px-6 lg:grid lg:pb-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:px-8">
         <aside aria-label="Admin sections" className="hidden lg:block">
           <div className="sticky top-24 max-h-[calc(100vh-7rem)] space-y-5 overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-900/70 p-3">
             {ADMIN_NAV_GROUPS.map((group) => {
@@ -1202,11 +1221,14 @@ export default function AdminDashboard() {
               return (
                 <div key={group.key}>
                   <p className="flex items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    {group.label}
+                    <span className="flex items-center gap-1.5">
+                      <Icon name={group.icon} size={13} />
+                      {group.label}
+                    </span>
                     {attention > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-white">{attention > 99 ? '99+' : attention}</span>}
                   </p>
                   <ul className="space-y-0.5">
-                    {tabs.filter((tab) => ADMIN_TAB_GROUP[tab.key] === group.key).map((tab) => {
+                    {tabsOf(group.key).map((tab) => {
                       const active = activeTab === tab.key;
                       const badge = tabBadge(tab.key);
                       const urgent = ['applications', 'fees', 'messages'].includes(tab.key) && badge > 0;
@@ -1234,22 +1256,13 @@ export default function AdminDashboard() {
         </aside>
 
         <div className="min-w-0">
-        <div className="mb-6 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-2 shadow-[0_16px_38px_rgba(0,0,0,0.18)] lg:hidden">
-          <nav aria-label="Admin workspaces" className="flex gap-1 overflow-x-auto border-b border-zinc-800 pb-2">
-            {ADMIN_NAV_GROUPS.map((group) => {
-              const selected = activeNavGroup === group.key;
-              const attention = navGroupAttention(group.key);
-              return <button key={group.key} type="button" aria-pressed={selected} onClick={() => changeTab(group.tabs[0])} className={`flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition ${selected ? 'bg-[#e8bb40] text-black shadow-[0_8px_20px_rgba(232,187,64,0.16)]' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}>
-                {group.label}
-                {attention > 0 && <span className={`inline-flex min-w-5 justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ${selected ? 'bg-black/75' : 'bg-red-500'}`}>{attention > 99 ? '99+' : attention}</span>}
-              </button>;
-            })}
-          </nav>
-          <nav aria-label={`${activeNavGroup} sections`} className="flex gap-2 overflow-x-auto pt-2">
-            {tabs.filter((tab) => ADMIN_TAB_GROUP[tab.key] === activeNavGroup).map((tab) => (
-              <button key={tab.key} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => changeTab(tab.key)} className={`flex min-h-9 shrink-0 items-center rounded-lg px-3 text-xs font-medium transition ${activeTab === tab.key ? 'bg-white/[0.1] text-white ring-1 ring-white/10' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}>
+        <div className="-mx-4 mb-5 px-4 lg:hidden">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">{ADMIN_NAV_GROUPS.find((group) => group.key === activeNavGroup)?.label}</p>
+          <nav aria-label={`${activeNavGroup} sections`} className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+            {tabsOf(activeNavGroup).map((tab) => (
+              <button key={tab.key} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => changeTab(tab.key)} className={`flex min-h-10 shrink-0 items-center rounded-xl border px-3 text-xs font-medium transition ${activeTab === tab.key ? 'border-yellow-400/40 bg-yellow-400/[0.12] text-yellow-100' : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'}`}>
                 <Icon name={tab.icon} size={15} className="mr-1.5" />{tab.title}
-                <span aria-label={`${tabBadge(tab.key)} ${tab.title.toLowerCase()}`} className={`ml-2 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none text-white ${['applications', 'fees', 'messages'].includes(tab.key) && tabBadge(tab.key) > 0 ? 'bg-red-500' : 'bg-zinc-700'}`}>{tabBadge(tab.key) > 99 ? '99+' : tabBadge(tab.key)}</span>
+                {['applications', 'fees', 'messages'].includes(tab.key) && tabBadge(tab.key) > 0 && <span aria-label={`${tabBadge(tab.key)} waiting`} className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{tabBadge(tab.key) > 99 ? '99+' : tabBadge(tab.key)}</span>}
               </button>
             ))}
           </nav>
@@ -1279,15 +1292,25 @@ export default function AdminDashboard() {
         {activeTab === 'whatsapp' && <WhatsAppTab />}
         {activeTab === 'settings' && (
           <div className="space-y-6">
-            <OperationsSettingsCard canEdit={staffRole !== 'accounts'} />
+            <OperationsSettingsCard canEdit={staffRole !== 'accounts'} canEditDiscount={staffRole === 'owner'} />
+            {staffRole === 'owner' && <DailySummaryCard />}
             {staffRole !== 'operations' && <PaymentSettingsTab />}
           </div>
         )}
+        {activeTab === 'punctuality' && <PunctualityTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'performance' && <DriverPerformanceTab />}
+        {activeTab === 'leave' && <LeaveTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'receipts' && staffRole !== 'operations' && (
+          <ReceiptsTab onPaid={(id) => setStudents((list) => list.map((student) => (student.id === id ? { ...student, fee_status: 'paid' } : student)))} />
+        )}
+        {activeTab === 'expenses' && <ExpensesTab canEdit />}
+        {activeTab === 'clean-month' && staffRole !== 'operations' && <CleanMonthTab />}
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
 
         {activeTab === 'overview' && (
           <div className="space-y-6">
+            <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} onOpenTab={changeTab} />
             <MorningChecklist supabase={supabase} students={students} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />
             <div className="ee-stagger grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
               {[
@@ -1341,7 +1364,7 @@ export default function AdminDashboard() {
               ))}
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+            <div className="grid gap-4">
               <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5">
                 <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                   <div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-yellow-300">Daily control center</p><h2 className="mt-1 text-lg font-semibold text-white">Operations snapshot</h2></div>
@@ -1353,17 +1376,6 @@ export default function AdminDashboard() {
                   <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Seats awaiting confirmation</p><p className={`mt-2 text-2xl font-bold ${awaitingSeatConfirmations ? 'text-amber-200' : 'text-emerald-300'}`}>{awaitingSeatConfirmations}</p><p className="mt-1 text-xs text-zinc-500">From today&apos;s assignments</p></div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => changeTab('departures')} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-yellow-300">Review departures <span aria-hidden="true">→</span></button><button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Manage vehicle assignments</button></div>
-              </section>
-              <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5">
-                <div className="mb-4"><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">Needs attention</p><h2 className="mt-1 text-lg font-semibold text-white">Priority queue</h2></div>
-                <div className="space-y-2">
-                  {[
-                    { label: 'Applications to review', value: applications.length, tab: 'applications', tone: 'text-amber-200' },
-                    { label: 'Unpaid fee records', value: unpaidCount, tab: 'fees', tone: 'text-red-300' },
-                    { label: 'Unread help messages', value: unreadMessages, tab: 'messages', tone: 'text-sky-200' },
-                    { label: 'Urgent open messages', value: urgentMessages, tab: 'messages', tone: 'text-red-300' },
-                  ].map((item) => <button key={item.label} type="button" onClick={() => changeTab(item.tab)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 px-3.5 py-3 text-left transition hover:border-zinc-600 hover:bg-zinc-950"><span className="text-sm text-zinc-300">{item.label}</span><span className={`inline-flex items-center gap-2 text-sm font-semibold ${item.tone}`}>{item.value}<span aria-hidden="true" className="text-zinc-600">→</span></span></button>)}
-                </div>
               </section>
             </div>
 
@@ -2775,6 +2787,32 @@ export default function AdminDashboard() {
         </div>
         </div>
       </main>
+
+      <nav aria-label="Admin sections" className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#0b0f14]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        <ul className="mx-auto grid max-w-lg grid-cols-5">
+          {ADMIN_NAV_GROUPS.map((group) => {
+            const selected = activeNavGroup === group.key;
+            const attention = navGroupAttention(group.key);
+            return (
+              <li key={group.key}>
+                <button
+                  type="button"
+                  aria-current={selected ? 'page' : undefined}
+                  onClick={() => changeTab(firstTabOf(group.key))}
+                  className={`relative flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${selected ? 'text-yellow-300' : 'text-zinc-500 hover:text-zinc-200'}`}
+                >
+                  {selected && <span aria-hidden="true" className="ee-pop absolute top-0 h-0.5 w-8 rounded-full bg-yellow-400" />}
+                  <span className="relative">
+                    <Icon name={group.icon} size={22} />
+                    {attention > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[9px] font-bold leading-4 text-white">{attention > 99 ? '99+' : attention}</span>}
+                  </span>
+                  {group.label}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
     </div>
   );
 }

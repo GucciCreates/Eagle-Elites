@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Icon from '@/components/ui/icons';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 
@@ -17,6 +18,8 @@ export default function RunScreen({
   onAbsent,
   onHere,
   hereStatus,
+  arrivedAt,
+  waitMinutes,
   canMessage,
   busy,
   onProblem,
@@ -31,6 +34,9 @@ export default function RunScreen({
   onAbsent: () => void;
   onHere: () => void;
   hereStatus: string | null;
+  /** When the driver tapped "I'm here" at this stop (starts the wait timer). */
+  arrivedAt: string | null;
+  waitMinutes: number;
   /** False until trip WhatsApps are available. */
   canMessage: boolean;
   busy: boolean;
@@ -38,6 +44,8 @@ export default function RunScreen({
 }) {
   const morning = leg === 'morning';
   const position = handled + 1;
+  const left = useWaitLeft(morning ? arrivedAt : null, waitMinutes);
+  const waited = left === 0;
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -87,18 +95,28 @@ export default function RunScreen({
             {current.place}
           </p>
         )}
-        <div className={`grid gap-2.5 ${morning && canMessage ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {morning && canMessage && (
-            <button
-              type="button"
-              onClick={onHere}
-              disabled={Boolean(hereStatus)}
-              className="d-press flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-wa-line)] bg-[var(--d-good-soft)] px-2 text-lg font-bold text-[var(--d-wa-text)] disabled:opacity-70"
-            >
-              <Icon name="whatsapp" size={24} />
-              {hereStatus ?? "I'm here"}
-            </button>
-          )}
+        <div className={`grid gap-2.5 ${morning ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          {morning &&
+            (left === null ? (
+              <button
+                type="button"
+                onClick={onHere}
+                className="d-press flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-wa-line)] bg-[var(--d-good-soft)] px-2 text-lg font-bold text-[var(--d-wa-text)]"
+              >
+                <Icon name={canMessage ? 'whatsapp' : 'pin'} size={24} />
+                I&apos;m here
+              </button>
+            ) : (
+              <div
+                role="timer"
+                aria-live="off"
+                aria-label={waited ? `Waited ${waitMinutes} minutes` : `Waiting, ${clock(left)} left`}
+                className={`flex min-h-[60px] flex-col items-center justify-center rounded-2xl border-2 px-2 text-center ${waited ? 'border-[var(--d-bad-line)] text-[var(--d-bad-text)]' : 'border-[var(--d-wa-line)] text-[var(--d-wa-text)]'}`}
+              >
+                <span className="ee-mono text-[22px] font-semibold leading-none">{waited ? `${waitMinutes}:00` : clock(left)}</span>
+                <span className="mt-1 text-xs font-bold">{waited ? 'Waited · you can go' : hereStatus && hereStatus !== 'Waiting' ? hereStatus : 'Waiting'}</span>
+              </div>
+            ))}
           {current.tel ? (
             <a
               href={current.tel}
@@ -128,9 +146,9 @@ export default function RunScreen({
           type="button"
           onClick={onAbsent}
           disabled={busy}
-          className="d-press min-h-[58px] rounded-[20px] border-2 border-[var(--d-line)] text-[19px] font-bold disabled:opacity-60"
+          className={`d-press min-h-[58px] rounded-[20px] border-2 text-[19px] font-bold disabled:opacity-60 ${waited ? 'border-[var(--d-bad-line)] text-[var(--d-bad-text)]' : 'border-[var(--d-line)]'}`}
         >
-          Not coming today
+          {waited ? 'Not here · leave now' : 'Not coming today'}
         </button>
       )}
 
@@ -157,4 +175,21 @@ export default function RunScreen({
       )}
     </div>
   );
+}
+
+/** Seconds left of the wait at this stop: null before "I'm here", 0 once over. */
+function useWaitLeft(arrivedAt: string | null, minutes: number) {
+  const [now, setNow] = useState(() => Date.now());
+  const end = arrivedAt ? Date.parse(arrivedAt) + minutes * 60_000 : null;
+  useEffect(() => {
+    if (end === null) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [end]);
+  if (end === null || Number.isNaN(end)) return null;
+  return Math.max(0, Math.ceil((end - now) / 1000));
+}
+
+function clock(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }

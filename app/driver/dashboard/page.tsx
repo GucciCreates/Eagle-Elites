@@ -32,9 +32,10 @@ import {
   type Rider,
 } from '@/lib/driver/trip-flow';
 import { CONTACTS } from '@/lib/brand';
+import { fetchOperationsSettings } from '@/lib/settings/operations';
 
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
-type Trip = { student_id: string; coaster_id: string | null; attendance_status: Attendance; coasters: { coaster_number: string } | { coaster_number: string }[] | null };
+type Trip = { student_id: string; coaster_id: string | null; attendance_status: Attendance; driver_arrived_at?: string | null; coasters: { coaster_number: string } | { coaster_number: string }[] | null };
 type Stop = { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null; phone?: string | null };
 type TripEvent = { leg: TripLeg; kind: string };
 type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | null;
@@ -76,6 +77,9 @@ export default function DriverDashboard() {
   const [order, setOrder] = useState<string[]>([]);
   const [events, setEvents] = useState<TripEvent[]>([]);
   const [messaging, setMessaging] = useState(true);
+  /** False until the database has pickup times (admin app v2 update). */
+  const [arrivals, setArrivals] = useState(true);
+  const [waitMinutes, setWaitMinutes] = useState(3);
   const [check, setCheck] = useState<VehicleCheck | null>(null);
   const [checkReady, setCheckReady] = useState(true);
   const [queued, setQueued] = useState(0);
@@ -113,11 +117,13 @@ export default function DriverDashboard() {
 
   const loadTrips = useCallback(async (driverId: string) => {
     setError('');
-    const { data, error: tripsError } = await supabase
-      .from('daily_assignments')
-      .select('student_id, coaster_id, attendance_status, coasters(coaster_number)')
-      .eq('driver_id', driverId)
-      .eq('assignment_date', today);
+    const query = (columns: string) =>
+      supabase.from('daily_assignments').select(columns).eq('driver_id', driverId).eq('assignment_date', today);
+    let { data, error: tripsError } = await query('student_id, coaster_id, attendance_status, driver_arrived_at, coasters(coaster_number)');
+    if (tripsError && missing(tripsError.message)) {
+      setArrivals(false);
+      ({ data, error: tripsError } = await query('student_id, coaster_id, attendance_status, coasters(coaster_number)'));
+    }
     if (tripsError) {
       setError(isOfflineError(tripsError.message) ? 'No signal. Pull down to try again when you have signal.' : 'Could not load your trip. Call the office.');
       return;
@@ -154,14 +160,15 @@ export default function DriverDashboard() {
   const sendMark = useCallback(async (driverId: string, mark: QueuedMark) => {
     const { error: updateError } = await supabase
       .from('daily_assignments')
-      .update({ attendance_status: mark.status })
+      // The tap's own time, so a tick sent later still counts when it happened.
+      .update(arrivals ? { attendance_status: mark.status, picked_up_at: mark.status === 'present' ? new Date(mark.at).toISOString() : null } : { attendance_status: mark.status })
       .eq('student_id', mark.student_id)
       .eq('driver_id', driverId)
       .eq('assignment_date', mark.date);
     if (updateError && isOfflineError(updateError.message)) return false;
     if (updateError) setError('A tick did not save. Please call the office.');
     return true;
-  }, [supabase]);
+  }, [arrivals, supabase]);
 
   const flush = useCallback(async (driverId: string) => {
     const pending = readQueue();
@@ -197,6 +204,9 @@ export default function DriverDashboard() {
       }
       setFlags(localFlags);
       await Promise.all([
+        fetchOperationsSettings(supabase).then((settings) => {
+          if (settings) setWaitMinutes(settings.wait_minutes);
+        }),
         loadTrips(row.id),
         loadEvents(row.id),
         supabase
@@ -361,9 +371,25 @@ export default function DriverDashboard() {
     if (result && !result.ok) say('warn', 'Trip finished on this phone. The office was not told yet.');
   };
 
+  /** "I'm here": starts the wait timer, saves the time, and tells the student. */
   const sayHere = async () => {
-    if (!current) return;
+    if (!current || !driver) return;
     const id = current.id;
+    const at = new Date().toISOString();
+    setTrips((rows) => rows.map((trip) => (trip.student_id === id && !trip.driver_arrived_at ? { ...trip, driver_arrived_at: at } : trip)));
+    if (arrivals) {
+      void supabase
+        .from('daily_assignments')
+        .update({ driver_arrived_at: at })
+        .eq('student_id', id)
+        .eq('driver_id', driver.id)
+        .eq('assignment_date', today)
+        .is('driver_arrived_at', null);
+    }
+    if (!messaging) {
+      setHere((value) => ({ ...value, [id]: 'Waiting' }));
+      return;
+    }
     setHere((value) => ({ ...value, [id]: 'Sending…' }));
     const result = await driverApi('/api/driver/notify-student', { studentId: id, leg, kind: 'here' });
     const text = result.ok ? (result.sent ? 'Told ✓' : result.reason ?? 'Not sent') : 'Not sent';
@@ -508,6 +534,8 @@ export default function DriverDashboard() {
               onAbsent={() => void absent()}
               onHere={() => void sayHere()}
               hereStatus={here[current.id] ?? null}
+              arrivedAt={trips.find((trip) => trip.student_id === current.id)?.driver_arrived_at ?? null}
+              waitMinutes={waitMinutes}
               canMessage={messaging}
               busy={busy}
               onProblem={() => setSheet('problem')}

@@ -62,8 +62,27 @@ const data = {
     note: 'Stuck near Golra Mor', created_at: `${today}T02:10:00Z`, resolved_at: null, riders_notified: 2,
   }],
   vehicle_checks: [],
-  vehicle_expenses: [],
-  driver_leave_requests: [],
+  vehicle_expenses: [
+    { id: 'x1', expense_date: today, kind: 'fuel', amount_pkr: 18500, litres: 65, odometer_km: 182340, note: null, receipt_path: null, coaster_id: 'c1', driver_id: 'u1', coasters: { coaster_number: 'EE-12' }, drivers: { full_name: 'Imran Ali' } },
+    { id: 'x2', expense_date: today, kind: 'repair', amount_pkr: 4200, litres: null, odometer_km: null, note: 'Wiper blades', receipt_path: null, coaster_id: 'c1', driver_id: null, coasters: { coaster_number: 'EE-12' }, drivers: null },
+  ],
+  driver_leave_requests: [
+    { id: 'l1', driver_id: 'u1', start_date: '2026-12-20', end_date: '2026-12-21', reason: 'Family wedding', status: 'pending', created_at: '2026-12-01T08:00:00Z', drivers: { full_name: 'Imran Ali', phone: '03001112223' } },
+  ],
+  fee_receipts: [
+    { id: 'f1', student_id: 's2', fee_month: `${today.slice(0, 7)}-01`, amount_pkr: 8000, transaction_id: 'TX-0000-TEST', proof_path: null, status: 'pending', review_note: null, created_at: `${today}T05:00:00Z`, profiles: { full_name: 'Bilal Ahmed', fee_status: 'unpaid', routes: { name: 'Rawalpindi → H-11 / NUST', price: 8000 } } },
+  ],
+  student_strikes: [
+    { id: 'k1', student_id: 's2', strike_date: today, kind: 'no_show', points: 1, note: null, auto: true, status: 'appealed', appeal_reason: 'I told the driver on the phone', decision_note: null, created_at: `${today}T03:00:00Z`, profiles: { full_name: 'Bilal Ahmed', phone: '03001234561' } },
+    { id: 'k2', student_id: 's3', strike_date: today, kind: 'kept_waiting', points: 0.5, note: 'Van waited 6 min', auto: true, status: 'active', appeal_reason: null, decision_note: null, created_at: `${today}T03:00:00Z`, profiles: { full_name: 'Hira Malik', phone: '03001234562' } },
+  ],
+  ride_ratings: [
+    { driver_id: 'u1', trip_date: today, stars: 4, issues: ['late'], note: 'A few minutes late' },
+    { driver_id: 'u1', trip_date: today, stars: 5, issues: [], note: null },
+  ],
+  seat_pauses: [],
+  fee_payments: [],
+  admin_private_settings: [{ key: 'daily_summary', value: { enabled: false, phone: '' } }],
   holidays: [{ id: 'h1', date: '2026-12-25', reason: 'Quaid-e-Azam Day' }],
   notifications: [{ id: 'n1', title: 'Winter timings', message: 'Pickups move 15 minutes later.', created_at: '2026-11-25T09:00:00Z' }],
 };
@@ -81,6 +100,7 @@ http
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
     res.setHeader('Access-Control-Allow-Methods', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range');
     if (req.method === 'OPTIONS') return res.end();
     if (req.url.startsWith('/auth/v1/user')) return res.end(JSON.stringify(user));
     if (req.url.startsWith('/auth/v1/logout')) {
@@ -96,7 +116,15 @@ http
     // Honour ?id=eq.<id> so "my own row" lookups return one row, like PostgREST.
     const idFilter = new URL(req.url, 'http://x').searchParams.get('id');
     if (idFilter?.startsWith('eq.')) rows = rows.filter((row) => String(row.id) === idFilter.slice(3));
-    if (req.method === 'HEAD') return res.end();
+    if (req.method === 'HEAD') {
+      // Count requests (select(..., { count: 'exact', head: true })): honour
+      // simple eq filters and answer with a Content-Range total like PostgREST.
+      for (const [key, value] of new URL(req.url, 'http://x').searchParams) {
+        if (value.startsWith('eq.') && rows.some((row) => key in row)) rows = rows.filter((row) => String(row[key]) === value.slice(3));
+      }
+      res.setHeader('Content-Range', rows.length ? `0-${rows.length - 1}/${rows.length}` : '*/0');
+      return res.end();
+    }
     if (String(req.headers.accept || '').includes('vnd.pgrst.object')) {
       if (!rows.length) {
         res.statusCode = 406;

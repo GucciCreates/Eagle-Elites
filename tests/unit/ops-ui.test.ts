@@ -58,8 +58,10 @@ describe('morning checklist', () => {
 
 describe('operations settings', () => {
   it('falls back to defaults for bad values', () => {
-    expect(parseOperationsSettings({ skip_cutoff: '25:00', auto_plan: 'yes' })).toEqual({ skip_cutoff: '21:00', auto_plan: true, trip_whatsapp: true });
-    expect(parseOperationsSettings({ skip_cutoff: '20:30', auto_plan: false, trip_whatsapp: false })).toEqual({ skip_cutoff: '20:30', auto_plan: false, trip_whatsapp: false });
+    expect(parseOperationsSettings({ skip_cutoff: '25:00', auto_plan: 'yes' })).toEqual({ skip_cutoff: '21:00', auto_plan: true, trip_whatsapp: true, wait_minutes: 3, fee_due_day: 2, clean_month_discount_pkr: null });
+    expect(parseOperationsSettings({ skip_cutoff: '20:30', auto_plan: false, trip_whatsapp: false })).toEqual({ skip_cutoff: '20:30', auto_plan: false, trip_whatsapp: false, wait_minutes: 3, fee_due_day: 2, clean_month_discount_pkr: null });
+    expect(parseOperationsSettings({ wait_minutes: 5, fee_due_day: 1, clean_month_discount_pkr: 300 })).toMatchObject({ wait_minutes: 5, fee_due_day: 1, clean_month_discount_pkr: 300 });
+    expect(parseOperationsSettings({ wait_minutes: 0, fee_due_day: 31, clean_month_discount_pkr: -5 })).toMatchObject({ wait_minutes: 3, fee_due_day: 2, clean_month_discount_pkr: null });
   });
 
   it('formats a clock time', () => {

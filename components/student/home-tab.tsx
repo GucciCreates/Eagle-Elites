@@ -54,6 +54,7 @@ export default function HomeTab({
   rating,
   slots,
   nextHoliday,
+  onCantMakeIt,
 }: {
   name: string;
   dateLabel: string;
@@ -71,6 +72,8 @@ export default function HomeTab({
   rating: { leg: TripLeg; onSubmit: (stars: number, issues: RideIssue[], note: string) => Promise<boolean> } | null;
   slots: ReactNode;
   nextHoliday: { date: string; reason: string } | null;
+  /** "Can't make it?" (after the cutoff, or today before pickup); null to hide. */
+  onCantMakeIt: (() => void) | null;
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
@@ -119,16 +122,26 @@ export default function HomeTab({
         ) : null}
 
         <div className="st-rise-3 grid grid-cols-2 gap-3">
-          <QuickAction
-            icon="calendar"
-            label={tomorrow.skip?.skipped ? 'Riding tomorrow? Undo' : 'Not riding tomorrow'}
-            active={Boolean(tomorrow.skip?.skipped)}
-            disabled={!tomorrow.skip || tomorrow.skip.locked}
-            hint={tomorrow.skip?.locked ? 'Closed for tomorrow' : undefined}
-            onClick={onToggleTomorrow}
-          />
+          {tomorrow.skip?.locked && !tomorrow.skip.skipped && onCantMakeIt ? (
+            <QuickAction icon="alert" label="Can't make it?" hint="2 free a month" onClick={onCantMakeIt} />
+          ) : (
+            <QuickAction
+              icon="calendar"
+              label={tomorrow.skip?.skipped ? 'Riding tomorrow? Undo' : 'Not riding tomorrow'}
+              active={Boolean(tomorrow.skip?.skipped)}
+              disabled={!tomorrow.skip || tomorrow.skip.locked}
+              hint={tomorrow.skip?.locked ? 'Closed for tomorrow' : undefined}
+              onClick={onToggleTomorrow}
+            />
+          )}
           <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} onClick={onChangeTime} />
         </div>
+
+        {onCantMakeIt && !tomorrow.skip?.locked && (
+          <button type="button" onClick={onCantMakeIt} className="st-rise-3 -mt-1 self-start text-sm font-semibold text-[var(--st-gold-text)] underline-offset-4 hover:underline">
+            Can&apos;t make it today? Tell the van
+          </button>
+        )}
 
         {slots}
       </div>

@@ -134,9 +134,33 @@ Students receive messages only when opted in. Configure and get Meta approval fo
 
 Configure `WHATSAPP_TEMPLATE_LANG` and the optional `WHATSAPP_TEMPLATE_*` overrides if your approved names or language differ. Attempts are recorded in the `whatsapp_messages` table; missing WhatsApp configuration causes notification attempts to be skipped.
 
+## Admin app and punctuality rules
+
+The admin dashboard has five sections: **Today** (a "Needs you" inbox and the
+morning checklist), **People** (students, applications, messages, punctuality,
+drivers, driver ratings), **Trips** (plan, assignments, attendance, departures,
+schedule, driver leave, holidays), **Money** (fees, payment receipts, expenses,
+clean month, pricing) and **Setup**. Phones get a bottom bar; desktops a sidebar.
+Operations staff don't see receipts, the clean-month list, fees or pricing.
+
+Punctuality (migration `20261204000000_admin_app_v2.sql`):
+
+- The van waits `wait_minutes` (default 3) after the driver taps "I'm here".
+- Strikes count over a rolling 30 days: not at the stop 1, kept the van waiting ½,
+  cancelled after the cutoff ½ (two free emergency cancels a month, reason needed),
+  missed return van ½ (added by the office). Two clean weeks take one off.
+  No strike when the van was more than 5 minutes late.
+- Students appeal once from the app; the office forgives or keeps it.
+- Ladder: 1 friendly WhatsApp, 2 warning, 3 no clean-month reward, 5 a week's pause and
+  an office call. Three no-shows in a row pause the seat automatically.
+- Messages go to students only, never parents. Strikes are private.
+- Clean month = under 3 strikes in that month and the month's fee paid by `fee_due_day` (default 2).
+  The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
+  applied by hand.
+
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT). Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
 
 ## Tests
 

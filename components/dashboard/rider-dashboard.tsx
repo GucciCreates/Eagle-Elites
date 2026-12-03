@@ -17,6 +17,7 @@ import WeekTab from "@/components/student/week-tab";
 import PayTab, { type FeeReceipt } from "@/components/student/pay-tab";
 import MeTab from "@/components/student/me-tab";
 import DepartureSlots from "@/components/student/departure-slots";
+import { CantMakeItSheet } from "@/components/student/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
 import { getPostLoginPath } from "@/lib/auth/post-login-path";
 import {
@@ -202,6 +203,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
+  const [cantOpen, setCantOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [seenAt, setSeenAt] = useState("");
   const [toast, setToast] = useState<StudentToast | null>(null);
@@ -583,6 +585,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       })
     : null;
 
+  // "Can't make it today?" until the van reaches the student (mornings only).
+  const canCancelToday = Boolean(
+    assignment && !assignment.attendance_status && now < "12:00",
+  );
+
   const holidayToday = holidayOn(today);
   const tripNote = ride
     ? null
@@ -808,6 +815,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     />
                   ) : null
                 }
+                onCantMakeIt={
+                  canCancelToday || tomorrowInfo.skip?.locked
+                    ? () => setCantOpen(true)
+                    : null
+                }
                 nextHoliday={
                   nextHoliday
                     ? {
@@ -870,11 +882,30 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   (todayRow ?? nextWeek[0] ?? thisWeek[0])?.pickup_points
                     ?.name ?? null
                 }
+                waitMinutes={daysOff.waitMinutes}
                 onLogout={() => void logout()}
                 say={say}
               />
             )}
           </main>
+          {cantOpen && (
+            <CantMakeItSheet
+              supabase={supabase}
+              demo={demo}
+              cutoff={daysOff.cutoff}
+              hasRideToday={canCancelToday}
+              onClose={() => setCantOpen(false)}
+              onDone={(date, free) => {
+                setCantOpen(false);
+                if (date === today && assignment)
+                  setAssignment({ ...assignment, attendance_status: "absent" });
+                say(
+                  "warn",
+                  `${date === today ? "Today" : "Tomorrow"}: not riding. ${free ? "Free emergency cancel used." : "½ strike added."}`,
+                );
+              }}
+            />
+          )}
         </div>
       </div>
 
