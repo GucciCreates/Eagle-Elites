@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO authenticated, anon, service_ro
 CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
 CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid);
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid);
 CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text);
 CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid);
 CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, UNIQUE (student_id, assignment_date));
@@ -55,8 +55,8 @@ INSERT INTO public.coasters (id, coaster_number) VALUES ('c0000000-0000-0000-000
 INSERT INTO public.drivers VALUES ('d0000000-0000-0000-0000-000000000001', 'Driver One', true, 'c0000000-0000-0000-0000-000000000001'),
   ('d0000000-0000-0000-0000-000000000002', 'Driver Two', true, null);
 INSERT INTO public.pickup_points (id, name) VALUES ('90000000-0000-0000-0000-000000000001', 'B-17 MultiGardens'), ('90000000-0000-0000-0000-000000000002', 'Saddar');
-INSERT INTO public.profiles (id, full_name, institution, cnic_last4, pickup_point_id) VALUES
-  ('50000000-0000-0000-0000-000000000001', 'Student One', 'NUST', '1234', '90000000-0000-0000-0000-000000000002'),
-  ('50000000-0000-0000-0000-000000000002', 'Student Two', 'FAST', '5678', null),
-  ('50000000-0000-0000-0000-000000000003', 'Student Three', 'NDU', '9012', null);
+INSERT INTO public.profiles (id, full_name, institution, cnic_last4, pickup_point_id, phone) VALUES
+  ('50000000-0000-0000-0000-000000000001', 'Student One', 'NUST', '1234', '90000000-0000-0000-0000-000000000002', '03000000001'),
+  ('50000000-0000-0000-0000-000000000002', 'Student Two', 'FAST', '5678', null, '03000000002'),
+  ('50000000-0000-0000-0000-000000000003', 'Student Three', 'NDU', '9012', null, '03000000003');
 INSERT INTO public.fee_payments VALUES ('50000000-0000-0000-0000-000000000001', '2026-11-01', 9500);

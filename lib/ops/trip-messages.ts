@@ -41,3 +41,14 @@ export function tripMessage(
 export function hereMessage(vehicle: string | null) {
   return { title: 'Your ride is here', message: `${vehicle ? `Vehicle ${vehicle}` : 'Your vehicle'} is at your pickup point now.` };
 }
+
+/** Sent automatically to the next rider when the driver marks the one before. */
+export function nextMessage(leg: TripLeg, vehicle: string | null) {
+  const van = vehicle ? `Vehicle ${vehicle}` : 'Your vehicle';
+  return leg === 'evening'
+    ? { title: 'Your stop is next', message: `${van} is heading to your drop-off point next.` }
+    : { title: 'You are next', message: `${van} is coming to your pickup point next. Please be ready.` };
+}
+
+export type RiderPing = 'here' | 'next';
+export const RIDER_PINGS: RiderPing[] = ['here', 'next'];
