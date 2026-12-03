@@ -19,7 +19,7 @@ describe('pricing', () => {
   });
 
   it('matches public.onboarding_amount_due() in the database migration', () => {
-    const sql = readFileSync('supabase/migrations/20261022000000_onboarding_v2.sql', 'utf8');
+    const sql = readFileSync('supabase/migrations/20261020221925_onboarding_v2.sql', 'utf8');
     const fn = sql.slice(sql.indexOf('FUNCTION public.onboarding_amount_due'));
     expect(fn).toContain(`THEN ${AC_SURCHARGE} ELSE 0 END + ${RESERVATION_FEE}`);
   });
