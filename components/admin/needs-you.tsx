@@ -109,7 +109,7 @@ export default function NeedsYou({
                   <Icon name={item.icon} size={18} />
                 </span>
                 <span className="min-w-0 flex-1 text-sm text-zinc-200">
-                  <span className="ee-mono mr-1 font-semibold text-white">{item.count}</span>
+                  <span className="ee-mono font-semibold text-white">{item.count}</span>{' '}
                   {item.count === 1 ? item.one : item.many}
                 </span>
                 <Icon name="arrow-right" size={16} className="shrink-0 text-zinc-500" />

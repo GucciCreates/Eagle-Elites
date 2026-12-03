@@ -1170,7 +1170,10 @@ export default function AdminDashboard() {
     money: staffRole === 'operations' ? 0 : unpaidCount,
     setup: 0,
   }[groupKey] ?? 0);
-  const firstTabOf = (groupKey: string) => tabs.find((tab) => ADMIN_TAB_GROUP[tab.key] === groupKey)?.key ?? 'overview';
+  /** The tabs this staff member sees in a section, in the section's own order. */
+  const tabsOf = (groupKey: string) =>
+    (ADMIN_NAV_GROUPS.find((group) => group.key === groupKey)?.tabs ?? []).flatMap((key) => tabs.filter((tab) => tab.key === key));
+  const firstTabOf = (groupKey: string) => tabsOf(groupKey)[0]?.key ?? 'overview';
 
   if (loading) {
     return <BrandLoader label="Loading admin panel" />;
@@ -1225,7 +1228,7 @@ export default function AdminDashboard() {
                     {attention > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-white">{attention > 99 ? '99+' : attention}</span>}
                   </p>
                   <ul className="space-y-0.5">
-                    {tabs.filter((tab) => ADMIN_TAB_GROUP[tab.key] === group.key).map((tab) => {
+                    {tabsOf(group.key).map((tab) => {
                       const active = activeTab === tab.key;
                       const badge = tabBadge(tab.key);
                       const urgent = ['applications', 'fees', 'messages'].includes(tab.key) && badge > 0;
@@ -1256,7 +1259,7 @@ export default function AdminDashboard() {
         <div className="-mx-4 mb-5 px-4 lg:hidden">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">{ADMIN_NAV_GROUPS.find((group) => group.key === activeNavGroup)?.label}</p>
           <nav aria-label={`${activeNavGroup} sections`} className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
-            {tabs.filter((tab) => ADMIN_TAB_GROUP[tab.key] === activeNavGroup).map((tab) => (
+            {tabsOf(activeNavGroup).map((tab) => (
               <button key={tab.key} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => changeTab(tab.key)} className={`flex min-h-10 shrink-0 items-center rounded-xl border px-3 text-xs font-medium transition ${activeTab === tab.key ? 'border-yellow-400/40 bg-yellow-400/[0.12] text-yellow-100' : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'}`}>
                 <Icon name={tab.icon} size={15} className="mr-1.5" />{tab.title}
                 {['applications', 'fees', 'messages'].includes(tab.key) && tabBadge(tab.key) > 0 && <span aria-label={`${tabBadge(tab.key)} waiting`} className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{tabBadge(tab.key) > 99 ? '99+' : tabBadge(tab.key)}</span>}

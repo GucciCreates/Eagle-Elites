@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn, trackErrors } from './helpers';
+import { horizontalOverflow, signIn, trackErrors } from './helpers';
 
 test.describe('route protection (signed out)', () => {
   for (const [path, login] of [
@@ -49,6 +49,46 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('heading', { name: 'Help Messages' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Announcements/ }).click();
     await expect(page.getByText('Winter timings')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('admin sections: Today inbox and the new People, Trips and Money tabs open', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/admin/dashboard');
+    await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /1 payment receipt to check/ })).toBeVisible();
+    const sidebar = page.getByRole('complementary', { name: 'Admin sections' });
+    await sidebar.getByRole('button', { name: /Punctuality/ }).click();
+    await expect(page.getByText('I told the driver on the phone')).toBeVisible();
+    await sidebar.getByRole('button', { name: /Driver Ratings/ }).click();
+    await expect(page.getByRole('heading', { name: 'Driver performance' })).toBeVisible();
+    await sidebar.getByRole('button', { name: /Driver Leave/ }).click();
+    await expect(page.getByText('Family wedding')).toBeVisible();
+    await sidebar.getByRole('button', { name: /Receipts/ }).click();
+    await expect(page.getByText('TX-0000-TEST')).toBeVisible();
+    await sidebar.getByRole('button', { name: /Expenses/ }).click();
+    await expect(page.getByText('Wiper blades')).toBeVisible();
+    await sidebar.getByRole('button', { name: /Clean Month/ }).click();
+    await expect(page.getByText(/discount amount isn.t set yet/)).toBeVisible();
+    await sidebar.getByRole('button', { name: /Settings/ }).click();
+    await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('admin on a phone: bottom bar switches sections without sideways scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = trackErrors(page);
+    await page.goto('/admin/dashboard');
+    const bar = page.getByRole('navigation', { name: 'Admin sections' });
+    await bar.getByRole('button', { name: /Money/ }).click();
+    await expect(page.getByRole('heading', { name: 'Fee collection dashboard' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'money sections' }).getByRole('button', { name: /Expenses/ }).click();
+    await expect(page.getByText('Wiper blades')).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await bar.getByRole('button', { name: /People/ }).click();
+    await page.getByRole('navigation', { name: 'people sections' }).getByRole('button', { name: /Punctuality/ }).click();
+    await expect(page.getByText('I told the driver on the phone')).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     expect(errors).toEqual([]);
   });
 
