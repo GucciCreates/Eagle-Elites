@@ -22,8 +22,8 @@ export function ArriveScreen({ leg, onBoard, onFinish, busy, onProblem }: { leg:
       >
         {morning ? 'WE ARRIVED' : 'FINISH TRIP'}
       </button>
-      <button type="button" onClick={onProblem} className="d-press flex min-h-12 items-center gap-2 text-base font-semibold text-[var(--d-bad-text)]">
-        <Icon name="alert" size={20} /> Problem
+      <button type="button" onClick={onProblem} className="d-press mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-bad-line)] text-lg font-bold text-[var(--d-bad-text)]">
+        <Icon name="alert" size={22} /> Problem on the road
       </button>
     </div>
   );
