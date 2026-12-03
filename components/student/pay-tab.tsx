@@ -9,6 +9,7 @@ import { formatDate, type Payment } from '@/lib/dashboard/student';
 import type { PaymentSettings } from '@/lib/settings/payment';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
 import { monthLabel, monthStart } from '@/lib/student/trip-live';
+import { CLEAN_MONTH_MAX_STRIKES, formatPoints } from '@/lib/punctuality';
 
 export type FeeReceipt = {
   id: string;
@@ -44,6 +45,7 @@ export default function PayTab({
   payments,
   onReceipt,
   say,
+  cleanMonth = null,
 }: {
   supabase: SupabaseClient;
   demo: boolean;
@@ -58,6 +60,8 @@ export default function PayTab({
   payments: Payment[];
   onReceipt: (receipt: FeeReceipt) => void;
   say: Say;
+  /** This month's counted strikes and the clean-month rules; null to hide. */
+  cleanMonth?: { points: number; dueDay: number; discount: number | null } | null;
 }) {
   const thisMonth = monthStart(today);
   const live = receipts.find((receipt) => receipt.fee_month === thisMonth && receipt.status !== 'rejected');
@@ -101,6 +105,8 @@ export default function PayTab({
             </PrimaryButton>
           )}
         </section>
+
+        {cleanMonth && <CleanMonthCard today={today} paid={paid} {...cleanMonth} />}
 
         {showForm && !live && (
           <ReceiptForm
@@ -320,6 +326,62 @@ function ReceiptForm({
           {sending ? 'Sending…' : 'Send receipt'}
         </PrimaryButton>
       </div>
+    </section>
+  );
+}
+
+const ordinal = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`;
+
+/** Progress towards this month's clean-month reward: under 3 strikes and the fee paid by the due day. */
+function CleanMonthCard({ today, paid, points, dueDay, discount }: { today: string; paid: boolean; points: number; dueDay: number; discount: number | null }) {
+  const month = monthLabel(monthStart(today)).split(' ')[0];
+  const strikesLost = points >= CLEAN_MONTH_MAX_STRIKES;
+  const feeLate = !paid && Number(today.slice(8, 10)) > dueDay;
+  const lost = strikesLost || feeLate;
+  const left = Math.max(0, CLEAN_MONTH_MAX_STRIKES - points);
+  const reward = discount ? `Save ${pkr(discount)} on next month's fee` : 'Clean-month reward';
+  const text = strikesLost
+    ? `${CLEAN_MONTH_MAX_STRIKES} strikes this month, so no reward this time. A fresh start on the 1st.`
+    : feeLate
+      ? `The fee wasn't paid by the ${ordinal(dueDay)}, so no reward this time. A fresh start next month.`
+      : `${reward}. Keep under ${CLEAN_MONTH_MAX_STRIKES} strikes${paid ? '' : ` and pay by the ${ordinal(dueDay)}`}.`;
+
+  return (
+    <section aria-labelledby="clean-title" className="st-card st-rise-2 p-5 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="clean-title" className="text-[17px] font-bold">
+          Clean month
+        </h2>
+        <span
+          className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+            lost ? 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]' : points > 0 ? 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]'
+          }`}
+        >
+          {lost ? 'Missed' : 'On track'}
+        </span>
+      </div>
+      <p className="mt-1 text-[15px] font-semibold">
+        {month}: {formatPoints(points)} strike{points === 1 ? '' : 's'}
+        {!lost && ` · ${formatPoints(left)} to spare`}
+      </p>
+      <div
+        role="meter"
+        aria-label={`Strikes this month: ${formatPoints(points)} of ${CLEAN_MONTH_MAX_STRIKES}`}
+        aria-valuemin={0}
+        aria-valuemax={CLEAN_MONTH_MAX_STRIKES}
+        aria-valuenow={Math.min(points, CLEAN_MONTH_MAX_STRIKES)}
+        className="mt-3 grid grid-cols-3 gap-1.5"
+      >
+        {Array.from({ length: CLEAN_MONTH_MAX_STRIKES }, (_, index) => {
+          const fill = Math.min(Math.max(points - index, 0), 1);
+          return (
+            <span key={index} className="relative h-2.5 overflow-hidden rounded-full bg-white/[0.08]">
+              <span className={`absolute inset-y-0 left-0 rounded-full ${lost ? 'bg-red-300' : 'bg-[var(--st-gold)]'}`} style={{ width: `${fill * 100}%` }} />
+            </span>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-sm leading-6 text-[var(--st-muted)]">{text}</p>
     </section>
   );
 }

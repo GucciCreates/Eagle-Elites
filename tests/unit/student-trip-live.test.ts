@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeLeg, daysBetween, initials, liveTrip, monthLabel, monthStart, rateableLeg, type LiveEvent } from '@/lib/student/trip-live';
+import { clockMinutes, pickupCountdown } from '@/lib/student/trip-live';
 
 const ev = (leg: LiveEvent['leg'], kind: LiveEvent['kind'], at: string, extra: Partial<LiveEvent> = {}): LiveEvent => ({
   leg,
@@ -59,5 +60,35 @@ describe('student live trip', () => {
     expect(initials('Ayesha Khan')).toBe('AK');
     expect(initials('Bilal')).toBe('B');
     expect(initials('')).toBe('S');
+  });
+});
+
+describe('pickupCountdown', () => {
+  const base = { leg: 'morning' as const, stage: 'waiting' as const, pickupMinutes: 7 * 60 + 15, arrivedAt: null, nowMs: 0, waitMinutes: 3 };
+
+  it('counts down to pickup and says when to leave', () => {
+    expect(pickupCountdown({ ...base, nowMinutes: 6 * 60 + 50 })).toEqual({ tone: 'muted', text: 'Pickup in 25 min', urgent: false });
+    expect(pickupCountdown({ ...base, nowMinutes: 5 * 60 + 15 })?.text).toBe('Pickup in 2 h');
+    expect(pickupCountdown({ ...base, nowMinutes: 7 * 60 + 5 })?.text).toBe('Leave now · pickup in 10 min');
+    expect(pickupCountdown({ ...base, nowMinutes: 7 * 60 + 16 })?.text).toBe('Pickup time. Be at your stop');
+    expect(pickupCountdown({ ...base, nowMinutes: 2 * 60 })).toBeNull();
+  });
+
+  it('matches the driver wait timer once the van is at the stop', () => {
+    const arrivedAt = '2026-12-03T02:15:00.000Z';
+    const at = Date.parse(arrivedAt);
+    expect(pickupCountdown({ ...base, nowMinutes: 0, arrivedAt, nowMs: at + 30_000 })?.text).toBe('Van is at your stop · 2:30 left');
+    expect(pickupCountdown({ ...base, nowMinutes: 0, arrivedAt, nowMs: at + 200_000 })?.text).toBe('Van is at your stop. Go now');
+  });
+
+  it('shows nothing once on board, on the return leg, and says when the van is near', () => {
+    expect(pickupCountdown({ ...base, stage: 'onboard', nowMinutes: 7 * 60 })).toBeNull();
+    expect(pickupCountdown({ ...base, leg: 'evening', nowMinutes: 7 * 60 })).toBeNull();
+    expect(pickupCountdown({ ...base, stage: 'near', nowMinutes: 7 * 60 })?.text).toBe('Van arriving · about 10 min');
+  });
+
+  it('reads database clock times', () => {
+    expect(clockMinutes('07:15:00')).toBe(435);
+    expect(clockMinutes(null)).toBeNull();
   });
 });

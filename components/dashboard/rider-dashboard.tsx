@@ -18,6 +18,14 @@ import PayTab, { type FeeReceipt } from "@/components/student/pay-tab";
 import MeTab from "@/components/student/me-tab";
 import DepartureSlots from "@/components/student/departure-slots";
 import { CantMakeItSheet } from "@/components/student/punctuality";
+import { formatClock } from "@/lib/settings/operations";
+import {
+  CLEAN_MONTH_MAX_STRIKES,
+  countedPoints,
+  formatPoints,
+  rollingPoints,
+  type Strike,
+} from "@/lib/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
 import { getPostLoginPath } from "@/lib/auth/post-login-path";
 import {
@@ -191,6 +199,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [receiptsReady, setReceiptsReady] = useState(true);
   const [rated, setRated] = useState<TripLeg[]>([]);
+  /** Strikes from the last 31 days (and this month), for the record badge and clean-month bar. */
+  const [strikes, setStrikes] = useState<Pick<
+    Strike,
+    "strike_date" | "points" | "status"
+  >[] | null>(null);
   const [ratingsReady, setRatingsReady] = useState(true);
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(
     DEFAULT_PAYMENT_SETTINGS,
@@ -273,6 +286,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         receiptsRes,
         ratingsRes,
         settings,
+        strikesRes,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", uid).single(),
         supabase
@@ -318,6 +332,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .eq("student_id", uid)
           .eq("trip_date", today),
         fetchPaymentSettings(supabase),
+        supabase
+          .from("student_strikes")
+          .select("strike_date, points, status")
+          .eq("student_id", uid)
+          .gte(
+            "strike_date",
+            addDays(today, -31) < monthStart(today)
+              ? addDays(today, -31)
+              : monthStart(today),
+          ),
       ]);
 
       const me = profileRes.data as Profile | null;
@@ -345,6 +369,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       if (ratingsRes.error) setRatingsReady(false);
       else setRated((ratingsRes.data ?? []).map((row) => row.leg as TripLeg));
       setPaymentSettings(settings);
+      if (!strikesRes.error)
+        setStrikes(
+          (strikesRes.data ?? []).map((row) => ({
+            ...(row as Strike),
+            points: Number(row.points),
+          })),
+        );
 
       const groupId = me?.departure_group_id ?? null;
       const [routeRes, groupRes, slotsRes, selectionRes, pickupsRes, options] =
@@ -573,6 +604,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         driverName: assignment.driver_name || null,
         driverPhone: assignment.driver_contact || null,
         seatConfirmed: assignment.seat_confirmed,
+        pickupAt: todayRow?.arrival_time ?? null,
+        arrivedAt: assignment.driver_arrived_at ?? null,
       }
     : null;
 
@@ -604,8 +637,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         : pauseToday
           ? {
               title: "Your seat is paused",
-              text: `You're away until ${formatDate(pauseToday.end_date)}. Welcome back after that!`,
+              text: `No rides until ${formatDate(pauseToday.end_date)}. Rides start again the day after.${pauseToday.reason?.startsWith("Paused automatically") ? " The office paused it after 5 strikes and will call you." : ""}`,
+              icon: "calendar" as const,
+              tone: "paused" as const,
               action: { label: "Manage pause", onClick: () => setTab("week") },
+              secondary: {
+                label: "Message the office",
+                onClick: () => setTab("me"),
+              },
             }
           : todayRow
             ? {
@@ -688,6 +727,12 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     timeZone: "UTC",
   });
   const nextHoliday = holidays.find((holiday) => holiday.date > today);
+  const recordPoints = strikes ? rollingPoints(strikes, today) : null;
+  const monthPoints = strikes
+    ? strikes
+        .filter((row) => row.strike_date.startsWith(today.slice(0, 7)))
+        .reduce((sum, row) => sum + countedPoints(row), 0)
+    : null;
 
   /* ---------------------------------------------------------------- view */
 
@@ -747,6 +792,29 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               <p className="hidden min-w-0 flex-1 truncate text-sm text-[var(--st-muted)] lg:block">
                 {route?.name ?? profile.institution ?? ""}
               </p>
+              {recordPoints !== null && (
+                <button
+                  type="button"
+                  onClick={() => setTab("me")}
+                  aria-label={
+                    recordPoints === 0
+                      ? "My record: no strikes"
+                      : `My record: ${formatPoints(recordPoints)} strike${recordPoints === 1 ? "" : "s"}`
+                  }
+                  className={`st-press flex h-11 items-center gap-1.5 rounded-2xl border px-3 text-sm font-bold ${
+                    recordPoints === 0
+                      ? "border-emerald-300/20 bg-[var(--st-good-soft)] text-[var(--st-good-text)]"
+                      : recordPoints >= CLEAN_MONTH_MAX_STRIKES
+                        ? "border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]"
+                        : "border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]"
+                  }`}
+                >
+                  <Icon name={recordPoints === 0 ? "check" : "flag"} size={16} />
+                  <span aria-hidden="true">
+                    {recordPoints === 0 ? "Clean" : formatPoints(recordPoints)}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openNews}
@@ -820,6 +888,10 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     ? () => setCantOpen(true)
                     : null
                 }
+                canCancelToday={canCancelToday}
+                cutoffLabel={formatClock(daysOff.cutoff)}
+                onPlanDays={() => setTab("week")}
+                waitMinutes={daysOff.waitMinutes}
                 nextHoliday={
                   nextHoliday
                     ? {
@@ -866,6 +938,15 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 receipts={receipts}
                 receiptsReady={receiptsReady}
                 payments={payments}
+                cleanMonth={
+                  monthPoints === null
+                    ? null
+                    : {
+                        points: monthPoints,
+                        dueDay: daysOff.feeDueDay,
+                        discount: daysOff.cleanDiscount,
+                      }
+                }
                 onReceipt={(receipt) =>
                   setReceipts((list) => [receipt, ...list])
                 }
