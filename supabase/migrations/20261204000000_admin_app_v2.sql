@@ -59,6 +59,49 @@ DO $$ BEGIN
     ADD CONSTRAINT daily_assignments_late_cancel_reason_len CHECK (late_cancel_reason IS NULL OR char_length(late_cancel_reason) <= 300);
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+-- The trip guard as in 20261023030000_operations_finance.sql, plus: the
+-- late_cancel_ride() function below may mark the student's own trip.
+CREATE OR REPLACE FUNCTION public.daily_assignments_guard_update()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF public.is_privileged() THEN RETURN NEW; END IF;
+  -- A student's own late cancel, through late_cancel_ride() only.
+  IF current_setting('ee.late_cancel', true) = 'on' THEN RETURN NEW; END IF;
+  IF public.is_active_driver(auth.uid()) THEN
+    IF OLD.driver_id IS DISTINCT FROM auth.uid() THEN
+      RAISE EXCEPTION 'You can only record attendance for your assigned trips.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.id := OLD.id;
+    NEW.student_id := OLD.student_id;
+    NEW.coaster_id := OLD.coaster_id;
+    NEW.driver_name := OLD.driver_name;
+    NEW.driver_contact := OLD.driver_contact;
+    NEW.driver_id := OLD.driver_id;
+    NEW.route_id := OLD.route_id;
+    NEW.assignment_date := OLD.assignment_date;
+    NEW.created_at := OLD.created_at;
+    NEW.seat_confirmed := OLD.seat_confirmed;
+    NEW.confirmed_at := OLD.confirmed_at;
+    NEW.attendance_marked_by := auth.uid();
+    NEW.attendance_marked_at := NOW();
+    RETURN NEW;
+  END IF;
+  NEW.id := OLD.id;
+  NEW.student_id := OLD.student_id;
+  NEW.coaster_id := OLD.coaster_id;
+  NEW.driver_name := OLD.driver_name;
+  NEW.driver_contact := OLD.driver_contact;
+  NEW.driver_id := OLD.driver_id;
+  NEW.route_id := OLD.route_id;
+  NEW.assignment_date := OLD.assignment_date;
+  NEW.created_at := OLD.created_at;
+  NEW.attendance_status := OLD.attendance_status;
+  NEW.attendance_marked_at := OLD.attendance_marked_at;
+  NEW.attendance_marked_by := OLD.attendance_marked_by;
+  RETURN NEW;
+END;
+$$;
+
 -- A queued tap from a phone that was offline keeps its own time, as long as
 -- it is from today and not in the future; anything else gets the server time.
 CREATE OR REPLACE FUNCTION public.trip_stamp_time(p_value TIMESTAMPTZ, p_date DATE)
@@ -80,7 +123,16 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+DECLARE
+  v_driver BOOLEAN := public.is_privileged()
+    OR (OLD.driver_id = auth.uid() AND public.is_active_driver(auth.uid()));
 BEGIN
+  -- Only the trip's driver (or staff) sets pickup times.
+  IF NOT v_driver THEN
+    NEW.driver_arrived_at := OLD.driver_arrived_at;
+    NEW.picked_up_at := CASE WHEN NEW.attendance_status = 'present' THEN OLD.picked_up_at ELSE NULL END;
+  END IF;
+
   -- Only the server (late_cancel_ride) sets the late-cancel reason.
   IF NEW.late_cancel_reason IS DISTINCT FROM OLD.late_cancel_reason
      AND current_setting('ee.late_cancel', true) IS DISTINCT FROM 'on'

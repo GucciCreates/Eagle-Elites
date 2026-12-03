@@ -15,6 +15,46 @@ DROP FUNCTION IF EXISTS public.van_was_late(UUID, DATE, TIMESTAMPTZ);
 DROP FUNCTION IF EXISTS public.trip_stamp_time(TIMESTAMPTZ, DATE);
 DROP FUNCTION IF EXISTS public.record_late_cancel(UUID, DATE, TEXT);
 
+-- The trip guard as it was in 20261023030000_operations_finance.sql.
+CREATE OR REPLACE FUNCTION public.daily_assignments_guard_update()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF public.is_privileged() THEN RETURN NEW; END IF;
+  IF public.is_active_driver(auth.uid()) THEN
+    IF OLD.driver_id IS DISTINCT FROM auth.uid() THEN
+      RAISE EXCEPTION 'You can only record attendance for your assigned trips.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.id := OLD.id;
+    NEW.student_id := OLD.student_id;
+    NEW.coaster_id := OLD.coaster_id;
+    NEW.driver_name := OLD.driver_name;
+    NEW.driver_contact := OLD.driver_contact;
+    NEW.driver_id := OLD.driver_id;
+    NEW.route_id := OLD.route_id;
+    NEW.assignment_date := OLD.assignment_date;
+    NEW.created_at := OLD.created_at;
+    NEW.seat_confirmed := OLD.seat_confirmed;
+    NEW.confirmed_at := OLD.confirmed_at;
+    NEW.attendance_marked_by := auth.uid();
+    NEW.attendance_marked_at := NOW();
+    RETURN NEW;
+  END IF;
+  NEW.id := OLD.id;
+  NEW.student_id := OLD.student_id;
+  NEW.coaster_id := OLD.coaster_id;
+  NEW.driver_name := OLD.driver_name;
+  NEW.driver_contact := OLD.driver_contact;
+  NEW.driver_id := OLD.driver_id;
+  NEW.route_id := OLD.route_id;
+  NEW.assignment_date := OLD.assignment_date;
+  NEW.created_at := OLD.created_at;
+  NEW.attendance_status := OLD.attendance_status;
+  NEW.attendance_marked_at := OLD.attendance_marked_at;
+  NEW.attendance_marked_by := OLD.attendance_marked_by;
+  RETURN NEW;
+END;
+$$;
+
 -- The "not riding" guard as it was in 20261127040000_admin_operations.sql.
 CREATE OR REPLACE FUNCTION public.ride_skips_guard()
 RETURNS TRIGGER

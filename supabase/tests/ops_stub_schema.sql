@@ -20,7 +20,7 @@ CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid()
 CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid);
 CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text);
 CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid);
-CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, UNIQUE (student_id, assignment_date));
+CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, driver_name text, driver_contact text, route_id uuid, created_at timestamptz DEFAULT now(), seat_confirmed boolean DEFAULT false, confirmed_at timestamptz, attendance_marked_by uuid, attendance_marked_at timestamptz, UNIQUE (student_id, assignment_date));
 CREATE TABLE public.weekly_schedules (student_id uuid, week_start date, day_of_week text, pickup_point_id uuid, morning_departure time, evening_departure time);
 CREATE TABLE public.holidays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), date date, reason text);
 CREATE TABLE public.app_settings (key text PRIMARY KEY, value jsonb NOT NULL DEFAULT '{}');
@@ -35,10 +35,52 @@ CREATE FUNCTION public.is_privileged() RETURNS boolean LANGUAGE sql STABLE SECUR
 CREATE FUNCTION public.is_active_driver(p uuid DEFAULT auth.uid()) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT EXISTS (SELECT 1 FROM public.drivers WHERE id = p AND active) $$;
 
+-- The live trip guard (drivers change attendance only; students nothing but seat confirmation).
+CREATE OR REPLACE FUNCTION public.daily_assignments_guard_update()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF public.is_privileged() THEN RETURN NEW; END IF;
+  IF public.is_active_driver(auth.uid()) THEN
+    IF OLD.driver_id IS DISTINCT FROM auth.uid() THEN
+      RAISE EXCEPTION 'You can only record attendance for your assigned trips.' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.id := OLD.id;
+    NEW.student_id := OLD.student_id;
+    NEW.coaster_id := OLD.coaster_id;
+    NEW.driver_name := OLD.driver_name;
+    NEW.driver_contact := OLD.driver_contact;
+    NEW.driver_id := OLD.driver_id;
+    NEW.route_id := OLD.route_id;
+    NEW.assignment_date := OLD.assignment_date;
+    NEW.created_at := OLD.created_at;
+    NEW.seat_confirmed := OLD.seat_confirmed;
+    NEW.confirmed_at := OLD.confirmed_at;
+    NEW.attendance_marked_by := auth.uid();
+    NEW.attendance_marked_at := NOW();
+    RETURN NEW;
+  END IF;
+  NEW.id := OLD.id;
+  NEW.student_id := OLD.student_id;
+  NEW.coaster_id := OLD.coaster_id;
+  NEW.driver_name := OLD.driver_name;
+  NEW.driver_contact := OLD.driver_contact;
+  NEW.driver_id := OLD.driver_id;
+  NEW.route_id := OLD.route_id;
+  NEW.assignment_date := OLD.assignment_date;
+  NEW.created_at := OLD.created_at;
+  NEW.attendance_status := OLD.attendance_status;
+  NEW.attendance_marked_at := OLD.attendance_marked_at;
+  NEW.attendance_marked_by := OLD.attendance_marked_by;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER daily_assignments_guard_update BEFORE UPDATE ON public.daily_assignments FOR EACH ROW EXECUTE FUNCTION public.daily_assignments_guard_update();
+
 -- Existing broad policies, roughly as live: admins all, students own rows.
 ALTER TABLE public.daily_assignments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY a ON public.daily_assignments FOR ALL TO authenticated USING (public.is_privileged()) WITH CHECK (public.is_privileged());
 CREATE POLICY s ON public.daily_assignments FOR SELECT TO authenticated USING (student_id = auth.uid() OR driver_id = auth.uid());
+CREATE POLICY st ON public.daily_assignments FOR UPDATE TO authenticated USING (student_id = auth.uid()) WITH CHECK (student_id = auth.uid());
 CREATE POLICY d ON public.daily_assignments FOR UPDATE TO authenticated USING (driver_id = auth.uid() AND public.is_active_driver(auth.uid())) WITH CHECK (driver_id = auth.uid() AND public.is_active_driver(auth.uid()));
 ALTER TABLE public.fee_payments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY a ON public.fee_payments FOR ALL TO authenticated USING (public.is_privileged()) WITH CHECK (public.is_privileged());

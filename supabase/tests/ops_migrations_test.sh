@@ -222,6 +222,8 @@ $P -c "insert into weekly_schedules values ('$S4', '$TOMORROW'::date - (extract(
 check "before tomorrow's plan is out: day marked not riding, strike recorded" "1|late_cancel" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Family emergency')" >/dev/null; $P -c "select (select count(*) from ride_skips where student_id = '$S4' and skip_date = '$TOMORROW'), (select kind from student_strikes where student_id = '$S4' and strike_date = '$TOMORROW')")"
 fails "not twice" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Again')")"
 fails "the normal Not riding is still closed after the cutoff" "$(as $S5 "insert into ride_skips (student_id, skip_date) values ('$S5', '$TOMORROW')")"
+check "a student can't set the van's arrival time" "f" "$(as $S7 "update daily_assignments set driver_arrived_at = now() where student_id = '$S7'" >/dev/null; $P -c "select bool_or(driver_arrived_at is not null) from daily_assignments where student_id = '$S7'")"
+check "or mark their own attendance" "absent" "$(as $S7 "update daily_assignments set attendance_status = 'present' where student_id = '$S7' and assignment_date = '$TOMORROW'" >/dev/null; $P -c "select attendance_status from daily_assignments where student_id = '$S7' and assignment_date = '$TOMORROW'")"
 check "the driver can't set a cancel reason" "" "$(as $D1 "update daily_assignments set late_cancel_reason = 'x' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select coalesce(late_cancel_reason, '') from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
 $P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' where key = 'operations'" >/dev/null
 
