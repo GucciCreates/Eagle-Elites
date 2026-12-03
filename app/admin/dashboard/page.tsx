@@ -34,7 +34,10 @@ const MorningChecklist = dynamic(() => import('@/components/admin/morning-checkl
 const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
 const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
+const GlobalSearch = dynamic(() => import('@/components/admin/global-search'), { ssr: false });
 const NeedsYou = dynamic(() => import('@/components/admin/needs-you'), { loading: () => <SectionLoading /> });
+const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <SectionLoading /> });
+const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <SectionLoading /> });
 const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading /> });
 const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading /> });
 const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading /> });
@@ -1189,6 +1192,7 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2">
+            <GlobalSearch supabase={supabase} students={students} drivers={drivers} vans={coasters} onOpenTab={changeTab} />
             <button
               type="button"
               aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
@@ -1310,7 +1314,9 @@ export default function AdminDashboard() {
 
         {activeTab === 'overview' && (
           <div className="space-y-6">
-            <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} onOpenTab={changeTab} />
+            <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} />
+            <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />
+            {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
             <MorningChecklist supabase={supabase} students={students} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />
             <div className="ee-stagger grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
               {[

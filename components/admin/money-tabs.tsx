@@ -504,7 +504,21 @@ export function CleanMonthTab() {
         ) : list.length === 0 ? (
           <Empty>No active students.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-zinc-800 sm:hidden">
+            {[...list].sort((a, b) => Number(b.clean) - Number(a.clean) || a.full_name.localeCompare(b.full_name)).map((row) => (
+              <li key={row.id} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-zinc-100">{row.full_name}</p>
+                  <p className="text-xs text-zinc-500">
+                    {row.points ? formatPoints(row.points) : '0'} strikes · {row.paidOn ? `paid ${shortDate(row.paidOn)}` : 'not paid'}
+                  </p>
+                </div>
+                {row.clean ? <Pill tone="good">Clean</Pill> : <Pill tone="muted">No</Pill>}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[34rem] text-left text-sm">
               <thead className="text-xs uppercase text-zinc-500">
                 <tr>
@@ -529,6 +543,7 @@ export function CleanMonthTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
     </div>
