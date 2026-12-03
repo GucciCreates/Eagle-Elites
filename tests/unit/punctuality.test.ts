@@ -41,3 +41,20 @@ describe('punctuality helpers', () => {
     expect(isCleanMonth([{ strike_date: '2026-10-30', points: 1, status: 'active' }], '2026-11-01', '2026-11-01', 2)).toBe(true);
   });
 });
+
+import { rollingPoints } from '@/lib/punctuality';
+
+describe('rollingPoints', () => {
+  const s = (strike_date: string, points: number, status: 'active' | 'forgiven' = 'active') => ({ strike_date, points, status });
+  it('matches the database rules', () => {
+    expect(rollingPoints([], '2026-12-03')).toBe(0);
+    expect(rollingPoints([s('2026-12-01', 1), s('2026-12-02', 0.5)], '2026-12-03')).toBe(1.5);
+    expect(rollingPoints([s('2026-12-01', 1, 'forgiven')], '2026-12-03')).toBe(0);
+    // Two clean weeks: one point off.
+    expect(rollingPoints([s('2026-11-10', 1), s('2026-11-12', 1)], '2026-12-03')).toBe(1);
+    // Older than 30 days: gone.
+    expect(rollingPoints([s('2026-11-01', 1)], '2026-12-03')).toBe(0);
+    // Future-dated rows don't count yet.
+    expect(rollingPoints([s('2026-12-05', 1)], '2026-12-03')).toBe(0);
+  });
+});

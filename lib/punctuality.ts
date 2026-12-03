@@ -76,3 +76,22 @@ export function isCleanMonth(strikes: Pick<Strike, 'strike_date' | 'points' | 's
   if (paidOn.slice(0, 7) < prefix) return true;
   return paidOn.slice(0, 7) === prefix && Number(paidOn.slice(8, 10)) <= dueDay;
 }
+
+const dayNumber = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`) / 86_400_000;
+
+/**
+ * Points that count on `today`, the same way the database works them out
+ * (student_strike_points): forgiven ones don't count, each counts for 30
+ * days, and one comes off after 14 days with no new counted strike.
+ */
+export function rollingPoints(strikes: Pick<Strike, 'strike_date' | 'points' | 'status'>[], today: string) {
+  const now = dayNumber(today);
+  const live = strikes.filter((s) => {
+    const age = now - dayNumber(s.strike_date);
+    return age >= 0 && age < 30 && countedPoints(s) > 0;
+  });
+  if (!live.length) return 0;
+  const total = live.reduce((sum, s) => sum + countedPoints(s), 0);
+  const recent = live.some((s) => now - dayNumber(s.strike_date) < 14);
+  return Math.max(0, total - (recent ? 0 : 1));
+}
