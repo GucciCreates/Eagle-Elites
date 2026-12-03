@@ -5,6 +5,7 @@
 #   psql ... -d ops -f supabase/migrations/20261127040000_admin_operations.sql
 #   psql ... -d ops -f supabase/migrations/20261202000000_driver_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261203000000_student_app_v2.sql
+#   psql ... -d ops -f supabase/migrations/20261204000000_admin_app_v2.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -161,5 +162,67 @@ check "students can't review their own receipt" "UPDATE 0" "$(as $S1 "update fee
 check "other students can't see it" "0" "$(as $S2 "select count(*) from fee_receipts" | tail -1)"
 check "admin rejects it" "UPDATE 1" "$(as $A1 "update fee_receipts set status = 'rejected', reviewed_by = '$A1', reviewed_at = now(), review_note = 'Blurry'" | tail -1)"
 check "after a rejection the student can send again" "INSERT 0 1" "$(as $S1 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S1', '$MONTH', 9500, 'TX4321')" | tail -1)"
+
+echo "--- Admin app v2: pickup times and strikes"
+S4=50000000-0000-0000-0000-000000000004; S5=50000000-0000-0000-0000-000000000005; S7=50000000-0000-0000-0000-000000000007
+MSTART=$($P -c "select date_trunc('month', '$TOMORROW'::date)::date")
+$P -c "insert into profiles (id, full_name, phone) values ('$S4', 'Student Four', '03000000004'), ('$S5', 'Student Five', '03000000005'), ('$S7', 'Student Seven', '03000000007');
+  insert into daily_assignments (student_id, assignment_date, driver_id, coaster_id) values
+  ('$S4', '$TODAY', '$D1', '$C1'), ('$S4', '$TODAY'::date - 1, '$D1', '$C1'), ('$S4', '$TODAY'::date - 2, '$D1', '$C1'), ('$S4', '$TODAY'::date - 3, '$D1', '$C1'),
+  ('$S5', '$TODAY', '$D1', '$C1'), ('$S5', '$TOMORROW', '$D1', '$C1'), ('$S5', '$TODAY'::date - 1, '$D1', '$C1'), ('$S7', '$TOMORROW', '$D1', '$C1');
+  insert into weekly_schedules values ('$S5', ('$TODAY'::date - 1) - (extract(isodow from '$TODAY'::date - 1)::int - 1), to_char('$TODAY'::date - 1, 'FMDay'), null, '07:30', '16:30');
+  insert into student_strikes (student_id, strike_date, kind, points, note) values ('$S7', '$MSTART', 'late_cancel', 0, 'x'), ('$S7', '$MSTART'::date + 1, 'late_cancel', 0, 'x')" >/dev/null
+check "new settings have defaults" "3|2|" "$($P -c "select value->>'wait_minutes', value->>'fee_due_day', coalesce(value->>'clean_month_discount_pkr', '') from app_settings where key = 'operations'")"
+check "driver taps I'm here (an offline tap keeps its time)" "t" "$(as $D1 "update daily_assignments set driver_arrived_at = now() - interval '10 minutes' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select driver_arrived_at < now() - interval '9 minutes' from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
+check "a made-up time from another day is replaced" "t" "$(as $D1 "update daily_assignments set driver_arrived_at = '2000-01-01' where student_id = '$S5' and assignment_date = '$TODAY'" >/dev/null; $P -c "select (driver_arrived_at at time zone 'Asia/Karachi')::date = '$TODAY' from daily_assignments where student_id = '$S5' and assignment_date = '$TODAY'")"
+check "the arrival time can't be moved later" "t" "$(as $D1 "update daily_assignments set driver_arrived_at = now() where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select driver_arrived_at < now() - interval '9 minutes' from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
+as $D1 "update daily_assignments set attendance_status = 'present' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null
+check "picked up 10 min after I'm here: kept the van waiting (1/2)" "kept_waiting|0.5|Van waited 10 min" "$($P -c "select kind, points, note from student_strikes where student_id = '$S4'")"
+as $D1 "update daily_assignments set attendance_status = null where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null
+check "undo removes it" "0" "$($P -c "select count(*) from student_strikes where student_id = '$S4'")"
+as $D1 "update daily_assignments set attendance_status = 'present' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null
+check "picked up within the wait: no strike" "0" "$(as $D1 "update daily_assignments set driver_arrived_at = now() where student_id = '$S5' and assignment_date = '$TODAY'; update daily_assignments set attendance_status = 'present' where student_id = '$S5' and assignment_date = '$TODAY'" >/dev/null; $P -c "select count(*) from student_strikes where student_id = '$S5'")"
+$P -c "update daily_assignments set driver_arrived_at = ('$TODAY'::date - 1 + time '07:40') at time zone 'Asia/Karachi' where student_id = '$S5' and assignment_date = '$TODAY'::date - 1" >/dev/null
+check "van 10 min late, student not there: no strike" "0" "$(as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S5' and assignment_date = '$TODAY'::date - 1" >/dev/null; $P -c "select count(*) from student_strikes where student_id = '$S5'")"
+as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 3" >/dev/null
+as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 2" >/dev/null
+check "two no-shows, no pause yet" "2|0" "$($P -c "select (select count(*) from student_strikes where student_id = '$S4' and kind = 'no_show'), (select count(*) from seat_pauses where student_id = '$S4')")"
+as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 1" >/dev/null
+check "third no-show in a row pauses the seat for a week from the day after tomorrow" "2|8" "$($P -c "select start_date - '$TODAY'::date, end_date - '$TODAY'::date from seat_pauses where student_id = '$S4'")"
+check "points: three no-shows and a wait" "3.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
+as $D1 "update daily_assignments set attendance_status = null where student_id = '$S4' and assignment_date = '$TODAY'::date - 1" >/dev/null
+check "undo of a no-show removes that strike" "2.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "after two clean weeks one point comes off" "1.5" "$(as $A1 "select student_strike_points('$S4', '$TODAY'::date + 20)" | tail -1)"
+check "and after 30 days nothing counts" "0" "$(as $A1 "select student_strike_points('$S4', '$TODAY'::date + 31)" | tail -1)"
+check "students see their own points" "2.5" "$(as $S4 "select student_strike_points('$S4')" | tail -1)"
+check "but not someone else's" "" "$(as $S5 "select student_strike_points('$S4')" | tail -1)"
+
+echo "--- Admin app v2: appeals"
+NS=$($P -c "select id from student_strikes where student_id = '$S4' and strike_date = '$TODAY'::date - 3")
+fails "appeal needs a reason" "$(as $S4 "select appeal_strike('$NS', ' ')")"
+fails "can't appeal another student's strike" "$(as $S5 "select appeal_strike('$NS', 'I was there')")"
+check "student appeals" "appealed" "$(as $S4 "select appeal_strike('$NS', 'I was sick, told the office')" >/dev/null; $P -c "select status from student_strikes where id = '$NS'")"
+fails "only one appeal per strike" "$(as $S4 "select appeal_strike('$NS', 'Again')")"
+check "a waiting appeal still counts" "2.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "students can't change strikes themselves" "UPDATE 0" "$(as $S4 "update student_strikes set status = 'forgiven'" | tail -1)"
+check "admin forgives it" "1.5" "$(as $A1 "update student_strikes set status = 'forgiven', decided_by = '$A1', decided_at = now() where id = '$NS'" >/dev/null; as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "students see only their own strikes" "3" "$(as $S4 "select count(*) from student_strikes" | tail -1)"
+check "drivers see none" "0" "$(as $D1 "select count(*) from student_strikes" | tail -1)"
+
+echo "--- Admin app v2: can't make it (late cancel)"
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"23:59\"}' where key = 'operations'" >/dev/null
+fails "before the cutoff, use Not riding instead" "$(as $S5 "select late_cancel_ride('$TOMORROW', 'Fever')")"
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"00:00\"}' where key = 'operations'" >/dev/null
+fails "needs a reason" "$(as $S5 "select late_cancel_ride('$TOMORROW', '')")"
+fails "not after the van reached you" "$(as $S5 "select late_cancel_ride('$TODAY', 'Fever')")"
+fails "no ride that day" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Fever')")"
+check "after the cutoff: free emergency cancel" "absent|0.0|t" "$(as $S5 "select late_cancel_ride('$TOMORROW', 'Fever')" >/dev/null; $P -c "select d.attendance_status, s.points, s.note like 'Free emergency cancel (1 of 2%' from daily_assignments d join student_strikes s on s.student_id = d.student_id and s.strike_date = d.assignment_date where d.student_id = '$S5' and d.assignment_date = '$TOMORROW'")"
+check "the third in a month is 1/2 strike" "0.5" "$(as $S7 "select late_cancel_ride('$TOMORROW', 'Bus strike')" >/dev/null; $P -c "select points from student_strikes where student_id = '$S7' and strike_date = '$TOMORROW'")"
+check "the driver can't set a cancel reason" "" "$(as $D1 "update daily_assignments set late_cancel_reason = 'x' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select coalesce(late_cancel_reason, '') from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' where key = 'operations'" >/dev/null
+
+echo "--- Admin app v2: private settings"
+check "students can't read private admin settings" "0" "$(as $S1 "select count(*) from admin_private_settings" | tail -1)"
+check "admins can" "1" "$(as $A1 "select count(*) from admin_private_settings" | tail -1)"
 
 echo; echo "$pass passed, $fail failed"

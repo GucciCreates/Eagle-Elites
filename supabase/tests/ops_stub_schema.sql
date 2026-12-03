@@ -39,6 +39,7 @@ CREATE FUNCTION public.is_active_driver(p uuid DEFAULT auth.uid()) RETURNS boole
 ALTER TABLE public.daily_assignments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY a ON public.daily_assignments FOR ALL TO authenticated USING (public.is_privileged()) WITH CHECK (public.is_privileged());
 CREATE POLICY s ON public.daily_assignments FOR SELECT TO authenticated USING (student_id = auth.uid() OR driver_id = auth.uid());
+CREATE POLICY d ON public.daily_assignments FOR UPDATE TO authenticated USING (driver_id = auth.uid() AND public.is_active_driver(auth.uid())) WITH CHECK (driver_id = auth.uid() AND public.is_active_driver(auth.uid()));
 ALTER TABLE public.fee_payments ENABLE ROW LEVEL SECURITY;
 CREATE POLICY a ON public.fee_payments FOR ALL TO authenticated USING (public.is_privileged()) WITH CHECK (public.is_privileged());
 ALTER TABLE public.holidays ENABLE ROW LEVEL SECURITY;
