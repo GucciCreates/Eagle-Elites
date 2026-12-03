@@ -15,11 +15,12 @@ export function isMissingSchema(error: { code?: string; message?: string } | nul
 export async function loadPlanInput(service: SupabaseClient, date: string) {
   const weekStart = weekStartOf(date);
   const weekday = weekdayOf(date);
-  const [students, routes, schedules, skips, existing, coasters, drivers, holidays] = await Promise.all([
+  const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays] = await Promise.all([
     service.from('profiles').select('id, full_name, route_id, status').eq('role', 'student').eq('status', 'active'),
     service.from('routes').select('id, name').order('name'),
     service.from('weekly_schedules').select('student_id, day_of_week').eq('week_start', weekStart),
     service.from('ride_skips').select('student_id').eq('skip_date', date),
+    service.from('seat_pauses').select('student_id').lte('start_date', date).gte('end_date', date),
     service.from('daily_assignments').select('student_id, coaster_id').eq('assignment_date', date),
     service.from('coasters').select('id, coaster_number, seat_capacity, default_route_id, maintenance_status'),
     service.from('drivers').select('id, full_name, phone, usual_vehicle_id, active').eq('active', true),
@@ -36,8 +37,12 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
     scheduledIds: (schedules.data ?? [])
       .filter((row) => String(row.day_of_week).toLowerCase() === weekday.toLowerCase())
       .map((row) => row.student_id as string),
-    // Before the admin-operations migration there is no ride_skips table.
-    skippedIds: skips.error ? [] : (skips.data ?? []).map((row) => row.student_id as string),
+    // "Not riding" days and paused seats. Either table may be missing until
+    // its migration is applied; then nobody is left out for that reason.
+    skippedIds: [
+      ...(skips.error ? [] : (skips.data ?? []).map((row) => row.student_id as string)),
+      ...(pauses.error ? [] : (pauses.data ?? []).map((row) => row.student_id as string)),
+    ],
     existing: existing.data ?? [],
     coasters: coasters.data ?? [],
     drivers: drivers.data ?? [],

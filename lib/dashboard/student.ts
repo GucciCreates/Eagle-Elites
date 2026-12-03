@@ -47,6 +47,7 @@ export type DailyAssignment = {
   driver_contact: string;
   seat_confirmed: boolean;
   confirmed_at: string;
+  attendance_status?: 'present' | 'absent' | null;
   coasters: { coaster_number: string };
 };
 
@@ -57,6 +58,7 @@ export type WeeklySchedule = {
   departure_time: string;
   change_count: number;
   last_changed_at: string;
+  pickup_point_id?: string | null;
   pickup_points: { name: string };
 };
 

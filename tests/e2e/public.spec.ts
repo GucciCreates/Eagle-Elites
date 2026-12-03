@@ -69,12 +69,39 @@ test.describe('public site', () => {
 
   test('demo rider can mark a day as not riding', async ({ page }) => {
     await page.goto('/demo');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
     const days = page.getByRole('region', { name: /Days you won.t ride/ });
     await expect(days).toBeVisible();
     const first = days.getByRole('list', { name: 'Next two weeks' }).getByRole('button').nth(1);
     await first.click();
     await expect(first).toHaveAttribute('aria-pressed', 'true');
-    await expect(days.getByRole('status')).toContainText('not riding');
+    await expect(page.getByRole('status').filter({ hasText: 'Not riding on' })).toBeVisible();
+  });
+
+  test('demo home shows the live trip, the fee banner and tomorrow', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/demo');
+    await expect(page.getByRole('heading', { name: 'Hi, Ayesha' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /fee is due/ })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
+    await page.getByRole('button', { name: /fee is due/ }).click();
+    await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
+    await page.getByRole('button', { name: 'Send payment receipt' }).click();
+    await expect(page.getByLabel('Transaction ID')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('demo rider can pause their seat', async ({ page }) => {
+    await page.goto('/demo');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
+    const pause = page.getByRole('region', { name: 'Pause my seat' });
+    await pause.getByRole('button', { name: 'Pause my seat' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Pause my seat' });
+    await expect(sheet.getByText(/7 days · back on/)).toBeVisible();
+    await sheet.getByRole('button', { name: 'Pause my seat' }).click();
+    await expect(pause.getByText(/7 days/)).toBeVisible();
+    await expect(pause.getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
   test('landing page does not download the sign-in SDK before it loads', async ({ page }) => {

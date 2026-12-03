@@ -109,6 +109,14 @@ What each piece does:
 - **Trip WhatsApp messages**: status updates go to opted-in riders who are not marked absent. Each message is a paid WhatsApp conversation; switch them off in **Settings → Daily operations** (`trip_whatsapp`).
 - **Not riding** (student home): the next 14 days; tomorrow closes at the cutoff (default 9:00 PM, changeable in Settings). The database enforces the window.
 
+### Student app v2
+
+`20261203000000_student_app_v2.sql` adds three student features. Apply it after a backup; its rollback is in `supabase/rollback/` and it was tested on a local Postgres copy (`supabase/tests/ops_migrations_test.sh`). Until it is applied, these cards say they need the database update and the rest of the student app works.
+
+- **Pause my seat** (`seat_pauses`): a student is left out of the daily plan for a date range (up to 120 days, starting tomorrow, or the day after once the cutoff has passed). Starting a pause frees unmarked seats in that range. A pause does **not** change the monthly fee.
+- **Rate the ride** (`ride_ratings`): stars, issue tags and a note for a trip in the last 3 days that the student was on. The driver and vehicle are filled in by the database. Only admins can read ratings; drivers cannot.
+- **Payment receipts** (`fee_receipts` and the private `fee-receipts` storage bucket): a student sends the transaction ID and a screenshot for a month's fee. Receipts wait as *pending*; admin review comes with the admin update. Fee amounts and rules are unchanged.
+
 ## WhatsApp templates
 
 Students receive messages only when opted in. Configure and get Meta approval for the templates before enabling the relevant notifications. Current template defaults:

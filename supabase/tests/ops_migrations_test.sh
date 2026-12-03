@@ -4,6 +4,7 @@
 #   psql ... -d ops -f supabase/migrations/20261127030000_driver_operations.sql
 #   psql ... -d ops -f supabase/migrations/20261127040000_admin_operations.sql
 #   psql ... -d ops -f supabase/migrations/20261202000000_driver_app_v2.sql
+#   psql ... -d ops -f supabase/migrations/20261203000000_student_app_v2.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -109,5 +110,55 @@ fails "end before start is refused" "$(as $D1 "insert into driver_leave_requests
 check "driver can't change the decision (no rows)" "UPDATE 0" "$(as $D1 "update driver_leave_requests set status = 'approved'" | tail -1)"
 check "other drivers can't see it" "0" "$(as $D2 "select count(*) from driver_leave_requests" | tail -1)"
 check "admin approves" "UPDATE 1" "$(as $A1 "update driver_leave_requests set status = 'approved', decided_by = '$A1', decided_at = now()" | tail -1)"
+echo "--- Student app v2: pause my seat"
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"23:59\"}' where key = 'operations'"
+$P -c "insert into daily_assignments (student_id, assignment_date, driver_id, coaster_id) values ('$S3', '$TODAY'::date + 2, '$D1', '$C1'), ('$S3', '$TODAY'::date + 3, '$D1', '$C1'), ('$S3', '$TODAY'::date + 9, '$D1', '$C1')"
+$P -c "update daily_assignments set attendance_status = 'present' where student_id = '$S3' and assignment_date = '$TODAY'::date + 3"
+check "student pauses next week" "INSERT 0 1" "$(as $S3 "insert into seat_pauses (student_id, start_date, end_date, reason) values ('$S3', '$TODAY'::date + 2, '$TODAY'::date + 5, 'Exams')" | tail -1)"
+check "unmarked trips in the pause are freed, marked ones and later days kept" "3|9" "$($P -c "select string_agg((assignment_date - '$TODAY'::date)::text, '|' order by assignment_date) from daily_assignments where student_id = '$S3' and assignment_date > '$TODAY'::date + 1")"
+fails "can't pause from today" "$(as $S2 "insert into seat_pauses (student_id, start_date, end_date) values ('$S2', '$TODAY', '$TODAY'::date + 3)")"
+fails "can't pause for another student" "$(as $S2 "insert into seat_pauses (student_id, start_date, end_date) values ('$S3', '$TODAY'::date + 10, '$TODAY'::date + 12)")"
+fails "can't overlap an existing pause" "$(as $S3 "insert into seat_pauses (student_id, start_date, end_date) values ('$S3', '$TODAY'::date + 5, '$TODAY'::date + 8)")"
+fails "can't pause longer than four months" "$(as $S2 "insert into seat_pauses (student_id, start_date, end_date) values ('$S2', '$TODAY'::date + 2, '$TODAY'::date + 200)")"
+fails "end can't be before start" "$(as $S2 "insert into seat_pauses (student_id, start_date, end_date) values ('$S2', '$TODAY'::date + 5, '$TODAY'::date + 2)")"
+fails "can't lengthen a pause" "$(as $S3 "update seat_pauses set end_date = '$TODAY'::date + 9 where student_id = '$S3'")"
+check "can end a pause early" "UPDATE 1" "$(as $S3 "update seat_pauses set end_date = '$TODAY'::date + 3 where student_id = '$S3'" | tail -1)"
+check "can cancel a pause that hasn't started" "DELETE 1" "$(as $S3 "delete from seat_pauses where student_id = '$S3'" | tail -1)"
+as $S2 "insert into seat_pauses (student_id, start_date, end_date) values ('$S2', '$TODAY'::date + 1, '$TODAY'::date + 4)" >/dev/null
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"00:00\"}' where key = 'operations'"
+fails "after the cutoff a pause starting tomorrow can't be cancelled" "$(as $S2 "delete from seat_pauses where student_id = '$S2'"; as $S2 "select case when count(*) = 1 then 'ERROR still there' else 'removed' end from seat_pauses" | tail -1 | sed 's/removed/removed (no error)/')"
+fails "after the cutoff tomorrow can't be added" "$(as $S1 "insert into seat_pauses (student_id, start_date, end_date) values ('$S1', '$TOMORROW', '$TODAY'::date + 3)")"
+check "students see only their own pauses" "1" "$(as $S2 "select count(*) from seat_pauses" | tail -1)"
+check "admins see all pauses" "1" "$(as $A1 "select count(*) from seat_pauses" | tail -1)"
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' where key = 'operations'"
+
+echo "--- Student app v2: ride ratings"
+$P -c "update daily_assignments set attendance_status = 'absent' where student_id = '$S2' and assignment_date = '$TODAY'"
+check "student rates today's ride; driver and van filled in" "$D1|$C1|4" "$(as $S1 "insert into ride_ratings (student_id, trip_date, leg, stars, issues, driver_id) values ('$S1', '$TODAY', 'morning', 4, '{late}', '$D2') returning driver_id, coaster_id, stars" | grep -v '^SET\|^INSERT')"
+fails "only once per trip leg" "$(as $S1 "insert into ride_ratings (student_id, trip_date, leg, stars) values ('$S1', '$TODAY', 'morning', 5)")"
+fails "can't rate a trip they were absent from" "$(as $S2 "insert into ride_ratings (student_id, trip_date, leg, stars) values ('$S2', '$TODAY', 'morning', 1)")"
+fails "can't rate a trip they weren't on" "$(as $S3 "insert into ride_ratings (student_id, trip_date, leg, stars) values ('$S3', '$TODAY', 'morning', 1)")"
+fails "can't rate as someone else" "$(as $S3 "insert into ride_ratings (student_id, trip_date, leg, stars) values ('$S1', '$TODAY', 'evening', 1)")"
+fails "stars must be 1 to 5" "$(as $S1 "insert into ride_ratings (student_id, trip_date, leg, stars) values ('$S1', '$TODAY', 'evening', 6)")"
+fails "only known issues" "$(as $S1 "insert into ride_ratings (student_id, trip_date, leg, stars, issues) values ('$S1', '$TODAY', 'evening', 2, '{rude}')")"
+check "students can't change a rating" "UPDATE 0" "$(as $S1 "update ride_ratings set stars = 5" | tail -1)"
+check "drivers can't read ratings" "0" "$(as $D1 "select count(*) from ride_ratings" | tail -1)"
+check "other students can't read it" "0" "$(as $S3 "select count(*) from ride_ratings" | tail -1)"
+check "admins can" "1" "$(as $A1 "select count(*) from ride_ratings" | tail -1)"
+
+echo "--- Student app v2: fee receipts"
+MONTH=$($P -c "select date_trunc('month', (now() at time zone 'Asia/Karachi')::date)::date")
+check "student sends this month's receipt" "INSERT 0 1" "$(as $S1 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id, proof_path) values ('$S1', '$MONTH', 9500, 'TX1234', '$S1/fee-1.jpg')" | tail -1)"
+fails "one live receipt per month" "$(as $S1 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S1', '$MONTH', 9500, 'TX9999')")"
+fails "can't mark own receipt accepted" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id, status) values ('$S2', '$MONTH', 9500, 'TX5555', 'accepted')")"
+fails "can't point at another student's file" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id, proof_path) values ('$S2', '$MONTH', 9500, 'TX5555', '$S1/fee-1.jpg')")"
+fails "can't send for another student" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S1', '$MONTH', 9500, 'TX5555')")"
+fails "month must be the 1st" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$MONTH'::date + 3, 9500, 'TX5555')")"
+fails "not a month far in the past" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$MONTH'::date - interval '6 months', 9500, 'TX5555')")"
+fails "transaction ID needs 4+ characters" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$MONTH', 9500, ' 12 ')")"
+check "students can't review their own receipt" "UPDATE 0" "$(as $S1 "update fee_receipts set status = 'accepted'" | tail -1)"
+check "other students can't see it" "0" "$(as $S2 "select count(*) from fee_receipts" | tail -1)"
+check "admin rejects it" "UPDATE 1" "$(as $A1 "update fee_receipts set status = 'rejected', reviewed_by = '$A1', reviewed_at = now(), review_note = 'Blurry'" | tail -1)"
+check "after a rejection the student can send again" "INSERT 0 1" "$(as $S1 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S1', '$MONTH', 9500, 'TX4321')" | tail -1)"
 
 echo; echo "$pass passed, $fail failed"

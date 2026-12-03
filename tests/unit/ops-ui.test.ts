@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildChecklist, type ChecklistInput } from '@/lib/ops/checklist';
 import { formatClock, parseOperationsSettings } from '@/lib/settings/operations';
-import { skipWindow } from '@/components/dashboard/ride-days';
+import { skipWindow } from '@/lib/student/days-off';
 
 const base: ChecklistInput = {
   today: '2026-11-30',
