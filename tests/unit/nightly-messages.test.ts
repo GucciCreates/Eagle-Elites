@@ -13,7 +13,7 @@ describe('strikeNotice', () => {
 
   it('follows the ladder', () => {
     expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 2 }).title).toBe('Strike warning');
-    expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 3 }).message).toContain('clean month');
+    expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 3 }).message).toContain('clean-month reward');
     expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 5 }).message).toContain('paused for a week');
   });
 

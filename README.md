@@ -154,7 +154,7 @@ Punctuality (migration `20261204000000_admin_app_v2.sql`):
 - Ladder: 1 friendly WhatsApp, 2 warning, 3 no clean-month reward, 5 a week's pause and
   an office call. Three no-shows in a row pause the seat automatically.
 - Messages go to students only, never parents. Strikes are private.
-- Clean month = no counted strikes and that month's fee paid by `fee_due_day` (default 2).
+- Clean month = under 3 strikes in that month and the month's fee paid by `fee_due_day` (default 2).
   The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
   applied by hand.
 

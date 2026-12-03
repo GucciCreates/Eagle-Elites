@@ -187,7 +187,7 @@ function RulesSheet({ waitMinutes, onClose }: { waitMinutes: number; onClose: ()
     ['Van late?', 'If the van is more than 5 minutes late, you get no strike.'],
     ['Strikes fade', 'Each one counts for 30 days. Two clean weeks remove one early. You can appeal any strike once.'],
     ['At 5 strikes', 'Your seat is paused for a week and the office calls you. Three no-shows in a row also pause it.'],
-    ['Clean month', 'No strikes and the fee paid on time.'],
+    ['Clean month', 'Under 3 strikes in the month and the fee paid on time.'],
   ];
   return (
     <Sheet title="Ride rules" subtitle="Fair for everyone on the van" onClose={onClose}>

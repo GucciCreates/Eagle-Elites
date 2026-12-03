@@ -28,7 +28,7 @@ export function strikeNotice({ name, kinds, date, points }: { name: string | nul
   if (step >= 3) {
     return {
       title: 'Strike warning',
-      message: oneLine(`${base} This month no longer counts as a clean month. At 5 strikes your seat is paused for a week. ${appeal}`),
+      message: oneLine(`${base} 3 strikes in a month lose the clean-month reward. At 5 strikes your seat is paused for a week. ${appeal}`),
     };
   }
   if (step >= 2) {

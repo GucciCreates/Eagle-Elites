@@ -29,13 +29,17 @@ describe('punctuality helpers', () => {
     expect(canAppeal({ status: 'kept', points: 1, appeal_reason: 'x' })).toBe(false);
   });
 
-  it('a clean month needs no strikes and the fee paid by the due day', () => {
+  it('a clean month needs under 3 strikes and the fee paid by the due day', () => {
     const free = [{ strike_date: '2026-11-04', points: 0, status: 'active' as const }];
     const half = [{ strike_date: '2026-11-04', points: 0.5, status: 'active' as const }];
     const forgiven = [{ strike_date: '2026-11-04', points: 1, status: 'forgiven' as const }];
     expect(isCleanMonth(free, '2026-11-01', '2026-11-02', 2)).toBe(true);
     expect(isCleanMonth(forgiven, '2026-11-01', '2026-10-28', 2)).toBe(true);
-    expect(isCleanMonth(half, '2026-11-01', '2026-11-01', 2)).toBe(false);
+    expect(isCleanMonth(half, '2026-11-01', '2026-11-01', 2)).toBe(true);
+    const two = [{ strike_date: '2026-11-04', points: 1, status: 'active' as const }, { strike_date: '2026-11-09', points: 1, status: 'kept' as const }, { strike_date: '2026-11-12', points: 0.5, status: 'active' as const }];
+    expect(isCleanMonth(two, '2026-11-01', '2026-11-01', 2)).toBe(true);
+    const three = [...two, { strike_date: '2026-11-20', points: 0.5, status: 'appealed' as const }];
+    expect(isCleanMonth(three, '2026-11-01', '2026-11-01', 2)).toBe(false);
     expect(isCleanMonth([], '2026-11-01', '2026-11-03', 2)).toBe(false);
     expect(isCleanMonth([], '2026-11-01', null, 2)).toBe(false);
     expect(isCleanMonth([{ strike_date: '2026-10-30', points: 1, status: 'active' }], '2026-11-01', '2026-11-01', 2)).toBe(true);

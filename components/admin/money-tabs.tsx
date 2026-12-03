@@ -399,7 +399,7 @@ type Payment = { student_id: string; fee_month: string; recorded_at: string };
 type StudentRow = { id: string; full_name: string; routes: { name: string } | null };
 
 /**
- * Money › Clean month: students with no strikes in a month who paid that
+ * Money › Clean month: students with under 3 strikes in a month who paid that
  * month's fee by the due day. The discount itself is applied by the office.
  */
 export function CleanMonthTab() {
@@ -479,7 +479,7 @@ export function CleanMonthTab() {
       )}
       <Panel
         id="clean-title"
-        eyebrow={`Fee paid by the ${dueDay}${dueDay === 1 ? 'st' : dueDay === 2 ? 'nd' : dueDay === 3 ? 'rd' : 'th'} · no strikes`}
+        eyebrow={`Fee paid by the ${dueDay}${dueDay === 1 ? 'st' : dueDay === 2 ? 'nd' : dueDay === 3 ? 'rd' : 'th'} · under 3 strikes`}
         title="Clean month"
         hint="Apply the discount on next month's fee by hand. Nothing here changes fees automatically."
         action={

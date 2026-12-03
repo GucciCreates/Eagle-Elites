@@ -56,7 +56,7 @@ export function ladderStep(points: number): Ladder {
   if (points >= 3) return { level: 3, title: 'Final warning', text: 'At 5 strikes your seat is paused for a week. Strikes drop off after 30 days.', tone: 'bad' };
   if (points >= 2) return { level: 2, title: 'Warning', text: 'Please be at your stop on time. Two clean weeks remove one strike early.', tone: 'warn' };
   if (points > 0) return { level: 1, title: 'Small slip', text: 'Strikes drop off after 30 days. Two clean weeks remove one early.', tone: 'info' };
-  return { level: 0, title: 'Great record', text: 'On time every time. A month with no strikes and the fee paid on time is a clean month.', tone: 'good' };
+  return { level: 0, title: 'Great record', text: 'On time every time. A month with under 3 strikes and the fee paid on time is a clean month.', tone: 'good' };
 }
 
 /** A strike can be appealed once, while it still counts. */
@@ -65,13 +65,17 @@ export function canAppeal(strike: Pick<Strike, 'status' | 'points' | 'appeal_rea
 }
 
 /**
- * A month is "clean" when the student had no counted strike points in it
+ * A month is "clean" when the student had fewer than CLEAN_MONTH_MAX_STRIKES
+ * counted strike points in it (3 strikes lose it, per the ladder)
  * and paid that month's fee by the due day.
  */
+/** At this many strikes in a month the clean-month reward is lost. */
+export const CLEAN_MONTH_MAX_STRIKES = 3;
+
 export function isCleanMonth(strikes: Pick<Strike, 'strike_date' | 'points' | 'status'>[], month: string, paidOn: string | null, dueDay: number) {
   const prefix = month.slice(0, 7);
   const points = strikes.filter((s) => s.strike_date.startsWith(prefix)).reduce((sum, s) => sum + countedPoints(s), 0);
-  if (points > 0 || !paidOn) return false;
+  if (points >= CLEAN_MONTH_MAX_STRIKES || !paidOn) return false;
   // Paid before the month started, or by the due day of that month.
   if (paidOn.slice(0, 7) < prefix) return true;
   return paidOn.slice(0, 7) === prefix && Number(paidOn.slice(8, 10)) <= dueDay;
