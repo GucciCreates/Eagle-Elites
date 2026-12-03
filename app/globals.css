@@ -913,3 +913,106 @@ select {
   height: 10px;
   background: conic-gradient(from -45deg at bottom, #f4efe2 90deg, transparent 0) 50% / 16px 100%;
 }
+
+/* ==========================================================================
+   Driver app: large, high-contrast, one job per screen. Dark by default;
+   [data-sun] is a bright theme for reading in direct sunlight.
+   ========================================================================== */
+.drv {
+  --d-bg: #06080c;
+  --d-card: #121821;
+  --d-raised: #1a212c;
+  --d-ink: #f5f7fb;
+  --d-muted: #b6bdc8;
+  --d-line: #343b47;
+  --d-good: #4ade80;
+  --d-good-ink: #052e16;
+  --d-good-soft: rgba(74, 222, 128, 0.14);
+  --d-good-text: #86efac;
+  --d-bad-text: #fca5a5;
+  --d-bad-line: #f87171;
+  --d-call-text: #bfdbfe;
+  --d-call-line: #60a5fa;
+  --d-wa-text: #86efac;
+  --d-wa-line: #22c55e;
+  --d-gold: #e8bb40;
+  --d-gold-text: #f1cf6c;
+  background: var(--d-bg);
+  color: var(--d-ink);
+  color-scheme: dark;
+}
+.drv[data-sun] {
+  --d-bg: #f6f7f9;
+  --d-card: #ffffff;
+  --d-raised: #eceef2;
+  --d-ink: #06080c;
+  --d-muted: #434a57;
+  --d-line: #c3c9d3;
+  --d-good: #16a34a;
+  --d-good-ink: #ffffff;
+  --d-good-soft: rgba(22, 163, 74, 0.12);
+  --d-good-text: #166534;
+  --d-bad-text: #b91c1c;
+  --d-bad-line: #dc2626;
+  --d-call-text: #1d4ed8;
+  --d-call-line: #2563eb;
+  --d-wa-text: #166534;
+  --d-wa-line: #16a34a;
+  --d-gold: #d39f25;
+  --d-gold-text: #866115;
+  color-scheme: light;
+}
+.drv button,
+.drv a {
+  -webkit-tap-highlight-color: transparent;
+}
+.drv .d-press {
+  transition: transform 120ms var(--ease-out-soft), background-color 200ms, border-color 200ms, color 200ms, opacity 200ms;
+}
+.drv .d-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.drv .d-rise {
+  animation: ee-fade-up 420ms var(--ease-out-soft) both;
+}
+.drv .d-pop {
+  animation: d-pop 520ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.drv .d-sheet {
+  animation: d-sheet 340ms var(--ease-out-soft) both;
+}
+.drv .d-fade {
+  animation: d-fade 220ms ease both;
+}
+.drv .d-toast {
+  animation: d-toast 320ms var(--ease-out-soft) both;
+}
+.drv .d-pulse {
+  animation: d-pulse 1.8s ease-in-out infinite;
+}
+.drv .d-bar {
+  transition: width 600ms var(--ease-out-soft);
+}
+@keyframes d-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes d-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes d-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes d-toast {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes d-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(232, 187, 64, 0.45); }
+  50% { box-shadow: 0 0 0 12px rgba(232, 187, 64, 0); }
+}
+
+/* The shared logo's wordmark is white; follow the driver theme instead. */
+.drv-logo .text-white { color: var(--d-ink); }
