@@ -129,3 +129,65 @@ export function initials(name: string | null | undefined) {
   const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? 'S') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
+
+/** Minutes since midnight in Pakistan, with seconds as a fraction. */
+export function pakistanMinutes(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(date);
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+  return (part('hour') % 24) * 60 + part('minute') + part('second') / 60;
+}
+
+/** "07:15:00" → 435; null when it can't be read. */
+export function clockMinutes(clock: string | null | undefined) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(clock ?? '');
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+const spell = (minutes: number) => {
+  const whole = Math.max(1, Math.ceil(minutes));
+  if (whole < 60) return `${whole} min`;
+  const hours = Math.floor(whole / 60);
+  const rest = whole % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+};
+
+export type Countdown = { tone: 'muted' | 'gold' | 'bad'; text: string; urgent: boolean };
+
+/**
+ * The morning countdown on the trip card. Once the driver taps "I'm here"
+ * it matches the driver's wait timer (arrival + wait minutes), so both
+ * phones show the same time left.
+ */
+export function pickupCountdown({
+  leg,
+  stage,
+  pickupMinutes,
+  nowMinutes,
+  arrivedAt,
+  nowMs,
+  waitMinutes,
+}: {
+  leg: TripLeg;
+  stage: LiveStage;
+  pickupMinutes: number | null;
+  nowMinutes: number;
+  arrivedAt: string | null;
+  nowMs: number;
+  waitMinutes: number;
+}): Countdown | null {
+  if (leg !== 'morning' || stage === 'onboard' || stage === 'done') return null;
+  if (arrivedAt) {
+    const left = Date.parse(arrivedAt) + waitMinutes * 60_000 - nowMs;
+    if (Number.isNaN(left)) return null;
+    if (left <= 0) return { tone: 'bad', text: 'Van is at your stop. Go now', urgent: true };
+    const seconds = Math.ceil(left / 1000);
+    return { tone: 'bad', text: `Van is at your stop · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`, urgent: true };
+  }
+  if (stage === 'near') return { tone: 'gold', text: 'Van arriving · about 10 min', urgent: true };
+  if (pickupMinutes == null) return null;
+  const diff = pickupMinutes - nowMinutes;
+  if (diff > 180 || diff < -30) return null;
+  if (diff <= 0) return { tone: 'gold', text: 'Pickup time. Be at your stop', urgent: true };
+  if (diff <= 15) return { tone: 'gold', text: `Leave now · pickup in ${spell(diff)}`, urgent: true };
+  return { tone: 'muted', text: `Pickup in ${spell(diff)}`, urgent: false };
+}

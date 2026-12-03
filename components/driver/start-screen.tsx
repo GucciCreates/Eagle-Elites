@@ -48,6 +48,8 @@ export default function StartScreen({
   onFuel,
   onLeave,
   onTomorrow,
+  stops = [],
+  morningDone = false,
 }: {
   name: string;
   time: string;
@@ -65,7 +67,12 @@ export default function StartScreen({
   onFuel: () => void;
   onLeave: () => void;
   onTomorrow: () => void;
+  /** Students on this trip in order, for a look before starting. */
+  stops?: { id: string; name: string; place: string | null; time: string | null }[];
+  /** The morning trip is finished (for the day strip). */
+  morningDone?: boolean;
 }) {
+  const [showStops, setShowStops] = useState(false);
   const [marks, setMarks] = useState<Partial<Record<CheckKey, Mark>>>({});
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -99,6 +106,12 @@ export default function StartScreen({
   };
 
   const ready = !needsCheck;
+  const vanChecked = !checkAvailable || Boolean(check);
+  const day: { label: string; state: 'done' | 'now' | 'next' }[] = [
+    { label: 'Van check', state: vanChecked ? 'done' : 'now' },
+    { label: 'Morning', state: morningDone || leg === 'evening' ? 'done' : vanChecked ? 'now' : 'next' },
+    { label: 'Return', state: leg === 'evening' && vanChecked ? 'now' : 'next' },
+  ];
 
   return (
     <div className="d-rise flex flex-1 flex-col gap-5">
@@ -106,6 +119,20 @@ export default function StartScreen({
         <p className="text-lg text-[var(--d-muted)]">{greeting(time)}</p>
         <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">{name}</h1>
       </div>
+
+      <ol aria-label="Your day" className="grid grid-cols-3 gap-1.5">
+        {day.map((step) => (
+          <li key={step.label} aria-current={step.state === 'now' ? 'step' : undefined} className="grid gap-1.5">
+            <span
+              className={`h-1.5 rounded-full ${step.state === 'done' ? 'bg-[var(--d-good)]' : step.state === 'now' ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-line)]'}`}
+            />
+            <span className={`flex items-center gap-1 text-sm font-bold ${step.state === 'next' ? 'text-[var(--d-muted)]' : ''}`}>
+              {step.state === 'done' && <Icon name="check" size={14} strokeWidth={3} className="text-[var(--d-good-text)]" />}
+              {step.label}
+            </span>
+          </li>
+        ))}
+      </ol>
 
       <section aria-label="Today's trip" className="flex items-center gap-4 rounded-3xl border-2 border-[var(--d-line)] bg-[var(--d-card)] p-5">
         <div className="min-w-0 flex-1">
@@ -126,6 +153,16 @@ export default function StartScreen({
             {riderCount} student{riderCount === 1 ? '' : 's'}
           </p>
           {firstPickup && <p className="mt-0.5 text-base text-[var(--d-muted)]">{leg === 'morning' ? `First pickup ${firstPickup}` : `Leave campus ${firstPickup}`}</p>}
+          {stops.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showStops}
+              onClick={() => setShowStops((open) => !open)}
+              className="d-press mt-2 min-h-11 text-base font-bold text-[var(--d-gold-text)] underline-offset-4 hover:underline"
+            >
+              {showStops ? 'Hide stops' : 'See the stops'}
+            </button>
+          )}
         </div>
         {vehicleNumber && (
           <span className="ee-mono shrink-0 rounded-xl border-2 border-[var(--d-ink)] px-3 py-2 text-center text-lg font-semibold leading-tight">
@@ -134,14 +171,43 @@ export default function StartScreen({
         )}
       </section>
 
+      {showStops && stops.length > 0 && (
+        <ol aria-label="Stops in order" className="d-rise -mt-2 divide-y-2 divide-[var(--d-line)] rounded-3xl border-2 border-[var(--d-line)] bg-[var(--d-card)] px-4">
+          {stops.map((stop, index) => (
+            <li key={stop.id} className="flex min-h-14 items-center gap-3 py-2.5">
+              <span className="ee-mono grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--d-raised)] text-base font-semibold">{index + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-lg font-bold">{stop.name}</span>
+                {stop.place && <span className="block truncate text-base text-[var(--d-muted)]">{stop.place}</span>}
+              </span>
+              {stop.time && <span className="ee-mono shrink-0 text-base font-semibold">{stop.time}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+
       {needsCheck ? (
         <section aria-labelledby="van-check-title">
           <div className="mb-3 flex items-end justify-between gap-3">
             <h2 id="van-check-title" className="text-xl font-bold">
               {reporting ? 'Tap what is NOT OK' : 'Check your van'}
             </h2>
-            {saving && <span className="text-sm text-[var(--d-muted)]">Saving…</span>}
+            <span className="text-base font-semibold text-[var(--d-muted)]">{saving ? 'Saving…' : reporting ? '' : `${decided} of ${CHECK_ITEMS.length}`}</span>
           </div>
+          {!reporting && (
+            <div
+              role="progressbar"
+              aria-label="Van check progress"
+              aria-valuemin={0}
+              aria-valuemax={CHECK_ITEMS.length}
+              aria-valuenow={decided}
+              className="mb-3 grid grid-cols-5 gap-1.5"
+            >
+              {CHECK_ITEMS.map((item) => (
+                <span key={item.key} className={`h-2 rounded-full transition-colors ${marks[item.key] === 'ok' ? 'bg-[var(--d-good)]' : 'bg-[var(--d-line)]'}`} />
+              ))}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2.5">
             {CHECK_ITEMS.map((item, index) => (
               <div key={item.key} className={index === CHECK_ITEMS.length - 1 ? 'col-span-2' : undefined}>
@@ -171,8 +237,8 @@ export default function StartScreen({
               </button>
             </div>
           ) : (
-            <button type="button" onClick={() => { setReporting(true); setMarks({}); }} className="d-press mt-3 flex min-h-12 w-full items-center justify-center gap-2 text-base font-semibold text-[var(--d-bad-text)]">
-              <Icon name="alert" size={20} /> Something is not OK
+            <button type="button" onClick={() => { setReporting(true); setMarks({}); }} className="d-press mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-bad-line)] text-lg font-bold text-[var(--d-bad-text)]">
+              <Icon name="alert" size={22} /> Something is not OK
             </button>
           )}
         </section>
@@ -193,7 +259,7 @@ export default function StartScreen({
 
       <div className="mt-auto grid gap-3 pt-2">
         <p className="text-center text-base text-[var(--d-muted)]">
-          {ready ? 'Students get a WhatsApp when you start' : `Tap all ${left} to check the van`}
+          {ready ? 'Students get a WhatsApp when you start' : left === CHECK_ITEMS.length ? `Tap all ${left} to check the van` : `Check ${left} more item${left === 1 ? '' : 's'}`}
         </p>
         <button
           type="button"

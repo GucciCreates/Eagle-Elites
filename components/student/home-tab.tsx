@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton } from '@/components/student/ui';
+import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
 import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
-import { RIDE_ISSUES, STAGE_TEXT, initials, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
+import { RIDE_ISSUES, STAGE_TEXT, clockMinutes, initials, pakistanMinutes, pickupCountdown, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
 
 export type Banner = { tone: 'gold' | 'red' | 'blue'; icon: IconName; text: string; action: string; onAction: () => void };
 
@@ -16,6 +16,19 @@ export type TodayRide = {
   driverName: string | null;
   driverPhone: string | null;
   seatConfirmed: boolean;
+  /** Raw pickup clock ("07:15:00") for the countdown. */
+  pickupAt: string | null;
+  /** When the driver tapped "I'm here" at this student's stop. */
+  arrivedAt: string | null;
+};
+
+export type TripNote = {
+  title: string;
+  text: string;
+  icon?: IconName;
+  tone?: 'plain' | 'paused';
+  action?: { label: string; onClick: () => void };
+  secondary?: { label: string; onClick: () => void };
 };
 
 export type Tomorrow = {
@@ -55,6 +68,10 @@ export default function HomeTab({
   slots,
   nextHoliday,
   onCantMakeIt,
+  canCancelToday,
+  cutoffLabel,
+  onPlanDays,
+  waitMinutes,
 }: {
   name: string;
   dateLabel: string;
@@ -62,7 +79,7 @@ export default function HomeTab({
   ride: TodayRide | null;
   live: LiveTrip | null;
   /** Shown instead of the trip card when there's no ride today. */
-  tripNote: { title: string; text: string; action?: { label: string; onClick: () => void } } | null;
+  tripNote: TripNote | null;
   onConfirmSeat: () => void;
   confirming: boolean;
   tomorrow: Tomorrow;
@@ -74,7 +91,28 @@ export default function HomeTab({
   nextHoliday: { date: string; reason: string } | null;
   /** "Can't make it?" (after the cutoff, or today before pickup); null to hide. */
   onCantMakeIt: (() => void) | null;
+  /** Today's ride can still be called off (before the van reaches you). */
+  canCancelToday: boolean;
+  /** e.g. "9:00 PM": free skips for tomorrow close then. */
+  cutoffLabel: string;
+  /** Opens My week for pausing several days. */
+  onPlanDays: () => void;
+  waitMinutes: number;
 }) {
+  const [skipOpen, setSkipOpen] = useState(false);
+  const tomorrowSkipped = Boolean(tomorrow.skip?.skipped);
+  const skipChoices: { key: string; label: string; hint: string; onClick: () => void }[] = [
+    ...(canCancelToday && onCantMakeIt ? [{ key: 'today', label: 'Today', hint: 'Tells the van · 2 free a month', onClick: onCantMakeIt }] : []),
+    ...(tomorrow.skip && !tomorrow.skip.skipped
+      ? tomorrow.skip.locked
+        ? onCantMakeIt
+          ? [{ key: 'tomorrow', label: 'Tomorrow', hint: 'After the cutoff · 2 free a month', onClick: onCantMakeIt }]
+          : []
+        : [{ key: 'tomorrow', label: 'Tomorrow', hint: `Free until ${cutoffLabel}`, onClick: onToggleTomorrow }]
+      : []),
+    { key: 'days', label: 'A few days or longer', hint: 'Pause your seat in My week', onClick: onPlanDays },
+  ];
+
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -105,42 +143,62 @@ export default function HomeTab({
         )}
 
         {ride ? (
-          <TripCard ride={ride} live={live} onConfirmSeat={onConfirmSeat} confirming={confirming} />
+          <TripCard ride={ride} live={live} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
         ) : tripNote ? (
-          <section aria-label="Today's ride" className="st-card st-rise-2 flex flex-col items-start gap-2 p-6">
-            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[var(--st-raised)] text-[var(--st-muted)]">
-              <Icon name="calendar" size={22} />
+          <section
+            aria-label="Today's ride"
+            className={`st-rise-2 flex flex-col items-start gap-2 p-6 ${
+              tripNote.tone === 'paused'
+                ? 'rounded-[28px] border border-sky-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(56,189,248,0.14),transparent_55%),var(--st-card)]'
+                : 'st-card'
+            }`}
+          >
+            <span className={`grid h-11 w-11 place-items-center rounded-2xl ${tripNote.tone === 'paused' ? 'bg-[var(--st-info-soft)] text-[var(--st-info-text)]' : 'bg-[var(--st-raised)] text-[var(--st-muted)]'}`}>
+              <Icon name={tripNote.icon ?? 'calendar'} size={22} />
             </span>
             <h2 className="mt-1 text-xl font-bold">{tripNote.title}</h2>
             <p className="text-[15px] leading-6 text-[var(--st-muted)]">{tripNote.text}</p>
-            {tripNote.action && (
-              <GhostButton onClick={tripNote.action.onClick} className="mt-2">
-                {tripNote.action.label}
-              </GhostButton>
+            {(tripNote.action || tripNote.secondary) && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {tripNote.action && <GhostButton onClick={tripNote.action.onClick}>{tripNote.action.label}</GhostButton>}
+                {tripNote.secondary && <GhostButton onClick={tripNote.secondary.onClick}>{tripNote.secondary.label}</GhostButton>}
+              </div>
             )}
           </section>
         ) : null}
 
         <div className="st-rise-3 grid grid-cols-2 gap-3">
-          {tomorrow.skip?.locked && !tomorrow.skip.skipped && onCantMakeIt ? (
-            <QuickAction icon="alert" label="Can't make it?" hint="2 free a month" onClick={onCantMakeIt} />
+          {tomorrowSkipped ? (
+            <QuickAction icon="calendar" label="Riding tomorrow? Undo" hint="You skipped tomorrow" active onClick={onToggleTomorrow} />
           ) : (
-            <QuickAction
-              icon="calendar"
-              label={tomorrow.skip?.skipped ? 'Riding tomorrow? Undo' : 'Not riding tomorrow'}
-              active={Boolean(tomorrow.skip?.skipped)}
-              disabled={!tomorrow.skip || tomorrow.skip.locked}
-              hint={tomorrow.skip?.locked ? 'Closed for tomorrow' : undefined}
-              onClick={onToggleTomorrow}
-            />
+            <QuickAction icon="calendar" label="Skip a ride" hint="Today, tomorrow or more" onClick={() => setSkipOpen(true)} />
           )}
-          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} onClick={onChangeTime} />
+          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} hint={canChangeTime ? 'Pickup or return' : 'Opens once next week is set'} onClick={onChangeTime} />
         </div>
 
-        {onCantMakeIt && !tomorrow.skip?.locked && (
-          <button type="button" onClick={onCantMakeIt} className="st-rise-3 -mt-1 self-start text-sm font-semibold text-[var(--st-gold-text)] underline-offset-4 hover:underline">
-            Can&apos;t make it today? Tell the van
-          </button>
+        {skipOpen && (
+          <Sheet title="Skip a ride" subtitle="Your seat goes to someone else for that day" onClose={() => setSkipOpen(false)}>
+            <ul className="grid gap-2">
+              {skipChoices.map((choice) => (
+                <li key={choice.key}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSkipOpen(false);
+                      choice.onClick();
+                    }}
+                    className="st-press flex min-h-16 w-full items-center gap-3 rounded-2xl border border-[var(--st-line-strong)] px-4 text-left hover:border-yellow-300/30"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold">{choice.label}</span>
+                      <span className="block text-[13px] text-[var(--st-muted)]">{choice.hint}</span>
+                    </span>
+                    <Glyph name="chevron" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Sheet>
         )}
 
         {slots}
@@ -194,9 +252,29 @@ const STEPS: Record<TripLeg, string[]> = {
   evening: ['Campus', 'On the way', '', 'Home'],
 };
 
-function TripCard({ ride, live, onConfirmSeat, confirming }: { ride: TodayRide; live: LiveTrip | null; onConfirmSeat: () => void; confirming: boolean }) {
+/** Re-renders every second while a wait timer runs, else every 20 seconds. */
+function useClock(fast: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), fast ? 1000 : 20_000);
+    return () => window.clearInterval(timer);
+  }, [fast]);
+  return now;
+}
+
+function TripCard({ ride, live, onConfirmSeat, confirming, waitMinutes }: { ride: TodayRide; live: LiveTrip | null; onConfirmSeat: () => void; confirming: boolean; waitMinutes: number }) {
   const leg = live?.leg ?? 'morning';
   const stage = live?.stage ?? 'waiting';
+  const nowMs = useClock(Boolean(ride.arrivedAt) && leg === 'morning' && stage !== 'onboard' && stage !== 'done');
+  const countdown = pickupCountdown({
+    leg,
+    stage,
+    pickupMinutes: clockMinutes(ride.pickupAt),
+    nowMinutes: pakistanMinutes(new Date(nowMs)),
+    arrivedAt: ride.arrivedAt,
+    nowMs,
+    waitMinutes,
+  });
   const moving = stage === 'left' || stage === 'near';
   const time = leg === 'morning' ? ride.pickup : ride.dropoff;
   const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
@@ -221,6 +299,21 @@ function TripCard({ ride, live, onConfirmSeat, confirming }: { ride: TodayRide; 
           {leg === 'morning' ? 'Pickup' : 'Drop-off'} · {ride.stop ?? 'Stop not set'}
         </span>
       </p>
+      {countdown && (
+        <p
+          aria-live="polite"
+          className={`mt-3 inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[15px] font-bold ${
+            countdown.tone === 'bad'
+              ? 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]'
+              : countdown.tone === 'gold'
+                ? 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]'
+                : 'bg-white/[0.06] text-zinc-200'
+          }`}
+        >
+          <Icon name="clock" size={16} className={countdown.urgent ? 'st-live' : ''} />
+          <span className="ee-mono">{countdown.text}</span>
+        </p>
+      )}
 
       <div className="mt-6" aria-hidden="true">
         <div className="relative h-2 rounded-full bg-white/[0.08]">

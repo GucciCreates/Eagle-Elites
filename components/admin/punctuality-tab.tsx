@@ -238,7 +238,29 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         {recent.length === 0 ? (
           <Empty>Nothing here.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-zinc-800 sm:hidden">
+            {recent.slice(0, 200).map((row) => (
+              <li key={row.id} className="py-3">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-zinc-100">{row.profiles?.full_name ?? 'Student'}</p>
+                    <p className="text-xs text-zinc-400">
+                      {shortDate(row.strike_date)} · {STRIKE_LABELS[row.kind]} · <span className="ee-mono">{row.points > 0 ? formatPoints(row.points) : 'Free'}</span>
+                    </p>
+                    {row.note && <p className="text-xs text-zinc-500">{row.note}</p>}
+                  </div>
+                  <Pill tone={row.status === 'forgiven' ? 'good' : row.status === 'appealed' ? 'warn' : row.status === 'kept' ? 'bad' : 'muted'}>{STRIKE_STATUS_LABELS[row.status]}</Pill>
+                </div>
+                {canEdit && row.status !== 'forgiven' && row.points > 0 && (
+                  <button type="button" disabled={busy === row.id} onClick={() => void decide(row, 'forgiven', 'Forgiven by the office')} className={`${ghostBtn} mt-2`}>
+                    Forgive
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="text-xs uppercase text-zinc-500">
                 <tr>
@@ -277,6 +299,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Panel>
     </div>

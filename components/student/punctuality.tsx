@@ -257,7 +257,7 @@ export function CantMakeItSheet({
     <Sheet title="Can't make it?" subtitle="Tell the van so nobody waits for you" onClose={onClose}>
       {days.length === 0 ? (
         <Notice tone="info">
-          Before {formatClock(cutoff)} use &ldquo;Not riding tomorrow&rdquo; instead. It&apos;s free.
+          Before {formatClock(cutoff)} use Skip a ride › Tomorrow instead. It&apos;s free.
         </Notice>
       ) : (
         <>

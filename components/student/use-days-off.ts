@@ -21,6 +21,8 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
   const [today] = useState(() => getPakistanDate());
   const [cutoff, setCutoff] = useState(DEFAULT_OPERATIONS_SETTINGS.skip_cutoff);
   const [waitMinutes, setWaitMinutes] = useState(DEFAULT_OPERATIONS_SETTINGS.wait_minutes);
+  const [feeDueDay, setFeeDueDay] = useState(DEFAULT_OPERATIONS_SETTINGS.fee_due_day);
+  const [cleanDiscount, setCleanDiscount] = useState<number | null>(DEFAULT_OPERATIONS_SETTINGS.clean_month_discount_pkr);
   const [skips, setSkips] = useState<Set<string>>(new Set());
   const [pauses, setPauses] = useState<SeatPause[]>([]);
   const [skipsReady, setSkipsReady] = useState(true);
@@ -36,6 +38,8 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
       if (settings) {
         setCutoff(settings.skip_cutoff);
         setWaitMinutes(settings.wait_minutes);
+        setFeeDueDay(settings.fee_due_day);
+        setCleanDiscount(settings.clean_month_discount_pkr);
       }
       if (skipRes.error) setSkipsReady(false);
       else setSkips(new Set((skipRes.data ?? []).map((row) => row.skip_date as string)));
@@ -100,7 +104,7 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
     return { ok: true };
   };
 
-  return { today, cutoff, waitMinutes, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
+  return { today, cutoff, waitMinutes, feeDueDay, cleanDiscount, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
 }
 
 export type DaysOff = ReturnType<typeof useDaysOff>;

@@ -480,7 +480,7 @@ export default function DriverDashboard() {
         )}
         {queued > 0 && (
           <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
-            <Icon name="clock" size={20} /> No signal. {queued} tick{queued === 1 ? '' : 's'} will send later.
+            <Icon name="clock" size={20} /> {queued} tap{queued === 1 ? '' : 's'} waiting to send. They go when signal is back.
           </p>
         )}
 
@@ -516,6 +516,8 @@ export default function DriverDashboard() {
               onFuel={() => setSheet('fuel')}
               onLeave={() => setSheet('leave')}
               onTomorrow={() => setSheet('tomorrow')}
+              stops={legRiders.map((rider) => runStop(rider.id))}
+              morningDone={flags['finish:morning'] || events.some((event) => event.leg === 'morning' && event.kind === 'arrived')}
             />
           )}
 

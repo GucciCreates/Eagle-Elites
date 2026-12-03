@@ -6,6 +6,10 @@ import Icon, { type IconName } from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { rollingPoints, type Strike } from '@/lib/punctuality';
 import { card } from './ui';
+import { shortDate, useAdminId } from './kit';
+
+type PendingLeave = { id: string; start_date: string; end_date: string; reason: string | null; drivers: { full_name: string | null } | { full_name: string | null }[] | null };
+const driverName = (leave: PendingLeave) => (Array.isArray(leave.drivers) ? leave.drivers[0] : leave.drivers)?.full_name ?? 'Driver';
 
 type Item = { key: string; tab: string; icon: IconName; count: number; one: string; many: string; tone: 'warn' | 'bad' | 'info' };
 
@@ -26,13 +30,20 @@ export default function NeedsYou({
   unreadMessages,
   canSeeMoney,
   onOpenTab,
+  canDecideLeave = false,
 }: {
   supabase: SupabaseClient;
   applications: number;
   unreadMessages: number;
   canSeeMoney: boolean;
   onOpenTab: (tab: string) => void;
+  /** Show Approve / Decline for driver leave right here. */
+  canDecideLeave?: boolean;
 }) {
+  const adminId = useAdminId(supabase);
+  const [leaves, setLeaves] = useState<PendingLeave[]>([]);
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const [leaveNote, setLeaveNote] = useState('');
   const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0 });
   const [loaded, setLoaded] = useState(false);
 
@@ -45,7 +56,11 @@ export default function NeedsYou({
       supabase.from('driver_leave_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', addDays(today, -30)).limit(5000),
       supabase.from('seat_pauses').select('id', { count: 'exact', head: true }).like('reason', 'Paused automatically%').gte('end_date', today),
-    ]).then(([receipts, appeals, leave, strikes, pauses]) => {
+      canDecideLeave
+        ? supabase.from('driver_leave_requests').select('id, start_date, end_date, reason, drivers(full_name)').eq('status', 'pending').order('start_date').limit(3)
+        : Promise.resolve({ data: [], error: null }),
+    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows]) => {
+      if (!leaveRows.error) setLeaves((leaveRows.data ?? []) as unknown as PendingLeave[]);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
       if (!strikes.error) {
         for (const row of (strikes.data ?? []) as Strike[]) {
@@ -58,7 +73,25 @@ export default function NeedsYou({
       setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses) });
       setLoaded(true);
     });
-  }, [canSeeMoney, supabase]);
+  }, [canDecideLeave, canSeeMoney, supabase]);
+
+  const decide = async (leave: PendingLeave, status: 'approved' | 'declined') => {
+    setDeciding(leave.id);
+    setLeaveNote('');
+    const { error } = await supabase
+      .from('driver_leave_requests')
+      .update({ status, decided_by: adminId, decided_at: new Date().toISOString() })
+      .eq('id', leave.id)
+      .eq('status', 'pending');
+    setDeciding(null);
+    if (error) {
+      setLeaveNote('Could not save. Try again.');
+      return;
+    }
+    setLeaves((list) => list.filter((row) => row.id !== leave.id));
+    setCounts((current) => ({ ...current, leave: Math.max(0, current.leave - 1) }));
+    setLeaveNote(status === 'approved' ? `Approved. Plan another driver for ${driverName(leave)} on those days.` : 'Declined.');
+  };
 
   const items: Item[] = [
     { key: 'apps', tab: 'applications', icon: 'clipboard', count: applications, one: 'new application', many: 'new applications', tone: 'info' },
@@ -117,6 +150,48 @@ export default function NeedsYou({
             </li>
           ))}
         </ul>
+      )}
+      {loaded && leaves.length > 0 && (
+        <div className="mt-4 border-t border-zinc-800 pt-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">Driver leave · decide here</p>
+          <ul className="mt-2 grid gap-2">
+            {leaves.map((leave) => (
+              <li key={leave.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-white">{driverName(leave)}</p>
+                  <p className="text-xs text-zinc-400">
+                    {shortDate(leave.start_date)}
+                    {leave.end_date !== leave.start_date ? ` to ${shortDate(leave.end_date)}` : ''}
+                    {leave.reason ? ` · ${leave.reason}` : ''}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={deciding === leave.id}
+                    onClick={() => void decide(leave, 'approved')}
+                    className="min-h-10 rounded-lg bg-emerald-500/15 px-3 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deciding === leave.id}
+                    onClick={() => void decide(leave, 'declined')}
+                    className="min-h-10 rounded-lg border border-zinc-700 px-3 text-sm font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+                  >
+                    Decline
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {leaveNote && (
+        <p role="status" className="mt-3 text-sm text-zinc-300">
+          {leaveNote}
+        </p>
       )}
     </section>
   );

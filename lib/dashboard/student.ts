@@ -48,6 +48,8 @@ export type DailyAssignment = {
   seat_confirmed: boolean;
   confirmed_at: string;
   attendance_status?: 'present' | 'absent' | null;
+  /** When the driver tapped "I'm here" at the stop. */
+  driver_arrived_at?: string | null;
   coasters: { coaster_number: string };
 };
 
