@@ -7,9 +7,25 @@ export type OperationsSettings = {
   auto_plan: boolean;
   /** Send riders a WhatsApp message when the driver taps a trip status. */
   trip_whatsapp: boolean;
+  /** Minutes the van waits at a stop after the driver taps "I'm here". */
+  wait_minutes: number;
+  /** A month's fee is on time when paid by this day of the month. */
+  fee_due_day: number;
+  /** Discount for a clean month (no strikes, fee on time); null until the owner decides. */
+  clean_month_discount_pkr: number | null;
 };
 
-export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = { skip_cutoff: '21:00', auto_plan: true, trip_whatsapp: true };
+export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
+  skip_cutoff: '21:00',
+  auto_plan: true,
+  trip_whatsapp: true,
+  wait_minutes: 3,
+  fee_due_day: 2,
+  clean_month_discount_pkr: null,
+};
+
+const wholeIn = (value: unknown, min: number, max: number) =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
 
 export function parseOperationsSettings(value: unknown): OperationsSettings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof OperationsSettings, unknown>>;
@@ -18,6 +34,9 @@ export function parseOperationsSettings(value: unknown): OperationsSettings {
     skip_cutoff: cutoff,
     auto_plan: typeof v.auto_plan === 'boolean' ? v.auto_plan : DEFAULT_OPERATIONS_SETTINGS.auto_plan,
     trip_whatsapp: typeof v.trip_whatsapp === 'boolean' ? v.trip_whatsapp : DEFAULT_OPERATIONS_SETTINGS.trip_whatsapp,
+    wait_minutes: wholeIn(v.wait_minutes, 1, 15) ?? DEFAULT_OPERATIONS_SETTINGS.wait_minutes,
+    fee_due_day: wholeIn(v.fee_due_day, 1, 28) ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
+    clean_month_discount_pkr: wholeIn(v.clean_month_discount_pkr, 1, 100000),
   };
 }
 

@@ -6,6 +6,7 @@ import Icon from '@/components/ui/icons';
 import PasswordInput from '@/components/password-input';
 import WhatsAppOptInCard from '@/components/whatsapp-opt-in-card';
 import { CardHead, GhostButton, inputClass, Notice, PrimaryButton } from '@/components/student/ui';
+import { RecordCard } from '@/components/student/punctuality';
 import { PASSWORD_MIN_LENGTH, validateNewPassword } from '@/lib/auth/form';
 import { CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
 import { initials } from '@/lib/student/trip-live';
@@ -19,6 +20,7 @@ export default function MeTab({
   profile,
   routeName,
   stopName,
+  waitMinutes,
   onLogout,
   say,
 }: {
@@ -27,6 +29,7 @@ export default function MeTab({
   profile: Profile;
   routeName: string | null;
   stopName: string | null;
+  waitMinutes: number;
   onLogout: () => void;
   say: Say;
 }) {
@@ -69,6 +72,7 @@ export default function MeTab({
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <RecordCard supabase={supabase} demo={demo} studentId={profile.id} waitMinutes={waitMinutes} say={say} />
         <HelpCard supabase={supabase} demo={demo} studentId={profile.id} say={say} />
         <PasswordCard supabase={supabase} demo={demo} say={say} />
         <GhostButton onClick={onLogout} className="st-rise-4 w-full text-[var(--st-bad-text)]">

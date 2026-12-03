@@ -20,6 +20,7 @@ const friendly = (message: string, fallback: string) =>
 export function useDaysOff(supabase: SupabaseClient, studentId: string | null, demo: boolean) {
   const [today] = useState(() => getPakistanDate());
   const [cutoff, setCutoff] = useState(DEFAULT_OPERATIONS_SETTINGS.skip_cutoff);
+  const [waitMinutes, setWaitMinutes] = useState(DEFAULT_OPERATIONS_SETTINGS.wait_minutes);
   const [skips, setSkips] = useState<Set<string>>(new Set());
   const [pauses, setPauses] = useState<SeatPause[]>([]);
   const [skipsReady, setSkipsReady] = useState(true);
@@ -32,7 +33,10 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
       supabase.from('ride_skips').select('skip_date').eq('student_id', studentId).gt('skip_date', today),
       supabase.from('seat_pauses').select('id, start_date, end_date, reason').eq('student_id', studentId).gte('end_date', today).order('start_date'),
     ]).then(([settings, skipRes, pauseRes]) => {
-      if (settings) setCutoff(settings.skip_cutoff);
+      if (settings) {
+        setCutoff(settings.skip_cutoff);
+        setWaitMinutes(settings.wait_minutes);
+      }
       if (skipRes.error) setSkipsReady(false);
       else setSkips(new Set((skipRes.data ?? []).map((row) => row.skip_date as string)));
       if (pauseRes.error) setPausesReady(false);
@@ -96,7 +100,7 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
     return { ok: true };
   };
 
-  return { today, cutoff, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
+  return { today, cutoff, waitMinutes, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
 }
 
 export type DaysOff = ReturnType<typeof useDaysOff>;

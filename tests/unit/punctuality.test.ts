@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { canAppeal, countedPoints, formatPoints, isCleanMonth, ladderStep } from '@/lib/punctuality';
+
+describe('punctuality helpers', () => {
+  it('formats half points', () => {
+    expect(formatPoints(0)).toBe('0');
+    expect(formatPoints(0.5)).toBe('½');
+    expect(formatPoints(1)).toBe('1');
+    expect(formatPoints(2.5)).toBe('2½');
+  });
+
+  it('follows the agreed ladder', () => {
+    expect(ladderStep(0).level).toBe(0);
+    expect(ladderStep(0.5).level).toBe(1);
+    expect(ladderStep(2).level).toBe(2);
+    expect(ladderStep(3.5).level).toBe(3);
+    expect(ladderStep(5).level).toBe(5);
+  });
+
+  it('forgiven strikes add nothing', () => {
+    expect(countedPoints({ points: 1, status: 'forgiven' })).toBe(0);
+    expect(countedPoints({ points: 0.5, status: 'appealed' })).toBe(0.5);
+  });
+
+  it('allows one appeal on a strike that counts', () => {
+    expect(canAppeal({ status: 'active', points: 1, appeal_reason: null })).toBe(true);
+    expect(canAppeal({ status: 'active', points: 0, appeal_reason: null })).toBe(false);
+    expect(canAppeal({ status: 'appealed', points: 1, appeal_reason: 'x' })).toBe(false);
+    expect(canAppeal({ status: 'kept', points: 1, appeal_reason: 'x' })).toBe(false);
+  });
+
+  it('a clean month needs no strikes and the fee paid by the due day', () => {
+    const free = [{ strike_date: '2026-11-04', points: 0, status: 'active' as const }];
+    const half = [{ strike_date: '2026-11-04', points: 0.5, status: 'active' as const }];
+    const forgiven = [{ strike_date: '2026-11-04', points: 1, status: 'forgiven' as const }];
+    expect(isCleanMonth(free, '2026-11-01', '2026-11-02', 2)).toBe(true);
+    expect(isCleanMonth(forgiven, '2026-11-01', '2026-10-28', 2)).toBe(true);
+    expect(isCleanMonth(half, '2026-11-01', '2026-11-01', 2)).toBe(false);
+    expect(isCleanMonth([], '2026-11-01', '2026-11-03', 2)).toBe(false);
+    expect(isCleanMonth([], '2026-11-01', null, 2)).toBe(false);
+    expect(isCleanMonth([{ strike_date: '2026-10-30', points: 1, status: 'active' }], '2026-11-01', '2026-11-01', 2)).toBe(true);
+  });
+});

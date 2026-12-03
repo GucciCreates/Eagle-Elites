@@ -198,6 +198,30 @@ AS $$
   WHERE p_arrived IS NOT NULL
 $$;
 
+-- A late cancel: the first two in a calendar month are free, then 1/2 strike.
+CREATE OR REPLACE FUNCTION public.record_late_cancel(p_student UUID, p_date DATE, p_reason TEXT)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_free_used INT;
+BEGIN
+  SELECT COUNT(*) INTO v_free_used
+  FROM public.student_strikes
+  WHERE student_id = p_student AND kind = 'late_cancel' AND points = 0 AND auto
+    AND date_trunc('month', strike_date) = date_trunc('month', p_date);
+  INSERT INTO public.student_strikes (student_id, strike_date, kind, points, note, created_by)
+  VALUES (
+    p_student, p_date, 'late_cancel',
+    CASE WHEN v_free_used < 2 THEN 0 ELSE 0.5 END,
+    CASE WHEN v_free_used < 2 THEN 'Free emergency cancel (' || (v_free_used + 1) || ' of 2 this month): ' ELSE '' END || p_reason,
+    NULL)
+  ON CONFLICT (student_id, strike_date, kind) DO NOTHING;
+END;
+$$;
+
 -- Records strikes from what the driver taps, and takes them back on undo.
 CREATE OR REPLACE FUNCTION public.daily_assignments_strikes()
 RETURNS TRIGGER
@@ -208,7 +232,6 @@ AS $$
 DECLARE
   v_wait INT := COALESCE(NULLIF(public.operations_setting('wait_minutes'), '')::INT, 3);
   v_late BOOLEAN := COALESCE(public.van_was_late(NEW.student_id, NEW.assignment_date, NEW.driver_arrived_at), false);
-  v_free_used INT;
   v_start DATE;
 BEGIN
   -- Undo of "not coming" / "picked up": remove the automatic strike unless
@@ -227,17 +250,7 @@ BEGIN
   -- Late cancel (through late_cancel_ride): first two a month are free.
   IF NEW.attendance_status = 'absent' AND OLD.attendance_status IS DISTINCT FROM 'absent'
      AND NEW.late_cancel_reason IS NOT NULL THEN
-    SELECT COUNT(*) INTO v_free_used
-    FROM public.student_strikes
-    WHERE student_id = NEW.student_id AND kind = 'late_cancel' AND points = 0 AND auto
-      AND date_trunc('month', strike_date) = date_trunc('month', NEW.assignment_date);
-    INSERT INTO public.student_strikes (student_id, strike_date, kind, points, note, created_by)
-    VALUES (
-      NEW.student_id, NEW.assignment_date, 'late_cancel',
-      CASE WHEN v_free_used < 2 THEN 0 ELSE 0.5 END,
-      CASE WHEN v_free_used < 2 THEN 'Free emergency cancel (' || (v_free_used + 1) || ' of 2 this month): ' ELSE '' END || NEW.late_cancel_reason,
-      NULL)
-    ON CONFLICT (student_id, strike_date, kind) DO NOTHING;
+    PERFORM public.record_late_cancel(NEW.student_id, NEW.assignment_date, NEW.late_cancel_reason);
     RETURN NEW;
   END IF;
 
@@ -330,6 +343,23 @@ BEGIN
   WHERE student_id = auth.uid() AND assignment_date = p_date
   FOR UPDATE;
   IF NOT FOUND THEN
+    -- Tomorrow's plan may not be out yet (between the cutoff and ~9:30 PM):
+    -- mark the day as not riding so the plan leaves the student out.
+    IF p_date = v_now::DATE + 1 AND EXISTS (
+      SELECT 1 FROM public.weekly_schedules w
+      WHERE w.student_id = auth.uid()
+        AND w.week_start = p_date - (EXTRACT(ISODOW FROM p_date)::INT - 1)
+        AND w.day_of_week = to_char(p_date, 'FMDay')
+    ) THEN
+      IF EXISTS (SELECT 1 FROM public.ride_skips WHERE student_id = auth.uid() AND skip_date = p_date) THEN
+        RAISE EXCEPTION 'You already said you are not riding that day.' USING ERRCODE = 'check_violation';
+      END IF;
+      PERFORM set_config('ee.late_cancel', 'on', true);
+      INSERT INTO public.ride_skips (student_id, skip_date) VALUES (auth.uid(), p_date);
+      PERFORM set_config('ee.late_cancel', 'off', true);
+      PERFORM public.record_late_cancel(auth.uid(), p_date, v_reason);
+      RETURN;
+    END IF;
     RAISE EXCEPTION 'You have no ride that day.' USING ERRCODE = 'no_data_found';
   END IF;
   IF v_trip.attendance_status IS NOT NULL OR v_trip.driver_arrived_at IS NOT NULL THEN
@@ -341,6 +371,37 @@ BEGIN
   SET attendance_status = 'absent', late_cancel_reason = v_reason
   WHERE id = v_trip.id;
   PERFORM set_config('ee.late_cancel', 'off', true);
+END;
+$$;
+
+-- Same rules as before (20261127040000), plus: the late_cancel_ride()
+-- function above may add tomorrow after the cutoff.
+CREATE OR REPLACE FUNCTION public.ride_skips_guard()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_now TIMESTAMP := NOW() AT TIME ZONE 'Asia/Karachi';
+  v_cutoff TIME := COALESCE(NULLIF(public.operations_setting('skip_cutoff'), '')::TIME, TIME '21:00');
+  v_date DATE := CASE WHEN TG_OP = 'DELETE' THEN OLD.skip_date ELSE NEW.skip_date END;
+BEGIN
+  IF public.is_privileged() THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+  IF TG_OP = 'INSERT' AND current_setting('ee.late_cancel', true) = 'on' THEN
+    RETURN NEW;
+  END IF;
+  IF v_date <= v_now::DATE OR v_date > v_now::DATE + 14 THEN
+    RAISE EXCEPTION 'You can change days from tomorrow up to two weeks ahead.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  IF v_date = v_now::DATE + 1 AND v_now::TIME >= v_cutoff THEN
+    RAISE EXCEPTION 'Changes for tomorrow closed at %.', to_char(v_cutoff, 'FMHH12:MI AM')
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN COALESCE(NEW, OLD);
 END;
 $$;
 
@@ -370,6 +431,7 @@ REVOKE ALL ON FUNCTION public.late_cancel_ride(DATE, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.appeal_strike(UUID, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.student_strike_points(UUID, DATE) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.van_was_late(UUID, DATE, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.record_late_cancel(UUID, DATE, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.late_cancel_ride(DATE, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.appeal_strike(UUID, TEXT) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.student_strike_points(UUID, DATE) TO authenticated;

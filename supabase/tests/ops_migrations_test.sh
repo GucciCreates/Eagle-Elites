@@ -218,6 +218,10 @@ fails "not after the van reached you" "$(as $S5 "select late_cancel_ride('$TODAY
 fails "no ride that day" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Fever')")"
 check "after the cutoff: free emergency cancel" "absent|0.0|t" "$(as $S5 "select late_cancel_ride('$TOMORROW', 'Fever')" >/dev/null; $P -c "select d.attendance_status, s.points, s.note like 'Free emergency cancel (1 of 2%' from daily_assignments d join student_strikes s on s.student_id = d.student_id and s.strike_date = d.assignment_date where d.student_id = '$S5' and d.assignment_date = '$TOMORROW'")"
 check "the third in a month is 1/2 strike" "0.5" "$(as $S7 "select late_cancel_ride('$TOMORROW', 'Bus strike')" >/dev/null; $P -c "select points from student_strikes where student_id = '$S7' and strike_date = '$TOMORROW'")"
+$P -c "insert into weekly_schedules values ('$S4', '$TOMORROW'::date - (extract(isodow from '$TOMORROW'::date)::int - 1), to_char('$TOMORROW'::date, 'FMDay'), null, '07:30', '16:30')" >/dev/null
+check "before tomorrow's plan is out: day marked not riding, strike recorded" "1|late_cancel" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Family emergency')" >/dev/null; $P -c "select (select count(*) from ride_skips where student_id = '$S4' and skip_date = '$TOMORROW'), (select kind from student_strikes where student_id = '$S4' and strike_date = '$TOMORROW')")"
+fails "not twice" "$(as $S4 "select late_cancel_ride('$TOMORROW', 'Again')")"
+fails "the normal Not riding is still closed after the cutoff" "$(as $S5 "insert into ride_skips (student_id, skip_date) values ('$S5', '$TOMORROW')")"
 check "the driver can't set a cancel reason" "" "$(as $D1 "update daily_assignments set late_cancel_reason = 'x' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select coalesce(late_cancel_reason, '') from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
 $P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' where key = 'operations'" >/dev/null
 
