@@ -109,7 +109,7 @@ export default function StartScreen({
   const vanChecked = !checkAvailable || Boolean(check);
   const day: { label: string; state: 'done' | 'now' | 'next' }[] = [
     { label: 'Van check', state: vanChecked ? 'done' : 'now' },
-    { label: 'Morning', state: morningDone ? 'done' : leg === 'morning' && vanChecked ? 'now' : 'next' },
+    { label: 'Morning', state: morningDone || leg === 'evening' ? 'done' : vanChecked ? 'now' : 'next' },
     { label: 'Return', state: leg === 'evening' && vanChecked ? 'now' : 'next' },
   ];
 

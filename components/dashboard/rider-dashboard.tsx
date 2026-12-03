@@ -255,6 +255,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         setHolidays(sample.holidays);
         setClassDays(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
         setEvents(sample.events);
+        setStrikes([]);
         setLoading(false);
         return;
       }

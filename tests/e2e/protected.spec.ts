@@ -125,6 +125,21 @@ test.describe('signed-in staff', () => {
     expect(errors).toEqual([]);
   });
 
+  test('admin Today shows the van board and search finds a student', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/admin/dashboard');
+    await expect(page.getByRole('heading', { name: 'Vans today' })).toBeVisible();
+    await page.getByRole('button', { name: 'Search students, drivers and vans' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    await dialog.getByRole('textbox', { name: 'Search' }).fill('bilal');
+    await dialog.getByRole('button', { name: /Bilal Ahmed/ }).click();
+    await expect(dialog.getByText('Unpaid')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Open in Students' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
+  });
+
   test('admin Plan a Day, Staff Roles and Attendance tabs open', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
