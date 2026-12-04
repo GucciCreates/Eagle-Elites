@@ -106,6 +106,29 @@ test.describe('public site', () => {
     expect(errors).toEqual([]);
   });
 
+  test('demo Home shows the live van, the driver and SOS; My week takes an extra-day request', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/demo');
+    await expect(page.getByRole('button', { name: /Safety and SOS/ })).toBeVisible();
+    if ((await page.getByText('No ride today').count()) === 0) {
+      await expect(page.getByRole('heading', { name: 'Where’s my van' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
+    }
+    await page.getByRole('button', { name: /Safety and SOS/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Safety and SOS' });
+    await expect(sheet.getByRole('link', { name: /Rescue 1122/ })).toBeVisible();
+    await sheet.getByRole('radio', { name: 'Unsafe driving' }).click();
+    await sheet.getByRole('button', { name: 'Send report' }).click();
+    await expect(page.getByText('Report sent privately to the office.')).toBeVisible();
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /week/i }).click();
+    await page.getByRole('heading', { name: 'Need an extra day?' }).scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: 'Ask', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Ask for an extra day' }).getByRole('button', { name: 'Ask for this day' }).click();
+    await expect(page.getByText('Waiting for a free seat')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('demo rider can pause their seat', async ({ page }) => {
     await page.goto('/demo');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();

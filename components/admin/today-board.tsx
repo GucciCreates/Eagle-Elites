@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
+import { osmLink } from '@/lib/live-van';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
 import { Pill, pkr, timeOf } from './kit';
 import { card } from './ui';
@@ -47,6 +48,7 @@ export function vanStatus(events: Event[]): VanStatus {
 export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient; onOpenTab: (tab: string) => void }) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
+  const [spots, setSpots] = useState<Record<string, { lat: number; lng: number; at: string }>>({});
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -55,7 +57,18 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
       void Promise.all([
         supabase.from('daily_assignments').select('coaster_id, driver_id, driver_name, attendance_status, coasters(coaster_number)').eq('assignment_date', today).limit(5000),
         supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('trip_date', today).limit(5000),
-      ]).then(([tripRes, eventRes]) => {
+        supabase.from('van_locations').select('driver_id, latitude, longitude, updated_at').eq('trip_date', today).gte('updated_at', new Date(Date.now() - 10 * 60_000).toISOString()),
+      ]).then(([tripRes, eventRes, spotRes]) => {
+        setSpots(
+          spotRes.error
+            ? {}
+            : Object.fromEntries(
+                ((spotRes.data ?? []) as { driver_id: string; latitude: number; longitude: number; updated_at: string }[]).map((row) => [
+                  row.driver_id,
+                  { lat: Number(row.latitude), lng: Number(row.longitude), at: row.updated_at },
+                ]),
+              ),
+        );
         setTrips((tripRes.data ?? []) as unknown as Trip[]);
         setEvents(eventRes.error ? [] : ((eventRes.data ?? []) as Event[]));
         setLoaded(true);
@@ -119,7 +132,14 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
               </div>
               <div className="mt-2.5 flex items-center justify-between gap-2">
                 <Pill tone={van.status.tone}>{van.status.label}</Pill>
-                {van.status.at && <span className="ee-mono text-xs text-zinc-500">{timeOf(van.status.at)}</span>}
+                <span className="flex items-center gap-3">
+                  {van.driverId && spots[van.driverId] && (
+                    <a href={osmLink(spots[van.driverId])} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">
+                      <Icon name="pin" size={13} /> Map
+                    </a>
+                  )}
+                  {van.status.at && <span className="ee-mono text-xs text-zinc-500">{timeOf(van.status.at)}</span>}
+                </span>
               </div>
             </li>
           ))}

@@ -33,6 +33,7 @@ import {
 } from '@/lib/driver/trip-flow';
 import { CONTACTS } from '@/lib/brand';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { useShareLocation } from '@/components/driver/use-share-location';
 
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
 type Trip = { student_id: string; coaster_id: string | null; attendance_status: Attendance; driver_arrived_at?: string | null; coasters: { coaster_number: string } | { coaster_number: string }[] | null };
@@ -257,6 +258,7 @@ export default function DriverDashboard() {
   const current = currentRider(leg, riders, dropped, chosen);
   const vehicleNumber = trips.length ? one(trips[0].coasters)?.coaster_number ?? null : null;
   const coasterId = trips[0]?.coaster_id ?? driver?.usual_vehicle_id ?? null;
+  const sharing = useShareLocation({ supabase, driverId: driver?.id ?? null, leg, active: stage === 'run' || stage === 'arrive' });
 
   const timeOf = (id: string, which: TripLeg = leg) => {
     const stop = stops[id];
@@ -399,6 +401,10 @@ export default function DriverDashboard() {
 
   const reportProblem = async (problemType: ProblemType) => {
     const result = await driverApi('/api/driver/trip-status', { leg, kind: 'problem', problemType, notifyRiders: true });
+    // Accidents and breakdowns also go in the office's safety log.
+    if (problemType === 'accident' || problemType === 'breakdown') {
+      void supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${leg} trip).` });
+    }
     setSheet(null);
     if (result.ok) say('ok', 'Office and students told');
     else say('error', `${result.error ?? 'Not sent.'} Please call the office.`);
@@ -476,6 +482,19 @@ export default function DriverDashboard() {
         {error && (
           <p role="alert" className="mb-3 rounded-2xl bg-[rgba(248,113,113,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
             {error}
+          </p>
+        )}
+        {sharing !== 'off' && (
+          <p
+            role="status"
+            className={`mb-3 flex items-center gap-2 rounded-2xl px-4 py-2.5 text-base font-semibold ${sharing === 'on' ? 'bg-[rgba(52,211,153,0.1)] text-[var(--d-good-text)]' : 'bg-[rgba(232,187,64,0.12)] text-[var(--d-gold-text)]'}`}
+          >
+            <Icon name="pin" size={20} />
+            {sharing === 'on'
+              ? 'Students can see where the van is'
+              : sharing === 'denied'
+                ? 'Location is off. Allow it in your phone settings so students can see the van.'
+                : 'Finding your location…'}
           </p>
         )}
         {queued > 0 && (

@@ -27,6 +27,8 @@ import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
 import { uploadPath } from '@/lib/upload/compress';
 import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
+import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
 
 type DepartureGroup = {
   id: string;
@@ -81,7 +83,7 @@ const EMPTY: Form = {
 };
 
 const selectClass = `${inputClass} border-zinc-700/80 focus:border-yellow-400/80 focus:ring-yellow-400/20`;
-type Errors = Partial<Record<keyof Form, string>>;
+type Errors = Partial<Record<keyof Form | 'agreement', string>>;
 
 export default function OnboardingProfile() {
   const router = useRouter();
@@ -322,10 +324,20 @@ export default function OnboardingProfile() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const [agreed, setAgreed] = useState(false);
+  const [ops, setOps] = useState<OperationsSettings>(DEFAULT_OPERATIONS_SETTINGS);
+  useEffect(() => {
+    void fetchOperationsSettings(supabase).then((value) => {
+      if (value) setOps(value);
+    });
+  }, [supabase]);
+  const rules = rideRules({ waitMinutes: ops.wait_minutes, cutoff: formatClock(ops.skip_cutoff), feeDueDay: ops.fee_due_day });
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
-    const e = { ...validateDetails(), ...validateRoute() };
+    const e: Errors = { ...validateDetails(), ...validateRoute() };
+    if (!agreed) e.agreement = 'Please read and accept the ride rules.';
     setErrors(e);
     if (Object.keys(e).length) {
       if (Object.keys(validateRoute()).length) setStage('route');
@@ -375,6 +387,8 @@ export default function OnboardingProfile() {
         .update(updates)
         .eq('id', userId);
       if (updateError) throw updateError;
+      // Record the accepted rules. Not fatal: the app asks again if missing.
+      await supabase.from('ride_agreements').upsert({ student_id: userId, version: RIDE_AGREEMENT_VERSION }, { onConflict: 'student_id,version', ignoreDuplicates: true });
       clearDraft(`profile:${userId}`);
       clearPickedRoute();
       router.push('/onboarding/payment');
@@ -778,6 +792,38 @@ export default function OnboardingProfile() {
               holidays, vehicle changes). You can turn this off anytime.
             </span>
           </label>
+
+          <div className={`rounded-2xl border ${errors.agreement ? 'border-red-400/60' : 'border-zinc-800'} bg-zinc-900/60`}>
+            <details className="group [&_summary::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
+                Read the ride rules
+                <span aria-hidden="true" className="text-yellow-300 transition-transform group-open:rotate-45">+</span>
+              </summary>
+              <ol className="space-y-3 px-4 pb-3 text-sm leading-6 text-zinc-300">
+                {rules.map((rule, index) => (
+                  <li key={rule.title}>
+                    <span className="font-semibold text-white">{index + 1}. {rule.title}.</span> {rule.text}
+                  </li>
+                ))}
+              </ol>
+            </details>
+            <label className="flex items-start gap-3 border-t border-zinc-800 px-4 py-3 text-sm text-zinc-300">
+              <input
+                type="checkbox"
+                checked={agreed}
+                aria-invalid={Boolean(errors.agreement)}
+                aria-describedby={errors.agreement ? 'agreement-error' : undefined}
+                onChange={(e) => setAgreed(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-yellow-400"
+              />
+              <span>I have read the ride rules and agree to them.</span>
+            </label>
+            {errors.agreement && (
+              <p id="agreement-error" className="px-4 pb-3 text-sm text-red-300">
+                {errors.agreement}
+              </p>
+            )}
+          </div>
 
           <details
             open={Boolean(form.guardianName || form.guardianPhone || errors.guardianName || errors.guardianPhone)}

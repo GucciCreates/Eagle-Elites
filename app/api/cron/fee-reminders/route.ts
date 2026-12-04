@@ -47,7 +47,7 @@ export async function GET(request: Request) {
   const [{ data: students }, { data: routes }] = await Promise.all([
     service
       .from('profiles')
-      .select('id, phone, full_name, route_id, fee_status')
+      .select('id, phone, full_name, route_id, fee_status, payment_reference')
       .eq('role', 'student')
       .eq('status', 'active')
       .eq('whatsapp_opt_in', true)
@@ -58,11 +58,15 @@ export async function GET(request: Request) {
   const priceByRoute = new Map(
     (routes ?? []).map((route) => [route.id as string, route.price as number]),
   );
-  type Student = Recipient & { route_id: string | null };
+  type Student = Recipient & { route_id: string | null; payment_reference?: string | null };
   const list = (students ?? []) as Student[];
+  // The amount and, when the student has one, the reference to put in the
+  // transfer note, so the receipt can be matched without asking.
   const amountFor = (r: Recipient) => {
-    const price = priceByRoute.get((r as Student).route_id ?? '');
-    return price ? `PKR ${price.toLocaleString('en-PK')}` : 'your monthly fee';
+    const student = r as Student;
+    const price = priceByRoute.get(student.route_id ?? '');
+    const amount = price ? `PKR ${price.toLocaleString('en-PK')}` : 'your monthly fee';
+    return student.payment_reference ? `${amount} (reference ${student.payment_reference})` : amount;
   };
 
   const summary =

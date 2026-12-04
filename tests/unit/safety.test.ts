@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { buildPlan, type PlanInput } from '@/lib/ops/plan';
+import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, parseCoordinates, shouldSend } from '@/lib/live-van';
+import { ordinal, rideRules } from '@/lib/ride-agreement';
+
+const plan: PlanInput = {
+  date: '2026-12-08',
+  holiday: null,
+  routes: [{ id: 'r1', name: 'Route One' }],
+  students: [
+    { id: 's1', full_name: 'Ali', route_id: 'r1', status: 'active' },
+    { id: 's2', full_name: 'Bina', route_id: 'r1', status: 'active' },
+    { id: 'x1', full_name: 'Extra One', route_id: 'r1', status: 'active' },
+    { id: 'x2', full_name: 'Extra Two', route_id: 'r1', status: 'active' },
+  ],
+  scheduledIds: ['s1', 's2'],
+  skippedIds: [],
+  existing: [],
+  coasters: [{ id: 'c1', coaster_number: 'EE-12', seat_capacity: 3, default_route_id: 'r1', maintenance_status: 'active' }],
+  drivers: [{ id: 'd1', full_name: 'Driver One', phone: null, usual_vehicle_id: 'c1', active: true }],
+};
+
+describe('extra rides in the plan', () => {
+  it('gives a free seat to the first student who asked', () => {
+    const result = buildPlan({ ...plan, extraIds: ['x2', 'x1'] });
+    expect(result.extrasGiven).toEqual(['x2']);
+    expect(result.rows.map((row) => row.student_id).sort()).toEqual(['s1', 's2', 'x2']);
+    expect(result.routes[0].extras).toBe(1);
+  });
+
+  it('never pushes out a regular rider', () => {
+    const result = buildPlan({ ...plan, scheduledIds: ['s1', 's2'], coasters: [{ ...plan.coasters[0], seat_capacity: 2 }], extraIds: ['x1'] });
+    expect(result.extrasGiven).toEqual([]);
+    expect(result.rows).toHaveLength(2);
+  });
+
+  it('uses a seat freed by a "not riding" day', () => {
+    const result = buildPlan({ ...plan, coasters: [{ ...plan.coasters[0], seat_capacity: 2 }], skippedIds: ['s2'], extraIds: ['x1'] });
+    expect(result.extrasGiven).toEqual(['x1']);
+  });
+
+  it('ignores students already riding or not riding that day', () => {
+    expect(buildPlan({ ...plan, extraIds: ['s1'] }).extrasGiven).toEqual([]);
+    expect(buildPlan({ ...plan, skippedIds: ['x1'], extraIds: ['x1'] }).extrasGiven).toEqual([]);
+  });
+});
+
+describe('live van', () => {
+  const faizabad = { lat: 33.6638, lng: 73.0841 };
+  const saddar = { lat: 33.5973, lng: 73.0479 };
+
+  it('measures distance and a rough arrival time', () => {
+    const km = distanceKm(faizabad, saddar);
+    expect(km).toBeGreaterThan(8);
+    expect(km).toBeLessThan(8.5);
+    expect(etaMinutes(km)).toBe(30);
+    expect(etaMinutes(km, 50)).toBe(18);
+    expect(etaMinutes(0.01)).toBe(1);
+  });
+
+  it('says when to leave', () => {
+    expect(leaveAdvice(6, 5)).toMatchObject({ title: 'Leave now', alert: true });
+    expect(leaveAdvice(12, 5)).toMatchObject({ title: 'Get ready', text: 'About 12 min away. Leave in 5 min.' });
+    expect(leaveAdvice(30, 5)).toMatchObject({ title: 'Van on the way', alert: false });
+  });
+
+  it('flags an old location', () => {
+    const now = Date.parse('2026-12-04T07:10:00Z');
+    expect(freshness('2026-12-04T07:09:40Z', now)).toEqual({ seconds: 20, stale: false, label: 'just now' });
+    expect(freshness('2026-12-04T07:05:00Z', now)).toMatchObject({ stale: true, label: '5 min ago' });
+  });
+
+  it('builds free OpenStreetMap links', () => {
+    expect(osmLink(saddar)).toBe('https://www.openstreetmap.org/?mlat=33.59730&mlon=73.04790#map=16/33.59730/73.04790');
+    expect(osmEmbed(saddar, faizabad)).toContain('bbox=73.04390,33.59330,73.08810,33.66780');
+  });
+
+  it('reads coordinates from text and map links', () => {
+    expect(parseCoordinates('33.6844, 73.0479')).toEqual({ lat: 33.6844, lng: 73.0479 });
+    expect(parseCoordinates('https://www.google.com/maps/place/x/@33.6844,73.0479,15z')).toEqual({ lat: 33.6844, lng: 73.0479 });
+    expect(parseCoordinates('https://maps.google.com/?q=33.6,73.1')).toEqual({ lat: 33.6, lng: 73.1 });
+    expect(parseCoordinates('Saddar')).toBeNull();
+    expect(parseCoordinates('95, 73')).toBeNull();
+  });
+
+  it('sends a position only when it moved or time passed', () => {
+    const last = { point: saddar, at: 0 };
+    expect(shouldSend(null, saddar, 0)).toBe(true);
+    expect(shouldSend(last, saddar, 10_000)).toBe(false);
+    expect(shouldSend(last, faizabad, 10_000)).toBe(true);
+    expect(shouldSend(last, saddar, 31_000)).toBe(true);
+  });
+});
+
+describe('ride agreement', () => {
+  it('uses the office settings', () => {
+    const rules = rideRules({ waitMinutes: 3, cutoff: '9:00 PM', feeDueDay: 2 });
+    expect(rules[0].text).toContain('3 minutes');
+    expect(rules[1].text).toContain('9:00 PM');
+    expect(rules[3].text).toContain('2nd');
+  });
+
+  it('writes ordinals', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+  });
+});

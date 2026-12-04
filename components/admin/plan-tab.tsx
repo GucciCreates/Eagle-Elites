@@ -135,7 +135,7 @@ export default function PlanTab({ canPublish, onPublished }: { canPublish: boole
                       </ul>
                     ) : null}
                     <p className="mt-2 text-xs text-zinc-500">
-                      {route.alreadyAssigned} already set · {route.skipped} not riding · {route.notScheduled} with no trip in their schedule
+                      {route.alreadyAssigned} already set · {route.skipped} not riding · {route.notScheduled} with no trip in their schedule{route.extras ? ` · ${route.extras} extra ride${route.extras === 1 ? '' : 's'} from the waitlist` : ''}
                     </p>
                     {route.unplaced.length > 0 && <p className="mt-2 text-xs text-red-200">No seat: {route.unplaced.join(', ')}</p>}
                     {route.warnings.map((warning) => (

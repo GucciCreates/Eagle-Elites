@@ -81,6 +81,13 @@ const data = {
     { driver_id: 'u1', trip_date: today, stars: 5, issues: [], note: null },
   ],
   seat_pauses: [],
+  incidents: [
+    { id: 'i1', reporter_id: 's2', reporter_role: 'student', kind: 'sos', note: 'SOS from the student app.', trip_date: today, driver_id: 'u1', latitude: 33.6844, longitude: 73.0479, status: 'open', resolution: null, created_at: `${today}T02:30:00Z`, drivers: { full_name: 'Imran Ali' }, coasters: { coaster_number: 'EE-12' } },
+  ],
+  extra_ride_requests: [
+    { id: 'q1', student_id: 's3', ride_date: '2099-01-05', note: 'Morning only', status: 'waiting', created_at: `${today}T04:00:00Z`, profiles: { full_name: 'Hira Malik', routes: { name: 'Rawalpindi → H-11 / NUST' } } },
+  ],
+  van_locations: [],
   fee_payments: [],
   admin_private_settings: [{ key: 'daily_summary', value: { enabled: false, phone: '' } }],
   holidays: [{ id: 'h1', date: '2026-12-25', reason: 'Quaid-e-Azam Day' }],

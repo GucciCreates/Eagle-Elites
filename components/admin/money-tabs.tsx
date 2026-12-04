@@ -29,7 +29,7 @@ type Receipt = {
   status: 'pending' | 'accepted' | 'rejected';
   review_note: string | null;
   created_at: string;
-  profiles: { full_name: string; fee_status: string | null; routes: { name: string; price: number | null } | null } | null;
+  profiles: { full_name: string; fee_status: string | null; payment_reference?: string | null; routes: { name: string; price: number | null } | null } | null;
 };
 
 /**
@@ -49,7 +49,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   useEffect(() => {
     void supabase
       .from('fee_receipts')
-      .select('id, student_id, fee_month, amount_pkr, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_status, routes(name, price))')
+      .select('id, student_id, fee_month, amount_pkr, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_status, payment_reference, routes(name, price))')
       .order('created_at', { ascending: false })
       .limit(300)
       .then(({ data, error }) => {
@@ -146,6 +146,11 @@ function ReceiptItem({ receipt, busy, onReview }: { receipt: Receipt; busy: bool
           <p className="ee-mono mt-1 text-lg font-semibold text-white">{pkr(receipt.amount_pkr)}</p>
           <p className="text-xs text-zinc-300">
             Transaction <span className="ee-mono">{receipt.transaction_id}</span>
+            {receipt.profiles?.payment_reference && (
+              <>
+                {' · '}Their reference <span className="ee-mono text-yellow-200">{receipt.profiles.payment_reference}</span>
+              </>
+            )}
           </p>
           {mismatch && <p className="mt-1 text-xs text-amber-200">Route fee is {pkr(price ?? 0)}.</p>}
           {receipt.review_note && <p className="mt-1 text-xs text-zinc-400">Note: {receipt.review_note}</p>}

@@ -72,6 +72,8 @@ export default function HomeTab({
   cutoffLabel,
   onPlanDays,
   waitMinutes,
+  belowTrip,
+  side,
 }: {
   name: string;
   dateLabel: string;
@@ -98,6 +100,10 @@ export default function HomeTab({
   /** Opens My week for pausing several days. */
   onPlanDays: () => void;
   waitMinutes: number;
+  /** Cards under today's ride (live van, ride rules). */
+  belowTrip?: ReactNode;
+  /** Cards in the side column (driver, safety). */
+  side?: ReactNode;
 }) {
   const [skipOpen, setSkipOpen] = useState(false);
   const tomorrowSkipped = Boolean(tomorrow.skip?.skipped);
@@ -173,6 +179,8 @@ export default function HomeTab({
           </section>
         ) : null}
 
+        {belowTrip}
+
         <div className="st-rise-3 grid grid-cols-2 gap-3">
           {tomorrowSkipped ? (
             <QuickAction icon="calendar" label="Riding tomorrow? Undo" hint="You skipped tomorrow" active onClick={onToggleTomorrow} />
@@ -220,6 +228,7 @@ export default function HomeTab({
         </section>
 
         {rating && <RateRide key={rating.leg} leg={rating.leg} onSubmit={rating.onSubmit} />}
+        {side}
       </div>
     </div>
   );

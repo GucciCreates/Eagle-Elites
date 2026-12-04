@@ -138,7 +138,7 @@ Configure `WHATSAPP_TEMPLATE_LANG` and the optional `WHATSAPP_TEMPLATE_*` overri
 
 The admin dashboard has five sections: **Today** (a "Needs you" inbox and the
 morning checklist), **People** (students, applications, messages, punctuality,
-drivers, driver ratings), **Trips** (plan, assignments, attendance, departures,
+safety, drivers, driver ratings, demand), **Trips** (plan, extra rides, assignments, attendance, departures,
 schedule, driver leave, holidays), **Money** (fees, payment receipts, expenses,
 clean month, pricing) and **Setup**. Phones get a bottom bar; desktops a sidebar.
 Operations staff don't see receipts, the clean-month list, fees or pricing.
@@ -157,6 +157,34 @@ Punctuality (migration `20261204000000_admin_app_v2.sql`):
 - Clean month = under 3 strikes in that month and the month's fee paid by `fee_due_day` (default 2).
   The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
   applied by hand.
+
+## Safety and seats
+
+Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/`):
+
+- **Live van.** While a trip runs, the driver app shares the van's position (one row per
+  driver in `van_locations`, overwritten, removed when the trip ends; no history). Riders on
+  that van today see it for 10 minutes after the last update; nobody else but staff. Maps are
+  free OpenStreetMap links and embeds. Set each stop's location in Setup › Stops on the map
+  (paste a Google Maps link or "lat, lng"); then the student app shows how far the van is
+  and "Leave now" based on how long they take to walk to the stop.
+- **Extra rides (seat swap).** Active students ask for a seat on a day they don't usually
+  ride (My week › Need an extra day?). The first one waiting on that route gets a seat when
+  the plan has room, or the moment a rider marks that day "not riding" or pauses. Regular
+  riders always come first; seats an admin removes or a holiday cancels aren't given away.
+  The app charges nothing extra; any fee is the office's call.
+- **SOS and safety reports.** Students: Home › Safety and SOS (Police 15, Rescue 1122, call
+  the office, SOS with location, private reports). Drivers' accident and breakdown reports
+  are logged too. Staff handle them in People › Safety. A report about a driver is never
+  shown to that driver.
+- **Driver checks.** Staff enter the dates they checked a driver's ID, licence (and
+  expiry) and police check. Riders see "ID checked", "Licence valid" and "Police check"
+  badges plus the driver's rating, never the dates or documents (`my_driver()`).
+- **Ride rules.** New students accept the rules at sign-up; existing students accept once
+  in the app (`ride_agreements`, text in `lib/ride-agreement.ts`). Bump
+  `RIDE_AGREEMENT_VERSION` when the wording changes.
+- **Payment reference.** Fee reminders now include each student's payment reference next to
+  the amount, and receipts in Money › Receipts show it for matching.
 
 ## Scheduled jobs
 

@@ -28,6 +28,13 @@ import {
   type Strike,
 } from "@/lib/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
+import {
+  AgreementCard,
+  DriverCard,
+  LiveVanCard,
+  SafetyCard,
+} from "@/components/student/safety";
+import { ExtraRidesCard } from "@/components/student/extra-rides";
 import { getPostLoginPath } from "@/lib/auth/post-login-path";
 import {
   addDays,
@@ -110,6 +117,7 @@ function demoData(today: string) {
       email: "demo@student.eagleelites.com",
       role: "student",
       fee_status: "unpaid",
+      status: "active",
       institution: "NUST H-12",
       route_id: "demo-route",
       phone: null,
@@ -894,6 +902,41 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 cutoffLabel={formatClock(daysOff.cutoff)}
                 onPlanDays={() => setTab("week")}
                 waitMinutes={daysOff.waitMinutes}
+                belowTrip={
+                  <>
+                    {ride &&
+                      (demo ||
+                        live?.stage === "left" ||
+                        live?.stage === "near") && (
+                        <LiveVanCard
+                          supabase={supabase}
+                          demo={demo}
+                          driverId={assignment?.driver_id ?? null}
+                          stopId={todayRow?.pickup_point_id ?? null}
+                          morning={live?.leg !== "evening"}
+                        />
+                      )}
+                    <AgreementCard
+                      supabase={supabase}
+                      demo={demo}
+                      studentId={profile.id}
+                      settings={{
+                        waitMinutes: daysOff.waitMinutes,
+                        cutoff: formatClock(daysOff.cutoff),
+                        feeDueDay: daysOff.feeDueDay,
+                      }}
+                      say={say}
+                    />
+                  </>
+                }
+                side={
+                  <>
+                    {ride && (
+                      <DriverCard supabase={supabase} demo={demo} date={today} />
+                    )}
+                    <SafetyCard supabase={supabase} demo={demo} say={say} />
+                  </>
+                }
                 nextHoliday={
                   nextHoliday
                     ? {
@@ -923,6 +966,18 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 setChangeOpen={setChangeOpen}
                 say={say}
               />
+            )}
+            {tab === "week" && profile.route_id && profile.status === "active" && (
+              <div className="mt-4">
+                <ExtraRidesCard
+                  supabase={supabase}
+                  demo={demo}
+                  studentId={profile.id}
+                  today={today}
+                  holidays={holidays}
+                  say={say}
+                />
+              </div>
             )}
             {tab === "pay" && (
               <PayTab

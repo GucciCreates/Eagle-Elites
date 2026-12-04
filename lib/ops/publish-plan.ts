@@ -15,7 +15,7 @@ export function isMissingSchema(error: { code?: string; message?: string } | nul
 export async function loadPlanInput(service: SupabaseClient, date: string) {
   const weekStart = weekStartOf(date);
   const weekday = weekdayOf(date);
-  const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays] = await Promise.all([
+  const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays, extras] = await Promise.all([
     service.from('profiles').select('id, full_name, route_id, status').eq('role', 'student').eq('status', 'active'),
     service.from('routes').select('id, name').order('name'),
     service.from('weekly_schedules').select('student_id, day_of_week').eq('week_start', weekStart),
@@ -25,6 +25,7 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
     service.from('coasters').select('id, coaster_number, seat_capacity, default_route_id, maintenance_status'),
     service.from('drivers').select('id, full_name, phone, usual_vehicle_id, active').eq('active', true),
     service.from('holidays').select('reason').eq('date', date).limit(1),
+    service.from('extra_ride_requests').select('student_id').eq('ride_date', date).eq('status', 'waiting').order('created_at'),
   ]);
   const failed = [students, routes, schedules, existing, coasters, drivers, holidays].find((r) => r.error);
   if (failed?.error) throw new Error(failed.error.message);
@@ -43,6 +44,8 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
       ...(skips.error ? [] : (skips.data ?? []).map((row) => row.student_id as string)),
       ...(pauses.error ? [] : (pauses.data ?? []).map((row) => row.student_id as string)),
     ],
+    // Extra-ride waitlist; missing until its migration is applied.
+    extraIds: extras.error ? [] : (extras.data ?? []).map((row) => row.student_id as string),
     existing: existing.data ?? [],
     coasters: coasters.data ?? [],
     drivers: drivers.data ?? [],
@@ -65,6 +68,10 @@ export async function planDay(service: SupabaseClient, date: string, { dryRun }:
     .select('student_id');
   if (error) throw new Error(error.message);
   const ids = (data ?? []).map((row) => row.student_id as string);
+  const given = plan.extrasGiven.filter((id) => ids.includes(id));
+  if (given.length) {
+    await service.from('extra_ride_requests').update({ status: 'given' }).eq('ride_date', date).eq('status', 'waiting').in('student_id', given);
+  }
   const whatsapp = ids.length ? await notifyAssignments(service, date, ids) : null;
   return { plan, inserted: ids.length, whatsapp };
 }
