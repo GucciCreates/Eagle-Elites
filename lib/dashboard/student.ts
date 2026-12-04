@@ -122,17 +122,6 @@ export function getNextWeekStart() {
   return getPakistanWeekStart(1);
 }
 
-export function canChangeTime(tripDate: string, tripTime: string) {
-  const trip = new Date(`${tripDate}T${tripTime}:00+05:00`);
-  const diffHours = (trip.getTime() - Date.now()) / (1000 * 60 * 60);
-  return diffHours >= 8
-    ? { allowed: true, reason: '' }
-    : {
-        allowed: false,
-        reason: 'Deadline passed — must change at least 8 hours before trip',
-      };
-}
-
 export function formatTime(t: string) {
   if (!t) return '—';
 

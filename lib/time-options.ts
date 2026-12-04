@@ -10,6 +10,8 @@ export type TimeOption = {
   group_id: string | null;
   sort_order: number;
   active: boolean;
+  /** ISO weekdays this time runs on (1 = Monday … 7 = Sunday); empty or missing = every day. */
+  weekdays?: number[] | null;
 };
 
 /** "07:15:00" -> "07:15" */

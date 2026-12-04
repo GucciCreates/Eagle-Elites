@@ -19,6 +19,7 @@ import MeTab from "@/components/student/me-tab";
 import DepartureSlots from "@/components/student/departure-slots";
 import { CantMakeItSheet } from "@/components/student/punctuality";
 import { formatClock } from "@/lib/settings/operations";
+import { pickupOpen } from "@/lib/schedule-cutoffs";
 import { CONTACTS } from "@/lib/brand";
 import {
   CLEAN_MONTH_MAX_STRIKES,
@@ -65,7 +66,6 @@ import {
   formatDate,
   formatTime,
   fromScheduleRows,
-  getNextWeekRange,
   getNextWeekStart,
   type DailyAssignment,
   type DepartureGroup,
@@ -93,6 +93,30 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
 const SEEN_KEY = "ee-announcements-seen";
 const missing = (message?: string) =>
   /does not exist|schema cache|could not find/i.test(message ?? "");
+
+/** Sample times for the demo (a 3rd return that doesn't run on Fridays, like the real list). */
+function demoTimeOptions(): { arrival: TimeOption[]; departure: TimeOption[] } {
+  const option = (kind: "arrival" | "departure", time: string, index: number, weekdays: number[] | null = null): TimeOption => ({
+    id: `demo-${kind}-${time}`,
+    kind,
+    time_value: `${time}:00`,
+    label: null,
+    group_id: null,
+    sort_order: index,
+    active: true,
+    weekdays,
+  });
+  return {
+    arrival: ["07:15", "09:50", "11:20", "13:20"].map((time, index) => option("arrival", time, index)),
+    departure: [
+      option("departure", "12:20", 0),
+      option("departure", "14:20", 1),
+      option("departure", "15:30", 2, [1, 2, 3, 4, 6]),
+      option("departure", "17:20", 3),
+      option("departure", "19:20", 4),
+    ],
+  };
+}
 
 function demoData(today: string) {
   const now = new Date().toISOString();
@@ -263,6 +287,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         setNotifications(sample.notifications);
         setHolidays(sample.holidays);
         setClassDays(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
+        setTimeOptions(demoTimeOptions());
         setEvents(sample.events);
         setStrikes([]);
         setLoading(false);
@@ -701,6 +726,15 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       );
   };
 
+  // A class day tomorrow with no times picked yet, while picking is still open ("no times, no seat").
+  const needsTomorrowTimes =
+    !tomorrowRow &&
+    !tomorrowHoliday &&
+    !tomorrowPaused &&
+    !tomorrowSkipped &&
+    classDays.includes(weekdayOf(tomorrow)) &&
+    pickupOpen(tomorrow, `${today} ${now}`, daysOff.cutoffs);
+
   const banner: Banner | null = !profile.route_id
     ? null
     : !paid && !liveReceipt
@@ -711,11 +745,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           action: "Pay",
           onAction: () => setTab("pay"),
         }
-      : isSunday && nextWeek.length === 0
+      : needsTomorrowTimes
         ? {
             tone: "gold",
             icon: "calendar",
-            text: "Choose next week’s rides today",
+            text: `Pick tomorrow’s times by ${formatClock(daysOff.cutoffs.pickup_cutoff)}`,
             action: "My week",
             onAction: () => setTab("week"),
           }
@@ -869,7 +903,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   setTab("week");
                   setChangeOpen(true);
                 }}
-                canChangeTime={nextWeek.length > 0}
+                canChangeTime={Boolean(profile.route_id)}
                 rating={
                   rateLeg
                     ? {
@@ -952,12 +986,12 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 supabase={supabase}
                 demo={demo}
                 studentId={profile.id}
-                schedules={nextWeek}
-                onSchedules={setNextWeek}
+                thisWeek={thisWeek}
+                nextWeek={nextWeek}
+                onThisWeek={setThisWeek}
+                onNextWeek={setNextWeek}
                 pickupPoints={pickupPoints}
                 timeOptions={timeOptions}
-                canEditWeek={isSunday || demo}
-                nextWeekRange={getNextWeekRange()}
                 daysOff={daysOff}
                 holidays={holidays}
                 classDays={classDays}

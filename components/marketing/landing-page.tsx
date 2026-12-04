@@ -41,7 +41,7 @@ const FAQ = [
   },
   {
     q: 'Can I change my pickup or drop-off time?',
-    a: 'Yes. Set your weekly timetable from the dashboard, and change a trip time at least 8 hours before it leaves (once per day each week).',
+    a: 'Yes. Pick your pickup and return time for each day in the app, from the times the office runs. Change them as often as you like until the evening before (pickup) or the morning of the day (return).',
   },
   {
     q: 'What if my application needs changes?',

@@ -186,6 +186,24 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
 - **Payment reference.** Fee reminders now include each student's payment reference next to
   the amount, and receipts in Money › Receipts show it for matching.
 
+## Pickup and return times
+
+The office sets the times (Setup › Times). For each time it can choose
+the weekdays it runs (for example, no 3rd departure on Fridays). Each day a
+student rides, they pick one pickup and one return time from that list in
+My week › My rides. No times for a day = no seat that day, and there's no seat
+limit per time.
+
+Students can change a day's times as often as they like until the cutoffs
+(Setup › Settings › When students can pick their times, Pakistan time):
+
+- pickup and stop: the day before, at 9:00 PM by default;
+- return: 10:00 AM on the day, or 1:20 PM for returns from 2:00 PM onward.
+
+The database enforces the same rules (`20261207000000_daily_time_rules.sql`,
+`lib/schedule-cutoffs.ts` in the app). Staff can change any day at any time.
+This replaces the old "plan next week on Sunday, change once per day" rule.
+
 ## Scheduled jobs
 
 Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.

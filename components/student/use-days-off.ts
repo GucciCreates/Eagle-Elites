@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
+import type { Cutoffs } from '@/lib/schedule-cutoffs';
 
 export type SeatPause = { id: string; start_date: string; end_date: string; reason: string | null };
 type Result = { ok: true } | { ok: false; error: string };
@@ -23,6 +24,12 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
   const [waitMinutes, setWaitMinutes] = useState(DEFAULT_OPERATIONS_SETTINGS.wait_minutes);
   const [feeDueDay, setFeeDueDay] = useState(DEFAULT_OPERATIONS_SETTINGS.fee_due_day);
   const [cleanDiscount, setCleanDiscount] = useState<number | null>(DEFAULT_OPERATIONS_SETTINGS.clean_month_discount_pkr);
+  const [cutoffs, setCutoffs] = useState<Cutoffs>({
+    pickup_cutoff: DEFAULT_OPERATIONS_SETTINGS.pickup_cutoff,
+    return_cutoff: DEFAULT_OPERATIONS_SETTINGS.return_cutoff,
+    late_return_cutoff: DEFAULT_OPERATIONS_SETTINGS.late_return_cutoff,
+    late_return_from: DEFAULT_OPERATIONS_SETTINGS.late_return_from,
+  });
   const [skips, setSkips] = useState<Set<string>>(new Set());
   const [pauses, setPauses] = useState<SeatPause[]>([]);
   const [skipsReady, setSkipsReady] = useState(true);
@@ -40,6 +47,12 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
         setWaitMinutes(settings.wait_minutes);
         setFeeDueDay(settings.fee_due_day);
         setCleanDiscount(settings.clean_month_discount_pkr);
+        setCutoffs({
+          pickup_cutoff: settings.pickup_cutoff,
+          return_cutoff: settings.return_cutoff,
+          late_return_cutoff: settings.late_return_cutoff,
+          late_return_from: settings.late_return_from,
+        });
       }
       if (skipRes.error) setSkipsReady(false);
       else setSkips(new Set((skipRes.data ?? []).map((row) => row.skip_date as string)));
@@ -104,7 +117,7 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
     return { ok: true };
   };
 
-  return { today, cutoff, waitMinutes, feeDueDay, cleanDiscount, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
+  return { today, cutoff, cutoffs, waitMinutes, feeDueDay, cleanDiscount, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
 }
 
 export type DaysOff = ReturnType<typeof useDaysOff>;

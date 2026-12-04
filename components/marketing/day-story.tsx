@@ -13,13 +13,13 @@ const DAYS = [
 
 const STEPS: Step[] = [
   {
-    time: 'Sunday',
-    title: 'Set your whole week in one go',
-    body: 'Pick your stop and your morning and return times for each day, once. Classes moved on Thursday? Change just that day.',
+    time: 'The evening before',
+    title: 'Pick your times for each day',
+    body: 'Choose your stop, pickup and return from the times the office runs. Classes moved? Change that day until the evening before; the return stays open until the morning.',
     icon: 'calendar',
     screen: (
       <>
-        <ScreenTitle eyebrow="My schedule" title="Next week" />
+        <ScreenTitle eyebrow="My week" title="My rides" />
         <ul className="mt-3 space-y-1.5">
           {DAYS.map(([day, pickup, back]) => (
             <li key={day} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
@@ -31,7 +31,7 @@ const STEPS: Step[] = [
           ))}
         </ul>
         <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-500"><Icon name="pin" size={12} /> B-17 MultiGardens</p>
-        <span className="mt-3 flex min-h-10 items-center justify-center rounded-xl bg-yellow-300 text-xs font-bold text-[#15110a]">Save my week</span>
+        <span className="mt-3 flex min-h-10 items-center justify-center rounded-xl bg-yellow-300 text-xs font-bold text-[#15110a]">Save changes</span>
       </>
     ),
   },

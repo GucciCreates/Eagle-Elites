@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPakistanDate, getPakistanDateForWeekday, getPakistanWeekStart } from '@/lib/date/pakistan';
-import { canChangeTime, getNextWeekStart } from '@/lib/dashboard/student';
+import { getNextWeekStart } from '@/lib/dashboard/student';
+import { isoWeekday, onWeekday, openReturnTimes, pickupOpen, returnClosesAt, returnOpen } from '@/lib/schedule-cutoffs';
 
 afterEach(() => vi.useRealTimers());
 
@@ -25,19 +26,37 @@ describe('Pakistan dates', () => {
   });
 });
 
-describe('8-hour trip change rule', () => {
-  it('allows changes 8 or more hours before the trip', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-29T21:00:00+05:00')); // Sun 9 PM PKT
-    expect(canChangeTime('2026-11-30', '07:00').allowed).toBe(true); // 10 h ahead
-    expect(canChangeTime('2026-11-30', '05:00').allowed).toBe(true); // exactly 8 h
+describe('pickup and return cutoffs', () => {
+  const cutoffs = { pickup_cutoff: '21:00', return_cutoff: '10:00', late_return_cutoff: '13:20', late_return_from: '14:00' };
+
+  it('pickup closes the evening before', () => {
+    expect(pickupOpen('2026-12-08', '2026-12-07 20:59', cutoffs)).toBe(true);
+    expect(pickupOpen('2026-12-08', '2026-12-07 21:00', cutoffs)).toBe(false);
+    expect(pickupOpen('2026-12-08', '2026-12-08 06:00', cutoffs)).toBe(false);
+    expect(pickupOpen('2026-12-09', '2026-12-07 23:00', cutoffs)).toBe(true);
   });
 
-  it('blocks changes less than 8 hours before the trip', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-30T00:00:00+05:00')); // midnight PKT
-    const result = canChangeTime('2026-11-30', '07:00'); // 7 h ahead
-    expect(result.allowed).toBe(false);
-    expect(result.reason).toMatch(/8 hours/);
+  it('early returns close at 10 AM, later ones at 1:20 PM', () => {
+    expect(returnClosesAt('2026-12-08', '12:20', cutoffs)).toBe('2026-12-08 10:00');
+    expect(returnClosesAt('2026-12-08', '14:20', cutoffs)).toBe('2026-12-08 13:20');
+    expect(returnOpen('2026-12-08', '2026-12-08 09:59', cutoffs, '12:20', '16:00')).toBe(true);
+    expect(returnOpen('2026-12-08', '2026-12-08 11:00', cutoffs, '14:20', '16:00')).toBe(true);
+    expect(returnOpen('2026-12-08', '2026-12-08 11:00', cutoffs, '12:20', '16:00')).toBe(false);
+    expect(returnOpen('2026-12-08', '2026-12-08 11:00', cutoffs, '16:00', '12:20')).toBe(false);
+    expect(returnOpen('2026-12-08', '2026-12-08 13:20', cutoffs, '16:00')).toBe(false);
+    expect(returnOpen('2026-12-08', '2026-12-08 11:00', cutoffs, null)).toBe(true);
+    expect(returnOpen('2026-12-08', '2026-12-08 13:30', cutoffs, null)).toBe(false);
+  });
+
+  it('offers only the return times still open', () => {
+    const options = [{ time_value: '12:20:00' }, { time_value: '14:20:00' }, { time_value: '19:30:00' }];
+    expect(openReturnTimes(options, '2026-12-08', '2026-12-08 11:00', cutoffs).map((o) => o.time_value)).toEqual(['14:20:00', '19:30:00']);
+  });
+
+  it('keeps times to the weekdays they run on', () => {
+    const options = [{ id: 'a', weekdays: null }, { id: 'b', weekdays: [1, 2, 3, 4] }, { id: 'c', weekdays: [5] }];
+    expect(isoWeekday('2026-12-04')).toBe(5); // Friday
+    expect(onWeekday(options, '2026-12-04').map((o) => o.id)).toEqual(['a', 'c']);
+    expect(isoWeekday('2026-12-06')).toBe(7); // Sunday
   });
 });

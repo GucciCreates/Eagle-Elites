@@ -307,6 +307,11 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
                             >
                               Remove
                             </button>
+                            <WeekdayPicker
+                              time={formatTime12(option.time_value)}
+                              value={option.weekdays ?? null}
+                              onChange={(weekdays) => update(option.id, { weekdays })}
+                            />
                           </>
                         )}
                       </li>
@@ -363,6 +368,43 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const WEEKDAYS = [
+  [1, 'Mon'],
+  [2, 'Tue'],
+  [3, 'Wed'],
+  [4, 'Thu'],
+  [5, 'Fri'],
+  [6, 'Sat'],
+  [7, 'Sun'],
+] as const;
+
+/** Days a time runs on. All or none ticked = every day (stored as empty). */
+function WeekdayPicker({ time, value, onChange }: { time: string; value: number[] | null; onChange: (weekdays: number[] | null) => void }) {
+  const on = (day: number) => !value || value.length === 0 || value.includes(day);
+  const toggle = (day: number) => {
+    const current: number[] = value && value.length ? value : WEEKDAYS.map(([d]) => d);
+    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day].sort();
+    onChange(next.length === 0 || next.length === 7 ? null : next);
+  };
+  return (
+    <div role="group" aria-label={`Days ${time} runs`} className="flex w-full flex-wrap items-center gap-1 pt-1">
+      <span className="mr-1 text-xs text-zinc-500">{!value || value.length === 0 ? 'Every day' : 'Runs on'}</span>
+      {WEEKDAYS.map(([day, name]) => (
+        <button
+          key={day}
+          type="button"
+          aria-pressed={on(day)}
+          aria-label={`${name} ${time}`}
+          onClick={() => toggle(day)}
+          className={`min-h-8 min-w-10 rounded-lg px-2 text-xs font-semibold ${on(day) ? 'bg-yellow-400/15 text-yellow-200' : 'bg-zinc-900 text-zinc-500 line-through'}`}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }
