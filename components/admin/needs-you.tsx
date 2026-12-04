@@ -44,7 +44,7 @@ export default function NeedsYou({
   const [leaves, setLeaves] = useState<PendingLeave[]>([]);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [leaveNote, setLeaveNote] = useState('');
-  const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0 });
+  const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0 });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -61,7 +61,9 @@ export default function NeedsYou({
         : Promise.resolve({ data: [], error: null }),
       supabase.from('incidents').select('id', { count: 'exact', head: true }).neq('status', 'closed'),
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gt('ride_date', today),
-    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras]) => {
+      // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
+      supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
+    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras, fees]) => {
       if (!leaveRows.error) setLeaves((leaveRows.data ?? []) as unknown as PendingLeave[]);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
       if (!strikes.error) {
@@ -72,7 +74,7 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => rollingPoints(list, today) >= 5).length;
-      setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras) });
+      setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees) });
       setLoaded(true);
     });
   }, [canDecideLeave, canSeeMoney, supabase]);
@@ -104,6 +106,7 @@ export default function NeedsYou({
     { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'strike appeal', many: 'strike appeals', tone: 'warn' },
     { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: 'student at 5+ strikes to call', many: 'students at 5+ strikes to call', tone: 'bad' },
     { key: 'extras', tab: 'extra-rides', icon: 'seat', count: counts.extras, one: 'student waiting for an extra ride', many: 'students waiting for an extra ride', tone: 'info' },
+    { key: 'fees', tab: 'extra-rides', icon: 'receipt', count: counts.fees, one: 'extra-day fee not paid yet', many: 'extra-day fees not paid yet', tone: 'warn' },
     { key: 'pauses', tab: 'punctuality', icon: 'alert', count: counts.pauses, one: 'seat paused automatically', many: 'seats paused automatically', tone: 'bad' },
   ];
   const waiting = items.filter((item) => item.count > 0);
