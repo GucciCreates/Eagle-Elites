@@ -13,8 +13,10 @@
 -- Re-runnable. Undo: supabase/rollback/20261208000000_van_location_trip_gate_rollback.sql
 -- ---------------------------------------------------------------------------
 
--- Is this driver's trip running on that date and leg?
-CREATE OR REPLACE FUNCTION public.van_trip_live(p_driver UUID, p_date DATE, p_leg TEXT)
+-- Internal: is this driver's trip running on that date and leg? Answers for
+-- any driver, so no app user can call it; only the functions below (and the
+-- tidy-up at the end) use it.
+CREATE OR REPLACE FUNCTION public.van_trip_running(p_driver UUID, p_date DATE, p_leg TEXT)
 RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
@@ -30,7 +32,33 @@ AS $$
   ), FALSE);
 $$;
 
-REVOKE ALL ON FUNCTION public.van_trip_live(UUID, DATE, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.van_trip_running(UUID, DATE, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.van_trip_running(UUID, DATE, TEXT) TO service_role;
+
+-- What a signed-in user may ask: only staff, the driver themselves, or a rider
+-- on that driver's van that day get the real answer. Anyone else gets FALSE,
+-- so it can't be used to watch another driver's trips.
+CREATE OR REPLACE FUNCTION public.van_trip_live(p_driver UUID, p_date DATE, p_leg TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT (
+    public.is_privileged()
+    OR p_driver = auth.uid()
+    OR EXISTS (
+      SELECT 1 FROM public.daily_assignments da
+      WHERE da.student_id = auth.uid()
+        AND da.driver_id = p_driver
+        AND da.assignment_date = p_date
+        AND da.attendance_status IS DISTINCT FROM 'absent'
+    )
+  ) AND public.van_trip_running(p_driver, p_date, p_leg);
+$$;
+
+REVOKE ALL ON FUNCTION public.van_trip_live(UUID, DATE, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.van_trip_live(UUID, DATE, TEXT) TO authenticated, service_role;
 
 -- Drivers can only send a location while their trip is running. Staff are
@@ -91,6 +119,7 @@ CREATE TRIGGER trip_events_clear_location
   FOR EACH ROW WHEN (NEW.kind = 'arrived')
   EXECUTE FUNCTION public.trip_events_clear_location();
 
--- Tidy up: locations left over from trips that have already ended.
+-- Tidy up: locations left over from trips that have already ended. Uses the
+-- internal check, so the result doesn't depend on who runs this file.
 DELETE FROM public.van_locations v
-WHERE NOT public.van_trip_live(v.driver_id, v.trip_date, v.leg);
+WHERE NOT public.van_trip_running(v.driver_id, v.trip_date, v.leg);

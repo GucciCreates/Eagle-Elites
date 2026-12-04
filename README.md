@@ -172,6 +172,8 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
   accepted and shown while the driver's latest update for that day and leg is On the way,
   Arriving or a problem (a van with a problem stays on the map). Arrived removes it, and a
   late upload after that is refused.
+  Whether a trip is running is only told to staff, that driver, or a rider on that van that
+  day; anyone else just gets "no".
 - **Extra rides (seat swap).** Active students ask for a seat on a day they don't usually
   ride (My week › Need an extra day?). The first one waiting on that route gets a seat when
   the plan has room, or the moment a rider marks that day "not riding" or pauses. Regular

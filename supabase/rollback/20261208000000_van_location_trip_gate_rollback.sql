@@ -30,3 +30,4 @@ END;
 $$;
 
 DROP FUNCTION IF EXISTS public.van_trip_live(UUID, DATE, TEXT);
+DROP FUNCTION IF EXISTS public.van_trip_running(UUID, DATE, TEXT);
