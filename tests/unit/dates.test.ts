@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPakistanDate, getPakistanDateForWeekday, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { getNextWeekStart } from '@/lib/dashboard/student';
-import { isoWeekday, onWeekday, openReturnTimes, pickupOpen, returnClosesAt, returnOpen } from '@/lib/schedule-cutoffs';
+import { dayStatus, isoWeekday, onWeekday, openReturnTimes, pickupOpen, returnClosesAt, returnOpen, whenLabel } from '@/lib/schedule-cutoffs';
 
 afterEach(() => vi.useRealTimers());
 
@@ -58,5 +58,24 @@ describe('pickup and return cutoffs', () => {
     expect(isoWeekday('2026-12-04')).toBe(5); // Friday
     expect(onWeekday(options, '2026-12-04').map((o) => o.id)).toEqual(['a', 'c']);
     expect(isoWeekday('2026-12-06')).toBe(7); // Sunday
+  });
+});
+
+describe('day status (My rides)', () => {
+  const cutoffs = { pickup_cutoff: '21:00', return_cutoff: '10:00', late_return_cutoff: '13:20', late_return_from: '14:00' };
+
+  it('says when a cutoff is, in words', () => {
+    expect(whenLabel('2026-12-07 21:00', '2026-12-07')).toBe('9:00 PM today');
+    expect(whenLabel('2026-12-08 10:00', '2026-12-07')).toBe('10:00 AM tomorrow');
+    expect(whenLabel('2026-12-10 21:00', '2026-12-07')).toBe('Thu 9:00 PM');
+  });
+
+  it('is open, then return-only, then locked', () => {
+    // Tuesday 8 Dec: pickup closes Mon 9 PM; return (3:30 PM) closes Tue 1:20 PM.
+    expect(dayStatus('2026-12-08', '2026-12-07 08:00', cutoffs, true, '15:30')).toEqual({ tone: 'open', text: 'Open till 9:00 PM today' });
+    expect(dayStatus('2026-12-08', '2026-12-07 08:00', cutoffs, false)).toEqual({ tone: 'open', text: 'Add by 9:00 PM today' });
+    expect(dayStatus('2026-12-08', '2026-12-08 09:00', cutoffs, true, '15:30')).toEqual({ tone: 'partial', text: 'Return open till 1:20 PM today' });
+    expect(dayStatus('2026-12-08', '2026-12-08 11:00', cutoffs, true, '12:20')).toEqual({ tone: 'locked', text: 'Locked' });
+    expect(dayStatus('2026-12-08', '2026-12-08 09:00', cutoffs, false)).toEqual({ tone: 'locked', text: 'Closed' });
   });
 });

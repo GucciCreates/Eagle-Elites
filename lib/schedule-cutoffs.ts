@@ -58,6 +58,35 @@ export function cutoffSummary(cutoffs: Cutoffs) {
   };
 }
 
+/** A cutoff moment in words, relative to today: "9:00 PM today", "10:00 AM tomorrow", "Sun 9:00 PM". */
+export function whenLabel(moment: Moment, today: string) {
+  const [date, time] = moment.split(' ');
+  const clock = formatClock(time);
+  if (date === today) return `${clock} today`;
+  if (date === addDays(today, 1)) return `${clock} tomorrow`;
+  const day = new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  return `${day} ${clock}`;
+}
+
+export type DayStatus = { tone: 'open' | 'partial' | 'locked'; text: string };
+
+/**
+ * One line telling a student what they can still do with a day:
+ *   open    – pickup and return can both change ("Open till 9:00 PM tomorrow");
+ *   partial – pickup has closed, the return can still change;
+ *   locked  – nothing can change.
+ */
+export function dayStatus(date: string, now: Moment, cutoffs: Cutoffs, booked: boolean, returnTime?: string | null): DayStatus {
+  const today = now.slice(0, 10);
+  if (pickupOpen(date, now, cutoffs)) {
+    return { tone: 'open', text: `${booked ? 'Open till' : 'Add by'} ${whenLabel(pickupClosesAt(date, cutoffs), today)}` };
+  }
+  if (booked && returnOpen(date, now, cutoffs, returnTime)) {
+    return { tone: 'partial', text: `Return open till ${whenLabel(returnClosesAt(date, returnTime, cutoffs), today)}` };
+  }
+  return { tone: 'locked', text: booked ? 'Locked' : 'Closed' };
+}
+
 /** ISO weekday, 1 = Monday … 7 = Sunday. */
 export function isoWeekday(date: string) {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
