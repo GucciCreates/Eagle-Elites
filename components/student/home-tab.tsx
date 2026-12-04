@@ -187,7 +187,7 @@ export default function HomeTab({
           ) : (
             <QuickAction icon="calendar" label="Skip a ride" hint="Today, tomorrow or more" onClick={() => setSkipOpen(true)} />
           )}
-          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} hint={canChangeTime ? 'Pickup or return' : 'Opens once next week is set'} onClick={onChangeTime} />
+          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} hint={canChangeTime ? 'Pickup or return' : 'Once your route is set'} onClick={onChangeTime} />
         </div>
 
         {skipOpen && (

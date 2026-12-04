@@ -94,6 +94,9 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('heading', { name: 'Stops on the map' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Settings/ }).click();
     await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
+    await expect(page.getByText('When students can pick their times')).toBeVisible();
+    await expect(page.getByLabel('Tomorrow’s pickup closes today at')).toHaveValue('21:00');
+    await expect(page.getByLabel('…which close at')).toHaveValue('13:20');
     expect(errors).toEqual([]);
   });
 

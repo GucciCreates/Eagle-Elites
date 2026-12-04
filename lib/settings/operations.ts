@@ -13,6 +13,13 @@ export type OperationsSettings = {
   fee_due_day: number;
   /** Discount for a clean month (under 3 strikes, fee on time); null until the owner decides. */
   clean_month_discount_pkr: number | null;
+  /** The day before a ride, pickup times can be chosen or changed until this time. */
+  pickup_cutoff: string;
+  /** On the day, return times close at this time… */
+  return_cutoff: string;
+  /** …except returns from `late_return_from` onward, which close at this time. */
+  late_return_cutoff: string;
+  late_return_from: string;
 };
 
 export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
@@ -22,21 +29,32 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
   wait_minutes: 3,
   fee_due_day: 2,
   clean_month_discount_pkr: null,
+  pickup_cutoff: '21:00',
+  return_cutoff: '10:00',
+  late_return_cutoff: '13:20',
+  late_return_from: '14:00',
 };
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const clock = (value: unknown, fallback: string) => (typeof value === 'string' && CLOCK.test(value) ? value : fallback);
 
 const wholeIn = (value: unknown, min: number, max: number) =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : null;
 
 export function parseOperationsSettings(value: unknown): OperationsSettings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof OperationsSettings, unknown>>;
-  const cutoff = typeof v.skip_cutoff === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v.skip_cutoff) ? v.skip_cutoff : DEFAULT_OPERATIONS_SETTINGS.skip_cutoff;
+  const d = DEFAULT_OPERATIONS_SETTINGS;
   return {
-    skip_cutoff: cutoff,
+    skip_cutoff: clock(v.skip_cutoff, d.skip_cutoff),
     auto_plan: typeof v.auto_plan === 'boolean' ? v.auto_plan : DEFAULT_OPERATIONS_SETTINGS.auto_plan,
     trip_whatsapp: typeof v.trip_whatsapp === 'boolean' ? v.trip_whatsapp : DEFAULT_OPERATIONS_SETTINGS.trip_whatsapp,
     wait_minutes: wholeIn(v.wait_minutes, 1, 15) ?? DEFAULT_OPERATIONS_SETTINGS.wait_minutes,
     fee_due_day: wholeIn(v.fee_due_day, 1, 28) ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
     clean_month_discount_pkr: wholeIn(v.clean_month_discount_pkr, 1, 100000),
+    pickup_cutoff: clock(v.pickup_cutoff, d.pickup_cutoff),
+    return_cutoff: clock(v.return_cutoff, d.return_cutoff),
+    late_return_cutoff: clock(v.late_return_cutoff, d.late_return_cutoff),
+    late_return_from: clock(v.late_return_from, d.late_return_from),
   };
 }
 

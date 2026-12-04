@@ -78,6 +78,30 @@ test.describe('public site', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Not riding on' })).toBeVisible();
   });
 
+  test('demo rider picks next week\'s times in My rides', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/demo');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
+    const rides = page.getByRole('region', { name: 'My rides' });
+    await expect(rides).toBeVisible();
+    await rides.getByRole('button', { name: 'Next week' }).click();
+    // Saturday isn't set in the demo: add it.
+    await rides.getByRole('button', { name: 'Add ride' }).click();
+    const pickup = rides.locator('select[id^="pickup-"]').last();
+    await pickup.selectOption({ label: '9:50 AM' });
+    await rides.locator('select[id^="return-"]').last().selectOption({ label: '5:20 PM' });
+    await rides.getByRole('button', { name: 'Add this ride' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'added: pickup 9:50 AM, return 5:20 PM' })).toBeVisible();
+    // Change Monday's return as often as needed.
+    await rides.getByRole('button', { name: /^Change Mon/ }).click();
+    await rides.locator('select[id^="return-"]').first().selectOption({ label: '12:20 PM' });
+    await rides.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'updated' })).toBeVisible();
+    await expect(rides.getByText(/Pickup times close at 9:00 PM the day before/)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('demo home shows the live trip, the fee banner and tomorrow', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

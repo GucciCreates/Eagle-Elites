@@ -8,6 +8,7 @@
 #   psql ... -d ops -f supabase/migrations/20261204000000_admin_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261205000000_safety_and_seats.sql
 #   psql ... -d ops -f supabase/migrations/20261206000000_extra_day_fees.sql
+#   psql ... -d ops -f supabase/migrations/20261207000000_daily_time_rules.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -299,5 +300,37 @@ check "a student with no trip sees no driver" "0" "$(as $S7 "select count(*) fro
 check "student accepts the ride rules" "INSERT 0 1" "$(as $S5 "insert into ride_agreements (student_id, version) values ('$S5', 1)" | tail -1)"
 fails "can't accept for someone else" "$(as $S5 "insert into ride_agreements (student_id, version) values ('$S6', 1)")"
 check "admins can see who accepted" "1" "$(as $A1 "select count(*) from ride_agreements" | tail -1)"
+
+echo "--- Daily pickup and return times"
+S8=50000000-0000-0000-0000-000000000018
+TWS=$($P -c "select d - (extract(isodow from d)::int - 1) from (select '$TOMORROW'::date d) x")
+TDAY=$($P -c "select to_char('$TOMORROW'::date, 'FMDay')")
+TDOW=$($P -c "select extract(isodow from '$TOMORROW'::date)::int")
+setcut() { $P -c "update app_settings set value = value || '{\"pickup_cutoff\": \"$1\", \"return_cutoff\": \"$2\", \"late_return_cutoff\": \"$3\", \"late_return_from\": \"14:00\"}' where key = 'operations'" >/dev/null; }
+$P -c "insert into profiles (id, full_name, status) values ('$S8', 'Student Eight', 'active');
+  insert into time_options (kind, time_value) values ('arrival', '07:30'), ('arrival', '09:00'), ('departure', '12:20'), ('departure', '15:00'), ('departure', '19:30');
+  insert into time_options (kind, time_value, weekdays) values ('departure', '16:30', (select array_agg(d)::smallint[] from generate_series(1, 7) d where d <> $TDOW));
+  insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_departure) values ('$S8', '$WEEKSTART', '$WEEKDAY', '07:30', '15:00');" >/dev/null
+setcut 23:59 23:59 23:59
+check "student picks tomorrow's pickup and return" "INSERT 0 1" "$(as $S8 "insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_departure) values ('$S8', '$TWS', '$TDAY', '07:30', '12:20')" | tail -1)"
+as $S8 "update weekly_schedules set morning_departure = '09:00' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'" >/dev/null
+check "and changes it again before the cutoff (no once-a-day limit)" "UPDATE 1" "$(as $S8 "update weekly_schedules set morning_departure = '07:30' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'" | tail -1)"
+check "changes are counted for the office" "2" "$($P -c "select change_count from weekly_schedules where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+fails "a time the office doesn't offer is refused" "$(as $S8 "update weekly_schedules set morning_departure = '08:00' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+fails "a time not offered on that weekday is refused" "$(as $S8 "update weekly_schedules set evening_departure = '16:30' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+fails "today's pickup can't be changed (closed last night)" "$(as $S8 "update weekly_schedules set morning_departure = '09:00' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'")"
+$P -c "insert into profiles (id, full_name, status) values ('50000000-0000-0000-0000-000000000019', 'Student Nine', 'active')" >/dev/null
+OUT=$(as 50000000-0000-0000-0000-000000000019 "insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure) values ('50000000-0000-0000-0000-000000000019', '$WEEKSTART', '$WEEKDAY', '07:30')")
+check "a ride for today can't be added (pickup closed last night)" "yes" "$([[ "$OUT" == *"Pickup for this day closed"* ]] && echo yes || echo "$OUT")"
+check "today's return can change before its cutoff" "UPDATE 1" "$(as $S8 "update weekly_schedules set evening_departure = '19:30' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'" | tail -1)"
+setcut 23:59 00:00 23:59
+check "after 10 AM, a later return can still move to another later time" "UPDATE 1" "$(as $S8 "update weekly_schedules set evening_departure = '15:00' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'" | tail -1)"
+fails "but not to an early return (closed at 10 AM)" "$(as $S8 "update weekly_schedules set evening_departure = '12:20' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'")"
+setcut 23:59 00:00 00:00
+fails "after 1:20 PM, later returns are closed too" "$(as $S8 "update weekly_schedules set evening_departure = '19:30' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'")"
+check "staff can still change anything" "UPDATE 1" "$(as $A1 "update weekly_schedules set morning_departure = '09:00', evening_departure = '12:20' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'" | tail -1)"
+as $S8 "update weekly_schedules set day_of_week = 'Sunday', week_start = '2000-01-03' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'" >/dev/null
+check "a student can't move a ride to another day" "1" "$($P -c "select count(*) from weekly_schedules where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+setcut 21:00 10:00 13:20
 
 echo; echo "$pass passed, $fail failed"

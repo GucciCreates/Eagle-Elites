@@ -1,21 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import Icon from '@/components/ui/icons';
 import TimeSelect from '@/components/time-select';
-import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton, Sheet, Switch } from '@/components/student/ui';
+import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
 import type { DaysOff, SeatPause } from '@/components/student/use-days-off';
-import { addDays, getPakistanDateForWeekday, getPakistanTime } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate, getPakistanDateForWeekday, getPakistanTime, getPakistanWeekStart, weekdayOf } from '@/lib/date/pakistan';
+import { cutoffSummary, onWeekday, openReturnTimes, pickupOpen, returnOpen, type Cutoffs } from '@/lib/schedule-cutoffs';
 import { formatClock } from '@/lib/settings/operations';
-import { canChangeTime, DAYS, formatTime, fromScheduleRows, getNextWeekStart, type Holiday, type PickupPoint, type WeeklySchedule, type WeeklyScheduleRow } from '@/lib/dashboard/student';
+import { DAYS, formatTime, fromScheduleRows, getNextWeekStart, type Holiday, type PickupPoint, type WeeklySchedule, type WeeklyScheduleRow } from '@/lib/dashboard/student';
 import type { TimeOption } from '@/lib/time-options';
 import { daysBetween } from '@/lib/student/trip-live';
 import { skipWindow } from '@/lib/student/days-off';
 
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string, undo?: () => void) => void;
-type DayForm = { on: boolean; stop: string; pickup: string; dropoff: string };
 
 const short = (iso: string) => {
   const date = new Date(`${iso}T12:00:00Z`);
@@ -34,12 +33,12 @@ export default function WeekTab({
   supabase,
   demo,
   studentId,
-  schedules,
-  onSchedules,
+  thisWeek,
+  nextWeek,
+  onThisWeek,
+  onNextWeek,
   pickupPoints,
   timeOptions,
-  canEditWeek,
-  nextWeekRange,
   daysOff,
   holidays,
   classDays,
@@ -51,36 +50,40 @@ export default function WeekTab({
   supabase: SupabaseClient;
   demo: boolean;
   studentId: string;
-  schedules: WeeklySchedule[];
-  onSchedules: (rows: WeeklySchedule[]) => void;
+  thisWeek: WeeklySchedule[];
+  nextWeek: WeeklySchedule[];
+  onThisWeek: (rows: WeeklySchedule[]) => void;
+  onNextWeek: (rows: WeeklySchedule[]) => void;
   pickupPoints: PickupPoint[];
   timeOptions: { arrival: TimeOption[]; departure: TimeOption[] };
-  /** Next week's plan is set on Sundays. */
-  canEditWeek: boolean;
-  nextWeekRange: string;
   daysOff: DaysOff;
   holidays: Holiday[];
   classDays: string[];
   onClassDays: (days: string[]) => Promise<boolean>;
+  /** Home's "Change a time" opens My week here; the rides card scrolls into view. */
   changeOpen: boolean;
   setChangeOpen: (open: boolean) => void;
   say: Say;
 }) {
+  const focused = useCallback(() => setChangeOpen(false), [setChangeOpen]);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
       <h1 className="sr-only">My week</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <NextWeek
+        <MyRides
           supabase={supabase}
           demo={demo}
           studentId={studentId}
-          schedules={schedules}
-          onSchedules={onSchedules}
+          thisWeek={thisWeek}
+          nextWeek={nextWeek}
+          onThisWeek={onThisWeek}
+          onNextWeek={onNextWeek}
           pickupPoints={pickupPoints}
           timeOptions={timeOptions}
-          canEdit={canEditWeek}
-          range={nextWeekRange}
-          onChange={() => setChangeOpen(true)}
+          daysOff={daysOff}
+          holidays={holidays}
+          focus={changeOpen}
+          onFocused={focused}
           say={say}
         />
         <ClassDays initial={classDays} onSave={onClassDays} />
@@ -89,311 +92,342 @@ export default function WeekTab({
         {daysOff.skipsReady && <NotRiding daysOff={daysOff} holidays={holidays} say={say} />}
         {daysOff.pausesReady && <PauseSeat daysOff={daysOff} say={say} />}
       </div>
-
-      {changeOpen && (
-        <ChangeTime
-          supabase={supabase}
-          demo={demo}
-          studentId={studentId}
-          schedules={schedules}
-          onSchedules={onSchedules}
-          timeOptions={timeOptions}
-          onClose={() => setChangeOpen(false)}
-          say={say}
-        />
-      )}
     </div>
   );
 }
 
-/* ---------------------------------------------------------------- next week */
+/* ---------------------------------------------------------------- my rides */
 
-function NextWeek({
+type Week = 'this' | 'next';
+type DayDraft = { stop: string; pickup: string; dropoff: string };
+
+/**
+ * My rides: for each day, pick a pickup and a return time from the office's
+ * list (no pick = no ride). Change them as often as you like until the
+ * cutoffs: pickup the evening before, return on the morning of the day.
+ */
+function MyRides({
   supabase,
   demo,
   studentId,
-  schedules,
-  onSchedules,
+  thisWeek,
+  nextWeek,
+  onThisWeek,
+  onNextWeek,
   pickupPoints,
   timeOptions,
-  canEdit,
-  range,
-  onChange,
+  daysOff,
+  holidays,
+  focus,
+  onFocused,
   say,
 }: {
   supabase: SupabaseClient;
   demo: boolean;
   studentId: string;
-  schedules: WeeklySchedule[];
-  onSchedules: (rows: WeeklySchedule[]) => void;
+  thisWeek: WeeklySchedule[];
+  nextWeek: WeeklySchedule[];
+  onThisWeek: (rows: WeeklySchedule[]) => void;
+  onNextWeek: (rows: WeeklySchedule[]) => void;
   pickupPoints: PickupPoint[];
   timeOptions: { arrival: TimeOption[]; departure: TimeOption[] };
-  canEdit: boolean;
-  range: string;
-  onChange: () => void;
+  daysOff: DaysOff;
+  holidays: Holiday[];
+  focus: boolean;
+  onFocused: () => void;
   say: Say;
 }) {
-  const saved = new Map(schedules.map((row) => [row.day_of_week, row]));
-  const defaultStop = schedules[0]?.pickup_point_id ?? pickupPoints[0]?.id ?? '';
-  const [form, setForm] = useState<Record<string, DayForm>>(() =>
-    Object.fromEntries(
-      DAYS.map((day) => {
-        const row = saved.get(day);
-        return [day, { on: Boolean(row), stop: row?.pickup_point_id ?? defaultStop, pickup: row?.arrival_time ?? '', dropoff: row?.departure_time ?? '' }];
-      }),
-    ),
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const today = daysOff.today;
+  const cutoffs = daysOff.cutoffs;
+  const now = `${getPakistanDate()} ${getPakistanTime()}`;
+  const weekStarts: Record<Week, string> = { this: getPakistanWeekStart(0), next: getNextWeekStart() };
+  const datesOf = (week: Week) => DAYS.map((day) => getPakistanDateForWeekday(weekStarts[week], day)).filter((date) => date >= today);
+  // Show next week once nothing this week can still be changed.
+  const thisWeekOpen = datesOf('this').some((date) => pickupOpen(date, now, cutoffs) || returnOpen(date, now, cutoffs, rowFor(thisWeek, date)?.departure_time));
+  const [week, setWeek] = useState<Week>(thisWeekOpen ? 'this' : 'next');
+  const section = useRef<HTMLElement>(null);
 
-  const set = (day: string, patch: Partial<DayForm>) => setForm((current) => ({ ...current, [day]: { ...current[day], ...patch } }));
-  const onDays = DAYS.filter((day) => form[day].on);
-  const incomplete = onDays.filter((day) => !form[day].stop || !form[day].pickup || !form[day].dropoff);
+  useEffect(() => {
+    if (!focus) return;
+    section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    section.current?.focus({ preventScroll: true });
+    onFocused();
+  }, [focus, onFocused]);
 
-  const save = async () => {
-    if (incomplete.length) {
-      setError(`Choose a stop and both times for ${incomplete.join(', ')}.`);
-      return;
-    }
-    setSaving(true);
-    setError('');
-    const weekStart = getNextWeekStart();
-    const rows = onDays.map((day) => ({
-      student_id: studentId,
-      week_start: weekStart,
-      day_of_week: day,
-      pickup_point_id: form[day].stop,
-      morning_departure: form[day].pickup,
-      evening_departure: form[day].dropoff,
-    }));
-    if (demo) {
-      onSchedules(
-        rows.map((row) => ({
-          id: `demo-${row.day_of_week}`,
-          day_of_week: row.day_of_week,
-          arrival_time: row.morning_departure,
-          departure_time: row.evening_departure,
-          change_count: 0,
-          last_changed_at: new Date().toISOString(),
-          pickup_point_id: row.pickup_point_id,
-          pickup_points: { name: pickupPoints.find((point) => point.id === row.pickup_point_id)?.name ?? '' },
-        })),
-      );
-      setSaving(false);
-      say('ok', 'Next week saved');
-      return;
-    }
-    const { error: upsertError } = await supabase.from('weekly_schedules').upsert(rows, { onConflict: 'student_id,week_start,day_of_week' });
-    if (upsertError) {
-      setSaving(false);
-      setError(/not an available option/.test(upsertError.message) ? 'One of the times is no longer offered. Please pick again.' : 'Could not save your week. Please try again.');
-      return;
-    }
-    const { data } = await supabase.from('weekly_schedules').select('*, pickup_points(name)').eq('student_id', studentId).eq('week_start', weekStart);
-    if (data) onSchedules(fromScheduleRows(data as WeeklyScheduleRow[]));
-    setSaving(false);
-    say('ok', 'Next week saved');
-  };
-
-  const selectClass = `${inputClass} min-h-11 rounded-xl px-3 text-[15px]`;
+  const list = week === 'this' ? thisWeek : nextWeek;
+  const setList = week === 'this' ? onThisWeek : onNextWeek;
+  const defaultStop = [...thisWeek, ...nextWeek].find((row) => row.pickup_point_id)?.pickup_point_id ?? pickupPoints[0]?.id ?? '';
+  const rules = cutoffSummary(cutoffs);
 
   return (
-    <section aria-labelledby="next-week-title" className="st-card st-rise p-5 sm:p-6">
-      <CardHead
-        id="next-week-title"
-        title="Next week"
-        hint={canEdit ? `${range} · save before Sunday ends` : `${range} · you can set it on Sunday`}
-        action={
-          schedules.length > 0 ? (
-            <button type="button" onClick={onChange} className="st-press flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
-              <Icon name="clock" size={16} /> Change a time
-            </button>
-          ) : undefined
-        }
-      />
-      <ul className="divide-y divide-[var(--st-line)]">
-        {DAYS.map((day) => {
-          const row = form[day];
-          const isSaved = saved.has(day);
-          return (
-            <li key={day} className="py-3">
-              <div className="flex min-h-11 items-center gap-3">
-                <span className={`min-w-0 flex-1 text-[15px] font-semibold ${row.on ? '' : 'text-[var(--st-muted)]'}`}>{day}</span>
-                {!canEdit && isSaved && (
-                  <span className="ee-mono text-sm text-zinc-300">
-                    {formatTime(saved.get(day)!.arrival_time)} · {formatTime(saved.get(day)!.departure_time)}
-                  </span>
-                )}
-                {canEdit ? (
-                  <Switch
-                    checked={row.on}
-                    label={`Riding on ${day}`}
-                    // Saved days can't be removed; use "not riding" days instead.
-                    disabled={isSaved}
-                    onChange={(on) => set(day, { on })}
-                  />
-                ) : (
-                  !isSaved && <span className="text-sm text-[var(--st-muted)]">Not riding</span>
-                )}
-              </div>
-              {canEdit && row.on && (
-                <div className="st-rise mt-2 grid grid-cols-2 gap-2">
-                  <label className="col-span-2 text-xs font-semibold text-[var(--st-muted)]">
-                    Stop
-                    <select value={row.stop} onChange={(event) => set(day, { stop: event.target.value })} className={`${selectClass} mt-1`}>
-                      <option value="">Choose…</option>
-                      {pickupPoints.map((point) => (
-                        <option key={point.id} value={point.id}>
-                          {point.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-[var(--st-muted)]">
-                    Pickup
-                    <TimeSelect id={`pickup-${day}`} value={row.pickup} onChange={(value) => set(day, { pickup: value })} options={timeOptions.arrival} placeholder="Time…" className={`${selectClass} mt-1`} />
-                  </label>
-                  <label className="text-xs font-semibold text-[var(--st-muted)]">
-                    Return
-                    <TimeSelect id={`return-${day}`} value={row.dropoff} onChange={(value) => set(day, { dropoff: value })} options={timeOptions.departure} placeholder="Time…" className={`${selectClass} mt-1`} />
-                  </label>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {canEdit && (
-        <div className="mt-3 grid gap-3">
-          {error && <Notice tone="error">{error}</Notice>}
-          {schedules.length > 0 && <p className="text-xs text-[var(--st-muted)]">Saved days stay on. To miss one, mark it as a day you won&apos;t ride.</p>}
-          <PrimaryButton onClick={() => void save()} disabled={saving || onDays.length === 0} busy={saving}>
-            {saving ? 'Saving…' : 'Save my week'}
-          </PrimaryButton>
-        </div>
+    <section ref={section} tabIndex={-1} aria-labelledby="my-rides-title" className="st-card st-rise p-5 sm:p-6 outline-none">
+      <CardHead id="my-rides-title" title="My rides" hint="Pick a pickup and a return time for each day you ride. No times, no seat." />
+      <div role="group" aria-label="Which week" className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--st-raised)] p-1">
+        {(['this', 'next'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={week === value}
+            onClick={() => setWeek(value)}
+            className={`st-press min-h-11 rounded-xl text-[15px] font-semibold ${week === value ? 'bg-[var(--st-gold)] text-[#06080c]' : 'text-[var(--st-muted)]'}`}
+          >
+            {value === 'this' ? 'This week' : 'Next week'}
+          </button>
+        ))}
+      </div>
+      {datesOf(week).length === 0 ? (
+        <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-sm text-[var(--st-muted)]">No more ride days this week.</p>
+      ) : (
+        <ul className="divide-y divide-[var(--st-line)]">
+          {datesOf(week).map((date) => (
+            <DayRow
+              key={`${week}-${date}`}
+              supabase={supabase}
+              demo={demo}
+              studentId={studentId}
+              weekStart={weekStarts[week]}
+              date={date}
+              now={now}
+              cutoffs={cutoffs}
+              saved={rowFor(list, date)}
+              onSaved={(row) => setList([...list.filter((item) => item.day_of_week !== row.day_of_week), row])}
+              defaultStop={defaultStop}
+              pickupPoints={pickupPoints}
+              timeOptions={timeOptions}
+              holiday={holidays.find((holiday) => holiday.date === date) ?? null}
+              note={daysOff.pausedOn(date) ? 'Seat paused' : daysOff.skips.has(date) ? 'Not riding' : null}
+              say={say}
+            />
+          ))}
+        </ul>
       )}
-      {!canEdit && schedules.length === 0 && (
-        <p className="mt-2 rounded-2xl bg-white/[0.03] px-4 py-3 text-sm text-[var(--st-muted)]">Nothing set for next week yet. Come back on Sunday to choose your days and times.</p>
-      )}
+      <p className="mt-3 text-xs leading-relaxed text-[var(--st-muted)]">
+        {rules.pickup} {rules.return} To miss a day you&apos;ve picked, mark it as a day you won&apos;t ride.
+      </p>
     </section>
   );
 }
 
-/* ---------------------------------------------------------------- change a time */
+const rowFor = (rows: WeeklySchedule[], date: string) => rows.find((row) => row.day_of_week === weekdayOf(date)) ?? null;
 
-function ChangeTime({
+function DayRow({
   supabase,
   demo,
   studentId,
-  schedules,
-  onSchedules,
+  weekStart,
+  date,
+  now,
+  cutoffs,
+  saved,
+  onSaved,
+  defaultStop,
+  pickupPoints,
   timeOptions,
-  onClose,
+  holiday,
+  note,
   say,
 }: {
   supabase: SupabaseClient;
   demo: boolean;
   studentId: string;
-  schedules: WeeklySchedule[];
-  onSchedules: (rows: WeeklySchedule[]) => void;
+  weekStart: string;
+  date: string;
+  now: string;
+  cutoffs: Cutoffs;
+  saved: WeeklySchedule | null;
+  onSaved: (row: WeeklySchedule) => void;
+  defaultStop: string;
+  pickupPoints: PickupPoint[];
   timeOptions: { arrival: TimeOption[]; departure: TimeOption[] };
-  onClose: () => void;
+  holiday: Holiday | null;
+  note: string | null;
   say: Say;
 }) {
-  const open = schedules.filter((row) => row.change_count < 1);
-  const [day, setDay] = useState(open[0]?.day_of_week ?? '');
-  const [which, setWhich] = useState<'arrival' | 'departure'>('arrival');
-  const [time, setTime] = useState('');
+  const initial = (): DayDraft => ({ stop: saved?.pickup_point_id ?? defaultStop, pickup: saved?.arrival_time ?? '', dropoff: saved?.departure_time ?? '' });
+  const [draft, setDraft] = useState<DayDraft>(initial);
+  const [adding, setAdding] = useState(false);
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const row = schedules.find((item) => item.day_of_week === day);
+  const set = (patch: Partial<DayDraft>) => setDraft((current) => ({ ...current, ...patch }));
+
+  const canPickup = pickupOpen(date, now, cutoffs);
+  const canReturn = returnOpen(date, now, cutoffs, saved?.departure_time);
+  const arrivals = onWeekday(timeOptions.arrival, date);
+  const returns = openReturnTimes(onWeekday(timeOptions.departure, date), date, now, cutoffs);
+  const editing = Boolean(saved) || adding;
+
+  const dirty = saved
+    ? draft.stop !== (saved.pickup_point_id ?? defaultStop) || draft.pickup !== saved.arrival_time || draft.dropoff !== saved.departure_time
+    : adding;
+  const label = pretty(date);
+  const selectClass = `${inputClass} min-h-11 rounded-xl px-3 text-[15px]`;
+  const stopName = pickupPoints.find((point) => point.id === draft.stop)?.name ?? saved?.pickup_points?.name ?? '';
 
   const save = async () => {
-    if (!row || !time) return;
-    const weekStart = getNextWeekStart();
-    const current = which === 'arrival' ? row.arrival_time : row.departure_time;
-    const { allowed, reason } = canChangeTime(getPakistanDateForWeekday(weekStart, day), current);
-    if (!allowed) {
-      setError(reason);
+    if (!draft.stop || !draft.pickup || !draft.dropoff) {
+      setError('Choose your stop and both times.');
+      return;
+    }
+    if (saved && draft.dropoff !== saved.departure_time && !returnOpen(date, now, cutoffs, saved.departure_time, draft.dropoff)) {
+      setError('That return time has closed for today.');
       return;
     }
     setSaving(true);
     setError('');
-    const patch = { [which === 'arrival' ? 'morning_departure' : 'evening_departure']: time, change_count: 1, last_changed_at: new Date().toISOString() };
+    const fields = { pickup_point_id: draft.stop, morning_departure: draft.pickup, evening_departure: draft.dropoff };
+    const key = { student_id: studentId, week_start: weekStart, day_of_week: weekdayOf(date) };
+    let result: { data: unknown; error: { message: string } | null } = { data: null, error: null };
     if (!demo) {
-      const { error: updateError } = await supabase.from('weekly_schedules').update(patch).eq('student_id', studentId).eq('week_start', weekStart).eq('day_of_week', day);
-      if (updateError) {
-        setSaving(false);
-        setError(/not an available option/.test(updateError.message) ? 'That time is no longer offered. Please pick another.' : 'Could not change the time. Please try again.');
-        return;
+      if (saved) {
+        // Send only what changed: the pickup closes the evening before, the return later.
+        const patch: Record<string, string> = {};
+        if (draft.stop !== (saved.pickup_point_id ?? defaultStop)) patch.pickup_point_id = draft.stop;
+        if (draft.pickup !== saved.arrival_time) patch.morning_departure = draft.pickup;
+        if (draft.dropoff !== saved.departure_time) patch.evening_departure = draft.dropoff;
+        result = await supabase.from('weekly_schedules').update(patch).match(key).select('*, pickup_points(name)').single();
+      } else {
+        result = await supabase.from('weekly_schedules').insert({ ...key, ...fields }).select('*, pickup_points(name)').single();
       }
     }
-    onSchedules(
-      schedules.map((item) =>
-        item.day_of_week === day ? { ...item, change_count: 1, ...(which === 'arrival' ? { arrival_time: time } : { departure_time: time }) } : item,
-      ),
-    );
     setSaving(false);
-    say('ok', `${day} ${which === 'arrival' ? 'pickup' : 'return'} changed to ${formatTime(time)}`);
-    onClose();
+    if (result.error) {
+      const message = result.error.message;
+      setError(
+        /not an available option/.test(message)
+          ? 'That time isn’t offered on this day. Please pick another.'
+          : /closed/i.test(message)
+            ? 'This day has closed for changes. Message the office if it’s urgent.'
+            : 'Could not save. Please try again.',
+      );
+      return;
+    }
+    const row = result.data
+      ? fromScheduleRows([result.data as WeeklyScheduleRow])[0]
+      : {
+          id: saved?.id ?? `demo-${date}`,
+          day_of_week: weekdayOf(date),
+          arrival_time: draft.pickup,
+          departure_time: draft.dropoff,
+          change_count: (saved?.change_count ?? -1) + 1,
+          last_changed_at: new Date().toISOString(),
+          pickup_point_id: draft.stop,
+          pickup_points: { name: stopName },
+        };
+    onSaved(row);
+    setAdding(false);
+    setOpen(false);
+    say('ok', saved ? `${label} updated` : `${label} added: pickup ${formatTime(draft.pickup)}, return ${formatTime(draft.dropoff)}`);
   };
 
   return (
-    <Sheet title="Change a time" subtitle="Once per day, at least 8 hours before the trip." onClose={onClose}>
-      {open.length === 0 ? (
-        <Notice tone="info">You&apos;ve used the change for every day this week. Message the office if something urgent comes up.</Notice>
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-          <div>
-            <p className="mb-2 text-sm font-semibold text-zinc-300">Day</p>
-            <div className="flex flex-wrap gap-2">
-              {schedules.map((item) => (
-                <button
-                  key={item.day_of_week}
-                  type="button"
-                  aria-pressed={day === item.day_of_week}
-                  disabled={item.change_count >= 1}
-                  onClick={() => setDay(item.day_of_week)}
-                  className={`st-press min-h-11 rounded-xl border px-3.5 text-sm font-semibold disabled:opacity-40 ${day === item.day_of_week ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)]'}`}
-                >
-                  {item.day_of_week.slice(0, 3)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div role="group" aria-label="Which trip" className="grid grid-cols-2 gap-1 rounded-2xl bg-[var(--st-raised)] p-1">
-            {(['arrival', 'departure'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={which === value}
-                onClick={() => {
-                  setWhich(value);
-                  setTime('');
-                }}
-                className={`st-press min-h-11 rounded-xl text-[15px] font-semibold ${which === value ? 'bg-[var(--st-gold)] text-[#06080c]' : 'text-[var(--st-muted)]'}`}
-              >
-                {value === 'arrival' ? 'Pickup' : 'Return'}
-              </button>
-            ))}
-          </div>
-          {row && (
-            <p className="text-sm text-[var(--st-muted)]">
-              Now: <span className="ee-mono text-white">{formatTime(which === 'arrival' ? row.arrival_time : row.departure_time)}</span>
+    <li className="py-3">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={`min-w-0 flex-1 whitespace-nowrap text-[15px] font-semibold ${editing ? '' : 'text-[var(--st-muted)]'}`}>
+          {date === daysOffToday(now) ? `Today · ${label}` : label}
+        </span>
+        {note && <span className="rounded-full bg-[var(--st-raised)] px-2.5 py-1 text-xs font-semibold text-[var(--st-muted)]">{note}</span>}
+        {holiday ? (
+          <span className="text-sm text-[var(--st-muted)]">No service · {holiday.reason}</span>
+        ) : !editing ? (
+          canPickup ? (
+            <GhostButton onClick={() => setAdding(true)} className="!min-h-10 !px-4 text-sm">
+              Add ride
+            </GhostButton>
+          ) : (
+            <span className="text-sm text-[var(--st-muted)]">No ride</span>
+          )
+        ) : (
+          !open && (
+            <>
+              <span className="ee-mono whitespace-nowrap text-[13px] text-zinc-300">
+                {formatTime(draft.pickup)} · {formatTime(draft.dropoff)}
+              </span>
+              {(canPickup || canReturn) && (
+                <GhostButton onClick={() => setOpen(true)} className="!min-h-10 !px-3 text-sm" aria-label={`Change ${label}`}>
+                  Change
+                </GhostButton>
+              )}
+            </>
+          )
+        )}
+      </div>
+      {saved && !open && !holiday && stopName && <p className="-mt-1 text-xs text-[var(--st-muted)]">{stopName}{!canPickup && canReturn ? ' · pickup closed, return still open' : ''}</p>}
+      {!holiday && (adding || open) && (canPickup || canReturn) && (
+        <div className="st-rise mt-2 grid grid-cols-2 gap-2">
+          {canPickup ? (
+            <label className="col-span-2 text-xs font-semibold text-[var(--st-muted)]">
+              Stop
+              <select value={draft.stop} onChange={(event) => set({ stop: event.target.value })} className={`${selectClass} mt-1`}>
+                <option value="">Choose…</option>
+                {pickupPoints.map((point) => (
+                  <option key={point.id} value={point.id}>
+                    {point.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="col-span-2 text-xs text-[var(--st-muted)]">
+              Stop: <span className="text-zinc-200">{stopName || '—'}</span> · Pickup <span className="ee-mono text-zinc-200">{formatTime(draft.pickup)}</span> (closed)
             </p>
           )}
-          <label className="text-sm font-semibold text-zinc-300">
-            New time
-            <TimeSelect id="change-time" value={time} onChange={setTime} options={which === 'arrival' ? timeOptions.arrival : timeOptions.departure} className={`${inputClass} mt-2`} />
+          {canPickup && (
+            <label className="text-xs font-semibold text-[var(--st-muted)]">
+              Pickup
+              <TimeSelect id={`pickup-${date}`} value={draft.pickup} onChange={(value) => set({ pickup: value })} options={withCurrent(arrivals, timeOptions.arrival, saved?.arrival_time)} placeholder="Time…" className={`${selectClass} mt-1`} />
+            </label>
+          )}
+          <label className={`text-xs font-semibold text-[var(--st-muted)] ${canPickup ? '' : 'col-span-2'}`}>
+            Return
+            {canReturn ? (
+              <TimeSelect
+                id={`return-${date}`}
+                value={draft.dropoff}
+                onChange={(value) => set({ dropoff: value })}
+                options={withCurrent(returns, timeOptions.departure, saved?.departure_time)}
+                placeholder="Time…"
+                className={`${selectClass} mt-1`}
+              />
+            ) : (
+              <span className="ee-mono mt-1 block text-sm text-zinc-200">{formatTime(draft.dropoff)} (closed)</span>
+            )}
           </label>
-          {error && <Notice tone="error">{error}</Notice>}
-          <PrimaryButton onClick={() => void save()} disabled={!time || saving} busy={saving}>
-            {saving ? 'Saving…' : 'Change time'}
-          </PrimaryButton>
+          {error && (
+            <div className="col-span-2">
+              <Notice tone="error">{error}</Notice>
+            </div>
+          )}
+          {(dirty || open) && (
+            <div className="col-span-2 flex gap-2">
+              <PrimaryButton onClick={() => void save()} disabled={saving || !dirty} busy={saving} className="flex-1">
+                {saving ? 'Saving…' : saved ? 'Save changes' : 'Add this ride'}
+              </PrimaryButton>
+              <GhostButton
+                onClick={() => {
+                  setDraft(initial());
+                  setAdding(false);
+                  setOpen(false);
+                  setError('');
+                }}
+              >
+                Cancel
+              </GhostButton>
+            </div>
+          )}
         </div>
       )}
-    </Sheet>
+    </li>
   );
+}
+
+const daysOffToday = (now: string) => now.slice(0, 10);
+
+/** Keep the student's current return in the list even after it has closed, so the select shows it. */
+function withCurrent(open: TimeOption[], all: TimeOption[], current: string | undefined) {
+  if (!current || open.some((option) => option.time_value.slice(0, 5) === current)) return open;
+  const option = all.find((item) => item.time_value.slice(0, 5) === current);
+  return option ? [option, ...open] : open;
 }
 
 /* ---------------------------------------------------------------- not riding */

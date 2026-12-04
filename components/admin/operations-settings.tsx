@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
 import { normalizePkPhone } from '@/lib/phone';
 import { card, input, label } from './ui';
 
@@ -47,6 +47,13 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
     </label>
   );
 
+  const clock = (key: 'pickup_cutoff' | 'return_cutoff' | 'late_return_cutoff' | 'late_return_from', text: string) => (
+    <label className="block">
+      <span className={label}>{text}</span>
+      <input type="time" required value={form[key]} disabled={!canEdit} onChange={(event) => event.target.value && setForm((current) => ({ ...current, [key]: event.target.value.slice(0, 5) }))} className={input} />
+    </label>
+  );
+
   return (
     <section className={card} aria-labelledby="ops-settings-title">
       <h2 id="ops-settings-title" className="text-xl font-semibold text-white">Daily operations</h2>
@@ -61,6 +68,20 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
             <span className={label}>&ldquo;Not riding&rdquo; closes for tomorrow at (Pakistan time)</span>
             <input type="time" value={form.skip_cutoff} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, skip_cutoff: event.target.value }))} className={input} />
           </label>
+          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
+            <p className="text-sm font-medium text-white">When students can pick their times</p>
+            <p className="mt-0.5 text-xs text-zinc-400">Students choose a pickup and a return time for each day they ride, and can change them as often as they like until these times (Pakistan time). No times, no seat.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {clock('pickup_cutoff', 'Tomorrow’s pickup closes today at')}
+              {clock('return_cutoff', 'Today’s return closes at')}
+              {clock('late_return_from', 'Later returns: from')}
+              {clock('late_return_cutoff', '…which close at')}
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">
+              Example: returns before {formatClock(form.late_return_from)} close at {formatClock(form.return_cutoff)}; returns from {formatClock(form.late_return_from)} stay open until {formatClock(form.late_return_cutoff)}.
+            </p>
+            {form.late_return_cutoff < form.return_cutoff && <p className="mt-1 text-xs text-amber-200">Later returns close before the early ones. Check the times.</p>}
+          </div>
           {toggle('auto_plan', 'Publish tomorrow’s trips automatically', 'Runs each evening at about 9:30 PM. Trips you set by hand are kept.')}
           {toggle('trip_whatsapp', 'WhatsApp riders when the driver updates a trip', '“On the way”, “arriving” and delay messages. Each message is a paid WhatsApp conversation.')}
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
