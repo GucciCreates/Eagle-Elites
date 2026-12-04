@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildPlan, type PlanInput } from '@/lib/ops/plan';
 import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, parseCoordinates, shouldSend } from '@/lib/live-van';
 import { ordinal, rideRules } from '@/lib/ride-agreement';
+import { feeAmount, feeOwed, parseFee, studentFeeNote } from '@/lib/extra-day-fee';
 
 const plan: PlanInput = {
   date: '2026-12-08',
@@ -102,5 +103,40 @@ describe('ride agreement', () => {
 
   it('writes ordinals', () => {
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+  });
+});
+
+describe('extra-day fees', () => {
+  it('reads what staff type, empty meaning no fee', () => {
+    expect(parseFee('')).toBeNull();
+    expect(parseFee('  ')).toBeNull();
+    expect(parseFee('500')).toBe(500);
+    expect(parseFee('PKR 1,500')).toBe(1500);
+    expect(parseFee('Rs. 250.50')).toBe(250.5);
+    expect(parseFee('0')).toBe('invalid');
+    expect(parseFee('-5')).toBe('invalid');
+    expect(parseFee('abc')).toBe('invalid');
+    expect(parseFee('200000')).toBe('invalid');
+  });
+
+  it('accepts numeric strings from the database', () => {
+    expect(feeAmount({ fee: '500.00' })).toBe(500);
+    expect(feeAmount({ fee: null })).toBeNull();
+    expect(feeAmount({})).toBeNull();
+  });
+
+  it('tells the student about their fee only when there is one', () => {
+    expect(studentFeeNote({ status: 'given', fee: null })).toBeNull();
+    expect(studentFeeNote({ status: 'waiting', fee: 300 })?.text).toBe('Fee PKR 300 if you get the seat');
+    expect(studentFeeNote({ status: 'given', fee: '500.00' })).toEqual({ tone: 'gold', text: 'Fee PKR 500. Please pay the office.' });
+    expect(studentFeeNote({ status: 'given', fee: 500, fee_paid_at: '2026-12-04T10:00:00Z' })).toEqual({ tone: 'good', text: 'Fee PKR 500 paid' });
+    expect(studentFeeNote({ status: 'declined', fee: 500 })).toBeNull();
+  });
+
+  it('owes a fee only for a given, unpaid day', () => {
+    expect(feeOwed({ status: 'given', fee: 500 })).toBe(true);
+    expect(feeOwed({ status: 'given', fee: 500, fee_paid_at: '2026-12-04T10:00:00Z' })).toBe(false);
+    expect(feeOwed({ status: 'waiting', fee: 500 })).toBe(false);
+    expect(feeOwed({ status: 'given', fee: null })).toBe(false);
   });
 });

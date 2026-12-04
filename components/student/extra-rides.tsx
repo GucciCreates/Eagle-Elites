@@ -4,9 +4,21 @@ import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CardHead, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
 import { addDays, weekdayOf } from '@/lib/date/pakistan';
+import { studentFeeNote } from '@/lib/extra-day-fee';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
-type Request = { id: string; ride_date: string; note: string | null; status: 'waiting' | 'given' | 'declined' | 'cancelled' };
+type Request = {
+  id: string;
+  ride_date: string;
+  note: string | null;
+  status: 'waiting' | 'given' | 'declined' | 'cancelled';
+  fee?: number | string | null;
+  fee_paid_at?: string | null;
+};
+
+const COLUMNS = 'id, ride_date, note, status, fee, fee_paid_at';
+// Before the fee columns exist (database not updated yet).
+const BASIC_COLUMNS = 'id, ride_date, note, status';
 
 const PILL = {
   good: 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
@@ -51,18 +63,21 @@ export function ExtraRidesCard({
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
 
+  const [columns, setColumns] = useState(COLUMNS);
+
   useEffect(() => {
     if (demo) return;
-    void supabase
-      .from('extra_ride_requests')
-      .select('id, ride_date, note, status')
-      .eq('student_id', studentId)
-      .gte('ride_date', addDays(today, -14))
-      .order('ride_date')
-      .then(({ data, error }) => {
-        if (error) setHidden(true);
-        else setRequests((data ?? []) as Request[]);
-      });
+    const load = (select: string) =>
+      supabase.from('extra_ride_requests').select(select).eq('student_id', studentId).gte('ride_date', addDays(today, -14)).order('ride_date');
+    void (async () => {
+      let result = await load(COLUMNS);
+      if (result.error) {
+        result = await load(BASIC_COLUMNS);
+        if (!result.error) setColumns(BASIC_COLUMNS);
+      }
+      if (result.error) setHidden(true);
+      else setRequests((result.data ?? []) as unknown as Request[]);
+    })();
   }, [demo, studentId, supabase, today]);
 
   if (hidden) return null;
@@ -99,11 +114,13 @@ export function ExtraRidesCard({
         <ul className="divide-y divide-[var(--st-line)]">
           {shown.map((request) => {
             const status = requestStatus(request, today);
+            const fee = studentFeeNote(request);
             return (
               <li key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-semibold">{dayLabel(request.ride_date)}</span>
                   {request.note && <span className="block truncate text-xs text-[var(--st-muted)]">{request.note}</span>}
+                  {fee && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[fee.tone]}`}>{fee.text}</span>}
                 </span>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${PILL[status.tone]}`}>{status.text}</span>
                 {request.status === 'waiting' && request.ride_date > today && (
@@ -127,10 +144,10 @@ export function ExtraRidesCard({
             const result = demo
               ? { data: { id: `demo-${date}`, ride_date: date, note, status: 'waiting' as const }, error: null }
               : existing
-                ? await supabase.from('extra_ride_requests').update({ status: 'waiting' }).eq('id', existing.id).select('id, ride_date, note, status').single()
-                : await supabase.from('extra_ride_requests').insert({ student_id: studentId, ride_date: date, note: note || null }).select('id, ride_date, note, status').single();
+                ? await supabase.from('extra_ride_requests').update({ status: 'waiting' }).eq('id', existing.id).select(columns).single()
+                : await supabase.from('extra_ride_requests').insert({ student_id: studentId, ride_date: date, note: note || null }).select(columns).single();
             if (result.error || !result.data) return 'Could not send. Please try again.';
-            const saved = result.data as Request;
+            const saved = result.data as unknown as Request;
             setRequests((list) => [...(list ?? []).filter((item) => item.id !== saved.id), saved].sort((a, b) => a.ride_date.localeCompare(b.ride_date)));
             setOpen(false);
             say('ok', `Asked for ${dayLabel(date)}. We’ll put you in if a seat is free.`);
@@ -164,7 +181,7 @@ function AskSheet({
   const [error, setError] = useState('');
 
   return (
-    <Sheet title="Ask for an extra day" subtitle="Your usual stop and van. Ask about any fee with the office." onClose={onClose}>
+    <Sheet title="Ask for an extra day" subtitle="Your usual stop and van. Some extra days have a fee. If yours does, you’ll see it here." onClose={onClose}>
       <label className="block text-sm font-semibold text-zinc-300">
         Day
         <select value={date} onChange={(event) => setDate(event.target.value)} className={`${inputClass} mt-2`}>

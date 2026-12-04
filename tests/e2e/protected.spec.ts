@@ -79,6 +79,17 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('heading', { name: 'Driver checks' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Extra Rides/ }).click();
     await expect(page.getByText('Hira Malik')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fees not paid yet' })).toBeVisible();
+    await expect(page.getByText('Fee PKR 500')).toBeVisible();
+    await page.getByRole('button', { name: 'Mark paid' }).click();
+    await expect(page.getByText('PKR 500 paid')).toBeVisible();
+    await page.getByRole('button', { name: 'Add fee' }).click();
+    await page.getByLabel('Fee for Hira Malik in rupees').fill('abc');
+    await page.getByRole('button', { name: 'Save fee' }).click();
+    await expect(page.getByText('Type an amount in rupees')).toBeVisible();
+    await page.getByLabel('Fee for Hira Malik in rupees').fill('300');
+    await page.getByRole('button', { name: 'Save fee' }).click();
+    await expect(page.getByText('Fee PKR 300')).toBeVisible();
     await sidebar.getByRole('button', { name: /Stops on the Map/ }).click();
     await expect(page.getByRole('heading', { name: 'Stops on the map' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Settings/ }).click();
