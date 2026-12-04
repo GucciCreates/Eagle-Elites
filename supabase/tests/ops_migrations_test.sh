@@ -9,6 +9,7 @@
 #   psql ... -d ops -f supabase/migrations/20261205000000_safety_and_seats.sql
 #   psql ... -d ops -f supabase/migrations/20261206000000_extra_day_fees.sql
 #   psql ... -d ops -f supabase/migrations/20261207000000_daily_time_rules.sql
+#   psql ... -d ops -f supabase/migrations/20261208000000_van_location_trip_gate.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -273,15 +274,29 @@ check "marking it paid records who did it" "$A1" "$($P -c "select fee_paid_by fr
 as $A1 "update extra_ride_requests set fee = null where $X3" >/dev/null
 check "removing the fee clears the payment" "||" "$($P -c "select fee, fee_paid_at, fee_paid_by from extra_ride_requests where $X3")"
 
-echo "--- Safety and seats: live van location"
-check "driver shares their location" "INSERT 0 1" "$(as $D1 "insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '2000-01-01', 'morning', 33.6844, 73.0479)" | tail -1)"
+echo "--- Safety and seats: live van location (follows the trip)"
+ev() { $P -c "insert into trip_events (driver_id, trip_date, leg, kind, problem_type, created_at) values ('$D1', '$TODAY', 'morning', '$1', $2, now() + interval '$3 seconds')" >/dev/null; }
+fails "no location before the trip starts" "$(as $D1 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'evening', 33.6844, 73.0479)")"
+ev on_the_way null 10
+check "driver shares their location once on the way" "INSERT 0 1" "$(as $D1 "insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '2000-01-01', 'morning', 33.6844, 73.0479)" | tail -1)"
 check "the date comes from the server" "$TODAY" "$($P -c "select trip_date from van_locations where driver_id = '$D1'")"
 check "a rider on that van today sees it" "1" "$(as $S5 "select count(*) from van_locations" | tail -1)"
 check "a student not on that van doesn't" "0" "$(as $S6 "select count(*) from van_locations" | tail -1)"
 fails "a driver can't post another driver's location" "$(as $D2 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'morning', 1, 1)")"
+ev problem "'breakdown'" 20
+check "a problem keeps the van on the map: driver updates" "UPDATE 1" "$(as $D1 "update van_locations set latitude = 33.7 where driver_id = '$D1'" | tail -1)"
+check "a problem keeps the van on the map: rider sees it" "1" "$(as $S5 "select count(*) from van_locations" | tail -1)"
 $P -c "alter table van_locations disable trigger van_locations_stamp; update van_locations set updated_at = now() - interval '11 minutes'; alter table van_locations enable trigger van_locations_stamp" >/dev/null
 check "an old location stops showing" "0" "$(as $S5 "select count(*) from van_locations" | tail -1)"
+check "staff still see it" "1" "$(as $A1 "select count(*) from van_locations" | tail -1)"
+as $D1 "update van_locations set latitude = 33.71 where driver_id = '$D1'" >/dev/null
+ev arrived null 30
+check "arrived removes the location" "0" "$($P -c "select count(*) from van_locations where driver_id = '$D1'")"
+fails "no location after arrived (a late upload is refused)" "$(as $D1 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'morning', 33.6844, 73.0479)")"
+check "the evening leg is separate: shares once its trip starts" "INSERT 0 1" "$($P -c "insert into trip_events (driver_id, trip_date, leg, kind, created_at) values ('$D1', '$TODAY', 'evening', 'on_the_way', now() + interval '40 seconds')" >/dev/null; as $D1 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'evening', 33.6844, 73.0479)" | tail -1)"
 check "driver removes it when the trip ends" "DELETE 1" "$(as $D1 "delete from van_locations where driver_id = '$D1'" | tail -1)"
+$P -c "insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '$TODAY', 'morning', 1, 1)" >/dev/null
+check "re-running the update clears a location left from an ended trip" "0" "$(psql -h /tmp -p 55432 -U postgres -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261208000000_van_location_trip_gate.sql >/dev/null 2>&1; $P -c "select count(*) from van_locations")"
 
 echo "--- Safety and seats: SOS and reports"
 as $S5 "insert into incidents (kind, note) values ('sos', 'Help')" >/dev/null
