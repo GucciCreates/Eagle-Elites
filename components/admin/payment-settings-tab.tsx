@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { Loading } from './kit';
 import {
   DEFAULT_PAYMENT_SETTINGS,
   fetchPaymentSettings,
@@ -85,7 +86,7 @@ export default function PaymentSettingsTab() {
       </p>
 
       {loading ? (
-        <p className="mt-6 text-sm text-zinc-500">Loading…</p>
+        <div className="mt-4"><Loading /></div>
       ) : (
         <div className="mt-5 space-y-4">
           <div>

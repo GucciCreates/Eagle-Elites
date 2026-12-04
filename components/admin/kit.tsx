@@ -42,6 +42,33 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">{children}</p>;
 }
 
+/** Placeholder rows while a list loads. */
+export function Loading({ rows = 3, label = 'Loading' }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="space-y-2">
+      <span className="sr-only">{label}…</span>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} aria-hidden="true" className="ee-skeleton h-14" style={{ opacity: 1 - index * 0.22 }} />
+      ))}
+    </div>
+  );
+}
+
+/** Shown when data couldn't be fetched, so a failure never looks like "nothing here". */
+export function LoadError({ what = 'this', onRetry }: { what?: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-red-400/30 bg-red-500/[0.04] px-4 py-8 text-center">
+      <Icon name="alert" size={22} className="text-red-300" />
+      <p className="text-sm text-red-100">Couldn&apos;t load {what}. Check the connection and try again.</p>
+      <button type="button" onClick={onRetry} className="min-h-10 rounded-lg border border-zinc-700 bg-zinc-900 px-4 text-sm font-medium text-zinc-100 transition hover:border-yellow-400/60 active:scale-[0.98]">
+        Try again
+      </button>
+    </div>
+  );
+}
+
+export { useRetry } from '@/lib/use-retry';
+
 export function NeedsUpdate({ what }: { what: string }) {
   return (
     <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">

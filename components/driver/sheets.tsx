@@ -377,7 +377,7 @@ export function TomorrowSheet({ supabase, onClose }: { supabase: SupabaseClient;
   return (
     <Sheet title={`Tomorrow · ${dayLabel(tomorrow)}`} onClose={onClose}>
       {rows === null ? (
-        <p className="py-8 text-center text-lg text-[var(--d-muted)]">Loading…</p>
+        <div role="status" className="space-y-2 py-4"><span className="sr-only">Loading…</span><div aria-hidden="true" className="ee-skeleton h-16" /><div aria-hidden="true" className="ee-skeleton h-16 opacity-70" /></div>
       ) : rows.length === 0 ? (
         <p className="py-8 text-center text-lg text-[var(--d-muted)]">No trip planned yet. The plan is sent in the evening.</p>
       ) : (

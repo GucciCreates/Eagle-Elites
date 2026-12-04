@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import { countedPoints, formatPoints, isCleanMonth, type Strike } from '@/lib/punctuality';
-import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, useAdminId } from './kit';
+import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, useAdminId, Loading, LoadError, useRetry } from './kit';
 import { ghostBtn, input, label } from './ui';
 
 const thisMonth = () => `${getPakistanDate().slice(0, 7)}-01`;
@@ -39,6 +39,7 @@ type Receipt = {
  */
 export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const adminId = useAdminId(supabase);
   const [rows, setRows] = useState<Receipt[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
@@ -54,13 +55,14 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       .limit(300)
       .then(({ data, error }) => {
         if (error) {
-          setReady(missingTable(error.message) ? false : null);
+          if (missingTable(error.message)) setReady(false);
+          else fail();
           return;
         }
         setRows((data ?? []) as unknown as Receipt[]);
         setReady(true);
       });
-  }, [supabase]);
+  }, [supabase, attempt, fail]);
 
   const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string) => {
     setBusy(receipt.id);
@@ -110,8 +112,10 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
           {notice.text}
         </p>
       )}
-      {ready === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
+      {failed ? (
+        <LoadError what="receipts" onRetry={retry} />
+      ) : ready === null ? (
+        <Loading />
       ) : shown.length === 0 ? (
         <Empty>{view === 'pending' ? 'No receipts to check.' : 'Nothing checked yet.'}</Empty>
       ) : (
@@ -201,6 +205,7 @@ const KIND_LABEL = { fuel: 'Fuel', repair: 'Repair', other: 'Other' } as const;
 /** Money › Expenses: fuel and repairs from drivers, plus anything the office adds. */
 export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [month, setMonth] = useState(thisMonth);
   const [rows, setRows] = useState<Expense[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -222,7 +227,8 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
     ]).then(([expenseRes, vehicleRes]) => {
       if (cancelled) return;
       if (expenseRes.error) {
-        setReady(missingTable(expenseRes.error.message) ? false : null);
+        if (missingTable(expenseRes.error.message)) setReady(false);
+        else fail();
         return;
       }
       setRows((expenseRes.data ?? []) as unknown as Expense[]);
@@ -232,7 +238,7 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [month, supabase]);
+  }, [month, supabase, attempt, fail]);
 
   const totals = useMemo(() => {
     const byKind = { fuel: 0, repair: 0, other: 0 };
@@ -290,8 +296,10 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel id="expenses-title" eyebrow={monthLabel(month)} title="Expenses" hint="Drivers log fuel and repairs with a photo from the driver app.">
-          {ready === null ? (
-            <p className="text-sm text-zinc-500">Loading…</p>
+          {failed ? (
+            <LoadError what="expenses" onRetry={retry} />
+          ) : ready === null ? (
+            <Loading />
           ) : rows.length === 0 ? (
             <Empty>No expenses this month.</Empty>
           ) : (
@@ -409,6 +417,7 @@ type StudentRow = { id: string; full_name: string; routes: { name: string } | nu
  */
 export function CleanMonthTab() {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [month, setMonth] = useState(() => shiftMonth(thisMonth(), -1));
   const [settings, setSettings] = useState<OperationsSettings | null>(null);
   const [students, setStudents] = useState<StudentRow[]>([]);
@@ -430,8 +439,12 @@ export function CleanMonthTab() {
       supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', month).lt('strike_date', end),
     ]).then(([studentRes, paymentRes, strikeRes]) => {
       if (cancelled) return;
-      if (strikeRes.error) {
-        setReady(missingTable(strikeRes.error.message) ? false : null);
+      if (strikeRes.error && missingTable(strikeRes.error.message)) {
+        setReady(false);
+        return;
+      }
+      if (strikeRes.error || studentRes.error || paymentRes.error) {
+        fail();
         return;
       }
       setStudents((studentRes.data ?? []) as unknown as StudentRow[]);
@@ -442,7 +455,7 @@ export function CleanMonthTab() {
     return () => {
       cancelled = true;
     };
-  }, [month, supabase]);
+  }, [month, supabase, attempt, fail]);
 
   const dueDay = settings?.fee_due_day ?? 2;
   const discount = settings?.clean_month_discount_pkr ?? null;
@@ -504,8 +517,10 @@ export function CleanMonthTab() {
           ) : undefined
         }
       >
-        {ready === null ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+        {failed ? (
+          <LoadError what="the clean-month list" onRetry={retry} />
+        ) : ready === null ? (
+          <Loading />
         ) : list.length === 0 ? (
           <Empty>No active students.</Empty>
         ) : (

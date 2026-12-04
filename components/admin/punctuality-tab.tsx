@@ -11,7 +11,7 @@ import {
   type Strike,
   type StrikeKind,
 } from '@/lib/punctuality';
-import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId } from './kit';
+import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId, Loading, LoadError, useRetry } from './kit';
 import { ghostBtn, input, label } from './ui';
 
 type Row = Strike & { profiles: { full_name: string; phone: string | null } | null };
@@ -31,6 +31,7 @@ const telHref = (phone: string | null) => {
  */
 export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const adminId = useAdminId(supabase);
   const [today] = useState(() => getPakistanDate());
   const [rows, setRows] = useState<Row[]>([]);
@@ -58,21 +59,21 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
       supabase.from('profiles').select('id, full_name').eq('role', 'student').eq('status', 'active').order('full_name').limit(2000),
     ]);
     if (strikeRes.error) {
-      setReady(missingTable(strikeRes.error.message) ? false : null);
-      if (!missingTable(strikeRes.error.message)) setNotice({ tone: 'error', text: 'Could not load strikes. Refresh to try again.' });
+      if (missingTable(strikeRes.error.message)) setReady(false);
+      else fail();
       return;
     }
     setRows(((strikeRes.data ?? []) as unknown as Row[]).map((row) => ({ ...row, points: Number(row.points) })));
     setPauses(pauseRes.error ? [] : ((pauseRes.data ?? []) as unknown as Pause[]));
     setStudents((studentRes.data ?? []) as StudentLite[]);
     setReady(true);
-  }, [supabase, today]);
+  }, [supabase, today, fail]);
 
   useEffect(() => {
     // Fetch on open; state updates happen after the network calls resolve.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [load]);
+  }, [load, attempt]);
 
   const byStudent = useMemo(() => {
     const map = new Map<string, { id: string; name: string; phone: string | null; strikes: Row[] }>();
@@ -123,6 +124,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
   };
 
   if (ready === false) return <NeedsUpdate what="Punctuality" />;
+  if (failed) return <LoadError what="strikes" onRetry={retry} />;
 
   return (
     <div className="space-y-6">
@@ -141,7 +143,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
 
       <Panel id="appeals-title" eyebrow="Needs a decision" title="Appeals" hint="Forgiving a strike takes its points off straight away.">
         {ready === null ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+          <Loading />
         ) : appeals.length === 0 ? (
           <Empty>No appeals waiting.</Empty>
         ) : (

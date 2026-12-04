@@ -183,3 +183,27 @@ export function Notice({ tone, children }: { tone: 'ok' | 'error' | 'info'; chil
     </p>
   );
 }
+
+/** Placeholder rows while a student list loads. */
+export function LoadingRows({ rows = 2, label = 'Loading' }: { rows?: number; label?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="mt-3 space-y-2">
+      <span className="sr-only">{label}…</span>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} aria-hidden="true" className="ee-skeleton h-12 !rounded-2xl" style={{ opacity: 1 - index * 0.25 }} />
+      ))}
+    </div>
+  );
+}
+
+/** Shown when data couldn't be fetched, with a way to try again. */
+export function LoadError({ what = 'this', onRetry }: { what?: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--st-bad-soft)] px-4 py-3">
+      <p className="text-sm font-medium text-[var(--st-bad-text)]">Couldn&apos;t load {what}.</p>
+      <button type="button" onClick={onRetry} className="min-h-10 shrink-0 rounded-xl bg-white/10 px-3.5 text-sm font-semibold text-white transition active:scale-[0.97]">
+        Try again
+      </button>
+    </div>
+  );
+}

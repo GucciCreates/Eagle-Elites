@@ -5,6 +5,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { CardHead, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
 import { addDays, weekdayOf } from '@/lib/date/pakistan';
 import { studentFeeNote } from '@/lib/extra-day-fee';
+import { LoadError, LoadingRows } from './ui';
+import { useRetry } from '@/lib/use-retry';
+
+const missingTable = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 type Request = {
@@ -64,6 +68,7 @@ export function ExtraRidesCard({
   const [open, setOpen] = useState(false);
 
   const [columns, setColumns] = useState(COLUMNS);
+  const { attempt, failed, fail, retry } = useRetry();
 
   useEffect(() => {
     if (demo) return;
@@ -75,10 +80,12 @@ export function ExtraRidesCard({
         result = await load(BASIC_COLUMNS);
         if (!result.error) setColumns(BASIC_COLUMNS);
       }
-      if (result.error) setHidden(true);
-      else setRequests((result.data ?? []) as unknown as Request[]);
+      if (result.error) {
+        if (missingTable(result.error.message)) setHidden(true);
+        else fail();
+      } else setRequests((result.data ?? []) as unknown as Request[]);
     })();
-  }, [demo, studentId, supabase, today]);
+  }, [demo, studentId, supabase, today, attempt, fail]);
 
   if (hidden) return null;
 
@@ -106,8 +113,10 @@ export function ExtraRidesCard({
           </GhostButton>
         }
       />
-      {requests === null ? (
-        <p className="text-sm text-[var(--st-muted)]">Loading…</p>
+      {failed ? (
+        <LoadError what="your requests" onRetry={retry} />
+      ) : requests === null ? (
+        <LoadingRows />
       ) : shown.length === 0 ? (
         <p className="text-sm text-[var(--st-muted)]">No requests. Seats are given first come, first served.</p>
       ) : (

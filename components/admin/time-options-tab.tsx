@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { Loading } from './kit';
 import {
   formatTime12,
   toHHMM,
@@ -187,7 +188,7 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
               <h3 className="font-semibold text-white">{KIND_LABEL[kind]}</h3>
 
               {loading ? (
-                <p className="mt-4 text-sm text-zinc-500">Loading…</p>
+                <div className="mt-4"><Loading /></div>
               ) : list.length === 0 ? (
                 <p className="mt-4 text-sm text-zinc-500">No times yet.</p>
               ) : (
