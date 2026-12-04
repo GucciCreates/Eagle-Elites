@@ -1,5 +1,6 @@
 'use client';
 
+import { driverScore, scoreTone } from '@/lib/insights';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
@@ -247,6 +248,7 @@ export function DriverPerformanceTab() {
           problems: problems.length,
           tripDays,
           herePct: tripDays ? Math.round((hereDays / tripDays) * 100) : null,
+          score: driverScore({ avg, ratings: own.length, herePct: tripDays ? (hereDays / tripDays) * 100 : null, tripDays }),
           notes: own.filter((rating) => rating.note).slice(-5).reverse(),
         };
       })
@@ -269,7 +271,7 @@ export function DriverPerformanceTab() {
         id="perf-title"
         eyebrow="Private to the office"
         title="Driver performance"
-        hint="From student ratings after each ride. Lowest average first. Drivers never see these."
+        hint="From student ratings after each ride. Lowest average first. Drivers never see these. Score out of 100: 70% rating, 30% “I'm here” taps (needs 3 ratings or 5 driving days)."
         action={<Segmented label="Period" value={range} onChange={setRange} options={[{ key: '30', label: '30 days' }, { key: '90', label: '90 days' }]} />}
       >
         {ready === null ? (
@@ -295,6 +297,10 @@ export function DriverPerformanceTab() {
                       </span>
                     </span>
                     {row.herePct !== null && <span className="text-xs text-zinc-400">“I&apos;m here” {row.herePct}%</span>}
+                    <span className="flex items-center gap-1.5 text-xs text-zinc-400">
+                      Score
+                      <Pill tone={scoreTone(row.score)}>{row.score === null ? '—' : row.score}</Pill>
+                    </span>
                     <Pill tone={tone}>{row.avg === null ? 'No ratings' : `${row.avg.toFixed(1)} ★`}</Pill>
                   </button>
                   {expanded && (

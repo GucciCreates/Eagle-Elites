@@ -4,7 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays } from '@/lib/date/pakistan';
 import { rollingPoints, type Strike, type StrikeKind } from '@/lib/punctuality';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
-import { dailySummary, strikeNotice } from './nightly-messages';
+import { exitReasonOf } from '@/lib/insights';
+import { dailySummary, strikeNotice, weeklyDigest } from './nightly-messages';
 import { isMissingSchema } from './publish-plan';
 
 type Profile = { id: string; full_name: string | null; phone: string | null; whatsapp_opt_in: boolean | null };
@@ -127,4 +128,48 @@ export async function sendDailySummary(
     ],
   });
   return sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `summary:${today}`);
+}
+
+/**
+ * The owner's weekly digest, sent with Monday night's summary (same number
+ * and on/off switch as the nightly summary). `today` must be a Monday.
+ */
+export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
+  const { data: setting, error } = await service.from('admin_private_settings').select('value').eq('key', 'daily_summary').maybeSingle();
+  if (error) return { skipped: isMissingSchema(error) ? 'settings table missing' : 'could not read settings' };
+  const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
+  if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
+
+  const from = addDays(today, -6);
+  const since = `${from}T00:00:00+05:00`;
+  const [rides, noShows, strikes, ratings, problems, paid, spent, unpaid, applications, messages] = await Promise.all([
+    countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).gte('assignment_date', from).lte('assignment_date', today).eq('attendance_status', 'present')),
+    countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).gte('assignment_date', from).lte('assignment_date', today).eq('attendance_status', 'absent')),
+    countOf(service.from('student_strikes').select('id', { count: 'exact', head: true }).gte('strike_date', from).gt('points', 0)),
+    service.from('ride_ratings').select('stars').gte('trip_date', from).limit(10000),
+    countOf(service.from('trip_events').select('id', { count: 'exact', head: true }).gte('trip_date', from).eq('kind', 'problem')),
+    service.from('fee_payments').select('amount').gte('recorded_at', since).limit(10000),
+    service.from('vehicle_expenses').select('amount_pkr').gte('expense_date', from).limit(10000),
+    countOf(service.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').neq('fee_status', 'paid')),
+    countOf(service.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
+    service.from('help_messages').select('message').gte('created_at', since).limit(2000),
+  ]);
+  const stars = (ratings.data ?? []).map((row) => Number(row.stars)).filter(Number.isFinite);
+
+  const text = weeklyDigest({
+    from,
+    to: today,
+    rides,
+    noShows,
+    strikes,
+    ratings: stars.length,
+    avgRating: stars.length ? stars.reduce((sum, value) => sum + value, 0) / stars.length : null,
+    problems,
+    collected: (paid.data ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+    spent: (spent.data ?? []).reduce((sum, row) => sum + (Number(row.amount_pkr) || 0), 0),
+    unpaid,
+    waitingApplications: applications,
+    leaving: (messages.data ?? []).filter((row) => exitReasonOf(String(row.message ?? '')) !== null).length,
+  });
+  return sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `digest:${today}`);
 }

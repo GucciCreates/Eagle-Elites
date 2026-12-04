@@ -70,6 +70,10 @@ test.describe('signed-in staff', () => {
     await expect(page.getByText('Wiper blades')).toBeVisible();
     await sidebar.getByRole('button', { name: /Clean Month/ }).click();
     await expect(page.getByText(/discount amount isn.t set yet/)).toBeVisible();
+    await sidebar.getByRole('button', { name: /Profit by Route/ }).click();
+    await expect(page.getByRole('heading', { name: 'Profit by route' })).toBeVisible();
+    await sidebar.getByRole('button', { name: /Demand/ }).click();
+    await expect(page.getByRole('heading', { name: 'Why students leave' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Settings/ }).click();
     await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
     expect(errors).toEqual([]);

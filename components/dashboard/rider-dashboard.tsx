@@ -19,6 +19,7 @@ import MeTab from "@/components/student/me-tab";
 import DepartureSlots from "@/components/student/departure-slots";
 import { CantMakeItSheet } from "@/components/student/punctuality";
 import { formatClock } from "@/lib/settings/operations";
+import { CONTACTS } from "@/lib/brand";
 import {
   CLEAN_MONTH_MAX_STRIKES,
   countedPoints,
@@ -643,8 +644,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               tone: "paused" as const,
               action: { label: "Manage pause", onClick: () => setTab("week") },
               secondary: {
-                label: "Message the office",
-                onClick: () => setTab("me"),
+                label: "Call the office",
+                href: `tel:+${CONTACTS[0].e164}`,
               },
             }
           : todayRow

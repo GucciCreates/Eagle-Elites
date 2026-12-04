@@ -92,6 +92,20 @@ test.describe('public site', () => {
     expect(errors).toEqual([]);
   });
 
+  test('demo Me tab shows the month and asks why someone is leaving', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/demo');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Me', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'My month' })).toBeVisible();
+    await page.getByRole('button', { name: 'Leaving Eagle Elites?' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Leaving Eagle Elites?' });
+    await sheet.getByRole('radio', { name: 'Too expensive' }).click();
+    await sheet.getByRole('button', { name: 'Tell the office' }).click();
+    await expect(page.getByText(/Thanks for telling us/)).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   test('demo rider can pause their seat', async ({ page }) => {
     await page.goto('/demo');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
