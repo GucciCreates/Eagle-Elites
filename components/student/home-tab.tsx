@@ -238,8 +238,8 @@ function Row({ icon, label, value }: { icon: IconName; label: string; value: str
   return (
     <div className="flex min-h-14 items-center gap-3 py-3">
       <Icon name={icon} size={18} className="shrink-0 text-[var(--st-muted)]" />
-      <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-300">{label}</span>
-      <span className="shrink-0 text-right text-[15px] font-semibold">{value}</span>
+      <span className="min-w-0 flex-1 text-[15px] leading-snug text-zinc-300">{label}</span>
+      <span className="max-w-[45%] text-right text-[15px] font-semibold leading-snug">{value}</span>
     </div>
   );
 }

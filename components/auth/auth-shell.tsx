@@ -150,7 +150,7 @@ export default function AuthShell({
       >
         <Link
           href="/"
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg text-sm text-zinc-400 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
+          className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-lg text-sm text-zinc-400 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
         >
           <span aria-hidden="true">←</span> Back to home
         </Link>

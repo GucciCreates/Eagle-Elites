@@ -2,7 +2,7 @@ import Link from 'next/link';
 import MobileActionBar from '@/components/marketing/mobile-action-bar';
 import { BRAND, WHATSAPP_GENERAL } from '@/lib/brand';
 
-const linkClass = 'rounded-md text-zinc-400 transition hover:text-white';
+const linkClass = 'rounded-md py-2 text-zinc-400 transition hover:text-white';
 
 /** Small centred footer plus the always-reachable WhatsApp actions, shared by public pages. */
 export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?: string }) {
@@ -14,7 +14,7 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
             {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
             <img src={BRAND.logoSrc} alt="" width={32} height={32} className="h-8 w-8 rounded-xl" />
           </a>
-          <nav aria-label="Footer" className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13px]">
+          <nav aria-label="Footer" className="mt-3 flex flex-wrap justify-center gap-x-5 text-[13px]">
             <Link href="/#fares" className={linkClass}>Fares</Link>
             <Link href="/#faq" className={linkClass}>FAQ</Link>
             <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={linkClass}>WhatsApp</a>
