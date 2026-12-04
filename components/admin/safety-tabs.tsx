@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { osmLink, parseCoordinates } from '@/lib/live-van';
-import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, timeOf } from './kit';
+import { feeAmount, feeOwed, parseFee } from '@/lib/extra-day-fee';
+import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
 
 /* ------------------------------------------------------------------ */
@@ -322,86 +323,254 @@ type ExtraRequest = {
   note: string | null;
   status: 'waiting' | 'given' | 'declined' | 'cancelled';
   created_at: string;
+  fee?: number | string | null;
+  fee_paid_at?: string | null;
   profiles: { full_name: string; routes: { name: string } | null } | null;
 };
 
-/** Trips › Extra rides: who is waiting for a seat on a day they don't usually ride. */
+const EXTRA_COLUMNS = 'id, student_id, ride_date, note, status, created_at, profiles(full_name, routes(name))';
+const FEE_COLUMNS = `${EXTRA_COLUMNS}, fee, fee_paid_at`;
+
+/**
+ * Trips › Extra rides: who is waiting for a seat on a day they don't usually
+ * ride, plus any extra-day fee the office decided to charge.
+ */
 export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
   const [today] = useState(() => getPakistanDate());
   const [rows, setRows] = useState<ExtraRequest[] | null>(null);
+  const [unpaid, setUnpaid] = useState<ExtraRequest[]>([]);
+  const [collected, setCollected] = useState<number | null>(null);
   const [ready, setReady] = useState(true);
+  const [fees, setFees] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    void supabase
-      .from('extra_ride_requests')
-      .select('id, student_id, ride_date, note, status, created_at, profiles(full_name, routes(name))')
-      .gte('ride_date', today)
-      .neq('status', 'cancelled')
-      .order('ride_date')
-      .order('created_at')
-      .limit(500)
-      .then(({ data, error }) => {
-        if (error) setReady(!missingTable(error.message));
-        setRows(error ? [] : ((data ?? []) as unknown as ExtraRequest[]));
-      });
+    const upcoming = (columns: string) =>
+      supabase.from('extra_ride_requests').select(columns).gte('ride_date', today).neq('status', 'cancelled').order('ride_date').order('created_at').limit(500);
+    void (async () => {
+      let result = await upcoming(FEE_COLUMNS);
+      let withFees = true;
+      if (result.error) {
+        withFees = false;
+        result = await upcoming(EXTRA_COLUMNS);
+      }
+      if (result.error) setReady(!missingTable(result.error.message));
+      setFees(withFees);
+      setRows(result.error ? [] : ((result.data ?? []) as unknown as ExtraRequest[]));
+      if (!withFees) return;
+      const [owed, paid] = await Promise.all([
+        supabase
+          .from('extra_ride_requests')
+          .select(FEE_COLUMNS)
+          .lt('ride_date', today)
+          .eq('status', 'given')
+          .not('fee', 'is', null)
+          .is('fee_paid_at', null)
+          .order('ride_date')
+          .limit(500),
+        supabase.from('extra_ride_requests').select('fee').gte('fee_paid_at', `${today.slice(0, 7)}-01T00:00:00+05:00`).limit(5000),
+      ]);
+      setUnpaid(owed.error ? [] : ((owed.data ?? []) as unknown as ExtraRequest[]));
+      setCollected(paid.error ? null : (paid.data ?? []).reduce((sum, row) => sum + (feeAmount(row as { fee: number | string | null }) ?? 0), 0));
+    })();
   }, [supabase, today]);
+
+  const patch = (id: string, change: Partial<ExtraRequest>) => {
+    setRows((list) => (list ?? []).map((item) => (item.id === id ? { ...item, ...change } : item)));
+    setUnpaid((list) => list.map((item) => (item.id === id ? { ...item, ...change } : item)));
+  };
 
   const decline = async (row: ExtraRequest) => {
     setBusy(row.id);
     const { error } = await supabase.from('extra_ride_requests').update({ status: 'declined' }).eq('id', row.id).eq('status', 'waiting');
     setBusy(null);
-    if (!error) setRows((list) => (list ?? []).map((item) => (item.id === row.id ? { ...item, status: 'declined' } : item)));
+    if (!error) patch(row.id, { status: 'declined' });
   };
 
-  const days = [...new Set((rows ?? []).map((row) => row.ride_date))];
+  const saveFee = async (row: ExtraRequest, fee: number | null) => {
+    const { error } = await supabase.from('extra_ride_requests').update({ fee, fee_paid_at: fee === null ? null : row.fee_paid_at ?? null }).eq('id', row.id);
+    if (error) return 'Could not save the fee.';
+    patch(row.id, { fee, fee_paid_at: fee === null ? null : row.fee_paid_at ?? null });
+    return null;
+  };
+
+  const setPaid = async (row: ExtraRequest, paid: boolean) => {
+    setBusy(row.id);
+    const at = paid ? new Date().toISOString() : null;
+    const { error } = await supabase.from('extra_ride_requests').update({ fee_paid_at: at }).eq('id', row.id);
+    setBusy(null);
+    if (error) return;
+    patch(row.id, { fee_paid_at: at });
+    const amount = feeAmount(row) ?? 0;
+    setCollected((total) => (total === null ? total : total + (paid ? amount : -amount)));
+  };
+
+  const upcoming = (rows ?? []).filter((row) => row.ride_date >= today);
+  const days = [...new Set(upcoming.map((row) => row.ride_date))];
+  // Loaded as unpaid; a row marked paid stays (showing "paid", with Undo) until the next visit.
+  const stillOwed = unpaid.filter((row) => row.ride_date < today && (feeOwed(row) || (row.status === 'given' && feeAmount(row) !== null)));
+
+  const item = (row: ExtraRequest, index: number) => (
+    <li key={row.id} className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="ee-mono w-5 text-xs text-zinc-500">{index + 1}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-white">{row.profiles?.full_name ?? 'Student'}</span>
+          <span className="block truncate text-xs text-zinc-400">
+            {row.profiles?.routes?.name ?? 'No route'}
+            {row.note ? ` · ${row.note}` : ''}
+          </span>
+        </span>
+        <Pill tone={row.status === 'given' ? 'good' : row.status === 'declined' ? 'muted' : 'info'}>{row.status === 'given' ? 'Seat given' : row.status === 'declined' ? 'Declined' : 'Waiting'}</Pill>
+        {canEdit && row.status === 'waiting' && (
+          <button type="button" disabled={busy === row.id} onClick={() => void decline(row)} className="min-h-9 rounded-lg px-2 text-sm text-zinc-400 hover:text-white">
+            Decline
+          </button>
+        )}
+      </div>
+      {fees && (row.status === 'waiting' || row.status === 'given') && (
+        <FeeControl row={row} busy={busy === row.id} onSave={(fee) => saveFee(row, fee)} onPaid={(paid) => void setPaid(row, paid)} />
+      )}
+    </li>
+  );
 
   return (
     <Panel
       id="extra-rides-title"
       eyebrow="Seat swap"
       title="Extra rides"
-      hint="Students who asked for a seat on a day they don't usually ride. They get one automatically, first asked first served: when the plan is made and a seat is free, or when someone on their route marks the day “not riding”. Regular riders always come first."
+      hint="Students who asked for a seat on a day they don't usually ride. They get one automatically, first asked first served: when the plan is made and a seat is free, or when someone on their route marks the day “not riding”. Regular riders always come first. Add a fee only when you charge for that day; the student sees it on their My week page."
+      action={fees && collected !== null ? <span className="text-xs text-zinc-400">Extra-day fees this month: <span className="ee-mono font-semibold text-white">{pkr(collected)}</span></span> : undefined}
     >
       {!ready ? (
         <NeedsUpdate what="The extra-ride waitlist" />
       ) : rows === null ? (
         <p className="text-sm text-zinc-500">Loading…</p>
-      ) : rows.length === 0 ? (
-        <Empty>Nobody is waiting for an extra ride.</Empty>
       ) : (
         <div className="space-y-5">
-          {days.map((day) => (
-            <section key={day} aria-label={shortDate(day)}>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{day === today ? 'Today' : shortDate(day)}</h3>
-              <ol className="space-y-2">
-                {rows
-                  .filter((row) => row.ride_date === day)
-                  .map((row, index) => (
-                    <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
-                      <span className="ee-mono w-5 text-xs text-zinc-500">{index + 1}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-white">{row.profiles?.full_name ?? 'Student'}</span>
-                        <span className="block truncate text-xs text-zinc-400">
-                          {row.profiles?.routes?.name ?? 'No route'}
-                          {row.note ? ` · ${row.note}` : ''}
-                        </span>
-                      </span>
-                      <Pill tone={row.status === 'given' ? 'good' : row.status === 'declined' ? 'muted' : 'info'}>{row.status === 'given' ? 'Seat given' : row.status === 'declined' ? 'Declined' : 'Waiting'}</Pill>
-                      {canEdit && row.status === 'waiting' && (
-                        <button type="button" disabled={busy === row.id} onClick={() => void decline(row)} className="min-h-9 rounded-lg px-2 text-sm text-zinc-400 hover:text-white">
-                          Decline
-                        </button>
-                      )}
-                    </li>
-                  ))}
-              </ol>
+          {stillOwed.length > 0 && (
+            <section aria-label="Fees not paid yet">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">Fees not paid yet</h3>
+              <ol className="space-y-2">{stillOwed.map((row, index) => item(row, index))}</ol>
             </section>
-          ))}
+          )}
+          {upcoming.length === 0 ? (
+            <Empty>Nobody is waiting for an extra ride.</Empty>
+          ) : (
+            days.map((day) => (
+              <section key={day} aria-label={shortDate(day)}>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{day === today ? 'Today' : shortDate(day)}</h3>
+                <ol className="space-y-2">{upcoming.filter((row) => row.ride_date === day).map((row, index) => item(row, index))}</ol>
+              </section>
+            ))
+          )}
+          {!fees && <p className="text-xs text-zinc-500">Extra-day fees need the latest database update.</p>}
         </div>
       )}
     </Panel>
+  );
+}
+
+/** Add, change or remove a request's fee, and mark it paid. */
+function FeeControl({
+  row,
+  busy,
+  onSave,
+  onPaid,
+}: {
+  row: ExtraRequest;
+  busy: boolean;
+  onSave: (fee: number | null) => Promise<string | null>;
+  onPaid: (paid: boolean) => void;
+}) {
+  const fee = feeAmount(row);
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(fee === null ? '' : String(fee));
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  if (editing) {
+    const save = async () => {
+      const value = parseFee(text);
+      if (value === 'invalid') {
+        setError('Type an amount in rupees, like 500. Leave it empty for no fee.');
+        return;
+      }
+      setSaving(true);
+      const problem = await onSave(value);
+      setSaving(false);
+      if (problem) setError(problem);
+      else {
+        setError('');
+        setEditing(false);
+      }
+    };
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-2">
+        <label className="sr-only" htmlFor={`fee-${row.id}`}>
+          Fee for {row.profiles?.full_name ?? 'this student'} in rupees
+        </label>
+        <input
+          id={`fee-${row.id}`}
+          inputMode="numeric"
+          autoFocus
+          value={text}
+          placeholder="PKR, empty for no fee"
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') void save();
+          }}
+          className={`${input} !min-h-9 max-w-[12rem] !py-1.5`}
+        />
+        <button type="button" disabled={saving} onClick={() => void save()} className={ghostBtn}>
+          {saving ? 'Saving…' : 'Save fee'}
+        </button>
+        <button type="button" onClick={() => setEditing(false)} className="min-h-9 px-2 text-xs text-zinc-400 hover:text-white">
+          Cancel
+        </button>
+        {error && <p className="w-full text-xs text-red-300">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-zinc-800 pt-2 text-xs">
+      {fee === null ? (
+        <>
+          <span className="text-zinc-500">No fee</span>
+          <button type="button" onClick={() => setEditing(true)} className="min-h-9 px-2 text-zinc-400 underline underline-offset-4 hover:text-white">
+            Add fee
+          </button>
+        </>
+      ) : row.fee_paid_at ? (
+        <>
+          <Pill tone="good">{pkr(fee)} paid</Pill>
+          <button type="button" disabled={busy} onClick={() => onPaid(false)} className="min-h-9 px-2 text-zinc-400 underline underline-offset-4 hover:text-white">
+            Undo
+          </button>
+        </>
+      ) : (
+        <>
+          <Pill tone="warn">Fee {pkr(fee)}</Pill>
+          {row.status === 'given' && (
+            <button type="button" disabled={busy} onClick={() => onPaid(true)} className={ghostBtn}>
+              Mark paid
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setText(String(fee));
+              setEditing(true);
+            }}
+            className="min-h-9 px-2 text-zinc-400 underline underline-offset-4 hover:text-white"
+          >
+            Change
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

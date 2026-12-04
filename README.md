@@ -172,7 +172,13 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
   ride (My week › Need an extra day?). The first one waiting on that route gets a seat when
   the plan has room, or the moment a rider marks that day "not riding" or pauses. Regular
   riders always come first; seats an admin removes or a holiday cancels aren't given away.
-  The app charges nothing extra; any fee is the office's call.
+  The app never sets a price.
+- **Extra-day fees.** Some extra days are charged and some aren't, so staff add a fee to a
+  single request in Trips › Extra rides (leave it empty for no fee) and tap "Mark paid"
+  once it's collected. The student sees the fee on My week; only staff can set or change
+  it. Unpaid fees for days already ridden show at the top of the tab and in "Needs you",
+  and the tab shows the month's total collected. Kept apart from monthly fees
+  (`fee_payments`). Needs `20261206000000_extra_day_fees.sql`.
 - **SOS and safety reports.** Students: Home › Safety and SOS (Police 15, Rescue 1122, call
   the office, SOS with location, private reports). Drivers' accident and breakdown reports
   are logged too. Staff handle them in People › Safety. A report about a driver is never

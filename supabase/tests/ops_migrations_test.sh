@@ -7,6 +7,7 @@
 #   psql ... -d ops -f supabase/migrations/20261203000000_student_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261204000000_admin_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261205000000_safety_and_seats.sql
+#   psql ... -d ops -f supabase/migrations/20261206000000_extra_day_fees.sql
 #   psql ... -d ops -f supabase/migrations/20261207000000_daily_time_rules.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
@@ -255,6 +256,22 @@ $P -c "delete from daily_assignments where student_id = '$S5' and assignment_dat
 check "a seat an admin removes isn't given away" "0|waiting" "$($P -c "select (select count(*) from daily_assignments where student_id = '$S6' and assignment_date = '$TODAY'::date + 5), (select status from extra_ride_requests where student_id = '$S6' and ride_date = '$TODAY'::date + 5)")"
 check "student can withdraw a waiting request" "UPDATE 1" "$(as $S6 "update extra_ride_requests set status = 'cancelled' where student_id = '$S6' and ride_date = '$TODAY'::date + 5" | tail -1)"
 check "students see only their own requests" "0" "$(as $S5 "select count(*) from extra_ride_requests" | tail -1)"
+
+echo "--- Extra-day fees"
+X3="student_id = '$S6' and ride_date = '$TODAY'::date + 3"; X5="student_id = '$S6' and ride_date = '$TODAY'::date + 5"
+as $S6 "insert into extra_ride_requests (student_id, ride_date, fee, fee_paid_at) values ('$S6', '$TODAY'::date + 6, 1, now())" >/dev/null
+check "a student can't set a fee or mark it paid when asking" "|" "$($P -c "select fee, fee_paid_at from extra_ride_requests where student_id = '$S6' and ride_date = '$TODAY'::date + 6")"
+check "office sets a fee on a given extra day" "UPDATE 1" "$(as $A1 "update extra_ride_requests set fee = 500 where $X3" | tail -1)"
+check "the student sees their fee" "500.00|" "$(as $S6 "select fee, fee_paid_at from extra_ride_requests where $X3" | tail -1)"
+fails "a fee of zero is refused (leave it empty for no fee)" "$(as $A1 "update extra_ride_requests set fee = 0 where $X3")"
+fails "a student can't change a given day's fee" "$(as $S6 "update extra_ride_requests set fee = 1 where $X3")"
+as $A1 "update extra_ride_requests set fee = 300 where $X5" >/dev/null
+as $S6 "update extra_ride_requests set status = 'waiting', fee = 1, fee_paid_at = now() where $X5" >/dev/null
+check "asking again keeps the office's fee, unpaid" "waiting|300.00|" "$($P -c "select status, fee, fee_paid_at from extra_ride_requests where $X5")"
+as $A1 "update extra_ride_requests set fee_paid_at = now() where $X3" >/dev/null
+check "marking it paid records who did it" "$A1" "$($P -c "select fee_paid_by from extra_ride_requests where $X3")"
+as $A1 "update extra_ride_requests set fee = null where $X3" >/dev/null
+check "removing the fee clears the payment" "||" "$($P -c "select fee, fee_paid_at, fee_paid_by from extra_ride_requests where $X3")"
 
 echo "--- Safety and seats: live van location"
 check "driver shares their location" "INSERT 0 1" "$(as $D1 "insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '2000-01-01', 'morning', 33.6844, 73.0479)" | tail -1)"
