@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { osmLink, parseCoordinates } from '@/lib/live-van';
 import { feeAmount, feeOwed, parseFee } from '@/lib/extra-day-fee';
-import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf } from './kit';
+import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf, Loading, LoadError, useRetry } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
 
 /* ------------------------------------------------------------------ */
@@ -42,6 +42,7 @@ export const INCIDENT_LABELS: Record<IncidentKind, string> = {
 /** People › Safety: SOS presses and private reports, then the driver checks shown to riders. */
 export function SafetyTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [view, setView] = useState<'open' | 'closed'>('open');
   const [rows, setRows] = useState<Incident[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -59,8 +60,8 @@ export function SafetyTab({ canEdit }: { canEdit: boolean }) {
     query = view === 'open' ? query.neq('status', 'closed') : query.eq('status', 'closed');
     void query.then(async ({ data, error: loadError }) => {
       if (loadError) {
-        setReady(!missingTable(loadError.message));
-        setRows([]);
+        if (missingTable(loadError.message)) setReady(false);
+        else fail();
         return;
       }
       const list = (data ?? []) as unknown as Incident[];
@@ -71,7 +72,7 @@ export function SafetyTab({ canEdit }: { canEdit: boolean }) {
         setNames(Object.fromEntries(((people ?? []) as { id: string; full_name: string; phone: string | null }[]).map((person) => [person.id, `${person.full_name}${person.phone ? ` · ${person.phone}` : ''}`])));
       }
     });
-  }, [supabase, view]);
+  }, [supabase, view, attempt, fail]);
 
   const move = async (row: Incident, status: Incident['status']) => {
     setBusy(row.id);
@@ -101,8 +102,10 @@ export function SafetyTab({ canEdit }: { canEdit: boolean }) {
       >
         {!ready ? (
           <NeedsUpdate what="The safety log" />
+        ) : failed ? (
+          <LoadError what="the safety log" onRetry={retry} />
         ) : rows === null ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+          <Loading />
         ) : rows.length === 0 ? (
           <Empty>{view === 'open' ? 'Nothing open. Good.' : 'No closed reports yet.'}</Empty>
         ) : (
@@ -199,6 +202,7 @@ export function driverBadges(row: Pick<DriverRow, 'cnic_checked_on' | 'licence_c
 
 function DriverChecks({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [today] = useState(() => getPakistanDate());
   const [rows, setRows] = useState<DriverRow[] | null>(null);
   const [ready, setReady] = useState(true);
@@ -213,10 +217,14 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
       .eq('active', true)
       .order('full_name')
       .then(({ data, error }) => {
-        if (error) setReady(!missingTable(error.message));
-        setRows(error ? [] : ((data ?? []) as DriverRow[]));
+        if (error) {
+          if (missingTable(error.message)) setReady(false);
+          else fail();
+          return;
+        }
+        setRows((data ?? []) as DriverRow[]);
       });
-  }, [supabase]);
+  }, [supabase, attempt, fail]);
 
   const save = async () => {
     if (!editing) return;
@@ -245,8 +253,10 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
     <Panel id="driver-checks-title" eyebrow="Shown to riders" title="Driver checks" hint="Enter the date you checked each document. Riders see “ID checked”, “Licence valid” and “Police check” badges, never the dates or documents.">
       {!ready ? (
         <NeedsUpdate what="Driver checks" />
+      ) : failed ? (
+        <LoadError what="driver checks" onRetry={retry} />
       ) : rows === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
+        <Loading />
       ) : rows.length === 0 ? (
         <Empty>No active drivers.</Empty>
       ) : (
@@ -337,6 +347,7 @@ const FEE_COLUMNS = `${EXTRA_COLUMNS}, fee, fee_paid_at`;
  */
 export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [today] = useState(() => getPakistanDate());
   const [rows, setRows] = useState<ExtraRequest[] | null>(null);
   const [unpaid, setUnpaid] = useState<ExtraRequest[]>([]);
@@ -355,9 +366,13 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
         withFees = false;
         result = await upcoming(EXTRA_COLUMNS);
       }
-      if (result.error) setReady(!missingTable(result.error.message));
+      if (result.error) {
+        if (missingTable(result.error.message)) setReady(false);
+        else fail();
+        return;
+      }
       setFees(withFees);
-      setRows(result.error ? [] : ((result.data ?? []) as unknown as ExtraRequest[]));
+      setRows((result.data ?? []) as unknown as ExtraRequest[]);
       if (!withFees) return;
       const [owed, paid] = await Promise.all([
         supabase
@@ -374,7 +389,7 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
       setUnpaid(owed.error ? [] : ((owed.data ?? []) as unknown as ExtraRequest[]));
       setCollected(paid.error ? null : (paid.data ?? []).reduce((sum, row) => sum + (feeAmount(row as { fee: number | string | null }) ?? 0), 0));
     })();
-  }, [supabase, today]);
+  }, [supabase, today, attempt, fail]);
 
   const patch = (id: string, change: Partial<ExtraRequest>) => {
     setRows((list) => (list ?? []).map((item) => (item.id === id ? { ...item, ...change } : item)));
@@ -445,8 +460,10 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
     >
       {!ready ? (
         <NeedsUpdate what="The extra-ride waitlist" />
+      ) : failed ? (
+        <LoadError what="extra rides" onRetry={retry} />
       ) : rows === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
+        <Loading />
       ) : (
         <div className="space-y-5">
           {stillOwed.length > 0 && (
@@ -583,6 +600,7 @@ type Stop = { id: string; name: string; route_id: string | null; latitude: numbe
 /** Setup › Stops: where each pickup point is, so students see how far the van is. */
 export function StopsTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [stops, setStops] = useState<Stop[] | null>(null);
   const [routes, setRoutes] = useState<Record<string, string>>({});
   const [ready, setReady] = useState(true);
@@ -594,14 +612,14 @@ export function StopsTab({ canEdit }: { canEdit: boolean }) {
   useEffect(() => {
     void Promise.all([supabase.from('pickup_points').select('id, name, route_id, latitude, longitude').order('name'), supabase.from('routes').select('id, name')]).then(([points, routeRows]) => {
       if (points.error) {
-        setReady(!missingTable(points.error.message));
-        setStops([]);
+        if (missingTable(points.error.message)) setReady(false);
+        else fail();
         return;
       }
       setStops((points.data ?? []) as Stop[]);
       setRoutes(Object.fromEntries(((routeRows.data ?? []) as { id: string; name: string }[]).map((route) => [route.id, route.name])));
     });
-  }, [supabase]);
+  }, [supabase, attempt, fail]);
 
   const save = async (stop: Stop) => {
     const text = drafts[stop.id] ?? '';
@@ -638,8 +656,10 @@ export function StopsTab({ canEdit }: { canEdit: boolean }) {
     >
       {!ready ? (
         <NeedsUpdate what="Stop locations" />
+      ) : failed ? (
+        <LoadError what="stops" onRetry={retry} />
       ) : stops === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
+        <Loading />
       ) : shown.length === 0 ? (
         <Empty>{filter === 'missing' ? 'Every stop has a location.' : 'No stops yet.'}</Empty>
       ) : (

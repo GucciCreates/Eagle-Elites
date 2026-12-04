@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { demandBy, EXIT_REASONS, exitReasonOf, routeProfit, type ExitReason } from '@/lib/insights';
-import { Empty, monthLabel, Panel, Pill, pkr, Segmented, Stat } from './kit';
+import { Empty, monthLabel, Panel, Pill, pkr, Segmented, Stat, Loading, LoadError, useRetry } from './kit';
 
 const monthsBack = (count: number) => {
   const today = getPakistanDate();
@@ -26,6 +26,7 @@ export function ProfitTab() {
   const months = useMemo(() => monthsBack(3), []);
   const [month, setMonth] = useState(months[0]);
   const [data, setData] = useState<Parameters<typeof routeProfit>[0] | null>(null);
+  const { attempt, failed, fail, retry } = useRetry();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +38,10 @@ export function ProfitTab() {
       supabase.from('coasters').select('id, default_route_id'),
     ]).then(([routes, payments, students, expenses, vans]) => {
       if (cancelled) return;
+      if (routes.error || payments.error || students.error || vans.error) {
+        fail();
+        return;
+      }
       setData({
         routes: (routes.data ?? []) as { id: string; name: string }[],
         payments: ((payments.data ?? []) as { student_id: string; amount: number }[]).map((row) => ({ ...row, amount: Number(row.amount) })),
@@ -48,7 +53,7 @@ export function ProfitTab() {
     return () => {
       cancelled = true;
     };
-  }, [month, supabase]);
+  }, [month, supabase, attempt, fail]);
 
   const rows = useMemo(() => (data ? routeProfit(data) : []), [data]);
   const total = rows.reduce((sum, row) => ({ revenue: sum.revenue + row.revenue, costs: sum.costs + row.costs }), { revenue: 0, costs: 0 });
@@ -68,8 +73,10 @@ export function ProfitTab() {
         hint="Fees recorded for the month, minus fuel, repairs and other costs of each route's usual van. Driver pay isn't in the app, so it isn't taken off."
         action={<Segmented label="Month" value={month} onChange={setMonth} options={months.map((key) => ({ key, label: monthLabel(key).split(' ')[0] }))} />}
       >
-        {!data ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+        {failed ? (
+          <LoadError what="profit by route" onRetry={retry} />
+        ) : !data ? (
+          <Loading />
         ) : rows.length === 0 ? (
           <Empty>No routes yet.</Empty>
         ) : (
@@ -101,6 +108,7 @@ export function DemandTab() {
   const [by, setBy] = useState<'area' | 'campus'>('area');
   const [people, setPeople] = useState<{ status: string | null; pickup_area: string | null; institution: string | null }[] | null>(null);
   const [exits, setExits] = useState<ExitReason[]>([]);
+  const { attempt, failed, fail, retry } = useRetry();
 
   useEffect(() => {
     const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
@@ -108,6 +116,10 @@ export function DemandTab() {
       supabase.from('profiles').select('status, pickup_area, institution').eq('role', 'student').limit(10000),
       supabase.from('help_messages').select('message').like('message', 'Leaving Eagle Elites.%').gte('created_at', since).limit(2000),
     ]).then(([profiles, messages]) => {
+      if (profiles.error) {
+        fail();
+        return;
+      }
       setPeople((profiles.data ?? []) as { status: string | null; pickup_area: string | null; institution: string | null }[]);
       setExits(
         ((messages.data ?? []) as { message: string }[])
@@ -115,7 +127,7 @@ export function DemandTab() {
           .filter((reason): reason is ExitReason => reason !== null),
       );
     });
-  }, [supabase]);
+  }, [supabase, attempt, fail]);
 
   const rows = useMemo(() => (people ? demandBy(people.map((person) => ({ status: person.status, area: by === 'area' ? person.pickup_area : person.institution }))) : []), [by, people]);
   const top = Math.max(1, ...rows.map((row) => row.riders + row.waiting));
@@ -132,8 +144,10 @@ export function DemandTab() {
         hint="Riding now vs. waiting to be accepted. Areas with many waiting are where a new van or route would fill fastest."
         action={<Segmented label="Group by" value={by} onChange={setBy} options={[{ key: 'area', label: 'Pickup area' }, { key: 'campus', label: 'Campus' }]} />}
       >
-        {!people ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+        {failed ? (
+          <LoadError what="demand" onRetry={retry} />
+        ) : !people ? (
+          <Loading />
         ) : rows.length === 0 ? (
           <Empty>No students yet.</Empty>
         ) : (

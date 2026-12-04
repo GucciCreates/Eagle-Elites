@@ -5,6 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import { CardHead, GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
 import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
+import { LoadError, LoadingRows } from './ui';
+import { useRetry } from '@/lib/use-retry';
 import {
   canAppeal,
   countedPoints,
@@ -40,6 +42,7 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
   const [ready, setReady] = useState<boolean | null>(demo ? true : null);
   const [appealing, setAppealing] = useState<Strike | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const { attempt, failed, fail, retry } = useRetry();
 
   useEffect(() => {
     if (demo) return;
@@ -55,6 +58,7 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
     ]).then(([list, total]) => {
       if (list.error) {
         if (missing(list.error.message)) setReady(false);
+        else fail();
         return;
       }
       const rows = ((list.data ?? []) as Strike[]).map((row) => ({ ...row, points: Number(row.points) }));
@@ -62,7 +66,7 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
       setPoints(total.error ? rows.reduce((sum, row) => sum + countedPoints(row), 0) : Number(total.data ?? 0));
       setReady(true);
     });
-  }, [demo, studentId, supabase]);
+  }, [demo, studentId, supabase, attempt, fail]);
 
   if (ready === false) return null;
   const step = ladderStep(points);
@@ -91,8 +95,10 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
         </div>
       </div>
 
-      {ready === null ? (
-        <p className="mt-4 text-sm text-[var(--st-muted)]">Loading…</p>
+      {failed ? (
+        <LoadError what="your record" onRetry={retry} />
+      ) : ready === null ? (
+        <LoadingRows />
       ) : strikes.length === 0 ? (
         <p className="mt-4 text-sm text-[var(--st-muted)]">Nothing here. You&apos;ve been on time.</p>
       ) : (

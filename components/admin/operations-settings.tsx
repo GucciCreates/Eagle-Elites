@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
 import { normalizePkPhone } from '@/lib/phone';
 import { card, input, label } from './ui';
+import { Loading } from './kit';
 
 /** Skip cutoff, nightly auto-publish and trip WhatsApp toggles. */
 export default function OperationsSettingsCard({ canEdit, canEditDiscount = false }: { canEdit: boolean; canEditDiscount?: boolean }) {
@@ -59,7 +60,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
       <h2 id="ops-settings-title" className="text-xl font-semibold text-white">Daily operations</h2>
       <p className="mt-1 text-sm text-zinc-400">How tomorrow gets planned and what riders hear from drivers.</p>
       {loading ? (
-        <p className="mt-4 text-sm text-zinc-500">Loading…</p>
+        <div className="mt-4"><Loading /></div>
       ) : !available ? (
         <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">These settings appear once the admin-operations database update is applied.</p>
       ) : (
@@ -162,7 +163,7 @@ export function DailySummaryCard() {
       </h2>
       <p className="mt-1 text-sm text-zinc-400">At about 9:30 PM: tomorrow&rsquo;s riders and vans, today&rsquo;s no-shows, and what is waiting on you.</p>
       {state === 'loading' ? (
-        <p className="mt-4 text-sm text-zinc-500">Loading…</p>
+        <div className="mt-4"><Loading /></div>
       ) : state === 'missing' ? (
         <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">This appears once the latest database update is applied.</p>
       ) : (

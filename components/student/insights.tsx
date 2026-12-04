@@ -8,6 +8,10 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { EXIT_REASONS, exitMessage, reportCard, type ExitReason, type ReportCard } from '@/lib/insights';
 import { CLEAN_MONTH_MAX_STRIKES, formatPoints, type Strike } from '@/lib/punctuality';
 import { monthLabel } from '@/lib/student/trip-live';
+import { LoadError, LoadingRows } from './ui';
+import { useRetry } from '@/lib/use-retry';
+
+const missingTable = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 
@@ -29,6 +33,7 @@ export function ReportCardCard({ supabase, demo, studentId }: { supabase: Supaba
   const [which, setWhich] = useState<'this' | 'last'>('this');
   const [cards, setCards] = useState<Record<'this' | 'last', ReportCard> | null>(demo ? DEMO : null);
   const [hidden, setHidden] = useState(false);
+  const { attempt, failed, fail, retry } = useRetry();
 
   useEffect(() => {
     if (demo) return;
@@ -39,7 +44,8 @@ export function ReportCardCard({ supabase, demo, studentId }: { supabase: Supaba
       supabase.from('student_strikes').select('strike_date, points, status, kind').eq('student_id', studentId).gte('strike_date', from),
     ]).then(([trips, skips, strikes]) => {
       if (trips.error) {
-        setHidden(true);
+        if (missingTable(trips.error.message)) setHidden(true);
+        else fail();
         return;
       }
       const input = {
@@ -50,7 +56,7 @@ export function ReportCardCard({ supabase, demo, studentId }: { supabase: Supaba
       };
       setCards({ this: reportCard({ ...input, month: firstOf(today) }), last: reportCard({ ...input, month: from }) });
     });
-  }, [demo, studentId, supabase, today]);
+  }, [demo, studentId, supabase, today, attempt, fail]);
 
   if (hidden) return null;
   const card = cards?.[which];
@@ -86,8 +92,10 @@ export function ReportCardCard({ supabase, demo, studentId }: { supabase: Supaba
           </div>
         }
       />
-      {!card ? (
-        <p className="text-sm text-[var(--st-muted)]">Loading…</p>
+      {failed ? (
+        <LoadError what="your month" onRetry={retry} />
+      ) : !card ? (
+        <LoadingRows />
       ) : (
         <>
           <dl className="grid grid-cols-4 gap-2">

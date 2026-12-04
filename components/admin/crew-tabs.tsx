@@ -4,7 +4,7 @@ import { driverScore, scoreTone } from '@/lib/insights';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
-import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId } from './kit';
+import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId, Loading, LoadError, useRetry } from './kit';
 
 const addDays = (iso: string, days: number) => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -31,6 +31,7 @@ type Leave = {
 /** Trips › Leave: days off drivers ask for in the driver app. */
 export function LeaveTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const adminId = useAdminId(supabase);
   const [rows, setRows] = useState<Leave[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
@@ -46,13 +47,14 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
       .order('start_date')
       .then(({ data, error }) => {
         if (error) {
-          setReady(missingTable(error.message) ? false : null);
+          if (missingTable(error.message)) setReady(false);
+          else fail();
           return;
         }
         setRows((data ?? []) as unknown as Leave[]);
         setReady(true);
       });
-  }, [supabase]);
+  }, [supabase, attempt, fail]);
 
   const decide = async (leave: Leave, status: 'approved' | 'declined') => {
     setBusy(leave.id);
@@ -120,8 +122,10 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
             {notice}
           </p>
         )}
-        {ready === null ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+        {failed ? (
+          <LoadError what="leave requests" onRetry={retry} />
+        ) : ready === null ? (
+          <Loading />
         ) : shown.length === 0 ? (
           <Empty>{view === 'pending' ? 'No leave to decide.' : 'Nothing here.'}</Empty>
         ) : (
@@ -191,6 +195,7 @@ const ISSUE_LABEL: Record<string, string> = {
  */
 export function DriverPerformanceTab() {
   const [supabase] = useState(() => createClient());
+  const { attempt, failed, fail, retry } = useRetry();
   const [range, setRange] = useState<'30' | '90'>('30');
   const [drivers, setDrivers] = useState<DriverRow[]>([]);
   const [ratings, setRatings] = useState<Rating[]>([]);
@@ -209,8 +214,12 @@ export function DriverPerformanceTab() {
       supabase.from('daily_assignments').select('driver_id, assignment_date, driver_arrived_at').gte('assignment_date', from).not('driver_id', 'is', null).limit(20000),
     ]).then(([driverRes, ratingRes, eventRes, tripRes]) => {
       if (cancelled) return;
-      if (ratingRes.error) {
-        setReady(missingTable(ratingRes.error.message) ? false : null);
+      if (ratingRes.error && missingTable(ratingRes.error.message)) {
+        setReady(false);
+        return;
+      }
+      if (ratingRes.error || driverRes.error || eventRes.error) {
+        fail();
         return;
       }
       setDrivers((driverRes.data ?? []) as DriverRow[]);
@@ -222,7 +231,7 @@ export function DriverPerformanceTab() {
     return () => {
       cancelled = true;
     };
-  }, [range, supabase]);
+  }, [range, supabase, attempt, fail]);
 
   const rows = useMemo(() => {
     return drivers
@@ -274,8 +283,10 @@ export function DriverPerformanceTab() {
         hint="From student ratings after each ride. Lowest average first. Drivers never see these. Score out of 100: 70% rating, 30% “I'm here” taps (needs 3 ratings or 5 driving days)."
         action={<Segmented label="Period" value={range} onChange={setRange} options={[{ key: '30', label: '30 days' }, { key: '90', label: '90 days' }]} />}
       >
-        {ready === null ? (
-          <p className="text-sm text-zinc-500">Loading…</p>
+        {failed ? (
+          <LoadError what="driver ratings" onRetry={retry} />
+        ) : ready === null ? (
+          <Loading />
         ) : rows.length === 0 ? (
           <Empty>No drivers yet.</Empty>
         ) : (
