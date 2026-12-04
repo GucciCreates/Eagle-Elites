@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO authenticated, anon, service_ro
 CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
 CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid);
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid);
 CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text);
 CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid);
 CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, driver_name text, driver_contact text, route_id uuid, created_at timestamptz DEFAULT now(), seat_confirmed boolean DEFAULT false, confirmed_at timestamptz, attendance_marked_by uuid, attendance_marked_at timestamptz, UNIQUE (student_id, assignment_date));

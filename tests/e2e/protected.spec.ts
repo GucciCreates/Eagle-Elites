@@ -74,6 +74,13 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('heading', { name: 'Profit by route' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Demand/ }).click();
     await expect(page.getByRole('heading', { name: 'Why students leave' })).toBeVisible();
+    await sidebar.getByRole('button', { name: /^Safety/ }).click();
+    await expect(page.getByRole('heading', { name: 'SOS and reports' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Driver checks' })).toBeVisible();
+    await sidebar.getByRole('button', { name: /Extra Rides/ }).click();
+    await expect(page.getByText('Hira Malik')).toBeVisible();
+    await sidebar.getByRole('button', { name: /Stops on the Map/ }).click();
+    await expect(page.getByRole('heading', { name: 'Stops on the map' })).toBeVisible();
     await sidebar.getByRole('button', { name: /Settings/ }).click();
     await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
     expect(errors).toEqual([]);

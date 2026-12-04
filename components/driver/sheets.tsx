@@ -25,6 +25,14 @@ export function ProblemSheet({ onSend, onClose }: { onSend: (type: ProblemType) 
   return (
     <Sheet title="What happened?" onClose={onClose}>
       <p className="-mt-2 mb-4 text-base text-[var(--d-muted)]">The office and your students are told on WhatsApp.</p>
+      <div className="mb-4 grid grid-cols-2 gap-2.5">
+        <a href="tel:1122" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-600 text-lg font-bold text-white">
+          <Icon name="phone" size={20} /> Rescue 1122
+        </a>
+        <a href="tel:15" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-line)] text-lg font-bold">
+          <Icon name="phone" size={20} /> Police 15
+        </a>
+      </div>
       <div className="grid gap-2.5">
         {PROBLEMS.map((problem) => (
           <button

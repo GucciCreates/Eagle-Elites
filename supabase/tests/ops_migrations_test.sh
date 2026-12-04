@@ -6,6 +6,7 @@
 #   psql ... -d ops -f supabase/migrations/20261202000000_driver_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261203000000_student_app_v2.sql
 #   psql ... -d ops -f supabase/migrations/20261204000000_admin_app_v2.sql
+#   psql ... -d ops -f supabase/migrations/20261205000000_safety_and_seats.sql
 #   bash supabase/tests/ops_migrations_test.sh
 # Behaviour tests for the ops migrations, run against the local stub database.
 P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
@@ -230,5 +231,56 @@ $P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' w
 echo "--- Admin app v2: private settings"
 check "students can't read private admin settings" "0" "$(as $S1 "select count(*) from admin_private_settings" | tail -1)"
 check "admins can" "1" "$(as $A1 "select count(*) from admin_private_settings" | tail -1)"
+
+echo "--- Safety and seats: extra rides (seat swap)"
+R1=70000000-0000-0000-0000-000000000001
+S5=50000000-0000-0000-0000-000000000015; S6=50000000-0000-0000-0000-000000000016; S7=50000000-0000-0000-0000-000000000017
+$P -c "insert into routes (id, name) values ('$R1', 'Route One');
+  insert into profiles (id, full_name, status, route_id) values ('$S5', 'Student Five', 'active', '$R1'), ('$S6', 'Student Six', 'active', '$R1'), ('$S7', 'Student Seven', 'pending', '$R1');
+  insert into daily_assignments (student_id, assignment_date, route_id, driver_id, coaster_id, driver_name) values
+    ('$S5', '$TODAY'::date + 3, '$R1', '$D1', '$C1', 'Driver One'), ('$S5', '$TODAY', '$R1', '$D1', '$C1', 'Driver One');" >/dev/null
+check "active student asks for an extra ride" "INSERT 0 1" "$(as $S6 "insert into extra_ride_requests (student_id, ride_date) values ('$S6', '$TODAY'::date + 3)" | tail -1)"
+fails "a student who isn't active can't ask" "$(as $S7 "insert into extra_ride_requests (student_id, ride_date) values ('$S7', '$TODAY'::date + 3)")"
+fails "can't ask for today" "$(as $S6 "insert into extra_ride_requests (student_id, ride_date) values ('$S6', '$TODAY')")"
+fails "can't ask for someone else" "$(as $S6 "insert into extra_ride_requests (student_id, ride_date) values ('$S5', '$TODAY'::date + 4)")"
+fails "can't mark own request as given" "$(as $S6 "update extra_ride_requests set status = 'given' where student_id = '$S6'")"
+as $S5 "insert into ride_skips (student_id, skip_date) values ('$S5', '$TODAY'::date + 3)" >/dev/null
+check "a skipped seat goes to the first student waiting, same van and driver" "$D1|$C1|$R1" "$($P -c "select driver_id, coaster_id, route_id from daily_assignments where student_id = '$S6' and assignment_date = '$TODAY'::date + 3")"
+check "their request shows as given" "given" "$($P -c "select status from extra_ride_requests where student_id = '$S6'")"
+fails "a given ride can't be withdrawn by the student" "$(as $S6 "update extra_ride_requests set status = 'cancelled' where student_id = '$S6'")"
+$P -c "insert into daily_assignments (student_id, assignment_date, route_id, driver_id, coaster_id) values ('$S5', '$TODAY'::date + 5, '$R1', '$D1', '$C1')" >/dev/null
+as $S6 "insert into extra_ride_requests (student_id, ride_date) values ('$S6', '$TODAY'::date + 5)" >/dev/null
+$P -c "delete from daily_assignments where student_id = '$S5' and assignment_date = '$TODAY'::date + 5" >/dev/null
+check "a seat an admin removes isn't given away" "0|waiting" "$($P -c "select (select count(*) from daily_assignments where student_id = '$S6' and assignment_date = '$TODAY'::date + 5), (select status from extra_ride_requests where student_id = '$S6' and ride_date = '$TODAY'::date + 5)")"
+check "student can withdraw a waiting request" "UPDATE 1" "$(as $S6 "update extra_ride_requests set status = 'cancelled' where student_id = '$S6' and ride_date = '$TODAY'::date + 5" | tail -1)"
+check "students see only their own requests" "0" "$(as $S5 "select count(*) from extra_ride_requests" | tail -1)"
+
+echo "--- Safety and seats: live van location"
+check "driver shares their location" "INSERT 0 1" "$(as $D1 "insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '2000-01-01', 'morning', 33.6844, 73.0479)" | tail -1)"
+check "the date comes from the server" "$TODAY" "$($P -c "select trip_date from van_locations where driver_id = '$D1'")"
+check "a rider on that van today sees it" "1" "$(as $S5 "select count(*) from van_locations" | tail -1)"
+check "a student not on that van doesn't" "0" "$(as $S6 "select count(*) from van_locations" | tail -1)"
+fails "a driver can't post another driver's location" "$(as $D2 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'morning', 1, 1)")"
+$P -c "alter table van_locations disable trigger van_locations_stamp; update van_locations set updated_at = now() - interval '11 minutes'; alter table van_locations enable trigger van_locations_stamp" >/dev/null
+check "an old location stops showing" "0" "$(as $S5 "select count(*) from van_locations" | tail -1)"
+check "driver removes it when the trip ends" "DELETE 1" "$(as $D1 "delete from van_locations where driver_id = '$D1'" | tail -1)"
+
+echo "--- Safety and seats: SOS and reports"
+as $S5 "insert into incidents (kind, note) values ('sos', 'Help')" >/dev/null
+check "student SOS is linked to today's driver and van" "student|$D1|$C1|open" "$($P -c "select reporter_role, driver_id, coaster_id, status from incidents where reporter_id = '$S5'")"
+check "the driver can't read a report about them" "0" "$(as $D1 "select count(*) from incidents" | tail -1)"
+as $D1 "insert into incidents (kind) values ('breakdown')" >/dev/null
+check "a driver's report is marked as from the driver" "driver" "$($P -c "select reporter_role from incidents where reporter_id = '$D1'")"
+check "the reporter can't close it" "UPDATE 0" "$(as $S5 "update incidents set status = 'closed'" | tail -1)"
+check "staff see every report" "2" "$(as $A1 "select count(*) from incidents" | tail -1)"
+check "staff closing a report records who and when" "closed|t" "$(as $A1 "update incidents set status = 'closed' where reporter_id = '$S5' returning status, handled_at is not null" | grep "|")"
+
+echo "--- Safety and seats: driver checks and agreement"
+$P -c "update drivers set cnic_checked_on = '$TODAY', licence_checked_on = '$TODAY', licence_expires_on = '$TODAY'::date - 1, police_check_on = '$TODAY', driving_since = 2010 where id = '$D1'" >/dev/null
+check "rider sees first name, van and checks (expired licence shows as not valid)" "Driver|EE-12|2010|t|f|t" "$(as $S5 "select first_name, coaster_number, driving_since, cnic_checked, licence_valid, police_checked from my_driver('$TODAY')" | tail -1)"
+check "a student with no trip sees no driver" "0" "$(as $S7 "select count(*) from my_driver('$TODAY')" | tail -1)"
+check "student accepts the ride rules" "INSERT 0 1" "$(as $S5 "insert into ride_agreements (student_id, version) values ('$S5', 1)" | tail -1)"
+fails "can't accept for someone else" "$(as $S5 "insert into ride_agreements (student_id, version) values ('$S6', 1)")"
+check "admins can see who accepted" "1" "$(as $A1 "select count(*) from ride_agreements" | tail -1)"
 
 echo; echo "$pass passed, $fail failed"
