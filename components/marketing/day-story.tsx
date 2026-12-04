@@ -96,7 +96,7 @@ function Phone({ children, className = '' }: { children: ReactNode; className?: 
     <div className={`relative mx-auto w-full max-w-[15.5rem] rounded-[2.2rem] border border-white/12 bg-[#05070a] p-2.5 shadow-[0_40px_90px_rgba(0,0,0,0.55)] ${className}`}>
       <div className="relative overflow-hidden rounded-[1.9rem] bg-[#0b1018] px-4 pb-5 pt-9">
         <span aria-hidden="true" className="absolute left-1/2 top-2.5 h-5 w-20 -translate-x-1/2 rounded-full bg-black" />
-        <span className="absolute right-3 top-3 rounded-full border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Sample</span>
+        <span className="absolute right-3 top-3 rounded-full border border-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-400">Sample</span>
         {children}
       </div>
     </div>

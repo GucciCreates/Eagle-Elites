@@ -127,7 +127,7 @@ export default function AdminLogin() {
           placeholder="Admin password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-xs ${linkClass}`}>
+            <Link href={resetHref} className={`-my-2 inline-block py-2 text-xs ${linkClass}`}>
               Forgot password?
             </Link>
           }

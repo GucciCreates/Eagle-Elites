@@ -108,7 +108,7 @@ export default function Login() {
               Admin login
             </Link>
             {' · '}
-            <button type="button" onClick={handleDemoLogin} className="text-zinc-300 underline-offset-4 hover:text-white hover:underline">
+            <button type="button" onClick={handleDemoLogin} className="py-2.5 text-zinc-300 underline-offset-4 hover:text-white hover:underline">
               Try the demo
             </button>
           </p>
@@ -152,7 +152,7 @@ export default function Login() {
           placeholder="Your password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-xs ${linkClass}`}>
+            <Link href={resetHref} className={`-my-2 inline-block py-2 text-xs ${linkClass}`}>
               Forgot password?
             </Link>
           }

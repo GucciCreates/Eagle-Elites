@@ -1427,7 +1427,31 @@ export default function AdminDashboard() {
               {routeSummaries.length === 0 ? (
                 <p className="px-5 py-10 text-center text-sm text-zinc-500">No routes have been added yet.</p>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                <ul className="divide-y divide-zinc-800/80 md:hidden">
+                  {routeSummaries.map(({ route, activeStudents: activeCount, routeStudents, unpaidStudents: unpaid, assignedCount, capacity, vehicle }) => {
+                    const overCapacity = capacity > 0 && assignedCount > capacity;
+                    return (
+                      <li key={route.id} className="px-4 py-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-white">{route.name}</p>
+                            <p className="mt-0.5 text-xs text-zinc-500">{routeStudents.length} enrolled · {activeCount} active · PKR {route.price.toLocaleString()}/month</p>
+                          </div>
+                          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0 text-xs">
+                            <p className={`font-medium ${overCapacity ? 'text-red-300' : 'text-zinc-200'}`}>{assignedCount} assigned today{capacity ? ` / ${capacity} seats` : ''}</p>
+                            <p className={vehicle ? 'text-zinc-500' : 'text-amber-200'}>{vehicle ? `Vehicle ${vehicle.coaster_number}` : 'Vehicle not assigned'}{overCapacity ? ` · over by ${assignedCount - capacity}` : ''}</p>
+                          </div>
+                          <button type="button" onClick={() => { setStudentRouteFilter(route.id); setStudentPage(0); changeTab('students'); }} className="min-h-10 shrink-0 rounded-lg border border-zinc-700 px-3 text-xs font-medium text-zinc-200 transition hover:border-yellow-400/60 hover:text-yellow-200">View students <span aria-hidden="true">→</span></button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="hidden overflow-x-auto md:block">
                   <table className="w-full min-w-[760px] text-left">
                     <thead className="bg-zinc-950/60 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
                       <tr><th className="px-5 py-3">Route</th><th className="px-4 py-3">Students</th><th className="px-4 py-3">Fee follow-up</th><th className="px-4 py-3">Today&apos;s load</th><th className="px-4 py-3">Monthly fee</th><th className="px-5 py-3 text-right">Action</th></tr>
@@ -1447,6 +1471,7 @@ export default function AdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </section>
           </div>
@@ -1507,12 +1532,12 @@ export default function AdminDashboard() {
 
         {activeTab === 'students' && (
           <div className="grid gap-6 xl:grid-cols-[1.6fr_0.8fr]">
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
               <h2 className="mb-5 text-xl font-semibold text-white">
                 All Students ({students.length})
               </h2>
 
-              <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3 [&>select]:min-w-0 [&>select]:truncate">
                 <label className="sr-only" htmlFor="student-search">Search students</label>
                 <input
                   id="student-search"
@@ -1524,7 +1549,7 @@ export default function AdminDashboard() {
                     setSelectedStudentIds([]);
                   }}
                   placeholder="Search name, enrolment no., email, or pickup area…"
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-yellow-400"
+                  className="col-span-2 xl:col-span-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-yellow-400"
                 />
                 <label className="sr-only" htmlFor="student-route-filter">Filter by route</label>
                 <select
@@ -1623,19 +1648,19 @@ export default function AdminDashboard() {
                       onChange={(event) => setSelectedStudentIds((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))}
                       className="h-4 w-4 shrink-0 accent-yellow-400"
                     />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-[calc(100%-2rem)] sm:basis-0">
                       <p className="truncate font-medium text-white">{student.full_name}</p>
                       <p className="truncate text-xs text-zinc-400">{student.email}</p>
                       <p className="truncate text-xs text-zinc-500">Enrolment: {student.cnic_last4 || '—'}</p>
                     </div>
                     <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.institution || '—'}</p><p className="truncate text-zinc-500">{student.department || departureGroups.find((group) => group.id === student.departure_group_id)?.department || '—'}</p></div>
                     <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.pickup_area || 'Pickup not set'}</p><p className="truncate text-zinc-500">{student.routes?.name || 'No route'}</p></div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ${student.fee_status === 'paid' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
+                    <span className={`ml-7 shrink-0 rounded-full px-2 py-1 text-[11px] font-medium sm:ml-0 ${student.fee_status === 'paid' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
                       {student.fee_status === 'paid' ? 'Paid' : 'Unpaid'}
                     </span>
-                    <div className="flex shrink-0 gap-2">
-                      {normalizePkPhone(student.phone) && <a href={`https://wa.me/${normalizePkPhone(student.phone)}?text=${encodeURIComponent(`Hello ${student.full_name}, this is Eagle Elites transport.`)}`} target="_blank" rel="noreferrer" aria-label={`Message ${student.full_name} on WhatsApp`} className="rounded-lg border border-emerald-700/60 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">WhatsApp</a>}
-                      <button type="button" onClick={() => setEditingStudent(student)} className="rounded-lg bg-zinc-700 px-3 py-1.5 text-xs text-zinc-200 transition hover:bg-zinc-600">Edit</button>
+                    <div className="ml-auto flex shrink-0 gap-2 sm:ml-0">
+                      {normalizePkPhone(student.phone) && <a href={`https://wa.me/${normalizePkPhone(student.phone)}?text=${encodeURIComponent(`Hello ${student.full_name}, this is Eagle Elites transport.`)}`} target="_blank" rel="noreferrer" aria-label={`Message ${student.full_name} on WhatsApp`} className="inline-flex min-h-9 items-center rounded-lg border border-emerald-700/60 bg-emerald-500/10 px-3 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">WhatsApp</a>}
+                      <button type="button" onClick={() => setEditingStudent(student)} className="min-h-9 rounded-lg bg-zinc-700 px-3.5 text-xs text-zinc-200 transition hover:bg-zinc-600">Edit</button>
                     </div>
                     {student.payment_proof_url && <details className="basis-full lg:col-span-full"><summary className="cursor-pointer text-xs font-medium text-yellow-300">View payment proof</summary><div className="mt-3 max-w-xl"><ProofViewer value={student.payment_proof_url} label={`${student.full_name} payment proof`} /></div></details>}
                   </div>
