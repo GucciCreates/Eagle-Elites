@@ -6,7 +6,8 @@ import TimeSelect from '@/components/time-select';
 import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
 import type { DaysOff, SeatPause } from '@/components/student/use-days-off';
 import { addDays, getPakistanDate, getPakistanDateForWeekday, getPakistanTime, getPakistanWeekStart, weekdayOf } from '@/lib/date/pakistan';
-import { cutoffSummary, onWeekday, openReturnTimes, pickupOpen, returnOpen, type Cutoffs } from '@/lib/schedule-cutoffs';
+import Icon from '@/components/ui/icons';
+import { dayStatus, onWeekday, openReturnTimes, pickupOpen, returnOpen, type Cutoffs, type DayStatus } from '@/lib/schedule-cutoffs';
 import { formatClock } from '@/lib/settings/operations';
 import { DAYS, formatTime, fromScheduleRows, getNextWeekStart, type Holiday, type PickupPoint, type WeeklySchedule, type WeeklyScheduleRow } from '@/lib/dashboard/student';
 import type { TimeOption } from '@/lib/time-options';
@@ -157,29 +158,63 @@ function MyRides({
   const list = week === 'this' ? thisWeek : nextWeek;
   const setList = week === 'this' ? onThisWeek : onNextWeek;
   const defaultStop = [...thisWeek, ...nextWeek].find((row) => row.pickup_point_id)?.pickup_point_id ?? pickupPoints[0]?.id ?? '';
-  const rules = cutoffSummary(cutoffs);
+  const dates = datesOf(week);
+  const serviceDays = dates.filter((date) => !holidays.some((holiday) => holiday.date === date));
+  const booked = serviceDays.filter((date) => rowFor(list, date)).length;
+  const range = (value: Week) => {
+    const days = DAYS.map((day) => getPakistanDateForWeekday(weekStarts[value], day));
+    const first = short(days[0]);
+    const last = short(days[days.length - 1]);
+    return first.month === last.month ? `${first.num}–${last.num} ${last.month}` : `${first.num} ${first.month} – ${last.num} ${last.month}`;
+  };
 
   return (
     <section ref={section} tabIndex={-1} aria-labelledby="my-rides-title" className="st-card st-rise p-5 sm:p-6 outline-none">
       <CardHead id="my-rides-title" title="My rides" hint="Pick a pickup and a return time for each day you ride. No times, no seat." />
-      <div role="group" aria-label="Which week" className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--st-raised)] p-1">
+      <div role="group" aria-label="Which week" className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--st-raised)] p-1">
         {(['this', 'next'] as const).map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={week === value}
             onClick={() => setWeek(value)}
-            className={`st-press min-h-11 rounded-xl text-[15px] font-semibold ${week === value ? 'bg-[var(--st-gold)] text-[#06080c]' : 'text-[var(--st-muted)]'}`}
+            className={`st-press flex min-h-12 flex-col items-center justify-center rounded-xl leading-tight ${week === value ? 'bg-[var(--st-gold)] text-[#06080c]' : 'text-[var(--st-muted)]'}`}
           >
-            {value === 'this' ? 'This week' : 'Next week'}
+            <span className="text-[15px] font-semibold">{value === 'this' ? 'This week' : 'Next week'}</span>
+            <span aria-hidden="true" className={`text-[11px] font-medium ${week === value ? 'text-[#06080c]/70' : ''}`}>
+              {range(value)}
+            </span>
           </button>
         ))}
       </div>
-      {datesOf(week).length === 0 ? (
+      {serviceDays.length > 0 && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-sm text-zinc-300">
+            <span className="font-semibold text-white">{booked}</span> of {serviceDays.length} {serviceDays.length === 1 ? 'day' : 'days'} booked
+          </p>
+          <ol aria-hidden="true" className="flex gap-1">
+            {dates.map((date) => {
+              const off = holidays.some((holiday) => holiday.date === date);
+              const on = Boolean(rowFor(list, date));
+              return (
+                <li
+                  key={date}
+                  className={`grid size-6 place-items-center rounded-full text-[10px] font-bold ${
+                    off ? 'text-[var(--st-muted)] line-through' : on ? 'bg-[var(--st-gold)] text-[#06080c]' : 'border border-[var(--st-line-strong)] text-[var(--st-muted)]'
+                  }`}
+                >
+                  {short(date).day.slice(0, 1)}
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+      {dates.length === 0 ? (
         <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-sm text-[var(--st-muted)]">No more ride days this week.</p>
       ) : (
-        <ul className="divide-y divide-[var(--st-line)]">
-          {datesOf(week).map((date) => (
+        <ul className="grid gap-2">
+          {dates.map((date) => (
             <DayRow
               key={`${week}-${date}`}
               supabase={supabase}
@@ -201,9 +236,25 @@ function MyRides({
           ))}
         </ul>
       )}
-      <p className="mt-3 text-xs leading-relaxed text-[var(--st-muted)]">
-        {rules.pickup} {rules.return} To miss a day you&apos;ve picked, mark it as a day you won&apos;t ride.
-      </p>
+      <ul aria-label="When times close" className="mt-4 grid gap-2.5 rounded-2xl bg-[var(--st-raised)] p-3.5 text-xs leading-relaxed text-[var(--st-muted)]">
+        <li className="flex gap-2.5">
+          <Icon name="sun" size={16} className="mt-px shrink-0 text-[var(--st-gold)]" />
+          <span>
+            <span className="font-semibold text-zinc-200">Pickup</span> times close at {formatClock(cutoffs.pickup_cutoff)} the day before.
+          </span>
+        </li>
+        <li className="flex gap-2.5">
+          <Icon name="home" size={16} className="mt-px shrink-0 text-[var(--st-gold)]" />
+          <span>
+            <span className="font-semibold text-zinc-200">Return</span> times close at {formatClock(cutoffs.return_cutoff)} on the day ({formatClock(cutoffs.late_return_cutoff)} for returns from{' '}
+            {formatClock(cutoffs.late_return_from)}).
+          </span>
+        </li>
+        <li className="flex gap-2.5">
+          <Icon name="calendar" size={16} className="mt-px shrink-0 text-[var(--st-gold)]" />
+          <span>Can&apos;t make a day you picked? Tap it under Days you won&apos;t ride.</span>
+        </li>
+      </ul>
     </section>
   );
 }
@@ -263,6 +314,9 @@ function DayRow({
   const label = pretty(date);
   const selectClass = `${inputClass} min-h-11 rounded-xl px-3 text-[15px]`;
   const stopName = pickupPoints.find((point) => point.id === draft.stop)?.name ?? saved?.pickup_points?.name ?? '';
+  const isToday = date === daysOffToday(now);
+  const parts = short(date);
+  const status = dayStatus(date, now, cutoffs, Boolean(saved), saved?.departure_time);
 
   const save = async () => {
     if (!draft.stop || !draft.pickup || !draft.dropoff) {
@@ -321,40 +375,67 @@ function DayRow({
   };
 
   return (
-    <li className="py-3">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
-        <span className={`min-w-0 flex-1 whitespace-nowrap text-[15px] font-semibold ${editing ? '' : 'text-[var(--st-muted)]'}`}>
-          {date === daysOffToday(now) ? `Today · ${label}` : label}
-        </span>
-        {note && <span className="rounded-full bg-[var(--st-raised)] px-2.5 py-1 text-xs font-semibold text-[var(--st-muted)]">{note}</span>}
-        {holiday ? (
-          <span className="text-sm text-[var(--st-muted)]">No service · {holiday.reason}</span>
-        ) : !editing ? (
-          canPickup ? (
-            <GhostButton onClick={() => setAdding(true)} className="!min-h-10 !px-4 text-sm">
-              Add ride
-            </GhostButton>
-          ) : (
-            <span className="text-sm text-[var(--st-muted)]">No ride</span>
-          )
-        ) : (
-          !open && (
+    <li
+      className={`rounded-2xl border p-3 transition-colors ${
+        isToday ? 'border-[var(--st-gold)]/40 bg-[var(--st-gold-soft)]' : editing && !holiday ? 'border-[var(--st-line-strong)] bg-white/[0.025]' : 'border-dashed border-[var(--st-line)]'
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          aria-hidden="true"
+          className={`flex w-11 shrink-0 flex-col items-center rounded-xl py-1.5 leading-none ${isToday ? 'bg-[var(--st-gold)] text-[#06080c]' : 'bg-[var(--st-raised)] text-zinc-200'}`}
+        >
+          <span className="text-[10px] font-bold uppercase tracking-wider">{isToday ? 'Today' : parts.day}</span>
+          <span className="mt-1 text-lg font-bold tabular-nums">{parts.num}</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="sr-only">{isToday ? `Today, ${label}` : label}</h3>
+          {holiday ? (
+            <div className="pt-1">
+              <p className="text-[15px] font-semibold text-zinc-300">No service</p>
+              <p className="text-xs text-[var(--st-muted)]">{holiday.reason}</p>
+            </div>
+          ) : editing ? (
             <>
-              <span className="ee-mono whitespace-nowrap text-[13px] text-zinc-300">
-                {formatTime(draft.pickup)} · {formatTime(draft.dropoff)}
-              </span>
-              {(canPickup || canReturn) && (
-                <GhostButton onClick={() => setOpen(true)} className="!min-h-10 !px-3 text-sm" aria-label={`Change ${label}`}>
-                  Change
-                </GhostButton>
+              <dl className={`grid grid-cols-2 gap-2 ${note ? 'opacity-50' : ''}`}>
+                <TimeCell label="Pickup" value={draft.pickup} closed={!canPickup} struck={Boolean(note)} />
+                <TimeCell label="Return" value={draft.dropoff} closed={!canReturn} struck={Boolean(note)} />
+              </dl>
+              {stopName && (
+                <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-[var(--st-muted)]">
+                  <Icon name="pin" size={13} className="shrink-0" />
+                  <span className="truncate">{stopName}</span>
+                </p>
               )}
             </>
-          )
-        )}
+          ) : (
+            <div className="pt-1">
+              <p className={`text-[15px] font-semibold ${canPickup ? 'text-zinc-200' : 'text-[var(--st-muted)]'}`}>No ride</p>
+              {canPickup && <p className="text-xs text-[var(--st-muted)]">Pick times to get a seat.</p>}
+            </div>
+          )}
+        </div>
       </div>
-      {saved && !open && !holiday && stopName && <p className="-mt-1 text-xs text-[var(--st-muted)]">{stopName}{!canPickup && canReturn ? ' · pickup closed, return still open' : ''}</p>}
+      {!holiday && !open && !adding && (
+        <div className="mt-2.5 flex min-h-10 items-center justify-between gap-2 border-t border-[var(--st-line)] pt-2.5">
+          {note ? <StatusPill status={{ tone: 'locked', text: note }} /> : <StatusPill status={status} />}
+          {editing ? (
+            (canPickup || canReturn) && (
+              <GhostButton onClick={() => setOpen(true)} className="!min-h-10 !px-4 text-sm" aria-label={`Change ${label}`}>
+                Change
+              </GhostButton>
+            )
+          ) : (
+            canPickup && (
+              <PrimaryButton onClick={() => setAdding(true)} className="!min-h-10 !w-auto shrink-0 !rounded-xl !px-4 !text-sm">
+                Add ride
+              </PrimaryButton>
+            )
+          )}
+        </div>
+      )}
       {!holiday && (adding || open) && (canPickup || canReturn) && (
-        <div className="st-rise mt-2 grid grid-cols-2 gap-2">
+        <div className="st-rise mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[var(--st-raised)] p-3">
           {canPickup ? (
             <label className="col-span-2 text-xs font-semibold text-[var(--st-muted)]">
               Stop
@@ -368,9 +449,7 @@ function DayRow({
               </select>
             </label>
           ) : (
-            <p className="col-span-2 text-xs text-[var(--st-muted)]">
-              Stop: <span className="text-zinc-200">{stopName || '—'}</span> · Pickup <span className="ee-mono text-zinc-200">{formatTime(draft.pickup)}</span> (closed)
-            </p>
+            <p className="col-span-2 text-xs text-[var(--st-muted)]">Pickup has closed for this day. You can still change the return.</p>
           )}
           {canPickup && (
             <label className="text-xs font-semibold text-[var(--st-muted)]">
@@ -390,7 +469,7 @@ function DayRow({
                 className={`${selectClass} mt-1`}
               />
             ) : (
-              <span className="ee-mono mt-1 block text-sm text-zinc-200">{formatTime(draft.dropoff)} (closed)</span>
+              <span className="mt-1 block text-sm tabular-nums text-zinc-200">{formatTime(draft.dropoff)} (closed)</span>
             )}
           </label>
           {error && (
@@ -398,23 +477,21 @@ function DayRow({
               <Notice tone="error">{error}</Notice>
             </div>
           )}
-          {(dirty || open) && (
-            <div className="col-span-2 flex gap-2">
-              <PrimaryButton onClick={() => void save()} disabled={saving || !dirty} busy={saving} className="flex-1">
-                {saving ? 'Saving…' : saved ? 'Save changes' : 'Add this ride'}
-              </PrimaryButton>
-              <GhostButton
-                onClick={() => {
-                  setDraft(initial());
-                  setAdding(false);
-                  setOpen(false);
-                  setError('');
-                }}
-              >
-                Cancel
-              </GhostButton>
-            </div>
-          )}
+          <div className="col-span-2 mt-1 flex gap-2">
+            <PrimaryButton onClick={() => void save()} disabled={saving || !dirty} busy={saving} className="flex-1">
+              {saving ? 'Saving…' : saved ? 'Save changes' : 'Add this ride'}
+            </PrimaryButton>
+            <GhostButton
+              onClick={() => {
+                setDraft(initial());
+                setAdding(false);
+                setOpen(false);
+                setError('');
+              }}
+            >
+              Cancel
+            </GhostButton>
+          </div>
         </div>
       )}
     </li>
@@ -422,6 +499,32 @@ function DayRow({
 }
 
 const daysOffToday = (now: string) => now.slice(0, 10);
+
+const STATUS_TONE: Record<DayStatus['tone'], string> = {
+  open: 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  partial: 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  locked: 'bg-white/[0.05] text-[var(--st-muted)]',
+};
+
+function StatusPill({ status }: { status: DayStatus }) {
+  return (
+    <span className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_TONE[status.tone]}`}>
+      {status.tone !== 'locked' && <Icon name="clock" size={13} className="shrink-0" />}
+      <span className="truncate">{status.text}</span>
+    </span>
+  );
+}
+
+/** One labelled time: "Pickup / 7:15 AM". */
+function TimeCell({ label, value, closed, struck }: { label: string; value: string; closed: boolean; struck: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-[var(--st-muted)]">{label}</dt>
+      <dd className={`text-[17px] font-semibold tabular-nums ${closed ? 'text-zinc-300' : 'text-white'} ${struck ? 'line-through' : ''}`}>{value ? formatTime(value) : '—'}</dd>
+    </div>
+  );
+}
+
 
 /** Keep the student's current return in the list even after it has closed, so the select shows it. */
 function withCurrent(open: TimeOption[], all: TimeOption[], current: string | undefined) {
