@@ -1,7 +1,7 @@
 import { NextResponse, connection } from 'next/server';
-import { addDays, getPakistanDate } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
-import { sendDailySummary, sendStrikeNotices } from '@/lib/ops/nightly';
+import { sendDailySummary, sendStrikeNotices, sendWeeklyDigest } from '@/lib/ops/nightly';
 import { planDay } from '@/lib/ops/publish-plan';
 import { createServiceClient } from '@/lib/supabase/service';
 
@@ -57,6 +57,15 @@ export async function GET(request: Request) {
     return { error: 'failed' };
   });
 
-  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', strikes, summary }, { status: 500 });
-  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), strikes, summary });
+  // Monday nights also bring the week in one message.
+  const digest =
+    weekdayOf(today) === 'Monday'
+      ? await sendWeeklyDigest(service, today).catch((error) => {
+          console.error('[cron] weekly digest failed', error instanceof Error ? error.message : error);
+          return { error: 'failed' };
+        })
+      : { skipped: 'not Monday' };
+
+  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', strikes, summary, digest }, { status: 500 });
+  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), strikes, summary, digest });
 }

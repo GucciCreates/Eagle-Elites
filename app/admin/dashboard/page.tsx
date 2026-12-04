@@ -41,6 +41,8 @@ const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((
 const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading /> });
 const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading /> });
 const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading /> });
+const ProfitTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.ProfitTab), { loading: () => <SectionLoading /> });
+const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.DemandTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
 const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading /> });
@@ -49,7 +51,7 @@ type StaffRole = 'owner' | 'operations' | 'accounts';
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
-  operations: ['fees', 'pricing', 'receipts', 'clean-month'],
+  operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit'],
   accounts: ['staff'],
 };
 
@@ -148,9 +150,9 @@ type FeePayment = { student_id: string; fee_month: string; amount: number; recor
 /** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
 const ADMIN_NAV_GROUPS = [
   { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'activity'] },
-  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'messages', 'punctuality', 'drivers', 'performance'] },
+  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'messages', 'punctuality', 'drivers', 'performance', 'demand'] },
   { key: 'trips', label: 'Trips', icon: 'van', tabs: ['plan', 'assignments', 'attendance', 'departures', 'schedule', 'leave', 'holidays'] },
-  { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'clean-month', 'pricing'] },
+  { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'] },
   { key: 'setup', label: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'vehicles', 'announcements', 'whatsapp', 'staff'] },
 ] as const satisfies readonly { key: string; label: string; icon: IconName; tabs: readonly string[] }[];
 
@@ -1112,9 +1114,11 @@ export default function AdminDashboard() {
     { key: 'overview', icon: 'home' as IconName, title: 'Today' },
     { key: 'punctuality', icon: 'flag' as IconName, title: 'Punctuality' },
     { key: 'performance', icon: 'star' as IconName, title: 'Driver Ratings' },
+    { key: 'demand', icon: 'pin' as IconName, title: 'Demand' },
     { key: 'leave', icon: 'calendar' as IconName, title: 'Driver Leave' },
     { key: 'receipts', icon: 'receipt' as IconName, title: 'Receipts' },
     { key: 'expenses', icon: 'fuel' as IconName, title: 'Expenses' },
+    { key: 'profit', icon: 'chart' as IconName, title: 'Profit by Route' },
     { key: 'clean-month', icon: 'gift' as IconName, title: 'Clean Month' },
     { key: 'plan', icon: 'calendar' as IconName, title: 'Plan a Day' },
     { key: 'staff', icon: 'shield' as IconName, title: 'Staff Roles' },
@@ -1309,6 +1313,8 @@ export default function AdminDashboard() {
         )}
         {activeTab === 'expenses' && <ExpensesTab canEdit />}
         {activeTab === 'clean-month' && staffRole !== 'operations' && <CleanMonthTab />}
+        {activeTab === 'profit' && staffRole !== 'operations' && <ProfitTab />}
+        {activeTab === 'demand' && <DemandTab />}
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
 

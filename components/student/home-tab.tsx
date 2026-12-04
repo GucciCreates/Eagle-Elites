@@ -28,7 +28,7 @@ export type TripNote = {
   icon?: IconName;
   tone?: 'plain' | 'paused';
   action?: { label: string; onClick: () => void };
-  secondary?: { label: string; onClick: () => void };
+  secondary?: { label: string; onClick?: () => void; href?: string };
 };
 
 export type Tomorrow = {
@@ -161,7 +161,13 @@ export default function HomeTab({
             {(tripNote.action || tripNote.secondary) && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {tripNote.action && <GhostButton onClick={tripNote.action.onClick}>{tripNote.action.label}</GhostButton>}
-                {tripNote.secondary && <GhostButton onClick={tripNote.secondary.onClick}>{tripNote.secondary.label}</GhostButton>}
+                {tripNote.secondary?.href ? (
+                  <a href={tripNote.secondary.href} className="st-press inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-5 text-[15px] font-semibold">
+                    <Icon name="phone" size={17} /> {tripNote.secondary.label}
+                  </a>
+                ) : (
+                  tripNote.secondary && <GhostButton onClick={tripNote.secondary.onClick}>{tripNote.secondary.label}</GhostButton>
+                )}
               </div>
             )}
           </section>

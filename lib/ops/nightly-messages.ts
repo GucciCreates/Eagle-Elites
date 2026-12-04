@@ -67,3 +67,36 @@ export function dailySummary(numbers: SummaryNumbers) {
   parts.push(waiting.length ? `Waiting on you: ${waiting.map((item) => `${item.count} ${item.label}`).join(', ')}.` : 'Nothing waiting on you.');
   return { title: 'Tonight’s summary', message: oneLine(parts.join(' ')) };
 }
+
+export type WeekNumbers = {
+  from: string;
+  to: string;
+  rides: number;
+  noShows: number;
+  strikes: number;
+  avgRating: number | null;
+  ratings: number;
+  problems: number;
+  collected: number;
+  spent: number;
+  unpaid: number;
+  waitingApplications: number;
+  leaving: number;
+};
+
+const pkrShort = (value: number) => `PKR ${Math.round(value).toLocaleString('en-PK')}`;
+
+/** The owner's Monday-night WhatsApp: the last 7 days in one message. */
+export function weeklyDigest(week: WeekNumbers) {
+  const parts = [
+    `Week ${shortDay(week.from)} to ${shortDay(week.to)}:`,
+    `${week.rides} ride${week.rides === 1 ? '' : 's'}, ${week.noShows} no-show${week.noShows === 1 ? '' : 's'}, ${week.strikes} new strike${week.strikes === 1 ? '' : 's'}.`,
+    week.ratings ? `Rating ${week.avgRating?.toFixed(1)}★ from ${week.ratings}.` : 'No ride ratings.',
+    week.problems ? `${week.problems} road problem${week.problems === 1 ? '' : 's'} reported.` : '',
+    `Money: ${pkrShort(week.collected)} in, ${pkrShort(week.spent)} van costs.`,
+    week.unpaid ? `${week.unpaid} student${week.unpaid === 1 ? '' : 's'} still unpaid.` : 'Everyone has paid.',
+    week.waitingApplications ? `${week.waitingApplications} application${week.waitingApplications === 1 ? '' : 's'} waiting.` : '',
+    week.leaving ? `${week.leaving} student${week.leaving === 1 ? '' : 's'} said they are leaving, see Messages.` : '',
+  ];
+  return { title: 'Your week', message: oneLine(parts.filter(Boolean).join(' ')) };
+}
