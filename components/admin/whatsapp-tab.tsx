@@ -182,7 +182,31 @@ export default function WhatsAppTab() {
         ) : log.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">Nothing sent yet.</p>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <>
+          <ul className="mt-3 divide-y divide-zinc-800 text-sm sm:hidden">
+            {log.map((row) => (
+              <li key={row.id} className="py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 truncate text-zinc-200">{row.event}</p>
+                  <span
+                    className={`shrink-0 text-xs font-medium ${row.status === 'sent' ? 'text-emerald-300' : row.status === 'failed' ? 'text-red-300' : 'text-zinc-500'}`}
+                  >
+                    {row.status}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  {formatPkPhone(row.phone)} ·{' '}
+                  {new Date(row.created_at).toLocaleString('en-PK', {
+                    timeZone: 'Asia/Karachi',
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </p>
+                {row.error && <p className="mt-1 text-xs text-red-300/80">{row.error}</p>}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead className="text-xs uppercase tracking-wider text-zinc-500">
                 <tr>
@@ -218,6 +242,7 @@ export default function WhatsAppTab() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
