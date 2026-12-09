@@ -162,7 +162,11 @@ export default function PayTab({
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="ee-mono text-sm">{pkr(receipt.amount_pkr)}</p>
-                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS[receipt.status].tone}`}>{STATUS[receipt.status].text}</span>
+                  {(() => {
+                    // The office can mark a month paid before it reviews the receipt; don't show "Checking" next to "Fees paid".
+                    const shown = STATUS[paid && receipt.fee_month === thisMonth && receipt.status === 'pending' ? 'accepted' : receipt.status];
+                    return <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${shown.tone}`}>{shown.text}</span>;
+                  })()}
                 </div>
               </li>
             ))}

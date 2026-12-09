@@ -116,17 +116,23 @@ export function ExtraRidesCard({
             const status = requestStatus(request, today);
             const fee = studentFeeNote(request);
             return (
-              <li key={request.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold">{dayLabel(request.ride_date)}</span>
-                  {request.note && <span className="block truncate text-xs text-[var(--st-muted)]">{request.note}</span>}
-                  {fee && <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${PILL[fee.tone]}`}>{fee.text}</span>}
-                </span>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${PILL[status.tone]}`}>{status.text}</span>
-                {request.status === 'waiting' && request.ride_date > today && (
-                  <button type="button" onClick={() => void withdraw(request)} className="st-press min-h-9 rounded-full px-2 text-sm font-semibold text-[var(--st-muted)] underline underline-offset-4">
-                    Withdraw
-                  </button>
+              <li key={request.id} className="grid gap-1.5 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="block whitespace-nowrap text-[15px] font-semibold">{dayLabel(request.ride_date)}</span>
+                    {request.note && <span className="block truncate text-xs text-[var(--st-muted)]">{request.note}</span>}
+                  </span>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-right text-xs font-semibold ${PILL[status.tone]}`}>{status.text}</span>
+                </div>
+                {(fee || (request.status === 'waiting' && request.ride_date > today)) && (
+                  <div className="flex items-center justify-between gap-3">
+                    {fee ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${PILL[fee.tone]}`}>{fee.text}</span> : <span />}
+                    {request.status === 'waiting' && request.ride_date > today && (
+                      <button type="button" onClick={() => void withdraw(request)} className="st-press min-h-9 shrink-0 rounded-full px-2 text-sm font-semibold text-[var(--st-muted)] underline underline-offset-4">
+                        Withdraw
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             );

@@ -87,7 +87,7 @@ test.describe('public site', () => {
     await expect(rides).toBeVisible();
     await rides.getByRole('button', { name: 'Next week' }).click();
     // Saturday isn't set in the demo: add it.
-    await rides.getByRole('button', { name: 'Add ride' }).click();
+    await rides.getByRole('button', { name: /^Add a ride on / }).click();
     const pickup = rides.locator('select[id^="pickup-"]').last();
     await pickup.selectOption({ label: '9:50 AM' });
     await rides.locator('select[id^="return-"]').last().selectOption({ label: '5:20 PM' });

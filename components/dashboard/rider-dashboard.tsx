@@ -250,6 +250,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
+  // A day Home asked My week to open for adding a ride (cleared once shown).
+  const [addDate, setAddDate] = useState<string | null>(null);
+  const clearAddDate = useCallback(() => setAddDate(null), []);
   const [cantOpen, setCantOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [seenAt, setSeenAt] = useState("");
@@ -683,6 +686,25 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   );
 
   const holidayToday = holidayOn(today);
+  // Tomorrow has no ride yet and picking times for it is still open.
+  const canPlanTomorrow =
+    Boolean(profile.route_id) &&
+    !tomorrowRow &&
+    !holidayOn(tomorrow) &&
+    !daysOff.pausedOn(tomorrow) &&
+    !daysOff.skips.has(tomorrow) &&
+    pickupOpen(tomorrow, `${today} ${now}`, daysOff.cutoffs);
+  const openTomorrow = () => {
+    setAddDate(tomorrow);
+    setTab("week");
+  };
+  const planTomorrow = {
+    label: "Add tomorrow’s ride",
+    onClick: openTomorrow,
+    primary: true,
+  };
+  // With no ride today, the empty card becomes the next step.
+  const noRideToday = !ride && Boolean(profile.route_id) && !holidayToday && !pauseToday && !todayRow;
   const tripNote = ride
     ? null
     : !profile.route_id
@@ -710,17 +732,25 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 title: `Pickup ${formatTime(todayRow.arrival_time)}`,
                 text: "Your van and driver show here once today’s plan is out.",
               }
-            : {
-                title: "No ride today",
-                text: isSunday
-                  ? "Enjoy your Sunday."
-                  : "You have no ride planned for today.",
-              };
+            : canPlanTomorrow
+              ? {
+                  title: "No ride today",
+                  text: `${isSunday ? "Enjoy your Sunday. " : ""}Add tomorrow’s ride by ${formatClock(daysOff.cutoffs.pickup_cutoff)} to keep a seat.`,
+                  action: planTomorrow,
+                }
+              : {
+                  title: "No ride today",
+                  text: isSunday
+                    ? "Enjoy your Sunday."
+                    : "You have no ride planned for today.",
+                  action: { label: "Plan my week", onClick: () => setTab("week") },
+                };
 
   const tomorrowHoliday = holidayOn(tomorrow);
   const tomorrowPaused = daysOff.pausedOn(tomorrow);
   const tomorrowSkipped = daysOff.skips.has(tomorrow);
   const tomorrowInfo: Tomorrow = {
+    onPlan: canPlanTomorrow ? openTomorrow : undefined,
     text: tomorrowHoliday
       ? "No service"
       : tomorrowPaused
@@ -769,7 +799,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           action: "Pay",
           onAction: () => setTab("pay"),
         }
-      : needsTomorrowTimes
+      : needsTomorrowTimes && !noRideToday
         ? {
             tone: "gold",
             icon: "calendar",
@@ -860,27 +890,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               <p className="hidden min-w-0 flex-1 truncate text-sm text-[var(--st-muted)] lg:block">
                 {route?.name ?? profile.institution ?? ""}
               </p>
-              {recordPoints !== null && (
+              {/* Strikes stay on Me; the top bar flags them only once they cost something. */}
+              {recordPoints !== null && recordPoints >= CLEAN_MONTH_MAX_STRIKES && (
                 <button
                   type="button"
                   onClick={() => setTab("me")}
-                  aria-label={
-                    recordPoints === 0
-                      ? "My record: no strikes"
-                      : `My record: ${formatPoints(recordPoints)} strike${recordPoints === 1 ? "" : "s"}`
-                  }
-                  className={`st-press flex h-11 items-center gap-1.5 rounded-2xl border px-3 text-sm font-bold ${
-                    recordPoints === 0
-                      ? "border-emerald-300/20 bg-[var(--st-good-soft)] text-[var(--st-good-text)]"
-                      : recordPoints >= CLEAN_MONTH_MAX_STRIKES
-                        ? "border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]"
-                        : "border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]"
-                  }`}
+                  aria-label={`My record: ${formatPoints(recordPoints)} strikes`}
+                  className="st-press flex h-11 items-center gap-1.5 rounded-2xl border border-red-300/25 bg-[var(--st-bad-soft)] px-3 text-sm font-bold text-[var(--st-bad-text)]"
                 >
-                  <Icon name={recordPoints === 0 ? "check" : "flag"} size={16} />
-                  <span aria-hidden="true">
-                    {recordPoints === 0 ? "Clean" : formatPoints(recordPoints)}
-                  </span>
+                  <Icon name="flag" size={16} />
+                  <span aria-hidden="true">{formatPoints(recordPoints)}</span>
                 </button>
               )}
               <button
@@ -1022,6 +1041,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onClassDays={saveClassDays}
                 changeOpen={changeOpen}
                 setChangeOpen={setChangeOpen}
+                addDate={addDate}
+                onAddShown={clearAddDate}
                 say={say}
               />
             )}
@@ -1054,7 +1075,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 receiptsReady={receiptsReady}
                 payments={payments}
                 cleanMonth={
-                  monthPoints === null
+                  // Only a money reward belongs on Pay; the strikes record is under Me.
+                  monthPoints === null || !daysOff.cleanDiscount
                     ? null
                     : {
                         points: monthPoints,

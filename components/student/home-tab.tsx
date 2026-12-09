@@ -27,7 +27,8 @@ export type TripNote = {
   text: string;
   icon?: IconName;
   tone?: 'plain' | 'paused';
-  action?: { label: string; onClick: () => void };
+  /** `primary` makes it the screen's main button (the next step to take). */
+  action?: { label: string; onClick: () => void; primary?: boolean };
   secondary?: { label: string; onClick?: () => void; href?: string };
 };
 
@@ -36,6 +37,8 @@ export type Tomorrow = {
   text: string;
   /** Riding switch state; null when it can't be changed. */
   skip: { skipped: boolean; locked: boolean } | null;
+  /** Set when tomorrow has no ride and one can still be added. */
+  onPlan?: () => void;
 };
 
 const BANNER_TONE = {
@@ -166,7 +169,14 @@ export default function HomeTab({
             <p className="text-[15px] leading-6 text-[var(--st-muted)]">{tripNote.text}</p>
             {(tripNote.action || tripNote.secondary) && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {tripNote.action && <GhostButton onClick={tripNote.action.onClick}>{tripNote.action.label}</GhostButton>}
+                {tripNote.action &&
+                  (tripNote.action.primary ? (
+                    <PrimaryButton onClick={tripNote.action.onClick} className="!w-auto px-5">
+                      <Icon name="plus" size={18} /> {tripNote.action.label}
+                    </PrimaryButton>
+                  ) : (
+                    <GhostButton onClick={tripNote.action.onClick}>{tripNote.action.label}</GhostButton>
+                  ))}
                 {tripNote.secondary?.href ? (
                   <a href={tripNote.secondary.href} className="st-press inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-5 text-[15px] font-semibold">
                     <Icon name="phone" size={17} /> {tripNote.secondary.label}
@@ -223,7 +233,7 @@ export default function HomeTab({
           {ride && (
             <Row icon="route" label="Return today" value={ride.dropoff ?? 'Not set'} />
           )}
-          <Row icon="calendar" label="Tomorrow" value={tomorrow.text} />
+          <Row icon="calendar" label="Tomorrow" value={tomorrow.text} action={tomorrow.onPlan ? { label: 'Add', onClick: tomorrow.onPlan } : undefined} />
           {nextHoliday && <Row icon="snow" label={`No service · ${nextHoliday.date}`} value={nextHoliday.reason} />}
         </section>
 
@@ -234,12 +244,17 @@ export default function HomeTab({
   );
 }
 
-function Row({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+function Row({ icon, label, value, action }: { icon: IconName; label: string; value: string; action?: { label: string; onClick: () => void } }) {
   return (
     <div className="flex min-h-14 items-center gap-3 py-3">
       <Icon name={icon} size={18} className="shrink-0 text-[var(--st-muted)]" />
       <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-300">{label}</span>
       <span className="shrink-0 text-right text-[15px] font-semibold">{value}</span>
+      {action && (
+        <button type="button" onClick={action.onClick} aria-label={`${action.label} ${label.toLowerCase()}’s ride`} className="st-press -my-1 min-h-10 shrink-0 rounded-xl border border-yellow-300/35 px-3 text-sm font-semibold text-[var(--st-gold-text)]">
+          {action.label}
+        </button>
+      )}
     </div>
   );
 }

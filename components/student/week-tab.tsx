@@ -46,6 +46,8 @@ export default function WeekTab({
   onClassDays,
   changeOpen,
   setChangeOpen,
+  addDate = null,
+  onAddShown,
   say,
 }: {
   supabase: SupabaseClient;
@@ -64,6 +66,9 @@ export default function WeekTab({
   /** Home's "Change a time" opens My week here; the rides card scrolls into view. */
   changeOpen: boolean;
   setChangeOpen: (open: boolean) => void;
+  /** Home's "Add tomorrow's ride": open this day's add form in My rides. */
+  addDate?: string | null;
+  onAddShown?: () => void;
   say: Say;
 }) {
   const focused = useCallback(() => setChangeOpen(false), [setChangeOpen]);
@@ -85,6 +90,8 @@ export default function WeekTab({
           holidays={holidays}
           focus={changeOpen}
           onFocused={focused}
+          addDate={addDate}
+          onAddShown={onAddShown}
           say={say}
         />
         <ClassDays initial={classDays} onSave={onClassDays} />
@@ -121,6 +128,8 @@ function MyRides({
   holidays,
   focus,
   onFocused,
+  addDate,
+  onAddShown,
   say,
 }: {
   supabase: SupabaseClient;
@@ -136,6 +145,8 @@ function MyRides({
   holidays: Holiday[];
   focus: boolean;
   onFocused: () => void;
+  addDate: string | null;
+  onAddShown?: () => void;
   say: Say;
 }) {
   const today = daysOff.today;
@@ -145,7 +156,9 @@ function MyRides({
   const datesOf = (week: Week) => DAYS.map((day) => getPakistanDateForWeekday(weekStarts[week], day)).filter((date) => date >= today);
   // Show next week once nothing this week can still be changed.
   const thisWeekOpen = datesOf('this').some((date) => pickupOpen(date, now, cutoffs) || returnOpen(date, now, cutoffs, rowFor(thisWeek, date)?.departure_time));
-  const [week, setWeek] = useState<Week>(thisWeekOpen ? 'this' : 'next');
+  const [week, setWeek] = useState<Week>(() =>
+    addDate ? (datesOf('this').includes(addDate) ? 'this' : 'next') : thisWeekOpen ? 'this' : 'next',
+  );
   const section = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -231,6 +244,8 @@ function MyRides({
               timeOptions={timeOptions}
               holiday={holidays.find((holiday) => holiday.date === date) ?? null}
               note={daysOff.pausedOn(date) ? 'Seat paused' : daysOff.skips.has(date) ? 'Not riding' : null}
+              autoAdd={date === addDate}
+              onAutoAdded={onAddShown}
               say={say}
             />
           ))}
@@ -276,6 +291,8 @@ function DayRow({
   timeOptions,
   holiday,
   note,
+  autoAdd = false,
+  onAutoAdded,
   say,
 }: {
   supabase: SupabaseClient;
@@ -292,12 +309,22 @@ function DayRow({
   timeOptions: { arrival: TimeOption[]; departure: TimeOption[] };
   holiday: Holiday | null;
   note: string | null;
+  /** Open the add form and scroll here (from Home's "Add tomorrow's ride"). */
+  autoAdd?: boolean;
+  onAutoAdded?: () => void;
   say: Say;
 }) {
+  const row = useRef<HTMLLIElement>(null);
   const initial = (): DayDraft => ({ stop: saved?.pickup_point_id ?? defaultStop, pickup: saved?.arrival_time ?? '', dropoff: saved?.departure_time ?? '' });
   const [draft, setDraft] = useState<DayDraft>(initial);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(() => autoAdd && !saved);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!autoAdd) return;
+    row.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    onAutoAdded?.();
+  }, [autoAdd, onAutoAdded]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (patch: Partial<DayDraft>) => setDraft((current) => ({ ...current, ...patch }));
@@ -376,7 +403,8 @@ function DayRow({
 
   return (
     <li
-      className={`rounded-2xl border p-3 transition-colors ${
+      ref={row}
+      className={`scroll-mt-24 rounded-2xl border p-3 transition-colors ${
         isToday ? 'border-[var(--st-gold)]/40 bg-[var(--st-gold-soft)]' : editing && !holiday ? 'border-[var(--st-line-strong)] bg-white/[0.025]' : 'border-dashed border-[var(--st-line)]'
       }`}
     >
@@ -427,9 +455,9 @@ function DayRow({
             )
           ) : (
             canPickup && (
-              <PrimaryButton onClick={() => setAdding(true)} className="!min-h-10 !w-auto shrink-0 !rounded-xl !px-4 !text-sm">
+              <GhostButton onClick={() => setAdding(true)} aria-label={`Add a ride on ${label}`} className="!min-h-10 shrink-0 !rounded-xl !border-yellow-300/35 !px-3.5 text-sm !text-[var(--st-gold-text)]">
                 Add ride
-              </PrimaryButton>
+              </GhostButton>
             )
           )}
         </div>
@@ -721,7 +749,11 @@ function ClassDays({ initial, onSave }: { initial: string[]; onSave: (days: stri
 
   return (
     <section aria-labelledby="class-days-title" className="st-card st-rise-2 p-5 sm:p-6">
-      <CardHead id="class-days-title" title="Class days" hint="Helps us plan vans around your timetable." />
+      <CardHead
+        id="class-days-title"
+        title="Class days"
+        hint={days.length ? 'Helps us plan vans around your timetable.' : 'Tap the days you have classes. It helps us plan vans around your timetable.'}
+      />
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         {DAYS.map((day) => {
           const on = days.includes(day);
@@ -731,8 +763,9 @@ function ClassDays({ initial, onSave }: { initial: string[]; onSave: (days: stri
               type="button"
               aria-pressed={on}
               onClick={() => setDays((list) => (on ? list.filter((item) => item !== day) : [...list, day]))}
-              className={`st-press min-h-12 rounded-xl border text-sm font-semibold ${on ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'}`}
+              className={`st-press flex min-h-12 items-center justify-center gap-1.5 rounded-xl border text-sm font-semibold ${on ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'}`}
             >
+              {on && <Icon name="check" size={15} />}
               {day.slice(0, 3)}
             </button>
           );
