@@ -158,9 +158,10 @@ export default function StartScreen({
               type="button"
               aria-expanded={showStops}
               onClick={() => setShowStops((open) => !open)}
-              className="d-press mt-2 min-h-11 text-base font-bold text-[var(--d-gold-text)] underline-offset-4 hover:underline"
+              className="d-press mt-3 inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[var(--d-gold-text)]/35 px-4 text-base font-bold text-[var(--d-gold-text)]"
             >
-              {showStops ? 'Hide stops' : 'See the stops'}
+              <Icon name="pin" size={18} />
+              {showStops ? 'Hide stops' : `See the ${stops.length} stop${stops.length === 1 ? '' : 's'}`}
             </button>
           )}
         </div>

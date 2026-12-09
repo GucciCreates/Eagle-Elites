@@ -8,11 +8,12 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import dynamic from 'next/dynamic';
-import type { ApplicationRow } from '@/components/admin/applications-tab';
 import SectionLoading from '@/components/section-loading';
-import { notifyWhatsApp, type NotifyResponse } from '@/lib/whatsapp/client';
-import { useToaster, type ToastTone } from '@/components/ui/toast';
+import { notifyWhatsApp } from '@/lib/whatsapp/client';
+import { useToaster } from '@/components/ui/toast';
 import { normalizePkPhone } from '@/lib/phone';
+import { formatPkr } from '@/lib/money';
+import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import {
   SLOT_HISTORY_DAYS,
   fetchAdminStudents,
@@ -22,6 +23,27 @@ import {
   fetchHelpMessages,
   shiftIsoDate,
 } from '@/lib/admin/queries';
+import type {
+  Student,
+  Route,
+  Coaster,
+  Driver,
+  HelpMessage,
+  ActivityEntry,
+  Holiday,
+  Notification,
+  DepartureSelection,
+  AttendanceRecord,
+  Application,
+  DepartureGroup,
+  DepartureSlot,
+  SlotDraft,
+  DailyGroup,
+  AssignmentGroup,
+  DailyAssignment,
+  WeeklyPlanRow,
+  FeePayment,
+} from '@/components/admin/dashboard-types';
 
 // Tabs that live in their own files download only when an admin opens them.
 const PaymentSettingsTab = dynamic(() => import('@/components/admin/payment-settings-tab'), { loading: () => <SectionLoading /> });
@@ -50,6 +72,11 @@ const StopsTab = dynamic(() => import('@/components/admin/safety-tabs').then((mo
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
 const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading /> });
+const PricingTab = dynamic(() => import('@/components/admin/pricing-tab'), { loading: () => <SectionLoading /> });
+const VehiclesTab = dynamic(() => import('@/components/admin/vehicles-tab'), { loading: () => <SectionLoading /> });
+const HolidaysTab = dynamic(() => import('@/components/admin/holidays-tab'), { loading: () => <SectionLoading /> });
+const MessagesTab = dynamic(() => import('@/components/admin/messages-tab'), { loading: () => <SectionLoading /> });
+const AnnouncementsTab = dynamic(() => import('@/components/admin/announcements-tab'), { loading: () => <SectionLoading /> });
 
 type StaffRole = 'owner' | 'operations' | 'accounts';
 /** Tabs each staff role does not see. The database enforces the same split. */
@@ -58,104 +85,6 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
   operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit'],
   accounts: ['staff'],
 };
-
-function whatsAppTone(result: NotifyResponse): ToastTone {
-  if (!result.ok) return 'error';
-  if (result.configured === false || (result.failed ?? 0) > 0) return 'warn';
-  return 'ok';
-}
-
-function describeWhatsApp(result: NotifyResponse) {
-  if (!result.ok) return `WhatsApp: ${result.error ?? 'failed'}`;
-  if (result.configured === false)
-    return 'WhatsApp is not configured; nothing sent.';
-  return `WhatsApp: ${result.sent ?? 0} sent, ${result.failed ?? 0} failed, ${result.skipped ?? 0} skipped.`;
-}
-
-type Student = {
-  id: string;
-  full_name: string;
-  email: string;
-  status?: string;
-  fee_status: string;
-  institution: string | null;
-  route_id: string | null;
-  departure_group_id?: string | null;
-  cnic_last4?: string | null;
-  user_type?: string | null;
-  department?: string | null;
-  pickup_area?: string | null;
-  payment_proof_url?: string | null;
-  phone?: string | null;
-  fee_due_date?: string | null;
-  coaster_number?: string;
-  driver_name?: string;
-  driver_contact?: string;
-  routes?: { name: string };
-};
-
-type Route = { id: string; name: string; price: number };
-type Coaster = { id: string; coaster_number: string; vehicle_type?: string; seat_capacity?: number; maintenance_status?: string; default_route_id?: string | null };
-type Driver = { id: string; email: string; full_name: string; phone: string | null; cnic?: string | null; usual_vehicle_id?: string | null; active: boolean };
-type HelpMessage = {
-  id: string;
-  message: string;
-  status: string;
-  reply: string | null;
-  created_at: string;
-  is_urgent?: boolean;
-  admin_read_at?: string | null;
-  profiles?: { full_name: string; email: string };
-};
-type ActivityEntry = { id: string; action: string; details: Record<string, unknown>; created_at: string };
-type Holiday = { id: string; date: string; reason: string };
-type Notification = {
-  id: string;
-  title: string;
-  message: string;
-  created_at: string;
-  target_type?: string;
-  target_value?: string | null;
-};
-type DepartureSelection = { student_id: string; slot_id: string; selection_date: string };
-type AttendanceRecord = { student_id: string; assignment_date: string; driver_id?: string | null; driver_name?: string | null; attendance_status: 'present' | 'absent' | null; attendance_marked_at?: string | null };
-type Application = ApplicationRow;
-type DepartureGroup = {
-  id: string;
-  university: string;
-  department: string;
-  description: string;
-  active: boolean;
-};
-type DepartureSlot = {
-  id: string;
-  group_id: string;
-  slot_date: string;
-  slot_number: number;
-  pickup_time: string;
-  departure_time: string;
-  notes: string;
-  status: string;
-};
-type SlotDraft = {
-  slot_number: number;
-  pickup_time: string;
-  departure_time: string;
-  notes: string;
-  status: string;
-};
-type DailyGroup = {
-  route_id: string;
-  route_name: string;
-  students: Student[];
-};
-type AssignmentGroup = {
-  coaster_id?: string;
-  driver_id?: string;
-};
-type DailyAssignment = { id: string; student_id: string; assignment_date: string; route_id?: string | null; coaster_id: string | null; driver_id: string | null; seat_confirmed: boolean; profiles?: { full_name: string; route_id: string | null } | null; coasters?: { coaster_number: string; seat_capacity: number } | null };
-type WeeklyPlanRow = { student_id: string; week_start: string; day_of_week: string; profiles?: { full_name: string; route_id: string | null; routes?: { name: string } | null } | null; pickup_points?: { name: string } | null };
-type FeePayment = { student_id: string; fee_month: string; amount: number; recorded_at: string };
 
 /** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
 const ADMIN_NAV_GROUPS = [
@@ -189,7 +118,6 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   const attendanceTabOpen = activeTab === 'attendance';
   const [activeNavGroup, setActiveNavGroup] = useState('today');
-  const [messageFilter, setMessageFilter] = useState<'open' | 'resolved' | 'all' | 'unread'>('open');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
     return window.localStorage.getItem('eagle-admin-theme') === 'light' ? 'light' : 'dark';
@@ -230,39 +158,14 @@ export default function AdminDashboard() {
   const [todayAssignments, setTodayAssignments] = useState<DailyAssignment[]>([]);
   const [feePayments, setFeePayments] = useState<FeePayment[]>([]);
   const [feeSearch, setFeeSearch] = useState('');
-  const [newVehicleDetails, setNewVehicleDetails] = useState({ type: 'van', capacity: '28', routeId: '' });
-
-  const [editingPrice, setEditingPrice] = useState<Record<string, string>>({});
-  const [savingPrice, setSavingPrice] = useState<string | null>(null);
-  const [priceSuccess, setPriceSuccess] = useState<string | null>(null);
 
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [savingStudent, setSavingStudent] = useState(false);
 
-  const [replyText, setReplyText] = useState<Record<string, string>>({});
-  const [sendingReply, setSendingReply] = useState<string | null>(null);
-
-  const [announcementTitle, setAnnouncementTitle] = useState('');
-  const [announcementMessage, setAnnouncementMessage] = useState('');
-  const [sendingAnnouncement, setSendingAnnouncement] = useState(false);
-  const [announcementSuccess, setAnnouncementSuccess] = useState(false);
-  const [announcementWhatsApp, setAnnouncementWhatsApp] = useState(false);
-  const [announcementTargetType, setAnnouncementTargetType] = useState('all');
-  const [announcementTargetValue, setAnnouncementTargetValue] = useState('');
-  const [holidayWhatsApp, setHolidayWhatsApp] = useState(true);
   const say = useToaster();
-  const sayWhatsApp = (result: NotifyResponse) => say(whatsAppTone(result), describeWhatsApp(result));
-  const [resendingId, setResendingId] = useState<string | null>(null);
+  const sayWhatsApp = sayWhatsAppWith(say);
 
-  const [holidayDate, setHolidayDate] = useState('');
-  const [holidayReason, setHolidayReason] = useState('');
-  const [addingHoliday, setAddingHoliday] = useState(false);
-
-  const [newVehicle, setNewVehicle] = useState('');
   const [feeReportMonth, setFeeReportMonth] = useState(() => typeof window === 'undefined' ? '' : getPakistanDate().slice(0, 7));
-  const [addingVehicle, setAddingVehicle] = useState(false);
-  const [newRouteName, setNewRouteName] = useState('');
-  const [newRoutePrice, setNewRoutePrice] = useState('');
   const [departureGroups, setDepartureGroups] = useState<DepartureGroup[]>([]);
   const [departureSlots, setDepartureSlots] = useState<DepartureSlot[]>([]);
   // Earliest slot date loaded so far; older dates are fetched when an admin picks them.
@@ -851,162 +754,6 @@ export default function AdminDashboard() {
     );
   };
 
-  const handleSendReply = async (messageId: string) => {
-    if (!replyText[messageId]?.trim()) return;
-    setSendingReply(messageId);
-
-    const { error } = await supabase
-      .from('help_messages')
-      .update({
-        reply: replyText[messageId],
-        replied_at: new Date().toISOString(),
-        status: 'resolved',
-      })
-      .eq('id', messageId);
-    if (error) { setSendingReply(null); say('error', `Could not send reply: ${error.message}`); return; }
-
-    setHelpMessages((prev) =>
-      prev.map((message) =>
-        message.id === messageId
-          ? { ...message, reply: replyText[messageId], status: 'resolved' }
-          : message,
-      ),
-    );
-
-    setReplyText((prev) => ({ ...prev, [messageId]: '' }));
-    void logAdminActivity('Resolved help message', { message_id: messageId });
-    setSendingReply(null);
-  };
-
-  const updateHelpMessage = async (message: HelpMessage, changes: Partial<HelpMessage>) => {
-    const { error } = await supabase.from('help_messages').update(changes).eq('id', message.id);
-    if (error) { say('error', `Could not update message: ${error.message}`); return; }
-    setHelpMessages((current) => current.map((row) => row.id === message.id ? { ...row, ...changes } : row));
-    if ('is_urgent' in changes) void logAdminActivity(changes.is_urgent ? 'Marked help message urgent' : 'Cleared help message urgency', { message_id: message.id });
-    if ('admin_read_at' in changes) void logAdminActivity(changes.admin_read_at ? 'Read help message' : 'Marked help message unread', { message_id: message.id });
-  };
-
-  const handleSendAnnouncement = async () => {
-    if (!announcementTitle.trim() || !announcementMessage.trim()) return;
-    setSendingAnnouncement(true);
-
-    const { data, error } = await supabase
-      .from('notifications')
-      .insert({
-        title: announcementTitle,
-        message: announcementMessage,
-        type: 'general',
-        target_type: announcementTargetType,
-        target_value: ['university', 'departure_group'].includes(announcementTargetType) ? announcementTargetValue : null,
-      })
-      .select()
-      .single();
-
-    if (error || !data) {
-      say('error', `Announcement failed: ${error?.message ?? 'Could not save the announcement.'}`);
-      setSendingAnnouncement(false);
-      return;
-    }
-    void logAdminActivity('Posted announcement', { title: announcementTitle, audience: announcementTargetType });
-    setNotifications((prev) => [data as Notification, ...prev]);
-    setNotificationTotal((total) => total + 1);
-
-    if (data && announcementWhatsApp) {
-      const result = await notifyWhatsApp({
-        event: 'announcement',
-        title: announcementTitle,
-        message: announcementMessage,
-        targetType: announcementTargetType,
-        targetValue: announcementTargetValue || null,
-      });
-      sayWhatsApp(result);
-    }
-
-    setAnnouncementTitle('');
-    setAnnouncementMessage('');
-    setAnnouncementSuccess(true);
-    setTimeout(() => setAnnouncementSuccess(false), 3000);
-    setSendingAnnouncement(false);
-  };
-
-  const handleResendAnnouncement = async (item: Notification) => {
-    if (
-      !window.confirm(
-        'Send this announcement to its saved audience on WhatsApp?',
-      )
-    )
-      return;
-    setResendingId(item.id);
-    const result = await notifyWhatsApp({
-      event: 'announcement',
-      title: item.title,
-      message: item.message,
-      targetType: item.target_type ?? 'all',
-      targetValue: item.target_value ?? null,
-    });
-    sayWhatsApp(result);
-    setResendingId(null);
-  };
-
-  const handleAddHoliday = async () => {
-    if (!holidayDate || !holidayReason) return;
-    setAddingHoliday(true);
-
-    const { data } = await supabase
-      .from('holidays')
-      .insert({ date: holidayDate, reason: holidayReason })
-      .select()
-      .single();
-
-    if (data) {
-      setHolidays((prev) =>
-        [...prev, data as Holiday].sort((a, b) => a.date.localeCompare(b.date)),
-      );
-      if (holidayWhatsApp) {
-        void notifyWhatsApp({
-          event: 'holiday',
-          date: holidayDate,
-          reason: holidayReason,
-        }).then((result) => sayWhatsApp(result));
-      }
-    }
-
-    setHolidayDate('');
-    setHolidayReason('');
-    setAddingHoliday(false);
-  };
-
-  const handleDeleteHoliday = async (id: string) => {
-    await supabase.from('holidays').delete().eq('id', id);
-    setHolidays((prev) => prev.filter((holiday) => holiday.id !== id));
-  };
-
-  const handleAddVehicle = async () => {
-    if (!newVehicle.trim()) return;
-    setAddingVehicle(true);
-
-    const { data } = await supabase
-      .from('coasters')
-      .insert({
-        coaster_number: newVehicle.trim(),
-        vehicle_type: newVehicleDetails.type,
-        seat_capacity: Number(newVehicleDetails.capacity) || 28,
-        default_route_id: newVehicleDetails.routeId || null,
-      })
-      .select()
-      .single();
-
-    if (data) setCoasters((prev) => [...prev, data as Coaster]);
-
-    setNewVehicle('');
-    setAddingVehicle(false);
-  };
-
-  const handleUpdateVehicle = async (vehicle: Coaster, changes: Partial<Coaster>) => {
-    const { error } = await supabase.from('coasters').update(changes).eq('id', vehicle.id);
-    if (!error) setCoasters((current) => current.map((item) => item.id === vehicle.id ? { ...item, ...changes } : item));
-  };
-
   const handleSeatReminder = async () => {
     const unconfirmedIds = todayAssignments.filter((item) => !item.seat_confirmed).map((item) => item.student_id);
     if (!unconfirmedIds.length) return;
@@ -1040,52 +787,6 @@ export default function AdminDashboard() {
     URL.revokeObjectURL(url);
   };
 
-  const handleUpdatePrice = async (routeId: string) => {
-    const rawValue = editingPrice[routeId];
-    const newPrice = Number(rawValue);
-
-    if (!rawValue || !Number.isFinite(newPrice) || newPrice <= 0) {
-      return;
-    }
-
-    setSavingPrice(routeId);
-
-    const { error } = await supabase
-      .from('routes')
-      .update({ price: newPrice })
-      .eq('id', routeId);
-
-    if (!error) {
-      setRoutes((prev) =>
-        prev.map((route) =>
-          route.id === routeId ? { ...route, price: newPrice } : route,
-        ),
-      );
-      setPriceSuccess(routeId);
-      setTimeout(() => setPriceSuccess(null), 3000);
-    }
-
-    setSavingPrice(null);
-  };
-
-  const handleAddRoute = async () => {
-    if (!newRouteName.trim() || !newRoutePrice.trim()) return;
-
-    const parsedPrice = Number(newRoutePrice);
-    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) return;
-
-    const { data } = await supabase
-      .from('routes')
-      .insert({ name: newRouteName.trim(), price: parsedPrice })
-      .select()
-      .single();
-
-    if (data) setRoutes((prev) => [...prev, data as Route]);
-
-    setNewRouteName('');
-    setNewRoutePrice('');
-  };
-
   const unpaidCount = students.filter(
     (student) => student.fee_status !== 'paid',
   ).length;
@@ -1093,7 +794,6 @@ export default function AdminDashboard() {
     (message) => message.status === 'open',
   ).length;
   const unreadMessages = helpMessages.filter((message) => !message.admin_read_at).length;
-  const urgentMessages = helpMessages.filter((message) => message.is_urgent && message.status !== 'resolved').length;
   const today = assignDate || '';
   const activeStudentCount = students.filter((student) => student.status === 'active').length;
   const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
@@ -1273,8 +973,8 @@ export default function AdminDashboard() {
 
         <div className="min-w-0">
         <div className="-mx-4 mb-5 px-4 lg:hidden">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">{ADMIN_NAV_GROUPS.find((group) => group.key === activeNavGroup)?.label}</p>
-          <nav aria-label={`${activeNavGroup} sections`} className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+          {/* The bottom bar already names the section; just its pages here. */}
+          <nav aria-label={`${activeNavGroup} sections`} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             {tabsOf(activeNavGroup).map((tab) => (
               <button key={tab.key} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => changeTab(tab.key)} className={`flex min-h-10 shrink-0 items-center rounded-xl border px-3 text-xs font-medium transition ${activeTab === tab.key ? 'border-yellow-400/40 bg-yellow-400/[0.12] text-yellow-100' : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'}`}>
                 <Icon name={tab.icon} size={15} className="mr-1.5" />{tab.title}
@@ -1285,7 +985,6 @@ export default function AdminDashboard() {
         </div>
 
         {isTabPending && <SectionLoading />}
-
 
         <div key={activeTab} className="ee-enter">
         {activeTab === 'times' && <TimeOptionsTab groups={departureGroups} />}
@@ -2293,7 +1992,7 @@ export default function AdminDashboard() {
               return <>
                 <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
                   <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Monthly collection</p><h2 className="mt-1 text-xl font-semibold text-white">Fee collection dashboard</h2><p className="mt-1 text-sm text-zinc-400">Expected fees are calculated from active route assignments.</p></div><label className="text-xs text-zinc-400">Month<input type="month" value={feeReportMonth} onChange={(event) => setFeeReportMonth(event.target.value)} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label></div>
-                  <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Expected</p><p className="mt-1 text-2xl font-bold text-white">PKR {expected.toLocaleString()}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Collected this month</p><p className="mt-1 text-2xl font-bold text-emerald-300">PKR {collected.toLocaleString()}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Unpaid</p><p className="mt-1 text-2xl font-bold text-amber-200">{unpaid.length} students</p></div></div>
+                  <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Expected</p><p className="mt-1 text-2xl font-bold text-white">{formatPkr(expected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Collected this month</p><p className={`mt-1 text-2xl font-bold ${collected ? 'text-emerald-300' : 'text-white'}`}>{formatPkr(collected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Unpaid</p><p className="mt-1 text-2xl font-bold text-amber-200">{unpaid.length} students</p></div></div>
                   <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={downloadMonthlyInvoice} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950">Export monthly invoice CSV</button><button type="button" onClick={() => void handleFeeReminders(unpaid.map((student) => student.id))} disabled={!unpaid.length} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-200 disabled:opacity-40">WhatsApp unpaid students</button></div>
                   {feeReportMonth !== getPakistanDate().slice(0, 7) && <p className="mt-3 text-xs text-zinc-500">Historical months are read-only. Payment updates are recorded in the current month.</p>}
                 </section>
@@ -2307,103 +2006,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {activeTab === 'messages' && (
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-            <div className="mb-5 flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-semibold text-white">
-                  Help Messages
-                </h2>
-                <p className="text-sm text-zinc-400">
-                  {openMessages} open · {unreadMessages} unread · {urgentMessages} urgent
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(['open', 'unread', 'resolved', 'all'] as const).map((filter) => <button key={filter} type="button" onClick={() => setMessageFilter(filter)} className={`rounded-lg px-3 py-2 text-xs font-semibold capitalize ${messageFilter === filter ? 'bg-yellow-400 text-zinc-950' : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800'}`}>{filter}</button>)}
-              </div>
-            </div>
-
-            {helpMessages.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-8 text-center text-zinc-400">
-                <IconTile name="chat" className="mx-auto" />
-                <p className="mt-3 text-lg text-white">No messages yet</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {helpMessages.filter((message) => messageFilter === 'all' || (messageFilter === 'open' && message.status !== 'resolved') || (messageFilter === 'resolved' && message.status === 'resolved') || (messageFilter === 'unread' && !message.admin_read_at)).map((message) => (
-                  <div
-                    key={message.id}
-                    className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"
-                  >
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-white">
-                          {message.profiles?.full_name || 'Student'}
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                          {message.profiles?.email || 'Unknown email'}
-                        </p>
-                      </div>
-                      <span
-                        className={`rounded-full px-2 py-1 text-[10px] font-medium ${
-                          message.status === 'resolved'
-                            ? 'bg-emerald-500/15 text-emerald-300'
-                            : 'bg-yellow-500/15 text-yellow-300'
-                        }`}
-                      >
-                        {message.status}
-                      </span>
-                    </div>
-
-                    <div className="mb-3 flex flex-wrap gap-2">
-                      <button type="button" onClick={() => void updateHelpMessage(message, { is_urgent: !message.is_urgent })} className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${message.is_urgent ? 'border-red-500/40 bg-red-500/10 text-red-200' : 'border-zinc-700 text-zinc-300'}`}>{message.is_urgent ? 'Urgent' : 'Mark urgent'}</button>
-                      <button type="button" onClick={() => void updateHelpMessage(message, { admin_read_at: message.admin_read_at ? null : new Date().toISOString() })} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300">{message.admin_read_at ? 'Mark unread' : 'Mark read'}</button>
-                      <button type="button" onClick={() => void updateHelpMessage(message, { status: message.status === 'resolved' ? 'open' : 'resolved' })} className="rounded-lg border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300">{message.status === 'resolved' ? 'Reopen' : 'Resolve'}</button>
-                    </div>
-
-                    <p className="mb-3 rounded-xl bg-zinc-900 px-3 py-3 text-sm text-zinc-200">
-                      {message.message}
-                    </p>
-
-                    {message.reply && (
-                      <div className="mb-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-3 text-sm text-zinc-300">
-                        <p className="mb-1 text-xs uppercase tracking-[0.2em] text-zinc-500">
-                          Your reply
-                        </p>
-                        {message.reply}
-                      </div>
-                    )}
-
-                    {message.status !== 'resolved' && (
-                      <div className="flex gap-2">
-                        <input aria-label="Reply"
-                          value={replyText[message.id] ?? ''}
-                          onChange={(event) =>
-                            setReplyText((prev) => ({
-                              ...prev,
-                              [message.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="Type your reply..."
-                          className="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleSendReply(message.id)}
-                          disabled={sendingReply === message.id}
-                          className="rounded-xl bg-[#e8bb40] px-4 py-2.5 text-sm font-bold text-black transition hover:bg-[#f1cf6c] disabled:opacity-60"
-                        >
-                          {sendingReply === message.id ? '...' : 'Reply'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {helpMessages.filter((message) => messageFilter === 'all' || (messageFilter === 'open' && message.status !== 'resolved') || (messageFilter === 'resolved' && message.status === 'resolved') || (messageFilter === 'unread' && !message.admin_read_at)).length === 0 && <p className="rounded-xl border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-400">No messages in this view.</p>}
-          </div>
-        )}
+        {activeTab === 'messages' && <MessagesTab helpMessages={helpMessages} setHelpMessages={setHelpMessages} openMessages={openMessages} unreadMessages={unreadMessages} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'activity' && (
           <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
@@ -2412,399 +2015,13 @@ export default function AdminDashboard() {
           </section>
         )}
 
-        {activeTab === 'announcements' && (
-          <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                Send Announcement
-              </h2>
+        {activeTab === 'announcements' && <AnnouncementsTab notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
 
-              <div className="space-y-4">
-                <input aria-label="Announcement title"
-                  value={announcementTitle}
-                  onChange={(event) => setAnnouncementTitle(event.target.value)}
-                  placeholder="Announcement title"
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
+        {activeTab === 'holidays' && <HolidaysTab holidays={holidays} setHolidays={setHolidays} />}
 
-                <textarea aria-label="Announcement message"
-                  value={announcementMessage}
-                  onChange={(event) =>
-                    setAnnouncementMessage(event.target.value)
-                  }
-                  rows={5}
-                  placeholder="Write your announcement..."
-                  className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
+        {activeTab === 'vehicles' && <VehiclesTab routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} />}
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="sr-only" htmlFor="announcement-audience">Announcement audience</label>
-                  <select id="announcement-audience" value={announcementTargetType} onChange={(event) => { setAnnouncementTargetType(event.target.value); setAnnouncementTargetValue(''); }} className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm text-white outline-none focus:border-yellow-400">
-                    <option value="all">All students</option><option value="university">One university</option><option value="departure_group">One departure group</option><option value="unpaid">Unpaid students</option><option value="faculty">Faculty</option>
-                  </select>
-                  {announcementTargetType === 'university' ? <select aria-label="Choose university" value={announcementTargetValue} onChange={(event) => setAnnouncementTargetValue(event.target.value)} className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm text-white outline-none focus:border-yellow-400"><option value="">Choose university</option>{universities.map((university) => <option key={university} value={university}>{university}</option>)}</select> : announcementTargetType === 'departure_group' ? <select aria-label="Choose departure group" value={announcementTargetValue} onChange={(event) => setAnnouncementTargetValue(event.target.value)} className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-sm text-white outline-none focus:border-yellow-400"><option value="">Choose departure group</option>{departureGroups.map((group) => <option key={group.id} value={group.id}>{group.university} · {group.department}</option>)}</select> : <p className="self-center text-xs text-zinc-500">Audience: {announcementTargetType === 'all' ? 'every student' : announcementTargetType === 'unpaid' ? 'students with unpaid fees' : announcementTargetType}</p>}
-                </div>
-
-                <label className="flex items-center gap-2 text-sm text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={announcementWhatsApp}
-                    onChange={(event) =>
-                      setAnnouncementWhatsApp(event.target.checked)
-                    }
-                    className="h-4 w-4 accent-yellow-400"
-                  />
-                  Also send on WhatsApp to opted-in students
-                </label>
-
-                {announcementSuccess && (
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-                  Announcement sent to the selected audience.
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleSendAnnouncement}
-                  disabled={sendingAnnouncement || !announcementTitle.trim() || !announcementMessage.trim() || (['university', 'departure_group'].includes(announcementTargetType) && !announcementTargetValue)}
-                  className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {sendingAnnouncement
-                    ? 'Sending...'
-                    : `Send to ${announcementTargetType === 'all' ? 'All Students' : announcementTargetType === 'unpaid' ? 'Unpaid Students' : announcementTargetType === 'faculty' ? 'Faculty' : 'Selected Group'} →`}
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                Previous Announcements
-              </h2>
-              {notificationTotal > notifications.length && (
-                <p className="-mt-2 mb-4 text-xs text-zinc-500">Showing the latest {notifications.length} of {notificationTotal}.</p>
-              )}
-
-              <div className="space-y-3">
-                {notifications.length === 0 ? (
-                  <p className="text-zinc-400">No announcements yet</p>
-                ) : (
-                  notifications.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3"
-                    >
-                      <p className="font-medium text-white">{item.title}</p>
-                      <p className="mt-1 text-sm text-zinc-300">
-                        {item.message}
-                      </p>
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-                          {new Date(item.created_at).toLocaleDateString(
-                            'en-PK',
-                            {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                            },
-                          )}
-                        </p>
-                        <button
-                          type="button"
-                          disabled={resendingId === item.id}
-                          onClick={() => handleResendAnnouncement(item)}
-                          className="rounded-lg border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:opacity-50"
-                        >
-                          {resendingId === item.id
-                            ? 'Sending…'
-                            : 'Send on WhatsApp'}
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'holidays' && (
-          <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                Add No-Service Day
-              </h2>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="mb-1 block text-sm text-zinc-300">
-                    Date
-                  </label>
-                  <input aria-label="Date"
-                    type="date"
-                    value={holidayDate}
-                    onChange={(event) => setHolidayDate(event.target.value)}
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-sm text-zinc-300">
-                    Reason
-                  </label>
-                  <input aria-label="Reason"
-                    value={holidayReason}
-                    onChange={(event) => setHolidayReason(event.target.value)}
-                    placeholder="e.g. Eid Holiday"
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
-                  />
-                </div>
-
-                <label className="flex items-center gap-2 text-sm text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={holidayWhatsApp}
-                    onChange={(event) =>
-                      setHolidayWhatsApp(event.target.checked)
-                    }
-                    className="h-4 w-4 accent-yellow-400"
-                  />
-                  Notify opted-in students on WhatsApp
-                </label>
-
-                <p className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2.5 text-xs text-zinc-400">
-                  Trips already planned for this day are cancelled automatically, except ones a driver has already marked.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={handleAddHoliday}
-                  className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950"
-                >
-                  {addingHoliday ? 'Adding...' : 'Add No-Service Day →'}
-                </button>
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                Scheduled No-Service Days
-              </h2>
-
-              {holidays.length === 0 ? (
-                <p className="text-zinc-400">No holidays added yet</p>
-              ) : (
-                <div className="space-y-3">
-                  {holidays.map((holiday) => (
-                    <div
-                      key={holiday.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 px-3 py-3"
-                    >
-                      <div>
-                        <p className="font-medium text-white">
-                          {holiday.reason}
-                        </p>
-                        <p className="text-xs text-zinc-400">
-                          {new Date(holiday.date).toLocaleDateString('en-PK', {
-                            weekday: 'long',
-                            year: 'numeric',
-                            month: 'long',
-                            day: 'numeric',
-                          })}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteHoliday(holiday.id)}
-                        className="rounded-lg border border-red-800 bg-red-950 px-3 py-1.5 text-xs text-red-300 transition hover:bg-red-900"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'vehicles' && (
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-            <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <input aria-label="Vehicle number"
-                value={newVehicle}
-                onChange={(event) => setNewVehicle(event.target.value)}
-                placeholder="Vehicle number e.g. C-01, V-05"
-                className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-              />
-              <select aria-label="Vehicle type" value={newVehicleDetails.type} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, type: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="coaster">Coaster</option><option value="hiace">Hiace</option><option value="van">Van</option><option value="bus">Bus</option><option value="other">Other</option></select>
-              <input aria-label="Seat capacity" type="number" min="1" value={newVehicleDetails.capacity} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, capacity: event.target.value }))} placeholder="Seat capacity" className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white" />
-              <select aria-label="Vehicle route" value={newVehicleDetails.routeId} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, routeId: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="">Usual route (optional)</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select>
-              <button
-                type="button"
-                onClick={handleAddVehicle}
-                className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950"
-              >
-                {addingVehicle ? 'Adding...' : 'Add'}
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                All Vehicles ({coasters.length})
-              </h2>
-
-              {coasters.length === 0 ? (
-                <p className="text-zinc-400">No vehicles added yet</p>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {coasters.map((coaster) => (
-                    <div
-                      key={coaster.id}
-                      className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-3 text-white"
-                    >
-                      <div className="flex items-center justify-between"><p className="flex items-center gap-2 font-semibold"><Icon name="bus" size={17} className="text-yellow-300" />{coaster.coaster_number}</p><span className={`rounded-full px-2 py-1 text-[10px] ${coaster.maintenance_status === 'active' || !coaster.maintenance_status ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-200'}`}>{coaster.maintenance_status ?? 'active'}</span></div>
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <select aria-label={`${coaster.coaster_number} vehicle type`} value={coaster.vehicle_type ?? 'van'} onChange={(event) => void handleUpdateVehicle(coaster, { vehicle_type: event.target.value })} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-200"><option value="coaster">Coaster</option><option value="hiace">Hiace</option><option value="van">Van</option><option value="bus">Bus</option><option value="other">Other</option></select>
-                        <input aria-label={`${coaster.coaster_number} seat capacity`} type="number" min="1" value={coaster.seat_capacity ?? 28} onChange={(event) => setCoasters((current) => current.map((item) => item.id === coaster.id ? { ...item, seat_capacity: Number(event.target.value) } : item))} onBlur={(event) => void handleUpdateVehicle(coaster, { seat_capacity: Number(event.target.value) || 1 })} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-200" />
-                        <select aria-label={`${coaster.coaster_number} usual route`} value={coaster.default_route_id ?? ''} onChange={(event) => void handleUpdateVehicle(coaster, { default_route_id: event.target.value || null })} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-200"><option value="">No usual route</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select>
-                        <select aria-label={`${coaster.coaster_number} maintenance status`} value={coaster.maintenance_status ?? 'active'} onChange={(event) => void handleUpdateVehicle(coaster, { maintenance_status: event.target.value })} className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs text-zinc-200"><option value="active">Available</option><option value="maintenance">In maintenance</option><option value="retired">Retired</option></select>
-                      </div>
-                      <p className="mt-2 text-xs text-zinc-500">{coaster.seat_capacity ?? 28} seats · usual route {routes.find((route) => route.id === coaster.default_route_id)?.name ?? 'not set'}</p>
-                      <p className="mt-1 text-xs text-zinc-400">Today&apos;s route: {routes.find((route) => route.id === todayAssignments.find((assignment) => assignment.coaster_id === coaster.id)?.route_id)?.name ?? 'not assigned'} · {todayAssignments.filter((assignment) => assignment.coaster_id === coaster.id).length} assigned</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'pricing' && (
-          <div className="space-y-6">
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-2 text-2xl font-semibold text-white">
-                Route Pricing
-              </h2>
-              <p className="mb-4 text-sm text-zinc-400">
-                Update prices here and they reflect instantly on the landing
-                page and student portal.
-              </p>
-
-              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-yellow-500/20 bg-yellow-500/10 p-3 text-sm text-yellow-100">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-xs font-bold text-amber-200">!</span>
-                <p>
-                  Price changes are live immediately. Students will see updated
-                  prices on the landing page right away.
-                </p>
-              </div>
-
-              {routes.length === 0 ? (
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-6 text-center">
-                  <IconTile name="route" className="mx-auto mb-2" />
-                  <p className="text-zinc-400">No routes found</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {routes.map((route) => (
-                    <div
-                      key={route.id}
-                      className="rounded-2xl border border-zinc-800 bg-zinc-950/80 p-4"
-                    >
-                      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div>
-                          <h3 className="text-lg font-semibold text-white">
-                            {route.name}
-                          </h3>
-                          <p className="text-sm text-zinc-400">
-                            Current price:{' '}
-                            <span className="font-medium text-yellow-300">
-                              PKR {route.price.toLocaleString()}
-                            </span>{' '}
-                            / month
-                          </p>
-                        </div>
-
-                        {priceSuccess === route.id && (
-                          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-xs font-medium text-emerald-300">
-                            Updated.
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-                        <div className="relative flex-1">
-                          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-zinc-400">
-                            PKR
-                          </span>
-                          <input aria-label="Enter new price"
-                            type="number"
-                            min="0"
-                            value={editingPrice[route.id] ?? route.price}
-                            onChange={(event) =>
-                              setEditingPrice((prev) => ({
-                                ...prev,
-                                [route.id]: event.target.value,
-                              }))
-                            }
-                            className="w-full rounded-xl border border-zinc-700 bg-zinc-800 pl-12 pr-4 py-2.5 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                            placeholder="Enter new price"
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleUpdatePrice(route.id)}
-                          disabled={savingPrice === route.id}
-                          className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-105 disabled:opacity-40"
-                        >
-                          {savingPrice === route.id ? '...' : 'Update →'}
-                        </button>
-                      </div>
-
-                      <p className="mt-3 text-xs text-zinc-500">
-                        AC price auto-calculated as PKR{' '}
-                        {(
-                          Number(editingPrice[route.id] ?? route.price) + 500
-                        ).toLocaleString()}{' '}
-                        (base + PKR 500)
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                Add New Route
-              </h2>
-
-              <div className="grid gap-3 md:grid-cols-[1fr_200px_auto]">
-                <input aria-label="Route name"
-                  value={newRouteName}
-                  onChange={(event) => setNewRouteName(event.target.value)}
-                  placeholder="Route name"
-                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
-                <input aria-label="Price"
-                  type="number"
-                  value={newRoutePrice}
-                  onChange={(event) => setNewRoutePrice(event.target.value)}
-                  placeholder="Price"
-                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddRoute}
-                  className="rounded-xl bg-zinc-700 px-4 py-3 text-sm font-bold text-white transition hover:bg-zinc-600"
-                >
-                  Add
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {activeTab === 'pricing' && <PricingTab routes={routes} setRoutes={setRoutes} />}
         </div>
         </div>
       </main>

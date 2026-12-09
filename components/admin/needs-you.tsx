@@ -117,8 +117,7 @@ export default function NeedsYou({
     <section className={card} aria-labelledby="needs-you-title">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today</p>
-          <h2 id="needs-you-title" className="mt-1 text-xl font-semibold text-white">
+          <h2 id="needs-you-title" className="text-xl font-semibold text-white">
             Needs you
           </h2>
         </div>
