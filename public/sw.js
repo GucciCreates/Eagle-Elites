@@ -15,8 +15,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
-      icon: '/apple-icon',
-      badge: '/apple-icon',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
       tag: data.tag,
       renotify: Boolean(data.tag),
       vibrate: [120, 60, 120],
