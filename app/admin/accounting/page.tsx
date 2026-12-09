@@ -672,7 +672,7 @@ export default function AccountingDashboard() {
                   <label className="block text-xs text-zinc-400 uppercase tracking-widest">
                     Category
                   </label>
-                  <select
+                  <select aria-label="Category"
                     value={expenseForm.category}
                     onChange={(e) =>
                       setExpenseForm((prev) => ({
@@ -694,7 +694,7 @@ export default function AccountingDashboard() {
                   <label className="block text-xs text-zinc-400 uppercase tracking-widest">
                     Amount (PKR)
                   </label>
-                  <input
+                  <input aria-label="Amount (PKR)"
                     type="number"
                     value={expenseForm.amount}
                     onChange={(e) =>
@@ -712,7 +712,7 @@ export default function AccountingDashboard() {
                   <label className="block text-xs text-zinc-400 uppercase tracking-widest">
                     Route (optional)
                   </label>
-                  <select
+                  <select aria-label="Route (optional)"
                     value={expenseForm.route_id}
                     onChange={(e) =>
                       setExpenseForm((prev) => ({
@@ -737,7 +737,7 @@ export default function AccountingDashboard() {
                   <label className="block text-xs text-zinc-400 uppercase tracking-widest">
                     Date
                   </label>
-                  <input
+                  <input aria-label="Date"
                     type="date"
                     value={expenseForm.expense_date}
                     onChange={(e) =>
@@ -755,7 +755,7 @@ export default function AccountingDashboard() {
                 <label className="block text-xs text-zinc-400 uppercase tracking-widest">
                   Month
                 </label>
-                <select
+                <select aria-label="Month"
                   value={expenseForm.month}
                   onChange={(e) =>
                     setExpenseForm((prev) => ({
@@ -773,7 +773,7 @@ export default function AccountingDashboard() {
                 </select>
               </div>
 
-              <input
+              <input aria-label="Description (optional)"
                 type="text"
                 value={expenseForm.description}
                 onChange={(e) =>

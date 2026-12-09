@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
+import { useDialog } from '@/lib/ui/use-dialog';
 
 /** A notice shown at the top of the driver app, with an optional Undo. */
 export type DriverToast = ToastMessage;
@@ -26,21 +27,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      previous?.focus?.();
-    };
-  }, [onClose]);
+  useDialog(true, panel, onClose);
 
   return (
     <div className="d-fade fixed inset-0 z-50 flex flex-col justify-end bg-black/60">

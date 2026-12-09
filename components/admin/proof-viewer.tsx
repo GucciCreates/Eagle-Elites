@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useDialog } from '@/lib/ui/use-dialog';
 import { createClient } from '@/lib/supabase/client';
 import {
   getProofSignedUrl,
@@ -31,14 +32,8 @@ export default function ProofViewer({ value, label = 'Payment proof' }: Props) {
     };
   }, [supabase, value]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialog(open, dialog, () => setOpen(false));
 
   if (state === 'loading') {
     return (
@@ -100,10 +95,12 @@ export default function ProofViewer({ value, label = 'Payment proof' }: Props) {
 
       {open && (
         <div
+          ref={dialog}
           role="dialog"
           aria-modal="true"
           aria-label={label}
-          className="fixed inset-0 z-[100] flex flex-col bg-black/90"
+          tabIndex={-1}
+          className="fixed inset-0 z-[100] flex flex-col bg-black/90 outline-none"
           onClick={() => setOpen(false)}
         >
           <div

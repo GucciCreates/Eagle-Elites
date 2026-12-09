@@ -1684,7 +1684,7 @@ export default function AdminDashboard() {
                     <label className="mb-1 block text-sm text-zinc-300">
                       Destination
                     </label>
-                    <input
+                    <input aria-label="Destination"
                       value={editingStudent.institution ?? ''}
                       onChange={(event) =>
                         setEditingStudent({
@@ -1701,7 +1701,7 @@ export default function AdminDashboard() {
                     <label className="mb-1 block text-sm text-zinc-300">
                       Route
                     </label>
-                    <select
+                    <select aria-label="Route"
                       value={editingStudent.route_id ?? ''}
                       onChange={(event) =>
                         setEditingStudent({
@@ -1724,7 +1724,7 @@ export default function AdminDashboard() {
                     <label className="mb-1 block text-sm text-zinc-300">
                       Fee Status
                     </label>
-                    <select
+                    <select aria-label="Fee Status"
                       value={editingStudent.fee_status}
                       onChange={(event) =>
                         setEditingStudent({
@@ -1772,11 +1772,11 @@ export default function AdminDashboard() {
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>
               <div className="mt-4 space-y-3">
-                <input value={driverForm.fullName} onChange={(event) => setDriverForm((value) => ({ ...value, fullName: event.target.value }))} placeholder="Driver full name" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
-                <input type="email" autoComplete="email" value={driverForm.email} onChange={(event) => setDriverForm((value) => ({ ...value, email: event.target.value }))} placeholder="Driver email" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
-                <input type="tel" value={driverForm.phone} onChange={(event) => setDriverForm((value) => ({ ...value, phone: event.target.value }))} placeholder="Phone (optional)" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
-                <input type="text" value={driverForm.cnic} onChange={(event) => setDriverForm((value) => ({ ...value, cnic: event.target.value }))} placeholder="CNIC (optional)" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
-                <select value={driverForm.usualVehicleId} onChange={(event) => setDriverForm((value) => ({ ...value, usualVehicleId: event.target.value }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white"><option value="">Usual vehicle (optional)</option>{coasters.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.coaster_number} · {vehicle.vehicle_type ?? 'van'}</option>)}</select>
+                <input aria-label="Driver full name" value={driverForm.fullName} onChange={(event) => setDriverForm((value) => ({ ...value, fullName: event.target.value }))} placeholder="Driver full name" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
+                <input aria-label="Driver email" type="email" autoComplete="email" value={driverForm.email} onChange={(event) => setDriverForm((value) => ({ ...value, email: event.target.value }))} placeholder="Driver email" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
+                <input aria-label="Phone (optional)" type="tel" value={driverForm.phone} onChange={(event) => setDriverForm((value) => ({ ...value, phone: event.target.value }))} placeholder="Phone (optional)" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
+                <input aria-label="CNIC (optional)" type="text" value={driverForm.cnic} onChange={(event) => setDriverForm((value) => ({ ...value, cnic: event.target.value }))} placeholder="CNIC (optional)" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
+                <select aria-label="Usual vehicle" value={driverForm.usualVehicleId} onChange={(event) => setDriverForm((value) => ({ ...value, usualVehicleId: event.target.value }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white"><option value="">Usual vehicle (optional)</option>{coasters.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.coaster_number} · {vehicle.vehicle_type ?? 'van'}</option>)}</select>
                 <button type="button" disabled={creatingDriver || !driverForm.fullName.trim() || !driverForm.email.trim()} onClick={() => void handleCreateDriver()} className="rounded-xl bg-yellow-400 px-4 py-3 text-sm font-semibold text-zinc-950 disabled:opacity-50">{creatingDriver ? 'Sending invitation…' : 'Create driver account'}</button>
                 <p className="text-xs text-zinc-500">The invitation link lets the driver set a password securely. No password is stored or shared here.</p>
               </div>
@@ -1810,7 +1810,7 @@ export default function AdminDashboard() {
                 <label className="mb-1 block text-sm text-zinc-300">
                   Assignment Date
                 </label>
-                <input
+                <input aria-label="Assignment Date"
                   type="date"
                   value={assignDate}
                   onChange={(event) => setAssignDate(event.target.value)}
@@ -1862,7 +1862,7 @@ export default function AdminDashboard() {
                         <label className="mb-1 block text-xs text-zinc-400">
                           Vehicle
                         </label>
-                        <select
+                        <select aria-label="Vehicle"
                           value={
                             groupAssignments[group.route_id]?.coaster_id ?? ''
                           }
@@ -1888,7 +1888,7 @@ export default function AdminDashboard() {
 
                       <div className="md:col-span-2">
                         <label className="mb-1 block text-xs text-zinc-400">Driver account</label>
-                        <select value={groupAssignments[group.route_id]?.driver_id ?? ''} onChange={(event) => setGroupAssignments((prev) => ({ ...prev, [group.route_id]: { ...prev[group.route_id], driver_id: event.target.value } }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
+                        <select aria-label="Driver account" value={groupAssignments[group.route_id]?.driver_id ?? ''} onChange={(event) => setGroupAssignments((prev) => ({ ...prev, [group.route_id]: { ...prev[group.route_id], driver_id: event.target.value } }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
                           <option value="">Select driver account…</option>{drivers.filter((driver) => driver.active).map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}{driver.phone ? ` · ${driver.phone}` : ''}</option>)}
                         </select>
                       </div>
@@ -1991,7 +1991,7 @@ export default function AdminDashboard() {
               </h2>
 
               <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
-                <input
+                <input aria-label="University"
                   value={newGroup.university}
                   onChange={(event) =>
                     setNewGroup((prev) => ({
@@ -2002,7 +2002,7 @@ export default function AdminDashboard() {
                   placeholder="University"
                   className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
                 />
-                <input
+                <input aria-label="Department"
                   value={newGroup.department}
                   onChange={(event) =>
                     setNewGroup((prev) => ({
@@ -2013,7 +2013,7 @@ export default function AdminDashboard() {
                   placeholder="Department"
                   className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
                 />
-                <input
+                <input aria-label="Optional note"
                   value={newGroup.description}
                   onChange={(event) =>
                     setNewGroup((prev) => ({
@@ -2056,7 +2056,7 @@ export default function AdminDashboard() {
                   <label className="mb-1 block text-sm text-zinc-300">
                     Slot Date
                   </label>
-                  <input
+                  <input aria-label="Slot Date"
                     type="date"
                     value={slotDate}
                     onChange={(event) => setSlotDate(event.target.value)}
@@ -2069,7 +2069,7 @@ export default function AdminDashboard() {
                 <label className="mb-2 block text-sm text-zinc-300">
                   Select Group
                 </label>
-                <select
+                <select aria-label="Select Group"
                   value={selectedGroupId}
                   onChange={(event) => setSelectedGroupId(event.target.value)}
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
@@ -2105,6 +2105,7 @@ export default function AdminDashboard() {
                               Slot {slotNumber}
                             </h3>
                             <select
+                              aria-label={`Slot ${slotNumber} status`}
                               value={draft.status}
                               onChange={(event) =>
                                 setSlotInputs((prev) => ({
@@ -2124,6 +2125,7 @@ export default function AdminDashboard() {
 
                           <div className="grid gap-3 md:grid-cols-3">
                             <input
+                              aria-label={`Slot ${slotNumber} pickup time`}
                               type="time"
                               value={draft.pickup_time}
                               onChange={(event) =>
@@ -2138,6 +2140,7 @@ export default function AdminDashboard() {
                               className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
                             />
                             <input
+                              aria-label={`Slot ${slotNumber} departure time`}
                               type="time"
                               value={draft.departure_time}
                               onChange={(event) =>
@@ -2151,7 +2154,7 @@ export default function AdminDashboard() {
                               }
                               className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
                             />
-                            <input
+                            <input aria-label={`Slot ${slotNumber} notes`}
                               value={draft.notes}
                               onChange={(event) =>
                                 setSlotInputs((prev) => ({
@@ -2295,7 +2298,7 @@ export default function AdminDashboard() {
                   {feeReportMonth !== getPakistanDate().slice(0, 7) && <p className="mt-3 text-xs text-zinc-500">Historical months are read-only. Payment updates are recorded in the current month.</p>}
                 </section>
                 <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Unpaid students ({unpaid.length})</h2><p className="text-sm text-zinc-400">Days overdue are counted from the due date, or the first of the selected month.</p></div><input value={feeSearch} onChange={(event) => setFeeSearch(event.target.value)} placeholder="Search unpaid students" className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-600" /></div>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Unpaid students ({unpaid.length})</h2><p className="text-sm text-zinc-400">Days overdue are counted from the due date, or the first of the selected month.</p></div><input aria-label="Search unpaid students" value={feeSearch} onChange={(event) => setFeeSearch(event.target.value)} placeholder="Search unpaid students" className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-600" /></div>
                   <div className="space-y-3">{visibleUnpaid.map((student) => <article key={student.id} className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium text-white">{student.full_name}</p><p className="text-xs text-zinc-400">{student.institution ?? 'University not set'} · {student.routes?.name ?? 'No route'} · PKR {(routes.find((route) => route.id === student.route_id)?.price ?? 0).toLocaleString()}</p><p className={`mt-1 text-xs ${overdueDays(student) > 0 ? 'text-red-300' : 'text-amber-200'}`}>{overdueDays(student)} days overdue</p></div><div className="flex gap-2"><button type="button" onClick={() => void handleFeeReminders([student.id])} className="rounded-lg border border-emerald-700/60 px-3 py-2 text-xs font-semibold text-emerald-200">WhatsApp reminder</button><button type="button" disabled={savingFeeStudent === student.id || feeReportMonth !== getPakistanDate().slice(0, 7)} onClick={() => void handleMarkStudentPaid(student.id)} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-40">{savingFeeStudent === student.id ? 'Saving…' : 'Mark paid'}</button></div></div>{student.payment_proof_url && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-yellow-300">View payment proof</summary><div className="mt-3 max-w-xl"><ProofViewer value={student.payment_proof_url} label={`${student.full_name} payment proof`} /></div></details>}</article>)}{visibleUnpaid.length === 0 && <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No unpaid students match this search.</p>}</div>
                 </section>
                 <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5"><h2 className="mb-3 text-xl font-semibold text-white">Payment history by student</h2><ul className="divide-y divide-zinc-800 sm:hidden">{feePayments.slice(0, 100).map((payment) => <li key={payment.student_id + payment.fee_month} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</p><p className="text-xs text-zinc-500">{payment.fee_month.slice(0, 7)} · recorded {new Date(payment.recorded_at).toLocaleDateString('en-PK')}</p></div><p className="shrink-0 text-sm text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</p></li>)}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Fee month</th><th className="pb-2">Amount</th><th className="pb-2">Recorded</th></tr></thead><tbody className="divide-y divide-zinc-800">{feePayments.slice(0, 100).map((payment) => <tr key={payment.student_id + payment.fee_month}><td className="py-2.5 text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</td><td className="py-2.5 text-zinc-300">{payment.fee_month.slice(0, 7)}</td><td className="py-2.5 text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</td><td className="py-2.5 text-zinc-400">{new Date(payment.recorded_at).toLocaleDateString('en-PK')}</td></tr>)}</tbody></table></div>{feePayments.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No monthly payment history yet.</p>}</section>
@@ -2373,7 +2376,7 @@ export default function AdminDashboard() {
 
                     {message.status !== 'resolved' && (
                       <div className="flex gap-2">
-                        <input
+                        <input aria-label="Reply"
                           value={replyText[message.id] ?? ''}
                           onChange={(event) =>
                             setReplyText((prev) => ({
@@ -2417,14 +2420,14 @@ export default function AdminDashboard() {
               </h2>
 
               <div className="space-y-4">
-                <input
+                <input aria-label="Announcement title"
                   value={announcementTitle}
                   onChange={(event) => setAnnouncementTitle(event.target.value)}
                   placeholder="Announcement title"
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
                 />
 
-                <textarea
+                <textarea aria-label="Announcement message"
                   value={announcementMessage}
                   onChange={(event) =>
                     setAnnouncementMessage(event.target.value)
@@ -2536,7 +2539,7 @@ export default function AdminDashboard() {
                   <label className="mb-1 block text-sm text-zinc-300">
                     Date
                   </label>
-                  <input
+                  <input aria-label="Date"
                     type="date"
                     value={holidayDate}
                     onChange={(event) => setHolidayDate(event.target.value)}
@@ -2548,7 +2551,7 @@ export default function AdminDashboard() {
                   <label className="mb-1 block text-sm text-zinc-300">
                     Reason
                   </label>
-                  <input
+                  <input aria-label="Reason"
                     value={holidayReason}
                     onChange={(event) => setHolidayReason(event.target.value)}
                     placeholder="e.g. Eid Holiday"
@@ -2628,15 +2631,15 @@ export default function AdminDashboard() {
         {activeTab === 'vehicles' && (
           <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <input
+              <input aria-label="Vehicle number"
                 value={newVehicle}
                 onChange={(event) => setNewVehicle(event.target.value)}
                 placeholder="Vehicle number e.g. C-01, V-05"
                 className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
               />
-              <select value={newVehicleDetails.type} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, type: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="coaster">Coaster</option><option value="hiace">Hiace</option><option value="van">Van</option><option value="bus">Bus</option><option value="other">Other</option></select>
-              <input type="number" min="1" value={newVehicleDetails.capacity} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, capacity: event.target.value }))} placeholder="Seat capacity" className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white" />
-              <select value={newVehicleDetails.routeId} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, routeId: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="">Usual route (optional)</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select>
+              <select aria-label="Vehicle type" value={newVehicleDetails.type} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, type: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="coaster">Coaster</option><option value="hiace">Hiace</option><option value="van">Van</option><option value="bus">Bus</option><option value="other">Other</option></select>
+              <input aria-label="Seat capacity" type="number" min="1" value={newVehicleDetails.capacity} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, capacity: event.target.value }))} placeholder="Seat capacity" className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white" />
+              <select aria-label="Vehicle route" value={newVehicleDetails.routeId} onChange={(event) => setNewVehicleDetails((value) => ({ ...value, routeId: event.target.value }))} className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm text-white"><option value="">Usual route (optional)</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}</select>
               <button
                 type="button"
                 onClick={handleAddVehicle}
@@ -2734,7 +2737,7 @@ export default function AdminDashboard() {
                           <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-zinc-400">
                             PKR
                           </span>
-                          <input
+                          <input aria-label="Enter new price"
                             type="number"
                             min="0"
                             value={editingPrice[route.id] ?? route.price}
@@ -2778,13 +2781,13 @@ export default function AdminDashboard() {
               </h2>
 
               <div className="grid gap-3 md:grid-cols-[1fr_200px_auto]">
-                <input
+                <input aria-label="Route name"
                   value={newRouteName}
                   onChange={(event) => setNewRouteName(event.target.value)}
                   placeholder="Route name"
                   className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
                 />
-                <input
+                <input aria-label="Price"
                   type="number"
                   value={newRoutePrice}
                   onChange={(event) => setNewRoutePrice(event.target.value)}

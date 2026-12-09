@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '@/lib/ui/use-dialog';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
@@ -95,15 +96,10 @@ export default function GlobalSearch({
         event.preventDefault();
         setOpen(true);
       }
-      if (event.key === 'Escape') setOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-
-  useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
 
   const hits = useMemo(() => searchAll(query, students, drivers, vans), [query, students, drivers, vans]);
 
@@ -112,6 +108,8 @@ export default function GlobalSearch({
     setPicked(null);
     setQuery('');
   };
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialog(open, dialog, close, input);
   const go = (tab: string) => {
     close();
     onOpenTab(tab);
@@ -133,6 +131,7 @@ export default function GlobalSearch({
       {open && (
         <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/60 px-4 pt-[10vh] backdrop-blur-sm" onClick={close}>
           <div
+            ref={dialog}
             role="dialog"
             aria-modal="true"
             aria-label="Search"

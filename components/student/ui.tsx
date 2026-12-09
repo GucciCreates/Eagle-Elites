@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
+import { useDialog } from '@/lib/ui/use-dialog';
 
 /** Small glyphs the shared icon set doesn't have yet. */
 export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' | 'pause' | 'upload' | 'chevron' | 'copy' | 'swap'; size?: number; className?: string }) {
@@ -34,21 +35,7 @@ export function Sheet({ title, subtitle, onClose, children }: { title: string; s
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      previous?.focus?.();
-    };
-  }, [onClose]);
+  useDialog(true, panel, onClose);
 
   // Portal into the app root: animated ancestors (transforms) would otherwise trap a fixed overlay.
   if (typeof document === 'undefined') return null;

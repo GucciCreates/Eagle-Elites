@@ -446,7 +446,7 @@ export default function ApplicationsTab({
                       ))}
                     </div>
                     <div className="flex gap-2">
-                      <input
+                      <input aria-label="Optional note to the student"
                         value={reasonNote[app.id] ?? ''}
                         onChange={(e) =>
                           setReasonNote((p) => ({
