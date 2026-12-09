@@ -117,6 +117,10 @@ What each piece does:
 - **Rate the ride** (`ride_ratings`): stars, issue tags and a note for a trip in the last 3 days that the student was on. The driver and vehicle are filled in by the database. Only admins can read ratings; drivers cannot.
 - **Payment receipts** (`fee_receipts` and the private `fee-receipts` storage bucket): a student sends the transaction ID and a screenshot for a month's fee. Receipts wait as *pending*; admin review comes with the admin update. Fee amounts and rules are unchanged.
 
+### Announcement read state
+
+`20261209000000_notification_reads.sql` adds `notification_reads`: one row per user with the time of the newest announcement they have opened, readable and writable only by that user (rollback in `supabase/rollback/`). The student app counts announcements after it as unread and tags them **New**, so the count follows the student across phones. Until it is applied, the app keeps this in the browser only, as before.
+
 ## WhatsApp templates
 
 Students receive messages only when opted in. Configure and get Meta approval for the templates before enabling the relevant notifications. Current template defaults:

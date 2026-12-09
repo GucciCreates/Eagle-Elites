@@ -52,7 +52,7 @@ Accessibility 96–100, best practices 100, SEO 100 on the landing page and sign
 | U1 ✅ | Onboarding steps not yet on the new design system. **Done in #11:** all steps use the shared auth shell, form fields, buttons and stepper. | 3 ✅ |
 | U2 | Feedback is scattered inline text and `alert()`; no shared toast. | 3 |
 | U3 ✅ | Admin tables scroll sideways on phones. **Fixed:** every admin table (route overview, attendance report, payment history, WhatsApp log, punctuality, clean month) shows as stacked cards below the `sm` breakpoint and as the full table above it. | 3 ✅ |
-| U4 | Notification "unread" count = total announcements; no read state. | 3 |
+| U4 ✅ | Notification "unread" count = total announcements; no read state. **Fixed:** the count is announcements since the last one opened, new ones are tagged in the list, and the read state is kept per account in `notification_reads` (migration `20261209000000`, owner to apply), falling back to the browser until then. | 3 ✅ |
 | A1 | Menus don't close on Esc or return focus; some icon buttons unlabelled. | 4 |
 | A2 | FAQ has no `FAQPage` structured data. | 4 |
 | Q1 ✅ | No automated tests and no CI. **Added:** 37 unit tests, 17 end-to-end tests, GitHub Actions CI. | 5 ✅ |

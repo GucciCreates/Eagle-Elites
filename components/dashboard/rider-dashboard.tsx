@@ -53,6 +53,7 @@ import {
   type PaymentSettings,
 } from "@/lib/settings/payment";
 import type { TripLeg } from "@/lib/ops/trip-messages";
+import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
 import {
   activeLeg,
   initials,
@@ -252,6 +253,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [cantOpen, setCantOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [seenAt, setSeenAt] = useState("");
+  // What was already seen when the list was last opened, so the items that
+  // were new then keep their "New" tag while the list stays open.
+  const [seenBeforeOpen, setSeenBeforeOpen] = useState("");
   const [toast, setToast] = useState<StudentToast | null>(null);
   const toastId = useRef(0);
 
@@ -322,6 +326,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         ratingsRes,
         settings,
         strikesRes,
+        readsRes,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", uid).single(),
         supabase
@@ -377,6 +382,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               ? addDays(today, -31)
               : monthStart(today),
           ),
+        // Missing until migration 20261209000000 is applied; then this
+        // device's localStorage is the only record, as before.
+        supabase
+          .from("notification_reads")
+          .select("seen_at")
+          .eq("user_id", uid)
+          .maybeSingle(),
       ]);
 
       const me = profileRes.data as Profile | null;
@@ -396,6 +408,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         setNextWeek(fromScheduleRows(nextWeekRes.data as WeeklyScheduleRow[]));
       if (paymentsRes.data) setPayments(paymentsRes.data as Payment[]);
       if (newsRes.data) setNotifications(newsRes.data as Notification[]);
+      const savedSeen = readsRes.error ? null : readsRes.data?.seen_at;
+      if (savedSeen) setSeenAt((local) => latestSeen(local, savedSeen));
       if (holidaysRes.data) setHolidays(holidaysRes.data as Holiday[]);
       if (timetableRes.data) setClassDays(timetableRes.data.class_days ?? []);
       if (receiptsRes.error)
@@ -588,13 +602,20 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
   const openNews = () => {
     setNewsOpen(true);
+    setSeenBeforeOpen(seenAt);
     const latest = notifications[0]?.created_at ?? "";
+    if (!latest || !isAfter(latest, seenAt)) return;
     setSeenAt(latest);
     try {
       localStorage.setItem(SEEN_KEY, latest);
     } catch {
       /* storage blocked */
     }
+    if (!demo && profile)
+      void supabase
+        .from("notification_reads")
+        .upsert({ user_id: profile.id, seen_at: latest, updated_at: new Date().toISOString() })
+        .then(() => undefined);
   };
 
   if (loading || !profile)
@@ -623,9 +644,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       receipt.fee_month === thisMonth && receipt.status !== "rejected",
   );
   const paid = profile.fee_status === "paid";
-  const unread = notifications.filter(
-    (note) => note.created_at > seenAt,
-  ).length;
+  const unread = countUnread(notifications, seenAt);
   const isSunday = weekdayOf(today) === "Sunday";
 
   const ride: TodayRide | null = assignment
@@ -1125,7 +1144,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
             <ul className="divide-y divide-[var(--st-line)]">
               {notifications.map((note) => (
                 <li key={note.id} className="py-3.5">
-                  <p className="text-[15px] font-semibold">{note.title}</p>
+                  <p className="flex items-start justify-between gap-3 text-[15px] font-semibold">
+                    <span>{note.title}</span>
+                    {isAfter(note.created_at, seenBeforeOpen) && (
+                      <span className="mt-0.5 shrink-0 rounded-full bg-[var(--st-gold-soft)] px-2 py-0.5 text-[11px] font-semibold text-yellow-200">
+                        New
+                      </span>
+                    )}
+                  </p>
                   <p className="mt-1 text-sm leading-6 text-zinc-300">
                     {note.message}
                   </p>
