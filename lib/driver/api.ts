@@ -2,7 +2,8 @@
 
 import { createClient } from '@/lib/supabase/client';
 
-export type DriverApiResult = { ok: boolean; error?: string; notified?: number; sent?: number; reason?: string };
+/** `sent`/`notified`: WhatsApps sent. `pushed`: phone notifications sent. */
+export type DriverApiResult = { ok: boolean; error?: string; notified?: number; sent?: number; pushed?: number; reason?: string };
 
 /** Calls a driver API route with the signed-in driver's session. */
 export async function driverApi(path: '/api/driver/trip-status' | '/api/driver/notify-student', body: unknown): Promise<DriverApiResult> {

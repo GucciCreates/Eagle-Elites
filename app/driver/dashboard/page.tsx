@@ -360,7 +360,13 @@ export default function DriverDashboard() {
     setFlag('start', true);
     if (driver) void loadEvents(driver.id);
     if (!result) say('ok', 'Trip started');
-    else if (result.ok) say('ok', result.notified ? `Trip started. ${result.notified} student${result.notified === 1 ? '' : 's'} told on WhatsApp` : 'Trip started');
+    else if (result.ok) {
+      const told = [
+        result.notified ? `${result.notified} on WhatsApp` : '',
+        result.pushed ? `${result.pushed} phone alert${result.pushed === 1 ? '' : 's'}` : '',
+      ].filter(Boolean);
+      say('ok', told.length ? `Trip started. Told: ${told.join(', ')}` : 'Trip started');
+    }
     else say('warn', 'Trip started. Students were not told yet.');
   };
 
@@ -394,9 +400,10 @@ export default function DriverDashboard() {
     }
     setHere((value) => ({ ...value, [id]: 'Sending…' }));
     const result = await driverApi('/api/driver/notify-student', { studentId: id, leg, kind: 'here' });
-    const text = result.ok ? (result.sent ? 'Told ✓' : result.reason ?? 'Not sent') : 'Not sent';
+    const told = Boolean(result.sent || result.pushed);
+    const text = result.ok ? (told ? 'Told ✓' : result.reason ?? 'Not sent') : 'Not sent';
     setHere((value) => ({ ...value, [id]: text }));
-    if (!result.ok || !result.sent) say('warn', result.error ?? result.reason ?? 'Message not sent. Try Call.');
+    if (!result.ok || !told) say('warn', result.error ?? result.reason ?? 'Message not sent. Try Call.');
   };
 
   const reportProblem = async (problemType: ProblemType) => {

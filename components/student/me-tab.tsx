@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import PasswordInput from '@/components/password-input';
 import WhatsAppOptInCard from '@/components/whatsapp-opt-in-card';
+import PhoneAlertsCard from '@/components/student/phone-alerts-card';
 import { CardHead, GhostButton, inputClass, Notice, PrimaryButton } from '@/components/student/ui';
 import { RecordCard } from '@/components/student/punctuality';
 import { LeavingCard, ReportCardCard } from '@/components/student/insights';
@@ -70,6 +71,7 @@ export default function MeTab({
         </section>
 
         <WhatsAppOptInCard profileId={profile.id} phone={profile.phone} optIn={profile.whatsapp_opt_in} demo={demo} />
+        <PhoneAlertsCard supabase={supabase} studentId={profile.id} demo={demo} say={say} />
       </div>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">

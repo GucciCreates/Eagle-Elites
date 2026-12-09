@@ -5,12 +5,15 @@ import { driverTrips, one } from '@/lib/ops/driver-trips';
 import { hereMessage, nextMessage, RIDER_PINGS, TRIP_LEGS, type RiderPing, type TripLeg } from '@/lib/ops/trip-messages';
 import { createServiceClient, getDriverFromRequest } from '@/lib/supabase/service';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
+import { sendPushToUsers } from '@/lib/push/send';
 
 /**
- * Tells one rider on the driver's trip today, on WhatsApp:
+ * Tells one rider on the driver's trip today, by push (if they turned on
+ * phone alerts) and on WhatsApp (if opted in):
  * - kind "here" (default): the vehicle is at their pickup point now.
  * - kind "next": they are the next stop (sent automatically by the driver app).
- * Each message goes once per rider, trip and kind.
+ * Each WhatsApp goes once per rider, trip and kind. Pushes share one tag per
+ * trip leg, so a repeat replaces the earlier notification on the phone.
  * POST { studentId, leg, kind? }
  */
 export async function POST(request: Request) {
@@ -35,10 +38,25 @@ export async function POST(request: Request) {
   const trip = trips?.find((row) => row.student_id === body.studentId);
   if (!trip) return apiError(404, 'This student is not on your trip today.');
   const rider = one(trip.profiles);
-  if (!rider?.whatsapp_opt_in) return NextResponse.json({ ok: true, sent: 0, reason: 'This student has WhatsApp updates turned off.' });
-
   const vehicle = one(trip.coasters)?.coaster_number ?? null;
   const message = kind === 'next' ? nextMessage(body.leg as TripLeg, vehicle) : hereMessage(vehicle);
+
+  // Push goes to the rider's phones whatever their WhatsApp choice.
+  const push = await sendPushToUsers(service, [trip.student_id], {
+    title: message.title,
+    body: message.message,
+    tag: `trip-${date}-${body.leg}`,
+  });
+
+  if (!rider?.whatsapp_opt_in) {
+    return NextResponse.json({
+      ok: true,
+      sent: 0,
+      pushed: push.sent,
+      reason: push.sent ? undefined : 'This student has WhatsApp updates turned off.',
+    });
+  }
+
   const summary = await sendToRecipients(
     service,
     'announcement',
@@ -49,6 +67,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     sent: summary.sent,
-    reason: summary.sent ? undefined : summary.skipped ? 'Already sent, or WhatsApp is not set up.' : 'Could not send right now.',
+    pushed: push.sent,
+    reason: summary.sent || push.sent ? undefined : summary.skipped ? 'Already sent, or WhatsApp is not set up.' : 'Could not send right now.',
   });
 }

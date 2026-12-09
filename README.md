@@ -43,6 +43,9 @@ For a production build, run `npm run lint`, `npm run build`, then `npm start`.
 | `WHATSAPP_TEMPLATE_LANG` | Optional | Defaults to `en` |
 | `WHATSAPP_API_VERSION` | Optional | Defaults to `v21.0` in the current integration |
 | `WHATSAPP_TEMPLATE_*` | Optional | Override the template names listed below |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Phone trip alerts | Web Push public key; the "Trip alerts on this phone" card only appears when it's set |
+| `VAPID_PRIVATE_KEY` | Phone trip alerts | Web Push private key; keep secret |
+| `VAPID_SUBJECT` | Phone trip alerts | `mailto:` address or `https://` site URL push services can contact; falls back to `NEXT_PUBLIC_SITE_URL` |
 
 WhatsApp credentials are optional for core portal use. The fee reminders and notification endpoints require their server-side credentials to be configured.
 
@@ -124,6 +127,12 @@ What each piece does:
 ### Departure slot cutoff
 
 `20261209010000_departure_slot_cutoff.sql` makes the database refuse a student's departure-slot choice for today from 10:00 AM Pakistan time (and for past dates), the same cutoff the student app shows. Staff can still change slots at any time. It replaces only `departure_selections_guard`; its rollback in `supabase/rollback/` restores the previous version.
+
+### Phone trip alerts (push)
+
+`20261209030000_push_subscriptions.sql` adds `push_subscriptions` (one row per phone that turned on alerts, own rows only; rollback in `supabase/rollback/`). Riders turn alerts on in **Me → Trip alerts on this phone**; the driver app's trip updates (on the way, delays) and rider pings (you're next, your ride is here) then arrive as phone notifications as well as WhatsApp. Push is free, so it doesn't depend on the trip-WhatsApp switch.
+
+To switch it on: apply the migration, generate keys once with `npx web-push generate-vapid-keys`, and set `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in Vercel, then redeploy. Android (Chrome) works in the browser; on iPhone (iOS 16.4+) riders must first add the app to the home screen, and the card tells them how. Phones that uninstall are removed automatically the next time a send fails with "gone".
 
 ## WhatsApp templates
 

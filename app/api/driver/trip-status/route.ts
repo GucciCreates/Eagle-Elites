@@ -6,6 +6,7 @@ import { isMissingSchema } from '@/lib/ops/publish-plan';
 import { PROBLEM_TYPES, TRIP_KINDS, TRIP_LEGS, tripMessage, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
 import { createServiceClient, getDriverFromRequest } from '@/lib/supabase/service';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
+import { sendPushToUsers } from '@/lib/push/send';
 
 /**
  * A driver's trip update for today: on the way, arriving, arrived, or a
@@ -69,5 +70,18 @@ export async function POST(request: Request) {
     if (notified) await service.from('trip_events').update({ riders_notified: notified }).eq('id', event.id);
   }
 
-  return NextResponse.json({ ok: true, notified });
+  // Push to riders' phones: free, so it doesn't wait for the WhatsApp switch.
+  let pushed = 0;
+  if (shouldSend) {
+    const riderIds = trips.filter((trip) => trip.attendance_status !== 'absent').map((trip) => trip.student_id);
+    const push = await sendPushToUsers(service, riderIds, {
+      title: message.title,
+      body: message.message,
+      // One notification per trip leg on the phone: "arriving" replaces "on the way".
+      tag: `trip-${date}-${leg}`,
+    });
+    pushed = push.sent;
+  }
+
+  return NextResponse.json({ ok: true, notified, pushed });
 }
