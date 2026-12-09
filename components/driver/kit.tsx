@@ -2,48 +2,22 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
+import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
 
 /** A notice shown at the top of the driver app, with an optional Undo. */
-export type DriverToast = { id: number; tone: 'ok' | 'warn' | 'error'; text: string; undo?: () => void };
+export type DriverToast = ToastMessage;
 
-const TOAST_TONE = {
-  ok: 'bg-[#14532d] text-[#dcfce7]',
-  warn: 'bg-[#713f12] text-[#fef3c7]',
-  error: 'bg-[#7f1d1d] text-[#fee2e2]',
-} as const;
-
+/** The shared toast, larger, with the driver app's icons and motion. */
 export function Toast({ toast, onClose }: { toast: DriverToast | null; onClose: () => void }) {
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(onClose, toast.undo ? 6000 : 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast, onClose]);
-
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[60] flex justify-center px-3">
-      {toast && (
-        <div
-          key={toast.id}
-          role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`d-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl px-4 py-3.5 text-base font-semibold shadow-[0_16px_40px_rgba(0,0,0,0.4)] ${TOAST_TONE[toast.tone]}`}
-        >
-          <Icon name={toast.tone === 'ok' ? 'whatsapp' : 'alert'} size={22} className="shrink-0" />
-          <span className="min-w-0 flex-1">{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo?.();
-                onClose();
-              }}
-              className="d-press min-h-11 shrink-0 rounded-xl bg-white/15 px-4 text-base font-bold"
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    <SharedToast
+      toast={toast}
+      onClose={onClose}
+      size="large"
+      icons={{ ok: 'whatsapp', warn: 'alert', error: 'alert' }}
+      motionClass="d-toast"
+      pressClass="d-press"
+    />
   );
 }
 

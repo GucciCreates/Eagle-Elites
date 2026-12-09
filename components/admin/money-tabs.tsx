@@ -7,6 +7,7 @@ import { fetchOperationsSettings, type OperationsSettings } from '@/lib/settings
 import { countedPoints, formatPoints, isCleanMonth, type Strike } from '@/lib/punctuality';
 import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, useAdminId } from './kit';
 import { ghostBtn, input, label } from './ui';
+import { useToaster } from '@/components/ui/toast';
 
 const thisMonth = () => `${getPakistanDate().slice(0, 7)}-01`;
 const shiftMonth = (month: string, by: number) => {
@@ -44,7 +45,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   const [ready, setReady] = useState<boolean | null>(null);
   const [view, setView] = useState<'pending' | 'done'>('pending');
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const say = useToaster();
 
   useEffect(() => {
     void supabase
@@ -64,20 +65,21 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
 
   const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string) => {
     setBusy(receipt.id);
-    setNotice(null);
     const { error } = await supabase
       .from('fee_receipts')
       .update({ status, review_note: note.trim() || null, reviewed_by: adminId, reviewed_at: new Date().toISOString() })
       .eq('id', receipt.id);
     if (error) {
       setBusy(null);
-      setNotice({ tone: 'error', text: 'Could not save. Try again.' });
+      say('error', 'Could not save. Try again.');
       return;
     }
     let paidText = '';
+    let tone: 'ok' | 'warn' = 'ok';
     if (status === 'accepted' && receipt.fee_month === thisMonth() && receipt.profiles?.fee_status !== 'paid') {
       const { error: paidError } = await supabase.from('profiles').update({ fee_status: 'paid' }).eq('id', receipt.student_id);
       paidText = paidError ? ' Could not mark them paid; use Fees.' : ' Marked paid for this month.';
+      if (paidError) tone = 'warn';
       if (!paidError) onPaid?.(receipt.student_id);
     } else if (status === 'accepted' && receipt.fee_month !== thisMonth()) {
       paidText = ` ${monthLabel(receipt.fee_month)} is not this month: record it in Accounting if needed.`;
@@ -90,7 +92,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
           : row,
       ),
     );
-    setNotice({ tone: 'ok', text: `${status === 'accepted' ? 'Accepted.' : 'Rejected. The student can send a new one.'}${paidText}` });
+    say(tone, `${status === 'accepted' ? 'Accepted.' : 'Rejected. The student can send a new one.'}${paidText}`);
   };
 
   if (ready === false) return <NeedsUpdate what="Payment receipts" />;
@@ -105,11 +107,6 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       hint="Check the amount and transaction ID against the bank app before accepting."
       action={<Segmented label="Receipts" value={view} onChange={setView} options={[{ key: 'pending', label: 'To check', count: pending.length }, { key: 'done', label: 'Checked' }]} />}
     >
-      {notice && (
-        <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`mb-4 rounded-xl px-4 py-3 text-sm ${notice.tone === 'error' ? 'bg-red-500/10 text-red-200' : 'bg-emerald-500/10 text-emerald-200'}`}>
-          {notice.text}
-        </p>
-      )}
       {ready === null ? (
         <p className="text-sm text-zinc-500">Loading…</p>
       ) : shown.length === 0 ? (
@@ -207,7 +204,7 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [form, setForm] = useState({ date: getPakistanDate(), kind: 'other' as Expense['kind'], amount: '', vehicle: '', note: '' });
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
+  const sayExpense = useToaster();
 
   useEffect(() => {
     let cancelled = false;
@@ -250,7 +247,6 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
 
   const add = async () => {
     setSaving(true);
-    setNotice('');
     const { data, error } = await supabase
       .from('vehicle_expenses')
       .insert({ expense_date: form.date, kind: form.kind, amount_pkr: Number(form.amount), coaster_id: form.vehicle || null, note: form.note.trim() || null })
@@ -258,12 +254,12 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
       .single();
     setSaving(false);
     if (error) {
-      setNotice('Could not save the expense.');
+      sayExpense('error', 'Could not save the expense.');
       return;
     }
     if (form.date.slice(0, 7) === month.slice(0, 7)) setRows((list) => [data as unknown as Expense, ...list]);
     setForm((current) => ({ ...current, amount: '', note: '' }));
-    setNotice('Expense added.');
+    sayExpense('ok', 'Expense added.');
   };
 
   if (ready === false) return <NeedsUpdate what="Expenses" />;
@@ -382,11 +378,6 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
                 <button type="button" disabled={!Number(form.amount) || saving} onClick={() => void add()} className="ee-btn ee-btn-primary">
                   {saving ? 'Saving…' : 'Add expense'}
                 </button>
-                {notice && (
-                  <p role="status" className="text-sm text-zinc-300">
-                    {notice}
-                  </p>
-                )}
               </div>
             </Panel>
           )}

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import Icon from '@/components/ui/icons';
+import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
 
 /** Small glyphs the shared icon set doesn't have yet. */
 export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' | 'pause' | 'upload' | 'chevron' | 'copy' | 'swap'; size?: number; className?: string }) {
@@ -22,47 +22,11 @@ export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' |
   );
 }
 
-export type StudentToast = { id: number; tone: 'ok' | 'warn' | 'error'; text: string; undo?: () => void };
+export type StudentToast = ToastMessage;
 
-const TOAST_TONE = {
-  ok: 'bg-[#14532d] text-[#dcfce7]',
-  warn: 'bg-[#713f12] text-[#fef3c7]',
-  error: 'bg-[#7f1d1d] text-[#fee2e2]',
-} as const;
-
+/** The shared toast, in the student app's size and motion. */
 export function Toast({ toast, onClose }: { toast: StudentToast | null; onClose: () => void }) {
-  useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(onClose, toast.undo ? 6000 : 3800);
-    return () => window.clearTimeout(timer);
-  }, [toast, onClose]);
-
-  return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-4">
-      {toast && (
-        <div
-          key={toast.id}
-          role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`st-toast pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl px-4 py-3 text-[15px] font-semibold shadow-[0_16px_40px_rgba(0,0,0,0.45)] ${TOAST_TONE[toast.tone]}`}
-        >
-          <Icon name={toast.tone === 'ok' ? 'check' : 'bell'} size={18} className="shrink-0" />
-          <span className="min-w-0 flex-1">{toast.text}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo?.();
-                onClose();
-              }}
-              className="st-press min-h-10 shrink-0 rounded-xl bg-white/15 px-3.5 text-sm font-bold"
-            >
-              Undo
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <SharedToast toast={toast} onClose={onClose} motionClass="st-toast" pressClass="st-press" />;
 }
 
 /** Bottom sheet on phones, centred dialog from 640px. */

@@ -11,6 +11,7 @@ import dynamic from 'next/dynamic';
 import type { ApplicationRow } from '@/components/admin/applications-tab';
 import SectionLoading from '@/components/section-loading';
 import { notifyWhatsApp, type NotifyResponse } from '@/lib/whatsapp/client';
+import { useToaster, type ToastTone } from '@/components/ui/toast';
 import { normalizePkPhone } from '@/lib/phone';
 import {
   SLOT_HISTORY_DAYS,
@@ -57,6 +58,12 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
   operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit'],
   accounts: ['staff'],
 };
+
+function whatsAppTone(result: NotifyResponse): ToastTone {
+  if (!result.ok) return 'error';
+  if (result.configured === false || (result.failed ?? 0) > 0) return 'warn';
+  return 'ok';
+}
 
 function describeWhatsApp(result: NotifyResponse) {
   if (!result.ok) return `WhatsApp: ${result.error ?? 'failed'}`;
@@ -199,7 +206,6 @@ export default function AdminDashboard() {
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [bulkUpdatingFees, setBulkUpdatingFees] = useState(false);
   const [savingFeeStudent, setSavingFeeStudent] = useState<string | null>(null);
-  const [studentListNotice, setStudentListNotice] = useState('');
   const [selectedDepartureIds, setSelectedDepartureIds] = useState<string[]>([]);
   const [departureSelections, setDepartureSelections] = useState<DepartureSelection[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(() => typeof window === 'undefined' ? '' : getPakistanDate());
@@ -218,7 +224,6 @@ export default function AdminDashboard() {
   const [assignmentError, setAssignmentError] = useState('');
   const [driverForm, setDriverForm] = useState({ fullName: '', email: '', phone: '', cnic: '', usualVehicleId: '' });
   const [creatingDriver, setCreatingDriver] = useState(false);
-  const [driverNotice, setDriverNotice] = useState('');
   const [assignSuccess, setAssignSuccess] = useState(false);
   const [weeklyAssignments, setWeeklyAssignments] = useState<DailyAssignment[]>([]);
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlanRow[]>([]);
@@ -245,7 +250,8 @@ export default function AdminDashboard() {
   const [announcementTargetType, setAnnouncementTargetType] = useState('all');
   const [announcementTargetValue, setAnnouncementTargetValue] = useState('');
   const [holidayWhatsApp, setHolidayWhatsApp] = useState(true);
-  const [whatsAppNotice, setWhatsAppNotice] = useState('');
+  const say = useToaster();
+  const sayWhatsApp = (result: NotifyResponse) => say(whatsAppTone(result), describeWhatsApp(result));
   const [resendingId, setResendingId] = useState<string | null>(null);
 
   const [holidayDate, setHolidayDate] = useState('');
@@ -653,7 +659,7 @@ export default function AdminDashboard() {
         event: 'assignment',
         date: assignDate,
         studentIds: inserts.map((row) => String(row.student_id)),
-      }).then((result) => setWhatsAppNotice(describeWhatsApp(result)));
+      }).then((result) => sayWhatsApp(result));
     }
 
     setAssignSuccess(true);
@@ -688,13 +694,12 @@ export default function AdminDashboard() {
   const handleMarkSelectedPaid = async () => {
     if (!selectedStudentIds.length) return;
     setBulkUpdatingFees(true);
-    setStudentListNotice('');
     const { error } = await supabase
       .from('profiles')
       .update({ fee_status: 'paid' })
       .in('id', selectedStudentIds);
     if (error) {
-      setStudentListNotice(`Couldn’t update fees: ${error.message}`);
+      say('error', `Couldn’t update fees: ${error.message}`);
     } else {
       const selected = new Set(selectedStudentIds);
       setStudents((prev) =>
@@ -702,9 +707,7 @@ export default function AdminDashboard() {
           selected.has(student.id) ? { ...student, fee_status: 'paid' } : student,
         ),
       );
-      setStudentListNotice(
-        `Marked ${selectedStudentIds.length} student${selectedStudentIds.length === 1 ? '' : 's'} as paid.`,
-      );
+      say('ok', `Marked ${selectedStudentIds.length} student${selectedStudentIds.length === 1 ? '' : 's'} as paid.`);
       void logAdminActivity('Marked students as paid', { count: selectedStudentIds.length, student_ids: selectedStudentIds });
       const { data: paymentRows } = await fetchFeePayments(supabase, feeReportMonth);
       if (paymentRows) setFeePayments(paymentRows as FeePayment[]);
@@ -717,7 +720,7 @@ export default function AdminDashboard() {
   const handleMarkStudentPaid = async (studentId: string) => {
     setSavingFeeStudent(studentId);
     const { error } = await supabase.from('profiles').update({ fee_status: 'paid' }).eq('id', studentId);
-    if (error) setStudentListNotice(`Couldn’t record payment: ${error.message}`);
+    if (error) say('error', `Couldn’t record payment: ${error.message}`);
     else {
       const student = students.find((item) => item.id === studentId);
       void logAdminActivity('Marked student as paid', { student_id: studentId, student_name: student?.full_name });
@@ -731,7 +734,6 @@ export default function AdminDashboard() {
   const handleCreateDriver = async () => {
     if (creatingDriver) return;
     setCreatingDriver(true);
-    setDriverNotice('');
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Your session expired. Sign in again.');
@@ -744,9 +746,9 @@ export default function AdminDashboard() {
       if (!response.ok || !result.driver) throw new Error(result.error ?? 'Could not create the driver account.');
       setDrivers((current) => [...current, result.driver!].sort((a, b) => a.full_name.localeCompare(b.full_name)));
       setDriverForm({ fullName: '', email: '', phone: '', cnic: '', usualVehicleId: '' });
-      setDriverNotice('Driver account created. An invitation email was sent so they can set their password.');
+      say('ok', 'Driver account created. An invitation email was sent so they can set their password.');
     } catch (error) {
-      setDriverNotice(error instanceof Error ? error.message : 'Could not create the driver account.');
+      say('error', error instanceof Error ? error.message : 'Could not create the driver account.');
     } finally {
       setCreatingDriver(false);
     }
@@ -754,7 +756,7 @@ export default function AdminDashboard() {
 
   const handleToggleDriver = async (driver: Driver) => {
     const { error } = await supabase.from('drivers').update({ active: !driver.active }).eq('id', driver.id);
-    if (error) setDriverNotice(`Could not update driver: ${error.message}`);
+    if (error) say('error', `Could not update driver: ${error.message}`);
     else setDrivers((current) => current.map((item) => item.id === driver.id ? { ...item, active: !driver.active } : item));
   };
 
@@ -811,7 +813,7 @@ export default function AdminDashboard() {
         .from('departure_slots')
         .upsert(entries, { onConflict: 'group_id,slot_date,slot_number' });
       if (error) {
-        setWhatsAppNotice(`Could not post departure slots: ${error.message}`);
+        say('error', `Could not post departure slots: ${error.message}`);
         setSavingSlots(false);
         return;
       }
@@ -861,7 +863,7 @@ export default function AdminDashboard() {
         status: 'resolved',
       })
       .eq('id', messageId);
-    if (error) { setSendingReply(null); setWhatsAppNotice(`Could not send reply: ${error.message}`); return; }
+    if (error) { setSendingReply(null); say('error', `Could not send reply: ${error.message}`); return; }
 
     setHelpMessages((prev) =>
       prev.map((message) =>
@@ -878,7 +880,7 @@ export default function AdminDashboard() {
 
   const updateHelpMessage = async (message: HelpMessage, changes: Partial<HelpMessage>) => {
     const { error } = await supabase.from('help_messages').update(changes).eq('id', message.id);
-    if (error) { setWhatsAppNotice(`Could not update message: ${error.message}`); return; }
+    if (error) { say('error', `Could not update message: ${error.message}`); return; }
     setHelpMessages((current) => current.map((row) => row.id === message.id ? { ...row, ...changes } : row));
     if ('is_urgent' in changes) void logAdminActivity(changes.is_urgent ? 'Marked help message urgent' : 'Cleared help message urgency', { message_id: message.id });
     if ('admin_read_at' in changes) void logAdminActivity(changes.admin_read_at ? 'Read help message' : 'Marked help message unread', { message_id: message.id });
@@ -901,7 +903,7 @@ export default function AdminDashboard() {
       .single();
 
     if (error || !data) {
-      setWhatsAppNotice(`Announcement failed: ${error?.message ?? 'Could not save the announcement.'}`);
+      say('error', `Announcement failed: ${error?.message ?? 'Could not save the announcement.'}`);
       setSendingAnnouncement(false);
       return;
     }
@@ -917,7 +919,7 @@ export default function AdminDashboard() {
         targetType: announcementTargetType,
         targetValue: announcementTargetValue || null,
       });
-      setWhatsAppNotice(describeWhatsApp(result));
+      sayWhatsApp(result);
     }
 
     setAnnouncementTitle('');
@@ -942,7 +944,7 @@ export default function AdminDashboard() {
       targetType: item.target_type ?? 'all',
       targetValue: item.target_value ?? null,
     });
-    setWhatsAppNotice(describeWhatsApp(result));
+    sayWhatsApp(result);
     setResendingId(null);
   };
 
@@ -965,7 +967,7 @@ export default function AdminDashboard() {
           event: 'holiday',
           date: holidayDate,
           reason: holidayReason,
-        }).then((result) => setWhatsAppNotice(describeWhatsApp(result)));
+        }).then((result) => sayWhatsApp(result));
       }
     }
 
@@ -1009,13 +1011,13 @@ export default function AdminDashboard() {
     const unconfirmedIds = todayAssignments.filter((item) => !item.seat_confirmed).map((item) => item.student_id);
     if (!unconfirmedIds.length) return;
     const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${assignDate}. Open the Eagle Elites student dashboard to confirm.` });
-    setWhatsAppNotice(describeWhatsApp(result));
+    sayWhatsApp(result);
   };
 
   const handleFeeReminders = async (studentIds: string[]) => {
     if (!studentIds.length) return;
     const result = await notifyWhatsApp({ event: 'announcement_students', studentIds, title: 'Monthly fee reminder', message: `Our records show your ${feeReportMonth} transport fee is unpaid. Please contact Eagle Elites if you have already paid.` });
-    setWhatsAppNotice(describeWhatsApp(result));
+    sayWhatsApp(result);
   };
 
   const downloadMonthlyInvoice = () => {
@@ -1284,22 +1286,6 @@ export default function AdminDashboard() {
 
         {isTabPending && <SectionLoading />}
 
-        {whatsAppNotice && (
-          <div
-            role="status"
-            className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 text-sm text-zinc-300"
-          >
-            <span>{whatsAppNotice}</span>
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => setWhatsAppNotice('')}
-              className="text-zinc-500 hover:text-white"
-            >
-              ✕
-            </button>
-          </div>
-        )}
 
         <div key={activeTab} className="ee-enter">
         {activeTab === 'times' && <TimeOptionsTab groups={departureGroups} />}
@@ -1622,10 +1608,6 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {studentListNotice && (
-                <p role="status" className="mb-3 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{studentListNotice}</p>
-              )}
-
               <div className="mb-2 hidden grid-cols-[2rem_minmax(9rem,1.2fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem_5rem] gap-3 px-3 text-[10px] uppercase tracking-wide text-zinc-500 lg:grid">
                 <span></span><span>Name / enrolment</span><span>University / department</span><span>Pickup / route</span><span>Fee</span><span></span>
               </div>
@@ -1779,7 +1761,7 @@ export default function AdminDashboard() {
             routes={routes}
             groups={departureGroups}
             allTransactions={students as unknown as { id: string; payment_transaction_id: string | null }[]}
-            onWhatsApp={(result) => setWhatsAppNotice(describeWhatsApp(result))}
+            onWhatsApp={(result) => sayWhatsApp(result)}
             onActivity={(action, details) => void logAdminActivity(action, details)}
           />
         )}
@@ -1789,7 +1771,6 @@ export default function AdminDashboard() {
             <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>
-              {driverNotice && <p role="status" className="mt-4 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{driverNotice}</p>}
               <div className="mt-4 space-y-3">
                 <input value={driverForm.fullName} onChange={(event) => setDriverForm((value) => ({ ...value, fullName: event.target.value }))} placeholder="Driver full name" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
                 <input type="email" autoComplete="email" value={driverForm.email} onChange={(event) => setDriverForm((value) => ({ ...value, email: event.target.value }))} placeholder="Driver email" className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white" />
@@ -2478,7 +2459,6 @@ export default function AdminDashboard() {
                   Announcement sent to the selected audience.
                   </div>
                 )}
-                {whatsAppNotice && <p role="status" className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-300">{whatsAppNotice}</p>}
 
                 <button
                   type="button"

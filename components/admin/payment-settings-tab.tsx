@@ -9,16 +9,19 @@ import {
   type PaymentSettings,
 } from '@/lib/settings/payment';
 import { card, input, label, primaryBtn } from './ui';
+import { useToaster } from '@/components/ui/toast';
 
 export default function PaymentSettingsTab() {
   const [supabase] = useState(() => createClient());
   const [form, setForm] = useState<PaymentSettings>(DEFAULT_PAYMENT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Form problems stay next to the form; the save result is a toast.
   const [message, setMessage] = useState<{
     tone: 'ok' | 'error';
     text: string;
   } | null>(null);
+  const say = useToaster();
 
   useEffect(() => {
     void fetchPaymentSettings(supabase).then((settings) => {
@@ -64,17 +67,11 @@ export default function PaymentSettingsTab() {
     setSaving(false);
 
     if (error) {
-      setMessage({
-        tone: 'error',
-        text: `Couldn't save: ${error.message}. Has the app_settings migration been run?`,
-      });
+      say('error', `Couldn't save: ${error.message}. Has the app_settings migration been run?`);
       return;
     }
     setForm((prev) => ({ ...prev, iban }));
-    setMessage({
-      tone: 'ok',
-      text: 'Payment details saved. Students will see them on the payment step.',
-    });
+    say('ok', 'Payment details saved. Students will see them on the payment step.');
   };
 
   return (

@@ -13,6 +13,7 @@ import {
 } from '@/lib/punctuality';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId } from './kit';
 import { ghostBtn, input, label } from './ui';
+import { useToaster } from '@/components/ui/toast';
 
 type Row = Strike & { profiles: { full_name: string; phone: string | null } | null };
 type Pause = { id: string; student_id: string; start_date: string; end_date: string; reason: string | null; profiles: { full_name: string } | null };
@@ -39,7 +40,8 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const say = useToaster();
 
   const load = useCallback(async () => {
     const [strikeRes, pauseRes, studentRes] = await Promise.all([
@@ -59,7 +61,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
     ]);
     if (strikeRes.error) {
       setReady(missingTable(strikeRes.error.message) ? false : null);
-      if (!missingTable(strikeRes.error.message)) setNotice({ tone: 'error', text: 'Could not load strikes. Refresh to try again.' });
+      if (!missingTable(strikeRes.error.message)) setLoadError('Could not load strikes. Refresh to try again.');
       return;
     }
     setRows(((strikeRes.data ?? []) as unknown as Row[]).map((row) => ({ ...row, points: Number(row.points) })));
@@ -93,18 +95,17 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
 
   const decide = async (row: Row, status: 'forgiven' | 'kept', note: string) => {
     setBusy(row.id);
-    setNotice(null);
     const { error } = await supabase
       .from('student_strikes')
       .update({ status, decided_by: adminId, decided_at: new Date().toISOString(), decision_note: note.trim() || null })
       .eq('id', row.id);
     setBusy(null);
     if (error) {
-      setNotice({ tone: 'error', text: 'Could not save. Try again.' });
+      say('error', 'Could not save. Try again.');
       return;
     }
     setRows((list) => list.map((item) => (item.id === row.id ? { ...item, status, decision_note: note.trim() || null } : item)));
-    setNotice({ tone: 'ok', text: status === 'forgiven' ? `Forgiven. ${row.profiles?.full_name ?? 'The student'} sees it in My record.` : 'Strike kept.' });
+    say('ok', status === 'forgiven' ? `Forgiven. ${row.profiles?.full_name ?? 'The student'} sees it in My record.` : 'Strike kept.');
   };
 
   const endPause = async (pause: Pause) => {
@@ -115,11 +116,11 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
       : await supabase.from('seat_pauses').delete().eq('id', pause.id);
     setBusy(null);
     if (error) {
-      setNotice({ tone: 'error', text: 'Could not change the pause.' });
+      say('error', 'Could not change the pause.');
       return;
     }
     setPauses((list) => list.filter((item) => item.id !== pause.id));
-    setNotice({ tone: 'ok', text: `${pause.profiles?.full_name ?? 'Student'} can ride again${end ? ' from tomorrow' : ''}. Plan the day to add them back.` });
+    say('ok', `${pause.profiles?.full_name ?? 'Student'} can ride again${end ? ' from tomorrow' : ''}. Plan the day to add them back.`);
   };
 
   if (ready === false) return <NeedsUpdate what="Punctuality" />;
@@ -133,9 +134,9 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         <Stat label="Strikes, last 30 days" value={rows.filter((row) => row.strike_date > addDays(today, -30) && row.points > 0).length} icon="clock" />
       </div>
 
-      {notice && (
-        <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`rounded-xl px-4 py-3 text-sm ${notice.tone === 'error' ? 'bg-red-500/10 text-red-200' : 'bg-emerald-500/10 text-emerald-200'}`}>
-          {notice.text}
+      {loadError && (
+        <p role="alert" className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          {loadError}
         </p>
       )}
 
@@ -213,7 +214,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         </Panel>
       </div>
 
-      {canEdit && <AddStrike students={students} today={today} onAdded={(row) => setRows((list) => [row, ...list])} onNotice={setNotice} />}
+      {canEdit && <AddStrike students={students} today={today} onAdded={(row) => setRows((list) => [row, ...list])} onNotice={(notice) => say(notice.tone, notice.text)} />}
 
       <Panel
         id="strikes-title"

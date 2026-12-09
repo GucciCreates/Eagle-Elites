@@ -7,6 +7,7 @@ import { osmLink, parseCoordinates } from '@/lib/live-van';
 import { feeAmount, feeOwed, parseFee } from '@/lib/extra-day-fee';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
+import { useToaster } from '@/components/ui/toast';
 
 /* ------------------------------------------------------------------ */
 /* Safety log                                                          */
@@ -204,7 +205,7 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
   const [ready, setReady] = useState(true);
   const [editing, setEditing] = useState<DriverRow | null>(null);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
+  const say = useToaster();
 
   useEffect(() => {
     void supabase
@@ -221,7 +222,6 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
   const save = async () => {
     if (!editing) return;
     setSaving(true);
-    setNotice('');
     const { id, full_name: _name, ...fields } = editing;
     void _name;
     const { error } = await supabase
@@ -233,12 +233,12 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
       .eq('id', id);
     setSaving(false);
     if (error) {
-      setNotice('Could not save. Check the year is between 1950 and 2100.');
+      say('error', 'Could not save. Check the year is between 1950 and 2100.');
       return;
     }
     setRows((list) => (list ?? []).map((row) => (row.id === id ? editing : row)));
     setEditing(null);
-    setNotice('Saved. Riders see the new badges today.');
+    say('ok', 'Saved. Riders see the new badges today.');
   };
 
   return (
@@ -307,7 +307,6 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
           })}
         </ul>
       )}
-      {notice && <p className="mt-3 text-sm text-zinc-300">{notice}</p>}
     </Panel>
   );
 }

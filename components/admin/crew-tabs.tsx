@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId } from './kit';
+import { useToaster } from '@/components/ui/toast';
 
 const addDays = (iso: string, days: number) => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -36,7 +37,7 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
   const [ready, setReady] = useState<boolean | null>(null);
   const [view, setView] = useState<'pending' | 'upcoming' | 'past'>('pending');
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
+  const say = useToaster();
 
   useEffect(() => {
     void supabase
@@ -56,7 +57,6 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
 
   const decide = async (leave: Leave, status: 'approved' | 'declined') => {
     setBusy(leave.id);
-    setNotice('');
     const { error } = await supabase
       .from('driver_leave_requests')
       .update({ status, decided_by: adminId, decided_at: new Date().toISOString() })
@@ -64,11 +64,11 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
       .eq('status', 'pending');
     setBusy(null);
     if (error) {
-      setNotice('Could not save. Try again.');
+      say('error', 'Could not save. Try again.');
       return;
     }
     setRows((list) => list.map((row) => (row.id === leave.id ? { ...row, status } : row)));
-    setNotice(status === 'approved' ? `Approved. Plan another driver for ${leave.drivers?.full_name ?? 'them'} on those days.` : 'Declined.');
+    say('ok', status === 'approved' ? `Approved. Plan another driver for ${leave.drivers?.full_name ?? 'them'} on those days.` : 'Declined.');
   };
 
   const today = getPakistanDate();
@@ -115,11 +115,6 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
           />
         }
       >
-        {notice && (
-          <p role="status" className="mb-4 rounded-xl bg-zinc-800/70 px-4 py-3 text-sm text-zinc-100">
-            {notice}
-          </p>
-        )}
         {ready === null ? (
           <p className="text-sm text-zinc-500">Loading…</p>
         ) : shown.length === 0 ? (

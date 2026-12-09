@@ -531,6 +531,17 @@ select {
   animation: ee-pop 180ms var(--ease-out-soft) both;
 }
 
+/* Shared toast (components/ui/toast.tsx) when an app has no motion of its own. */
+.ee-toast {
+  animation: ee-toast 280ms var(--ease-out-soft) both;
+}
+@keyframes ee-toast {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+}
+
 /* Loading placeholders. */
 .ee-skeleton {
   border-radius: 0.75rem;

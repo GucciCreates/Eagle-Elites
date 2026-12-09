@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { adminApi } from '@/lib/admin/api';
+import { useToaster } from '@/components/ui/toast';
 import { card } from './ui';
 
 type Role = 'owner' | 'operations' | 'accounts';
@@ -18,7 +19,7 @@ export default function StaffTab() {
   const [staff, setStaff] = useState<StaffMember[] | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
+  const say = useToaster();
 
   useEffect(() => {
     void adminApi<{ staff: StaffMember[] }>('/api/admin/staff').then((result) => {
@@ -29,16 +30,14 @@ export default function StaffTab() {
 
   const change = async (member: StaffMember, role: Role) => {
     setSaving(member.id);
-    setError('');
-    setNotice('');
     const result = await adminApi('/api/admin/staff', { method: 'PATCH', body: { id: member.id, role } });
     setSaving(null);
     if (!result.ok) {
-      setError(result.error);
+      say('error', result.error);
       return;
     }
     setStaff((current) => current?.map((row) => (row.id === member.id ? { ...row, role } : row)) ?? null);
-    setNotice(`${member.email} is now ${ROLE_INFO[role].title}.`);
+    say('ok', `${member.email} is now ${ROLE_INFO[role].title}.`);
   };
 
   return (
@@ -59,7 +58,6 @@ export default function StaffTab() {
 
       <section className={card} aria-label="Admin accounts">
         {error && <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{error}</p>}
-        {notice && <p role="status" className="mb-4 text-sm text-emerald-200">{notice}</p>}
         {!staff ? (
           !error && <p className="text-sm text-zinc-500">Loading staff…</p>
         ) : (

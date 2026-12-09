@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
 import { normalizePkPhone } from '@/lib/phone';
 import { card, input, label } from './ui';
+import { useToaster } from '@/components/ui/toast';
 
 /** Skip cutoff, nightly auto-publish and trip WhatsApp toggles. */
 export default function OperationsSettingsCard({ canEdit, canEditDiscount = false }: { canEdit: boolean; canEditDiscount?: boolean }) {
@@ -13,7 +14,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
   const [available, setAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const say = useToaster();
   const [discountText, setDiscountText] = useState('');
 
   useEffect(() => {
@@ -29,12 +30,12 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
 
   const save = async () => {
     setSaving(true);
-    setMessage(null);
     const discount = Number(discountText);
     const value: OperationsSettings = { ...form, clean_month_discount_pkr: discountText && discount >= 1 && discount <= 100000 ? Math.round(discount) : null };
     const { error } = await supabase.from('app_settings').upsert({ key: 'operations', value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
     setSaving(false);
-    setMessage(error ? { tone: 'error', text: 'Could not save. Try again.' } : { tone: 'ok', text: 'Operations settings saved.' });
+    if (error) say('error', 'Could not save. Try again.');
+    else say('ok', 'Operations settings saved.');
   };
 
   const toggle = (key: 'auto_plan' | 'trip_whatsapp', title: string, hint: string) => (
@@ -110,7 +111,6 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
           ) : (
             <p className="text-xs text-zinc-500">Only owners and operations staff can change these.</p>
           )}
-          {message && <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${message.tone === 'error' ? 'text-red-200' : 'text-emerald-200'}`}>{message.text}</p>}
         </div>
       )}
     </section>
@@ -124,7 +124,7 @@ export function DailySummaryCard() {
   const [phone, setPhone] = useState('');
   const [state, setState] = useState<'loading' | 'missing' | 'ready'>('loading');
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const say = useToaster();
 
   useEffect(() => {
     void supabase
@@ -147,12 +147,12 @@ export function DailySummaryCard() {
   const valid = !enabled || normalizePkPhone(phone) !== null;
   const save = async () => {
     setSaving(true);
-    setMessage(null);
     const { error } = await supabase
       .from('admin_private_settings')
       .upsert({ key: 'daily_summary', value: { enabled, phone: phone.trim() }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
     setSaving(false);
-    setMessage(error ? { tone: 'error', text: 'Could not save. Try again.' } : { tone: 'ok', text: 'Saved.' });
+    if (error) say('error', 'Could not save. Try again.');
+    else say('ok', 'Nightly summary saved.');
   };
 
   return (
@@ -182,11 +182,6 @@ export function DailySummaryCard() {
           <button type="button" onClick={() => void save()} disabled={saving || !valid} aria-busy={saving} className="ee-btn ee-btn-primary">
             Save
           </button>
-          {message && (
-            <p role={message.tone === 'error' ? 'alert' : 'status'} className={`text-sm ${message.tone === 'error' ? 'text-red-200' : 'text-emerald-200'}`}>
-              {message.text}
-            </p>
-          )}
         </div>
       )}
     </section>
