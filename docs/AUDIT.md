@@ -79,7 +79,7 @@ Reviewed all 60 policies exported from `pg_policies` in the live project.
 - **Public read by design (landing page / onboarding):** `routes`, `pickup_points`, `pickup_zones` (active only), `departure_groups`, `departure_slots`, `holidays`, `time_options`.
 - **Storage `payment-proofs`:** students insert and read only inside their own folder (`<user id>/…`); admins read all; no update or delete policies, and the app uploads unique file names, so files can't be overwritten.
 - **Fixed in `20261127010000_tighten_student_policies`:** S11 (student DELETE on schedules and departure choices) and S12 (vehicle list visible to signed-out visitors).
-- **Left as is:** `bookings` is not used anywhere in the code, but students can insert rows into it. It's harmless; drop it once you're sure nothing outside the app uses it.
+- **Retired (Dec 2026):** `bookings` was not used anywhere in the code, but students could insert rows into it. `20261209020000_retire_bookings.sql` (owner to apply) moves it to a private `archive` schema the API can't reach, keeping its rows; run `DROP TABLE archive.bookings;` once you're sure nothing outside the app uses it.
 - **Confirmed private:** `storage.buckets` shows `payment-proofs` with `public = false` (checked 27 Nov 2026), so files can't be opened through public URLs.
 
 ## 5. Plan
