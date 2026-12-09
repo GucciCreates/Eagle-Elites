@@ -10,6 +10,7 @@ import type { PaymentSettings } from '@/lib/settings/payment';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
 import { monthLabel, monthStart } from '@/lib/student/trip-live';
 import { CLEAN_MONTH_MAX_STRIKES, formatPoints } from '@/lib/punctuality';
+import { formatPkr } from '@/lib/money';
 
 export type FeeReceipt = {
   id: string;
@@ -22,7 +23,7 @@ export type FeeReceipt = {
 };
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
-const pkr = (amount: number) => `Rs ${amount.toLocaleString('en-PK')}`;
+const pkr = formatPkr;
 const missing = (message?: string) => /does not exist|schema cache|could not find|bucket not found/i.test(message ?? '');
 
 const STATUS = {
@@ -298,7 +299,7 @@ function ReceiptForm({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm font-semibold text-zinc-300">
-            Amount (Rs)
+            Amount (PKR)
             <input inputMode="numeric" value={amount} onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 7))} className={`${inputClass} ee-mono mt-2`} />
           </label>
           <label className="text-sm font-semibold text-zinc-300">

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
+import { formatPkr } from '@/lib/money';
 
 type Route = { id: string; name: string; price: number };
 type Expense = {
@@ -44,9 +45,7 @@ const CATEGORIES = [
   'Other',
 ];
 
-function formatPKR(amount: number) {
-  return `PKR ${amount.toLocaleString()}`;
-}
+const formatPKR = formatPkr;
 
 function formatExpenseDate(dateString: string) {
   if (!dateString.includes('-')) return dateString;

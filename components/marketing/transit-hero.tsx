@@ -63,13 +63,8 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             Your van, <span className="text-yellow-300">right on your lock screen.</span>
           </h1>
           <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
-            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get every update on WhatsApp.
+            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get every update on your phone.
           </p>
-
-          {/* Phones: the notifications at real size, right under the promise. */}
-          <div className="mt-7 lg:hidden">
-            <LockScreenPhone variant="compact" campus={campus} />
-          </div>
 
           {/* Is my area covered? */}
           <div className="mt-8 max-w-xl rounded-[1.25rem] border border-white/10 bg-[#0b1018]/90 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)] sm:p-4">
@@ -163,6 +158,12 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             </Link>
           </div>
           <p className="sr-only">{registration}.</p>
+
+          {/* Phones: the example alerts come after the area check and Reserve, so the
+              useful part of the page is on the first screen. */}
+          <div className="mt-10 lg:hidden">
+            <LockScreenPhone variant="compact" campus={campus} />
+          </div>
         </div>
 
         <div className="ee-enter hidden [animation-delay:120ms] lg:block">

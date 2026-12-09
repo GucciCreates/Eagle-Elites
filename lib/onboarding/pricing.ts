@@ -10,10 +10,7 @@ export function amountDue(routePrice: number, wantsAc: boolean) {
   return monthlyFee(routePrice, wantsAc) + RESERVATION_FEE;
 }
 
-export function formatPkr(amount: number | null | undefined) {
-  if (amount == null) return '—';
-  return `PKR ${amount.toLocaleString('en-PK')}`;
-}
+export { formatPkr } from '@/lib/money';
 
 /** Applications are usually reviewed within this window (business hours). */
 export const EXPECTED_REVIEW_HOURS = 24;

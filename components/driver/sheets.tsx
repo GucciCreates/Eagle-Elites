@@ -8,6 +8,7 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { firstName, shortTime } from '@/lib/driver/trip-flow';
 import { compressImage, uploadPath } from '@/lib/upload/compress';
 import type { ProblemType } from '@/lib/ops/trip-messages';
+import { formatPkr } from '@/lib/money';
 
 const missing = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
 const NOT_READY = 'This needs the latest database update. Please tell the office.';
@@ -126,7 +127,7 @@ export function FuelSheet({
       setError(missing(insertError.message) ? NOT_READY : 'Could not save. Check signal and try again.');
       return;
     }
-    onSaved(`${kind === 'fuel' ? 'Fuel' : 'Repair'} Rs ${rupees.toLocaleString('en-PK')} sent to the office`);
+    onSaved(`${kind === 'fuel' ? 'Fuel' : 'Repair'} ${formatPkr(rupees)} sent to the office`);
   };
 
   return (
@@ -147,7 +148,7 @@ export function FuelSheet({
       </div>
 
       <label className="block text-base font-bold">
-        Amount (Rs)
+        Amount (PKR)
         <input
           inputMode="numeric"
           pattern="[0-9]*"

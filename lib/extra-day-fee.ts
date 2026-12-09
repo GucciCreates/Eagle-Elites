@@ -1,3 +1,5 @@
+import { formatPkr } from '@/lib/money';
+
 /**
  * Extra-day fees. The office charges for some extra days and not others, so
  * each request carries its own fee (null = no fee). The app never picks an
@@ -8,7 +10,7 @@ export type FeeFields = { status: 'waiting' | 'given' | 'declined' | 'cancelled'
 
 export const MAX_EXTRA_DAY_FEE = 100_000;
 
-const rupees = (value: number) => `PKR ${Math.round(value).toLocaleString('en-PK')}`;
+const rupees = formatPkr;
 
 /** The fee as a number, or null when there is none. (Postgres numerics can arrive as strings.) */
 export function feeAmount(request: Pick<FeeFields, 'fee'>): number | null {

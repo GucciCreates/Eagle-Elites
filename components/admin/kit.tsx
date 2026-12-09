@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { card } from './ui';
+import { formatPkr } from '@/lib/money';
 
 /** True when a table or function from a newer database update isn't there yet. */
 export const missingTable = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
@@ -14,7 +15,7 @@ export const shortDate = (iso: string) =>
 export const monthLabel = (iso: string) =>
   new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-PK', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export const pkr = (value: number) => `PKR ${Math.round(value).toLocaleString('en-PK')}`;
+export const pkr = formatPkr;
 
 export const timeOf = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' });

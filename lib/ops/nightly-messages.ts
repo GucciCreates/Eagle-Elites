@@ -1,4 +1,5 @@
 import { formatPoints, ladderStep, STRIKE_LABELS, type StrikeKind } from '@/lib/punctuality';
+import { formatPkr } from '@/lib/money';
 
 /** WhatsApp template parameters can't hold new lines or long runs of spaces. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
@@ -84,7 +85,7 @@ export type WeekNumbers = {
   leaving: number;
 };
 
-const pkrShort = (value: number) => `PKR ${Math.round(value).toLocaleString('en-PK')}`;
+const pkrShort = formatPkr;
 
 /** The owner's Monday-night WhatsApp: the last 7 days in one message. */
 export function weeklyDigest(week: WeekNumbers) {

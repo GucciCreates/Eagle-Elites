@@ -2,6 +2,7 @@ import { NextResponse, connection } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { safeEqual } from '@/lib/api/validate';
+import { formatPkr } from '@/lib/money';
 
 /**
  * Monthly fee reminders, triggered by Vercel Cron (see vercel.json):
@@ -65,7 +66,7 @@ export async function GET(request: Request) {
   const amountFor = (r: Recipient) => {
     const student = r as Student;
     const price = priceByRoute.get(student.route_id ?? '');
-    const amount = price ? `PKR ${price.toLocaleString('en-PK')}` : 'your monthly fee';
+    const amount = price ? formatPkr(price) : 'your monthly fee';
     return student.payment_reference ? `${amount} (reference ${student.payment_reference})` : amount;
   };
 

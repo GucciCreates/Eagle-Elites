@@ -212,7 +212,7 @@ test.describe('signed-in staff', () => {
   test('driver can open the fuel and day-off forms', async ({ page }) => {
     await page.goto('/driver/dashboard');
     await page.getByRole('button', { name: 'Fuel', exact: true }).last().click();
-    await expect(page.getByRole('dialog', { name: 'Add fuel' }).getByLabel('Amount (Rs)')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Add fuel' }).getByLabel('Amount (PKR)')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Day off' }).click();
     await expect(page.getByRole('dialog', { name: 'Ask for a day off' }).getByRole('button', { name: 'Send request' })).toBeVisible();

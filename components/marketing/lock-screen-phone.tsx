@@ -51,8 +51,9 @@ function useDemo(ref: RefObject<HTMLElement | null>) {
     };
     const play = () => {
       stop();
-      setBeat(-1);
-      BEATS.forEach((b, i) => timers.push(window.setTimeout(() => setBeat(i), b.at)));
+      // Each loop restarts on the first alert, never an empty screen.
+      setBeat(0);
+      BEATS.forEach((b, i) => i > 0 && timers.push(window.setTimeout(() => setBeat(i), b.at)));
       timers.push(window.setTimeout(play, LOOP_MS));
     };
     // A hidden copy (display: none) never intersects, so only the visible one plays.
