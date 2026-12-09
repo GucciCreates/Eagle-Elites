@@ -534,7 +534,12 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       .single();
     setSavingSlot(false);
     if (error || !data) {
-      say("error", "Could not save your slot. Try again.");
+      say(
+        "error",
+        error && /closed at 10:00/i.test(error.message)
+          ? "Choosing a slot for today closed at 10:00 AM."
+          : "Could not save your slot. Try again.",
+      );
       return;
     }
     setMySlot(data as DepartureSelection);

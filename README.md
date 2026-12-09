@@ -121,6 +121,10 @@ What each piece does:
 
 `20261209000000_notification_reads.sql` adds `notification_reads`: one row per user with the time of the newest announcement they have opened, readable and writable only by that user (rollback in `supabase/rollback/`). The student app counts announcements after it as unread and tags them **New**, so the count follows the student across phones. Until it is applied, the app keeps this in the browser only, as before.
 
+### Departure slot cutoff
+
+`20261209010000_departure_slot_cutoff.sql` makes the database refuse a student's departure-slot choice for today from 10:00 AM Pakistan time (and for past dates), the same cutoff the student app shows. Staff can still change slots at any time. It replaces only `departure_selections_guard`; its rollback in `supabase/rollback/` restores the previous version.
+
 ## WhatsApp templates
 
 Students receive messages only when opted in. Configure and get Meta approval for the templates before enabling the relevant notifications. Current template defaults:

@@ -19,8 +19,8 @@ Effort: S (< ½ day) · M (½–2 days) · L (> 2 days).
 | S8 ✅ | WhatsApp sends one recipient at a time, with a separate duplicate-check query per recipient. | Large announcements can exceed Vercel's function time limit and stop half-way. | Medium | S | 1 ✅ |
 | S11 ✅ | `weekly_schedules` and `departure_selections` student policies were `FOR ALL`, including DELETE (unused by the app). Deleting and re-adding a schedule day reset `change_count` to 0, bypassing the one-change-per-day rule. | Medium | S | 1b ✅ |
 | S12 ✅ | `coasters` (vehicle numbers, capacity, maintenance status) was readable by signed-out visitors. | Low | S | 1b ✅ |
-| S9 | The **10:00 AM departure-slot cutoff** is enforced only in the student's browser; the database accepts changes after 10:00. | A student can still change their slot after cutoff by calling the API directly. | Medium | S | **Needs owner decision** |
-| S10 | The **8-hour trip-time-change rule** is enforced only in the browser; the database enforces "one change per day" but not the 8 hours. | Same as S9. | Medium | S | **Needs owner decision** |
+| S9 ✅ | The **10:00 AM departure-slot cutoff** is enforced only in the student's browser; the database accepts changes after 10:00. | A student can still change their slot after cutoff by calling the API directly. | Medium | S | **Fixed** in `20261209010000_departure_slot_cutoff.sql` (owner to apply): the guard refuses student choices for today from 10:00 AM Pakistan time and for past dates; staff unaffected. |
+| S10 ✅ | The **8-hour trip-time-change rule** is enforced only in the browser; the database enforces "one change per day" but not the 8 hours. | Same as S9. | Medium | S | **Superseded** by the owner's daily time rules (#22, `20261207000000_daily_time_rules.sql`): pickup and return cutoffs replace the 8-hour and once-a-day rules and are enforced by the `weekly_schedules_guard` trigger. |
 
 ## 2. Performance
 
