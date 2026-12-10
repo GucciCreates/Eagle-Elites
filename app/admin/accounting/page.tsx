@@ -106,16 +106,13 @@ export default function AccountingDashboard() {
   const say = useToaster();
 
   useEffect(() => {
-    const now = new Date();
-    const monthName = now.toLocaleString('en-PK', {
-      month: 'long',
-      year: 'numeric',
-    });
-    const monthList = Array.from({ length: 6 }, (_, i) => {
-      const d = new Date();
-      d.setMonth(d.getMonth() - i);
-      return d.toLocaleString('en-PK', { month: 'long', year: 'numeric' });
-    });
+    // Counted from the 1st of this month in Pakistan, so the 29th–31st never
+    // skip a shorter month or list one twice.
+    const [year, month] = getPakistanDate().split('-').map(Number);
+    const monthList = Array.from({ length: 6 }, (_, i) =>
+      new Date(Date.UTC(year, month - 1 - i, 1)).toLocaleString('en-PK', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+    );
+    const monthName = monthList[0];
     const start = new Date(`${getPakistanWeekStart()}T00:00:00Z`);
     const end = new Date(start);
     end.setUTCDate(start.getUTCDate() + 6);
