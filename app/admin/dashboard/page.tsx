@@ -2,7 +2,7 @@
 
 import BrandLoader from '@/components/ui/brand-loader';
 import Logo from '@/components/brand/logo';
-import Icon, { IconTile, type IconName } from '@/components/ui/icons';
+import Icon, { type IconName } from '@/components/ui/icons';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -13,6 +13,7 @@ import { notifyWhatsApp } from '@/lib/whatsapp/client';
 import { useToaster } from '@/components/ui/toast';
 import { normalizePkPhone } from '@/lib/phone';
 import { formatPkr } from '@/lib/money';
+import { uniqueOptions } from '@/lib/admin/unique-options';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import {
   SLOT_HISTORY_DAYS,
@@ -24,6 +25,7 @@ import {
   shiftIsoDate,
 } from '@/lib/admin/queries';
 import type {
+  StaffRole,
   Student,
   Route,
   Coaster,
@@ -37,9 +39,6 @@ import type {
   Application,
   DepartureGroup,
   DepartureSlot,
-  SlotDraft,
-  DailyGroup,
-  AssignmentGroup,
   DailyAssignment,
   WeeklyPlanRow,
   FeePayment,
@@ -53,14 +52,10 @@ const ApplicationsTab = dynamic(() => import('@/components/admin/applications-ta
 const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading /> });
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
-const MorningChecklist = dynamic(() => import('@/components/admin/morning-checklist'), { loading: () => <SectionLoading /> });
 const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
 const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
 const GlobalSearch = dynamic(() => import('@/components/admin/global-search'), { ssr: false });
-const NeedsYou = dynamic(() => import('@/components/admin/needs-you'), { loading: () => <SectionLoading /> });
-const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <SectionLoading /> });
-const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <SectionLoading /> });
 const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading /> });
 const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading /> });
 const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading /> });
@@ -77,8 +72,12 @@ const VehiclesTab = dynamic(() => import('@/components/admin/vehicles-tab'), { l
 const HolidaysTab = dynamic(() => import('@/components/admin/holidays-tab'), { loading: () => <SectionLoading /> });
 const MessagesTab = dynamic(() => import('@/components/admin/messages-tab'), { loading: () => <SectionLoading /> });
 const AnnouncementsTab = dynamic(() => import('@/components/admin/announcements-tab'), { loading: () => <SectionLoading /> });
+const OverviewTab = dynamic(() => import('@/components/admin/overview-tab'), { loading: () => <SectionLoading /> });
+const AssignmentsTab = dynamic(() => import('@/components/admin/assignments-tab'), { loading: () => <SectionLoading /> });
+const DeparturesTab = dynamic(() => import('@/components/admin/departures-tab'), { loading: () => <SectionLoading /> });
+const StudentsTab = dynamic(() => import('@/components/admin/students-tab'), { loading: () => <SectionLoading /> });
+const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { loading: () => <SectionLoading /> });
 
-type StaffRole = 'owner' | 'operations' | 'accounts';
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
@@ -88,7 +87,7 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
 
 /** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
 const ADMIN_NAV_GROUPS = [
-  { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'activity'] },
+  { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'insights', 'activity'] },
   { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'messages', 'punctuality', 'safety', 'drivers', 'performance', 'demand'] },
   { key: 'trips', label: 'Trips', icon: 'van', tabs: ['plan', 'extra-rides', 'assignments', 'attendance', 'departures', 'schedule', 'leave', 'holidays'] },
   { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'] },
@@ -122,17 +121,8 @@ export default function AdminDashboard() {
     if (typeof window === 'undefined') return 'dark';
     return window.localStorage.getItem('eagle-admin-theme') === 'light' ? 'light' : 'dark';
   });
-  const [studentSearch, setStudentSearch] = useState('');
   const [studentRouteFilter, setStudentRouteFilter] = useState('all');
-  const [studentFeeFilter, setStudentFeeFilter] = useState('all');
-  const [studentUniversityFilter, setStudentUniversityFilter] = useState('all');
-  const [studentDepartmentFilter, setStudentDepartmentFilter] = useState('all');
-  const [studentPickupFilter, setStudentPickupFilter] = useState('all');
-  const [studentSort, setStudentSort] = useState('name');
-  const [studentSortDirection, setStudentSortDirection] = useState<'asc' | 'desc'>('asc');
   const [studentPage, setStudentPage] = useState(0);
-  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
-  const [bulkUpdatingFees, setBulkUpdatingFees] = useState(false);
   const [savingFeeStudent, setSavingFeeStudent] = useState<string | null>(null);
   const [selectedDepartureIds, setSelectedDepartureIds] = useState<string[]>([]);
   const [departureSelections, setDepartureSelections] = useState<DepartureSelection[]>([]);
@@ -145,22 +135,13 @@ export default function AdminDashboard() {
   const [assignDate, setAssignDate] = useState(() =>
     typeof window === 'undefined' ? '' : getPakistanDate(),
   );
-  const [groupAssignments, setGroupAssignments] = useState<
-    Record<string, AssignmentGroup>
-  >({});
-  const [savingAssignment, setSavingAssignment] = useState(false);
-  const [assignmentError, setAssignmentError] = useState('');
   const [driverForm, setDriverForm] = useState({ fullName: '', email: '', phone: '', cnic: '', usualVehicleId: '' });
   const [creatingDriver, setCreatingDriver] = useState(false);
-  const [assignSuccess, setAssignSuccess] = useState(false);
   const [weeklyAssignments, setWeeklyAssignments] = useState<DailyAssignment[]>([]);
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlanRow[]>([]);
   const [todayAssignments, setTodayAssignments] = useState<DailyAssignment[]>([]);
   const [feePayments, setFeePayments] = useState<FeePayment[]>([]);
   const [feeSearch, setFeeSearch] = useState('');
-
-  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [savingStudent, setSavingStudent] = useState(false);
 
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
@@ -173,53 +154,6 @@ export default function AdminDashboard() {
   const [slotDate, setSlotDate] = useState(() =>
     typeof window === 'undefined' ? '' : getPakistanDate(),
   );
-  const [selectedGroupId, setSelectedGroupId] = useState('');
-  const [slotInputs, setSlotInputs] = useState<Record<number, SlotDraft>>({
-    1: {
-      slot_number: 1,
-      pickup_time: '',
-      departure_time: '',
-      notes: '',
-      status: 'available',
-    },
-    2: {
-      slot_number: 2,
-      pickup_time: '',
-      departure_time: '',
-      notes: '',
-      status: 'available',
-    },
-    3: {
-      slot_number: 3,
-      pickup_time: '',
-      departure_time: '',
-      notes: '',
-      status: 'available',
-    },
-    4: {
-      slot_number: 4,
-      pickup_time: '',
-      departure_time: '',
-      notes: '',
-      status: 'available',
-    },
-    5: {
-      slot_number: 5,
-      pickup_time: '',
-      departure_time: '',
-      notes: '',
-      status: 'available',
-    },
-  });
-  const [savingSlots, setSavingSlots] = useState(false);
-  const [slotsSuccess, setSlotsSuccess] = useState(false);
-  const [newGroup, setNewGroup] = useState({
-    university: '',
-    department: '',
-    description: '',
-  });
-  const [addingGroup, setAddingGroup] = useState(false);
-  const [groupSuccess, setGroupSuccess] = useState(false);
 
   const router = useRouter();
   const [supabase] = useState(() => createClient());
@@ -453,172 +387,7 @@ export default function AdminDashboard() {
     };
   }, [adminReady, supabase]);
 
-  const dailyGroups: DailyGroup[] = routes
-    .map((route) => ({
-      route_id: route.id,
-      route_name: route.name,
-      students: students.filter((s) => s.route_id === route.id),
-    }))
-    .filter((group) => group.students.length > 0);
-
-  const matchingStudents = students.filter((student) => {
-    const query = studentSearch.trim().toLocaleLowerCase();
-    const matchesSearch =
-      !query ||
-      [student.full_name, student.email, student.institution, student.routes?.name, student.cnic_last4, student.department, student.pickup_area]
-        .some((value) => value?.toLocaleLowerCase().includes(query));
-    const matchesRoute =
-      studentRouteFilter === 'all' ||
-      (studentRouteFilter === 'unassigned'
-        ? !student.route_id
-        : student.route_id === studentRouteFilter);
-    const matchesFee =
-      studentFeeFilter === 'all' || student.fee_status === studentFeeFilter;
-    const group = departureGroups.find((item) => item.id === student.departure_group_id);
-    const matchesUniversity = studentUniversityFilter === 'all' ||
-      (studentUniversityFilter === 'unassigned' ? !student.institution : student.institution === studentUniversityFilter || group?.university === studentUniversityFilter);
-    const matchesDepartment = studentDepartmentFilter === 'all' || group?.department === studentDepartmentFilter || student.department === studentDepartmentFilter;
-    const matchesPickup = studentPickupFilter === 'all' || student.pickup_area === studentPickupFilter;
-    return matchesSearch && matchesRoute && matchesFee && matchesUniversity && matchesDepartment && matchesPickup;
-  }).sort((a, b) => {
-    const groupA = departureGroups.find((item) => item.id === a.departure_group_id);
-    const groupB = departureGroups.find((item) => item.id === b.departure_group_id);
-    const value = (student: Student, group: DepartureGroup | undefined) => ({
-      name: student.full_name, enrollment: student.cnic_last4 ?? '', university: student.institution ?? group?.university ?? '',
-      department: student.department ?? group?.department ?? '', pickup: student.pickup_area ?? '', fee: student.fee_status ?? '', route: student.routes?.name ?? '',
-    })[studentSort as 'name' | 'enrollment' | 'university' | 'department' | 'pickup' | 'fee' | 'route'];
-    const compared = String(value(a, groupA)).localeCompare(String(value(b, groupB)), undefined, { numeric: true, sensitivity: 'base' });
-    return studentSortDirection === 'asc' ? compared : -compared;
-  });
-  const uniqueOptions = (values: (string | null | undefined)[]) => [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b));
   const universities = uniqueOptions([...departureGroups.map((group) => group.university), ...students.map((student) => student.institution)]);
-  const departments = uniqueOptions([...departureGroups.map((group) => group.department), ...students.map((student) => student.department)]);
-  const pickupAreas = uniqueOptions(students.map((student) => student.pickup_area));
-  const studentsPerPage = 50;
-  const pageCount = Math.max(1, Math.ceil(matchingStudents.length / studentsPerPage));
-  const visibleStudents = matchingStudents.slice(
-    studentPage * studentsPerPage,
-    (studentPage + 1) * studentsPerPage,
-  );
-  const allVisibleSelected =
-    visibleStudents.length > 0 &&
-    visibleStudents.every((student) => selectedStudentIds.includes(student.id));
-  const todaySlotGroups = new Set(
-    departureSlots
-      .filter((slot) => slot.slot_date === getPakistanDate())
-      .map((slot) => slot.group_id),
-  );
-  const studentsWithoutDepartureSelection = students.filter(
-    (student) =>
-      student.departure_group_id &&
-      todaySlotGroups.has(student.departure_group_id) &&
-      !selectedDepartureIds.includes(student.id),
-  );
-
-  const handleSaveAssignments = async () => {
-    setSavingAssignment(true);
-    setAssignmentError('');
-    const inserts: Record<string, unknown>[] = [];
-
-    for (const [routeId, assignment] of Object.entries(groupAssignments)) {
-      if (!assignment.coaster_id || !assignment.driver_id) continue;
-      const driver = drivers.find((item) => item.id === assignment.driver_id);
-      if (!driver) continue;
-
-      const group = dailyGroups.find((item) => item.route_id === routeId);
-      if (!group) continue;
-
-      for (const student of group.students) {
-        inserts.push({
-          student_id: student.id,
-          route_id: group.route_id,
-          coaster_id: assignment.coaster_id,
-          driver_name: driver.full_name,
-          driver_contact: driver.phone || '',
-          driver_id: driver.id,
-          assignment_date: assignDate,
-          seat_confirmed: false,
-        });
-      }
-    }
-
-    if (inserts.length === 0) {
-      setAssignmentError('Choose an active vehicle and driver account for at least one route.');
-      setSavingAssignment(false);
-      return;
-    }
-    {
-      const { error } = await supabase
-        .from('daily_assignments')
-        .upsert(inserts, { onConflict: 'student_id,assignment_date' });
-
-      if (error) {
-        setAssignmentError(`Could not save assignments: ${error.message}`);
-        setSavingAssignment(false);
-        return;
-      }
-      // Only students whose vehicle/driver changed get a new message.
-      void notifyWhatsApp({
-        event: 'assignment',
-        date: assignDate,
-        studentIds: inserts.map((row) => String(row.student_id)),
-      }).then((result) => sayWhatsApp(result));
-    }
-
-    setAssignSuccess(true);
-    setTimeout(() => setAssignSuccess(false), 3000);
-    setSavingAssignment(false);
-  };
-
-  const handleSaveStudent = async () => {
-    if (!editingStudent) return;
-    setSavingStudent(true);
-
-    await supabase
-      .from('profiles')
-      .update({
-        institution: editingStudent.institution,
-        route_id: editingStudent.route_id,
-        fee_status: editingStudent.fee_status,
-      })
-      .eq('id', editingStudent.id);
-
-    setStudents((prev) =>
-      prev.map((student) =>
-        student.id === editingStudent.id
-          ? { ...student, ...editingStudent }
-          : student,
-      ),
-    );
-    setEditingStudent(null);
-    setSavingStudent(false);
-  };
-
-  const handleMarkSelectedPaid = async () => {
-    if (!selectedStudentIds.length) return;
-    setBulkUpdatingFees(true);
-    const { error } = await supabase
-      .from('profiles')
-      .update({ fee_status: 'paid' })
-      .in('id', selectedStudentIds);
-    if (error) {
-      say('error', `Couldn’t update fees: ${error.message}`);
-    } else {
-      const selected = new Set(selectedStudentIds);
-      setStudents((prev) =>
-        prev.map((student) =>
-          selected.has(student.id) ? { ...student, fee_status: 'paid' } : student,
-        ),
-      );
-      say('ok', `Marked ${selectedStudentIds.length} student${selectedStudentIds.length === 1 ? '' : 's'} as paid.`);
-      void logAdminActivity('Marked students as paid', { count: selectedStudentIds.length, student_ids: selectedStudentIds });
-      const { data: paymentRows } = await fetchFeePayments(supabase, feeReportMonth);
-      if (paymentRows) setFeePayments(paymentRows as FeePayment[]);
-      setSelectedStudentIds([]);
-      setStudentPage(0);
-    }
-    setBulkUpdatingFees(false);
-  };
 
   const handleMarkStudentPaid = async (studentId: string) => {
     setSavingFeeStudent(studentId);
@@ -663,104 +432,6 @@ export default function AdminDashboard() {
     else setDrivers((current) => current.map((item) => item.id === driver.id ? { ...item, active: !driver.active } : item));
   };
 
-  const handleAddDepartureGroup = async () => {
-    if (!newGroup.university || !newGroup.department) return;
-    setAddingGroup(true);
-
-    const { data, error } = await supabase
-      .from('departure_groups')
-      .insert({
-        university: newGroup.university,
-        department: newGroup.department,
-        description: newGroup.description,
-        active: true,
-      })
-      .select()
-      .single();
-
-    if (!error && data) {
-      setDepartureGroups((prev) => [data as DepartureGroup, ...prev]);
-      setSelectedGroupId(data.id);
-      setNewGroup({ university: '', department: '', description: '' });
-      setGroupSuccess(true);
-      setTimeout(() => setGroupSuccess(false), 3000);
-    }
-
-    setAddingGroup(false);
-  };
-
-  const handleSaveDepartureSlots = async () => {
-    if (!selectedGroupId || !slotDate) return;
-    setSavingSlots(true);
-
-    const entries = Array.from({ length: 5 }, (_, index) => index + 1)
-      .map((slotNumber) => slotInputs[slotNumber])
-      .filter(
-        (entry) =>
-          Boolean(entry?.pickup_time) ||
-          Boolean(entry?.departure_time) ||
-          Boolean(entry?.notes),
-      )
-      .map((entry) => ({
-        group_id: selectedGroupId,
-        slot_date: slotDate,
-        slot_number: entry.slot_number,
-        pickup_time: entry.pickup_time || '08:00',
-        departure_time: entry.departure_time || '09:00',
-        notes: entry.notes || '',
-        status: entry.status || 'available',
-      }));
-
-    if (entries.length > 0) {
-      const { error } = await supabase
-        .from('departure_slots')
-        .upsert(entries, { onConflict: 'group_id,slot_date,slot_number' });
-      if (error) {
-        say('error', `Could not post departure slots: ${error.message}`);
-        setSavingSlots(false);
-        return;
-      }
-    }
-
-    const reloadFrom = slotsLoadedFrom && slotsLoadedFrom < slotDate ? slotsLoadedFrom : slotDate;
-    const { data } = await fetchDepartureSlots(supabase, reloadFrom);
-
-    if (data) {
-      setDepartureSlots(data as DepartureSlot[]);
-      setSlotsLoadedFrom(reloadFrom);
-    }
-    if (entries.length) void logAdminActivity('Posted departure slots', { group: departureGroups.find((group) => group.id === selectedGroupId)?.university, date: slotDate, count: entries.length });
-
-    setSlotsSuccess(true);
-    setTimeout(() => setSlotsSuccess(false), 3000);
-    setSavingSlots(false);
-  };
-
-  const handleToggleDepartureSlotStatus = async (
-    slotId: string,
-    currentStatus: string,
-  ) => {
-    const nextStatus =
-      currentStatus === 'available' ? 'unavailable' : 'available';
-    await supabase
-      .from('departure_slots')
-      .update({ status: nextStatus })
-      .eq('id', slotId);
-
-    setDepartureSlots((prev) =>
-      prev.map((slot) =>
-        slot.id === slotId ? { ...slot, status: nextStatus } : slot,
-      ),
-    );
-  };
-
-  const handleSeatReminder = async () => {
-    const unconfirmedIds = todayAssignments.filter((item) => !item.seat_confirmed).map((item) => item.student_id);
-    if (!unconfirmedIds.length) return;
-    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${assignDate}. Open the Eagle Elites student dashboard to confirm.` });
-    sayWhatsApp(result);
-  };
-
   const handleFeeReminders = async (studentIds: string[]) => {
     if (!studentIds.length) return;
     const result = await notifyWhatsApp({ event: 'announcement_students', studentIds, title: 'Monthly fee reminder', message: `Our records show your ${feeReportMonth} transport fee is unpaid. Please contact Eagle Elites if you have already paid.` });
@@ -796,24 +467,6 @@ export default function AdminDashboard() {
   const unreadMessages = helpMessages.filter((message) => !message.admin_read_at).length;
   const today = assignDate || '';
   const activeStudentCount = students.filter((student) => student.status === 'active').length;
-  const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
-  const awaitingSeatConfirmations = todayAssignments.filter((assignment) => !assignment.seat_confirmed).length;
-  const upcomingHoliday = holidays.find((holiday) => holiday.date >= today);
-  const routeSummaries = routes.map((route) => {
-    const routeStudents = students.filter((student) => student.route_id === route.id);
-    const activeStudents = routeStudents.filter((student) => student.status === 'active').length;
-    const unpaidStudents = routeStudents.filter((student) => student.fee_status !== 'paid').length;
-    const routeAssignments = todayAssignments.filter((assignment) =>
-      (assignment.route_id ?? assignment.profiles?.route_id) === route.id,
-    );
-    const vehicle = routeAssignments[0]?.coasters ?? coasters.find(
-      (item) => item.default_route_id === route.id && item.maintenance_status !== 'maintenance' && item.maintenance_status !== 'retired',
-    );
-    const assignedCount = routeAssignments.length;
-    const capacity = vehicle?.seat_capacity ?? 0;
-    return { route, routeStudents, activeStudents, unpaidStudents, routeAssignments, vehicle, assignedCount, capacity };
-  });
-  const unassignedActiveStudents = students.filter((student) => student.status === 'active' && !student.route_id).length;
 
   const allTabs = [
     { key: 'overview', icon: 'home' as IconName, title: 'Today' },
@@ -854,6 +507,7 @@ export default function AdminDashboard() {
     { key: 'times', icon: 'clock' as IconName, title: 'Times' },
     { key: 'whatsapp', icon: 'chat' as IconName, title: 'WhatsApp' },
     { key: 'settings', icon: 'settings' as IconName, title: 'Settings' },
+    { key: 'insights', icon: 'chart' as IconName, title: 'Insights' },
     { key: 'activity', icon: 'receipt' as IconName, title: 'Activity Log' },
   ];
   const tabs = allTabs.filter((tab) => !HIDDEN_TABS[staffRole].includes(tab.key) && (tab.key !== 'staff' || staffRole === 'owner'));
@@ -1012,146 +666,7 @@ export default function AdminDashboard() {
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
 
-        {activeTab === 'overview' && (
-          <div className="space-y-6">
-            <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} />
-            <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />
-            {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
-            <MorningChecklist supabase={supabase} students={students} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />
-            <div className="ee-stagger grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-              {[
-                {
-                  label: 'Total Students',
-                  value: students.length,
-                  icon: 'users' as IconName,
-                  color: 'text-white',
-                  tab: 'students',
-                },
-                {
-                  label: 'Pending Applications',
-                  value: applications.length,
-                  icon: 'clipboard' as IconName,
-                  color: 'text-yellow-400',
-                  tab: 'applications',
-                },
-                {
-                  label: 'Unpaid Fees',
-                  value: unpaidCount,
-                  icon: 'wallet' as IconName,
-                  color: 'text-red-400',
-                  tab: 'fees',
-                },
-                {
-                  label: 'Open Messages',
-                  value: openMessages,
-                  icon: 'chat' as IconName,
-                  color: 'text-yellow-400',
-                  tab: 'messages',
-                },
-                {
-                  label: 'Total Vehicles',
-                  value: coasters.length,
-                  icon: 'van' as IconName,
-                  color: 'text-white',
-                  tab: 'vehicles',
-                },
-              ].map((stat) => (
-                <button
-                  key={stat.label}
-                  type="button"
-                  onClick={() => changeTab(stat.tab)}
-                  className="ee-lift group rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 text-left hover:border-zinc-600 hover:bg-zinc-900 sm:rounded-3xl sm:p-5"
-                >
-                  <IconTile name={stat.icon} tone={stat.color.includes('red') ? 'red' : stat.color.includes('yellow') ? 'gold' : 'neutral'} />
-                  <p className="mt-4 text-3xl font-bold text-white">{stat.value}</p>
-                  <p className="mt-1 text-xs font-medium text-zinc-400">{stat.label}</p>
-                  <p className="mt-2 text-[11px] font-medium text-zinc-500 transition group-hover:text-yellow-300">Open section <span aria-hidden="true">↗</span></p>
-                </button>
-              ))}
-            </div>
-
-            <div className="grid gap-4">
-              <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5">
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                  <div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-yellow-300">Daily control center</p><h2 className="mt-1 text-lg font-semibold text-white">Operations snapshot</h2></div>
-                  <span className="rounded-full border border-zinc-700 bg-zinc-950/70 px-3 py-1.5 text-xs text-zinc-400">Selected date · {today || 'Date unavailable'}</span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Departure choices</p><p className="mt-2 text-2xl font-bold text-white">{selectedDepartureIds.length}<span className="ml-1 text-sm font-medium text-zinc-500">/ {activeStudentCount}</span></p><p className="mt-1 text-xs text-zinc-500">{studentsWithoutSelection} still to choose</p></div>
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Students assigned today</p><p className="mt-2 text-2xl font-bold text-white">{todayAssignments.length}</p><p className="mt-1 text-xs text-zinc-500">Across current vehicle assignments</p></div>
-                  <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Seats awaiting confirmation</p><p className={`mt-2 text-2xl font-bold ${awaitingSeatConfirmations ? 'text-amber-200' : 'text-emerald-300'}`}>{awaitingSeatConfirmations}</p><p className="mt-1 text-xs text-zinc-500">From today&apos;s assignments</p></div>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => changeTab('departures')} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-yellow-300">Review departures <span aria-hidden="true">→</span></button><button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Manage vehicle assignments</button></div>
-              </section>
-            </div>
-
-            {upcomingHoliday && (
-              <div className="flex items-center gap-3 rounded-3xl border border-yellow-400/20 bg-yellow-400/[0.08] p-4 text-sm text-yellow-100">
-                <Icon name="calendar" size={18} className="shrink-0 text-yellow-300" />
-                Upcoming no-service day: {upcomingHoliday.reason} on{' '}
-                {new Date(upcomingHoliday.date).toLocaleDateString('en-PK', {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </div>
-            )}
-
-            <section className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/80">
-              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800 px-5 py-4">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-yellow-300">Route health</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">Route overview</h2>
-                  <p className="mt-1 text-sm text-zinc-400">Student totals, fee follow-up, and today&apos;s vehicle load in one view.</p>
-                </div>
-                <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-full border border-zinc-700 bg-zinc-950/70 px-3 py-1.5 text-zinc-300">{routeSummaries.length} routes</span>
-                  {unassignedActiveStudents > 0 && <button type="button" onClick={() => { setStudentRouteFilter('unassigned'); changeTab('students'); }} className="rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1.5 font-medium text-amber-200">{unassignedActiveStudents} active students need a route · View</button>}
-                </div>
-              </div>
-              {routeSummaries.length === 0 ? (
-                <p className="px-5 py-10 text-center text-sm text-zinc-500">No routes have been added yet.</p>
-              ) : (
-                <>
-                <ul className="divide-y divide-zinc-800/80 sm:hidden">
-                  {routeSummaries.map(({ route, activeStudents: activeCount, routeStudents, unpaidStudents: unpaid, assignedCount, capacity, vehicle }) => {
-                    const overCapacity = capacity > 0 && assignedCount > capacity;
-                    return <li key={route.id} className="px-5 py-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0"><p className="font-semibold text-white">{route.name}</p><p className="mt-1 text-xs text-zinc-500">{routeStudents.length} enrolled · {activeCount} active · PKR {route.price.toLocaleString()} / month</p></div>
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
-                      </div>
-                      <p className={`mt-2 text-sm ${overCapacity ? 'font-medium text-red-300' : 'text-zinc-300'}`}>Today: {assignedCount} assigned{capacity ? ` / ${capacity} seats` : ''}{overCapacity ? ` · over by ${assignedCount - capacity}` : ''}</p>
-                      <p className={`mt-0.5 text-xs ${vehicle ? 'text-zinc-500' : 'text-amber-200'}`}>{vehicle ? `Vehicle ${vehicle.coaster_number}` : 'Vehicle not assigned'}</p>
-                      <button type="button" onClick={() => { setStudentRouteFilter(route.id); setStudentPage(0); changeTab('students'); }} className="mt-3 w-full rounded-lg border border-zinc-700 px-3 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-yellow-400/60 hover:text-yellow-200">View students <span aria-hidden="true">→</span></button>
-                    </li>;
-                  })}
-                </ul>
-                <div className="hidden overflow-x-auto sm:block">
-                  <table className="w-full min-w-[760px] text-left">
-                    <thead className="bg-zinc-950/60 text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-                      <tr><th className="px-5 py-3">Route</th><th className="px-4 py-3">Students</th><th className="px-4 py-3">Fee follow-up</th><th className="px-4 py-3">Today&apos;s load</th><th className="px-4 py-3">Monthly fee</th><th className="px-5 py-3 text-right">Action</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/80">
-                      {routeSummaries.map(({ route, activeStudents: activeCount, routeStudents, unpaidStudents: unpaid, assignedCount, capacity, vehicle }) => {
-                        const overCapacity = capacity > 0 && assignedCount > capacity;
-                        return <tr key={route.id} className="transition hover:bg-white/[0.025]">
-                          <td className="px-5 py-4"><p className="font-semibold text-white">{route.name}</p><p className="mt-1 text-xs text-zinc-500">{routeStudents.length} enrolled · {activeCount} active</p></td>
-                          <td className="px-4 py-4"><span className="text-lg font-semibold text-white">{activeCount}</span><span className="ml-1 text-xs text-zinc-500">active</span></td>
-                          <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span></td>
-                          <td className="px-4 py-4"><p className={`text-sm font-medium ${overCapacity ? 'text-red-300' : 'text-zinc-200'}`}>{assignedCount} assigned{capacity ? ` / ${capacity} seats` : ''}</p><p className={`mt-1 text-xs ${vehicle ? 'text-zinc-500' : 'text-amber-200'}`}>{vehicle ? `Vehicle ${vehicle.coaster_number}` : 'Vehicle not assigned'}</p>{overCapacity && <p className="mt-1 text-xs font-medium text-red-300">Over capacity by {assignedCount - capacity}</p>}</td>
-                          <td className="px-4 py-4 text-sm text-zinc-300">PKR {route.price.toLocaleString()}<span className="text-xs text-zinc-500"> / month</span></td>
-                          <td className="px-5 py-4 text-right"><button type="button" onClick={() => { setStudentRouteFilter(route.id); setStudentPage(0); changeTab('students'); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-yellow-400/60 hover:text-yellow-200">View students <span aria-hidden="true">→</span></button></td>
-                        </tr>;
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                </>
-              )}
-            </section>
-          </div>
-        )}
+        {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} activeStudentCount={activeStudentCount} unpaidCount={unpaidCount} openMessages={openMessages} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
         {activeTab === 'schedule' && (
           <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
@@ -1206,250 +721,7 @@ export default function AdminDashboard() {
           </section>
         )}
 
-        {activeTab === 'students' && (
-          <div className="grid gap-6 xl:grid-cols-[1.6fr_0.8fr]">
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-5 text-xl font-semibold text-white">
-                All Students ({students.length})
-              </h2>
-
-              <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <label className="sr-only" htmlFor="student-search">Search students</label>
-                <input
-                  id="student-search"
-                  type="search"
-                  value={studentSearch}
-                  onChange={(event) => {
-                    setStudentSearch(event.target.value);
-                    setStudentPage(0);
-                    setSelectedStudentIds([]);
-                  }}
-                  placeholder="Search name, enrolment no., email, or pickup area…"
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-yellow-400"
-                />
-                <label className="sr-only" htmlFor="student-route-filter">Filter by route</label>
-                <select
-                  id="student-route-filter"
-                  value={studentRouteFilter}
-                  onChange={(event) => {
-                    setStudentRouteFilter(event.target.value);
-                    setStudentPage(0);
-                    setSelectedStudentIds([]);
-                  }}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                >
-                  <option value="all">All routes</option>
-                  <option value="unassigned">No route assigned</option>
-                  {routes.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}
-                </select>
-                <label className="sr-only" htmlFor="student-fee-filter">Filter by fee status</label>
-                <select
-                  id="student-fee-filter"
-                  value={studentFeeFilter}
-                  onChange={(event) => {
-                    setStudentFeeFilter(event.target.value);
-                    setStudentPage(0);
-                    setSelectedStudentIds([]);
-                  }}
-                  className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                >
-                  <option value="all">All fee statuses</option>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="paid">Paid</option>
-                </select>
-                <label className="sr-only" htmlFor="student-university-filter">Filter by university</label>
-                <select id="student-university-filter" value={studentUniversityFilter} onChange={(event) => { setStudentUniversityFilter(event.target.value); setStudentPage(0); setSelectedStudentIds([]); }} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
-                  <option value="all">All universities</option><option value="unassigned">No university</option>
-                  {universities.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select>
-                <label className="sr-only" htmlFor="student-department-filter">Filter by department</label>
-                <select id="student-department-filter" value={studentDepartmentFilter} onChange={(event) => { setStudentDepartmentFilter(event.target.value); setStudentPage(0); setSelectedStudentIds([]); }} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
-                  <option value="all">All departments</option>{departments.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select>
-                <label className="sr-only" htmlFor="student-pickup-filter">Filter by pickup area</label>
-                <select id="student-pickup-filter" value={studentPickupFilter} onChange={(event) => { setStudentPickupFilter(event.target.value); setStudentPage(0); setSelectedStudentIds([]); }} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
-                  <option value="all">All pickup areas</option>{pickupAreas.map((value) => <option key={value} value={value}>{value}</option>)}
-                </select>
-                <label className="sr-only" htmlFor="student-sort">Sort students</label>
-                <select id="student-sort" value={studentSort} onChange={(event) => setStudentSort(event.target.value)} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
-                  <option value="name">Sort: Name</option><option value="enrollment">Sort: Enrolment no.</option><option value="university">Sort: University</option><option value="department">Sort: Department</option><option value="pickup">Sort: Pickup area</option><option value="fee">Sort: Fee status</option><option value="route">Sort: Route</option>
-                </select>
-                <button type="button" onClick={() => setStudentSortDirection((direction) => direction === 'asc' ? 'desc' : 'asc')} className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-zinc-200 hover:border-yellow-400">{studentSortDirection === 'asc' ? 'Ascending ↑' : 'Descending ↓'}</button>
-              </div>
-
-              <div className="mb-3 flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <label className="flex items-center gap-2 text-sm text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={() => {
-                      const pageIds = visibleStudents.map((student) => student.id);
-                      setSelectedStudentIds((current) =>
-                        allVisibleSelected
-                          ? current.filter((id) => !pageIds.includes(id))
-                          : [...new Set([...current, ...pageIds])],
-                      );
-                    }}
-                    className="h-4 w-4 accent-yellow-400"
-                  />
-                  Select this page ({visibleStudents.length})
-                </label>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-xs text-zinc-500">{selectedStudentIds.length} selected</span>
-                  <button
-                    type="button"
-                    disabled={!selectedStudentIds.length || bulkUpdatingFees}
-                    onClick={() => void handleMarkSelectedPaid()}
-                    className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {bulkUpdatingFees ? 'Updating…' : 'Mark selected paid'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mb-2 hidden grid-cols-[2rem_minmax(9rem,1.2fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem_5rem] gap-3 px-3 text-[10px] uppercase tracking-wide text-zinc-500 lg:grid">
-                <span></span><span>Name / enrolment</span><span>University / department</span><span>Pickup / route</span><span>Fee</span><span></span>
-              </div>
-              <div className="space-y-2">
-                {visibleStudents.map((student) => (
-                  <div key={student.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-3 lg:grid lg:grid-cols-[2rem_minmax(9rem,1.2fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem_5rem]">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${student.full_name}`}
-                      checked={selectedStudentIds.includes(student.id)}
-                      onChange={(event) => setSelectedStudentIds((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))}
-                      className="h-4 w-4 shrink-0 accent-yellow-400"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-white">{student.full_name}</p>
-                      <p className="truncate text-xs text-zinc-400">{student.email}</p>
-                      <p className="truncate text-xs text-zinc-500">Enrolment: {student.cnic_last4 || '—'}</p>
-                    </div>
-                    <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.institution || '—'}</p><p className="truncate text-zinc-500">{student.department || departureGroups.find((group) => group.id === student.departure_group_id)?.department || '—'}</p></div>
-                    <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.pickup_area || 'Pickup not set'}</p><p className="truncate text-zinc-500">{student.routes?.name || 'No route'}</p></div>
-                    <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ${student.fee_status === 'paid' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
-                      {student.fee_status === 'paid' ? 'Paid' : 'Unpaid'}
-                    </span>
-                    <div className="flex shrink-0 gap-2">
-                      {normalizePkPhone(student.phone) && <a href={`https://wa.me/${normalizePkPhone(student.phone)}?text=${encodeURIComponent(`Hello ${student.full_name}, this is Eagle Elites transport.`)}`} target="_blank" rel="noreferrer" aria-label={`Message ${student.full_name} on WhatsApp`} className="rounded-lg border border-emerald-700/60 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">WhatsApp</a>}
-                      <button type="button" onClick={() => setEditingStudent(student)} className="rounded-lg bg-zinc-700 px-3 py-1.5 text-xs text-zinc-200 transition hover:bg-zinc-600">Edit</button>
-                    </div>
-                    {student.payment_proof_url && <details className="basis-full lg:col-span-full"><summary className="cursor-pointer text-xs font-medium text-yellow-300">View payment proof</summary><div className="mt-3 max-w-xl"><ProofViewer value={student.payment_proof_url} label={`${student.full_name} payment proof`} /></div></details>}
-                  </div>
-                ))}
-                {matchingStudents.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-zinc-700 px-4 py-10 text-center text-sm text-zinc-400">No students match these search and filter settings.</div>
-                )}
-              </div>
-
-              {matchingStudents.length > studentsPerPage && (
-                <div className="mt-4 flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
-                  <p className="text-xs text-zinc-500">Showing {studentPage * studentsPerPage + 1}–{Math.min((studentPage + 1) * studentsPerPage, matchingStudents.length)} of {matchingStudents.length}</p>
-                  <div className="flex gap-2">
-                    <button type="button" disabled={studentPage === 0} onClick={() => { setStudentPage((page) => page - 1); setSelectedStudentIds([]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40">Previous</button>
-                    <button type="button" disabled={studentPage + 1 >= pageCount} onClick={() => { setStudentPage((page) => page + 1); setSelectedStudentIds([]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-40">Next</button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {editingStudent && (
-              <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-xl font-semibold text-white">
-                    Edit Student
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setEditingStudent(null)}
-                    className="text-xl text-zinc-500 transition hover:text-white"
-                  >
-                    ×
-                  </button>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-zinc-400">Name</p>
-                    <p className="text-lg font-medium text-white">
-                      {editingStudent.full_name}
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      {editingStudent.email}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-sm text-zinc-300">
-                      Destination
-                    </label>
-                    <input aria-label="Destination"
-                      value={editingStudent.institution ?? ''}
-                      onChange={(event) =>
-                        setEditingStudent({
-                          ...editingStudent,
-                          institution: event.target.value,
-                        })
-                      }
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                      placeholder="e.g. Bahria University, PIMS Hospital"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-sm text-zinc-300">
-                      Route
-                    </label>
-                    <select aria-label="Route"
-                      value={editingStudent.route_id ?? ''}
-                      onChange={(event) =>
-                        setEditingStudent({
-                          ...editingStudent,
-                          route_id: event.target.value,
-                        })
-                      }
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                    >
-                      <option value="">No route assigned</option>
-                      {routes.map((route) => (
-                        <option key={route.id} value={route.id}>
-                          {route.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-sm text-zinc-300">
-                      Fee Status
-                    </label>
-                    <select aria-label="Fee Status"
-                      value={editingStudent.fee_status}
-                      onChange={(event) =>
-                        setEditingStudent({
-                          ...editingStudent,
-                          fee_status: event.target.value,
-                        })
-                      }
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                    >
-                      <option value="unpaid">Unpaid</option>
-                      <option value="paid">Paid</option>
-                    </select>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveStudent}
-                    className="w-full rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-4 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)]"
-                  >
-                    {savingStudent ? 'Saving...' : 'Save Changes →'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} setFeePayments={setFeePayments} feeReportMonth={feeReportMonth} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'applications' && (
           <ApplicationsTab
@@ -1487,472 +759,9 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {activeTab === 'assignments' && (
-          <div className="space-y-5">
-          <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation · {assignDate}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></div>
-            {todayAssignments.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{todayAssignments.filter((row) => !row.seat_confirmed).map((row) => <p key={row.student_id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm text-zinc-300">{students.find((student) => student.id === row.student_id)?.full_name ?? 'Student'}</p>)}</div>}
-            {todayAssignments.length === 0 && <p className="mt-3 text-sm text-zinc-500">Save vehicle assignments for this day to track seat confirmations.</p>}
-          </section>
-          <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-            <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-              <div>
-                <h2 className="text-xl font-semibold text-white">
-                  Daily Vehicle Assignments
-                </h2>
-                <p className="text-sm text-zinc-400">
-                  Assign one vehicle and driver per route group
-                </p>
-              </div>
+        {activeTab === 'assignments' && <AssignmentsTab students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
 
-              <div className="w-full max-w-[220px]">
-                <label className="mb-1 block text-sm text-zinc-300">
-                  Assignment Date
-                </label>
-                <input aria-label="Assignment Date"
-                  type="date"
-                  value={assignDate}
-                  onChange={(event) => setAssignDate(event.target.value)}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                />
-              </div>
-            </div>
-
-            {dailyGroups.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-8 text-center text-zinc-400">
-                <p className="text-lg font-medium text-white">
-                  No students assigned to routes yet
-                </p>
-                <p className="mt-2">
-                  Go to Students tab and assign routes first
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-5">
-                {dailyGroups.map((group) => (
-                  <div
-                    key={group.route_id}
-                    className="rounded-3xl border border-zinc-800 bg-zinc-950/70 p-4"
-                  >
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-lg font-semibold text-white">
-                          {group.route_name}
-                        </h3>
-                        <p className="text-xs text-zinc-400">
-                          {group.students.length} students on this route
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="mb-4 space-y-2">
-                      {group.students.map((student) => (
-                        <div
-                          key={student.id}
-                          className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-300"
-                        >
-                          {student.full_name}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="grid gap-3 md:grid-cols-3">
-                      <div>
-                        <label className="mb-1 block text-xs text-zinc-400">
-                          Vehicle
-                        </label>
-                        <select aria-label="Vehicle"
-                          value={
-                            groupAssignments[group.route_id]?.coaster_id ?? ''
-                          }
-                          onChange={(event) =>
-                            setGroupAssignments((prev) => ({
-                              ...prev,
-                              [group.route_id]: {
-                                ...prev[group.route_id],
-                                coaster_id: event.target.value,
-                              },
-                            }))
-                          }
-                          className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                        >
-                          <option value="">Select vehicle...</option>
-                          {coasters.filter((coaster) => (coaster.maintenance_status ?? 'active') === 'active').map((coaster) => (
-                            <option key={coaster.id} value={coaster.id}>
-                              {coaster.coaster_number} · {coaster.vehicle_type ?? 'Vehicle'} · {coaster.seat_capacity ?? '—'} seats
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="md:col-span-2">
-                        <label className="mb-1 block text-xs text-zinc-400">Driver account</label>
-                        <select aria-label="Driver account" value={groupAssignments[group.route_id]?.driver_id ?? ''} onChange={(event) => setGroupAssignments((prev) => ({ ...prev, [group.route_id]: { ...prev[group.route_id], driver_id: event.target.value } }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
-                          <option value="">Select driver account…</option>{drivers.filter((driver) => driver.active).map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}{driver.phone ? ` · ${driver.phone}` : ''}</option>)}
-                        </select>
-                      </div>
-                    </div>
-                    {(() => {
-                      const selectedVehicle = coasters.find((item) => item.id === groupAssignments[group.route_id]?.coaster_id);
-                      return selectedVehicle && selectedVehicle.seat_capacity && group.students.length > selectedVehicle.seat_capacity ? <p role="alert" className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200">Capacity warning: {group.students.length} students for {selectedVehicle.seat_capacity} seats. Choose a larger vehicle or split this route.</p> : null;
-                    })()}
-                  </div>
-                ))}
-
-                {assignmentError && <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{assignmentError}</p>}
-
-                {assignSuccess && (
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-                    Assignments saved. All students on each route can now see
-                    their vehicle and driver.
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleSaveAssignments}
-                  className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)]"
-                >
-                  {savingAssignment ? 'Saving...' : 'Save All Assignments →'}
-                </button>
-              </div>
-            )}
-          </div>
-          </div>
-        )}
-
-        {activeTab === 'departures' && (
-          <div className="space-y-6">
-            <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {getPakistanDate()}</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">Today&apos;s departure overview</h2>
-                  <p className="mt-1 text-sm text-zinc-400">Vehicle planning by university, department, and departure slot.</p>
-                </div>
-                <span className="rounded-full bg-zinc-800 px-3 py-1 text-sm text-zinc-200">{departureSelections.length} selected students</span>
-              </div>
-              {departureStatusError ? <p role="alert" className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-4 text-sm text-red-200">Couldn&apos;t load departure selections: {departureStatusError}</p> : todaySlotGroups.size === 0 ? (
-                <div className="mt-4 rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/50 px-5 py-8 text-center"><p className="font-medium text-zinc-200">No departures posted for today yet</p><p className="mt-1 text-sm text-zinc-500">Once slots are posted, their student lists and headcounts will appear here.</p></div>
-              ) : (
-                <div className="mt-4 grid gap-4 xl:grid-cols-2">
-                  {departureGroups.filter((group) => todaySlotGroups.has(group.id)).map((group) => {
-                    const slots = departureSlots.filter((slot) => slot.slot_date === getPakistanDate() && slot.group_id === group.id).sort((a, b) => a.slot_number - b.slot_number);
-                    return <div key={group.id} className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-                      <div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="font-semibold text-white">{group.university}</h3><p className="text-xs text-zinc-500">{group.department}</p></div><span className="text-xs text-zinc-400">{slots.reduce((total, slot) => total + departureSelections.filter((selection) => selection.slot_id === slot.id).length, 0)} students</span></div>
-                      <div className="space-y-3">{slots.map((slot) => {
-                        const slotSelections = departureSelections.filter((selection) => selection.slot_id === slot.id);
-                        return <div key={slot.id} className="rounded-xl border border-zinc-800 px-3 py-3"><div className="flex items-center justify-between gap-3"><p className="font-medium text-zinc-100">Slot {slot.slot_number} <span className="font-normal text-zinc-400">· depart {slot.departure_time}</span></p><span className="rounded-full bg-yellow-400/10 px-2.5 py-1 text-xs font-semibold text-yellow-200">{slotSelections.length} {slotSelections.length === 1 ? 'student' : 'students'}</span></div>{slot.notes && <p className="mt-1 text-xs text-zinc-500">{slot.notes}</p>}{slotSelections.length ? <ul className="mt-3 divide-y divide-zinc-800">{slotSelections.map((selection) => { const student = students.find((item) => item.id === selection.student_id); return <li key={selection.student_id} className="flex justify-between gap-3 py-2 text-sm"><span className="text-zinc-200">{student?.full_name ?? 'Student record unavailable'}</span><span className="shrink-0 text-xs text-zinc-500">{student?.cnic_last4 || student?.email || ''}</span></li>; })}</ul> : <p className="mt-3 text-sm text-zinc-500">No students selected this slot yet.</p>}</div>;
-                      })}</div>
-                    </div>;
-                  })}
-                </div>
-              )}
-            </section>
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {getPakistanDate()}</p>
-                  <h2 className="mt-1 text-xl font-semibold text-white">Students without a departure selection</h2>
-                  <p className="mt-1 text-sm text-zinc-400">Only students in groups with slots posted for today are included.</p>
-                </div>
-                <span className="inline-flex w-fit items-center rounded-full border border-amber-400/20 bg-amber-400/10 px-3 py-1 text-sm font-semibold text-amber-200">
-                  {studentsWithoutDepartureSelection.length} remaining
-                </span>
-              </div>
-              {departureStatusError ? (
-                <p role="alert" className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-5 text-sm text-red-200">Couldn&apos;t load today&apos;s departure status: {departureStatusError}</p>
-              ) : todaySlotGroups.size === 0 ? (
-                <p className="mt-4 rounded-xl border border-dashed border-zinc-700 px-4 py-5 text-sm text-zinc-400">No departure slots have been posted for today yet, so students cannot make a selection.</p>
-              ) : studentsWithoutDepartureSelection.length === 0 ? (
-                <p className="mt-4 rounded-xl border border-emerald-500/15 bg-emerald-500/[0.04] px-4 py-5 text-sm text-emerald-200">All students in today&apos;s groups have selected a slot.</p>
-              ) : (
-                <div className="mt-4 max-h-[28rem] space-y-2 overflow-y-auto pr-1">
-                  {studentsWithoutDepartureSelection.map((student) => {
-                    const group = departureGroups.find((item) => item.id === student.departure_group_id);
-                    return (
-                      <div key={student.id} className="flex flex-col gap-1 rounded-xl border border-zinc-800 bg-zinc-950/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-white">{student.full_name}</p>
-                          <p className="truncate text-xs text-zinc-400">{student.email}</p>
-                        </div>
-                        <p className="shrink-0 text-xs text-zinc-500">{group ? `${group.university} · ${group.department}` : 'Departure group'}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <h2 className="mb-3 text-xl font-semibold text-white">
-                Departure Groups
-              </h2>
-
-              <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
-                <input aria-label="University"
-                  value={newGroup.university}
-                  onChange={(event) =>
-                    setNewGroup((prev) => ({
-                      ...prev,
-                      university: event.target.value,
-                    }))
-                  }
-                  placeholder="University"
-                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
-                <input aria-label="Department"
-                  value={newGroup.department}
-                  onChange={(event) =>
-                    setNewGroup((prev) => ({
-                      ...prev,
-                      department: event.target.value,
-                    }))
-                  }
-                  placeholder="Department"
-                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
-                <input aria-label="Optional note"
-                  value={newGroup.description}
-                  onChange={(event) =>
-                    setNewGroup((prev) => ({
-                      ...prev,
-                      description: event.target.value,
-                    }))
-                  }
-                  placeholder="Optional note"
-                  className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddDepartureGroup}
-                  disabled={addingGroup}
-                  className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-4 py-3 text-sm font-semibold text-slate-950"
-                >
-                  {addingGroup ? 'Adding...' : 'Add'}
-                </button>
-              </div>
-
-              {groupSuccess && (
-                <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-                  Departure group added.
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-              <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                <div>
-                  <h2 className="text-xl font-semibold text-white">
-                    Post Departure Slots
-                  </h2>
-                  <p className="text-sm text-zinc-400">
-                    Assign slot times by university and department group.
-                  </p>
-                </div>
-
-                <div className="w-full max-w-[220px]">
-                  <label className="mb-1 block text-sm text-zinc-300">
-                    Slot Date
-                  </label>
-                  <input aria-label="Slot Date"
-                    type="date"
-                    value={slotDate}
-                    onChange={(event) => setSlotDate(event.target.value)}
-                    className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                  />
-                </div>
-              </div>
-
-              <div className="mb-4">
-                <label className="mb-2 block text-sm text-zinc-300">
-                  Select Group
-                </label>
-                <select aria-label="Select Group"
-                  value={selectedGroupId}
-                  onChange={(event) => setSelectedGroupId(event.target.value)}
-                  className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                >
-                  <option value="">Choose a department group...</option>
-                  {departureGroups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.university} — {group.department}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {selectedGroupId && (
-                <div className="space-y-3">
-                  {Array.from({ length: 5 }, (_, index) => index + 1).map(
-                    (slotNumber) => {
-                      const draft = slotInputs[slotNumber] ?? {
-                        slot_number: slotNumber,
-                        pickup_time: '',
-                        departure_time: '',
-                        notes: '',
-                        status: 'available',
-                      };
-
-                      return (
-                        <div
-                          key={slotNumber}
-                          className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-3"
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-3">
-                            <h3 className="font-semibold text-white">
-                              Slot {slotNumber}
-                            </h3>
-                            <select
-                              aria-label={`Slot ${slotNumber} status`}
-                              value={draft.status}
-                              onChange={(event) =>
-                                setSlotInputs((prev) => ({
-                                  ...prev,
-                                  [slotNumber]: {
-                                    ...draft,
-                                    status: event.target.value,
-                                  },
-                                }))
-                              }
-                              className="rounded-lg border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-xs text-white outline-none"
-                            >
-                              <option value="available">Available</option>
-                              <option value="unavailable">Unavailable</option>
-                            </select>
-                          </div>
-
-                          <div className="grid gap-3 md:grid-cols-3">
-                            <input
-                              aria-label={`Slot ${slotNumber} pickup time`}
-                              type="time"
-                              value={draft.pickup_time}
-                              onChange={(event) =>
-                                setSlotInputs((prev) => ({
-                                  ...prev,
-                                  [slotNumber]: {
-                                    ...draft,
-                                    pickup_time: event.target.value,
-                                  },
-                                }))
-                              }
-                              className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                            />
-                            <input
-                              aria-label={`Slot ${slotNumber} departure time`}
-                              type="time"
-                              value={draft.departure_time}
-                              onChange={(event) =>
-                                setSlotInputs((prev) => ({
-                                  ...prev,
-                                  [slotNumber]: {
-                                    ...draft,
-                                    departure_time: event.target.value,
-                                  },
-                                }))
-                              }
-                              className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400"
-                            />
-                            <input aria-label={`Slot ${slotNumber} notes`}
-                              value={draft.notes}
-                              onChange={(event) =>
-                                setSlotInputs((prev) => ({
-                                  ...prev,
-                                  [slotNumber]: {
-                                    ...draft,
-                                    notes: event.target.value,
-                                  },
-                                }))
-                              }
-                              placeholder="Notes"
-                              className="rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
-                            />
-                          </div>
-                        </div>
-                      );
-                    },
-                  )}
-
-                  {slotsSuccess && (
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
-                      Departure slots posted for the selected date.
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleSaveDepartureSlots}
-                    disabled={savingSlots}
-                    className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)]"
-                  >
-                    {savingSlots ? 'Posting...' : 'Post Slots for This Group →'}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {selectedGroupId && (
-              <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
-                <h2 className="mb-4 text-xl font-semibold text-white">
-                  Posted Slots
-                </h2>
-
-                {departureSlots.filter(
-                  (slot) =>
-                    slot.group_id === selectedGroupId &&
-                    slot.slot_date === slotDate,
-                ).length === 0 ? (
-                  <p className="text-zinc-400">
-                    No slots posted for this group yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {departureSlots
-                      .filter(
-                        (slot) =>
-                          slot.group_id === selectedGroupId &&
-                          slot.slot_date === slotDate,
-                      )
-                      .map((slot) => (
-                        <div
-                          key={slot.id}
-                          className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/70 px-4 py-3"
-                        >
-                          <div>
-                            <p className="font-medium text-white">
-                              Slot {slot.slot_number}
-                            </p>
-                            <p className="text-xs text-zinc-400">
-                              {slot.pickup_time} → {slot.departure_time}
-                            </p>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleToggleDepartureSlotStatus(
-                                slot.id,
-                                slot.status,
-                              )
-                            }
-                            className={`rounded-full px-2 py-1 text-[10px] font-medium ${
-                              slot.status === 'available'
-                                ? 'bg-emerald-500/15 text-emerald-300'
-                                : 'bg-red-500/15 text-red-300'
-                            }`}
-                          >
-                            {slot.status === 'available'
-                              ? 'Available'
-                              : 'Hidden'}
-                          </button>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {activeTab === 'departures' && <DeparturesTab students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'attendance' && (
           <div className="space-y-6">
@@ -2008,6 +817,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'messages' && <MessagesTab helpMessages={helpMessages} setHelpMessages={setHelpMessages} openMessages={openMessages} unreadMessages={unreadMessages} logAdminActivity={logAdminActivity} />}
 
+        {activeTab === 'insights' && <InsightsTab canSeeMoney={staffRole !== 'operations'} />}
         {activeTab === 'activity' && (
           <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Admin activity</h2><p className="text-sm text-zinc-400">Recent actions recorded for the admin team.</p></div><button type="button" onClick={async () => { const { data } = await supabase.from('admin_activity_log').select('id, action, details, created_at').order('created_at', { ascending: false }).limit(100); if (data) setActivityEntries(data as ActivityEntry[]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300">Refresh</button></div>

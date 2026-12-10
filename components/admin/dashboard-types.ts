@@ -1,6 +1,10 @@
 import type { ApplicationRow } from '@/components/admin/applications-tab';
 
 /** Data shapes shared by the admin dashboard page and its tab components. */
+
+/** Owners see everything; operations staff no money; accounts staff can't change trips. */
+export type StaffRole = 'owner' | 'operations' | 'accounts';
+
 export type Student = {
   id: string;
   full_name: string;

@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { feeTimeliness, noShows, percent, plannedRides, shiftMonth, signupFunnel, signupsIn, signupStage } from '@/lib/admin/metrics';
+
+describe('signupFunnel', () => {
+  const people = [
+    { status: 'incomplete' },
+    { status: 'incomplete' },
+    { status: 'payment_pending' },
+    { status: 'pending', applied_at: '2026-12-03T05:00:00Z' },
+    { status: 'rejected', applied_at: '2026-11-20T05:00:00Z' },
+    { status: 'active', applied_at: '2026-11-02T05:00:00Z' },
+    { status: 'paused' },
+  ];
+
+  it('places each account at the furthest step it reached', () => {
+    expect(people.map(signupStage)).toEqual([0, 0, 1, 2, 2, 3, 3]);
+    expect(signupStage({ status: 'payment_pending', applied_at: '2026-11-01T00:00:00Z' })).toBe(2);
+  });
+
+  it('counts who reached each step and who stopped there', () => {
+    const { rows, rejected } = signupFunnel(people);
+    expect(rows.map((row) => row.reached)).toEqual([7, 5, 4, 2]);
+    expect(rows.map((row) => row.stuck)).toEqual([2, 1, 1, 2]);
+    expect(rejected).toBe(1);
+    expect(rows[0].ofPrevious).toBeNull();
+    expect(rows[3].ofPrevious).toBe(0.5);
+  });
+
+  it('counts applications by Pakistan date, and new accounts only when known', () => {
+    expect(signupsIn(people, '2026-12')).toEqual({ started: null, applied: 1 });
+    // 23:30 UTC on 30 Nov is already 1 Dec in Pakistan.
+    const withStart = [{ status: 'incomplete', created_at: '2026-11-30T23:30:00Z' }, { status: 'active', created_at: '2026-11-10T08:00:00Z' }];
+    expect(signupsIn(withStart, '2026-12').started).toBe(1);
+  });
+});
+
+describe('noShows', () => {
+  const strikes = [
+    { student_id: 'a', strike_date: '2026-12-01', kind: 'no_show', status: 'active', name: 'Ali' },
+    { student_id: 'a', strike_date: '2026-12-04', kind: 'late_cancel', status: 'kept', name: 'Ali' },
+    { student_id: 'b', strike_date: '2026-12-02', kind: 'no_show', status: 'forgiven', name: 'Sara' },
+    { student_id: 'b', strike_date: '2026-12-02', kind: 'kept_waiting', status: 'active', name: 'Sara' },
+    { student_id: 'c', strike_date: '2026-11-28', kind: 'no_show', status: 'active', name: 'Omar' },
+  ];
+
+  it('counts no-shows and late cancels, not forgiven ones or other strikes', () => {
+    const result = noShows(strikes, '2026-12', 40);
+    expect(result).toMatchObject({ noShow: 1, lateCancel: 1, total: 2, rides: 40, rate: 0.05 });
+    expect(result.repeat).toEqual([{ student_id: 'a', name: 'Ali', count: 2 }]);
+  });
+
+  it('has no rate without planned rides', () => {
+    expect(noShows(strikes, '2026-12', 0).rate).toBeNull();
+  });
+
+  it('counts planned ride days inside the month and up to today', () => {
+    const rows = [
+      { week_start: '2026-11-30', day_of_week: 'Monday', morning_departure: '07:00', evening_departure: null }, // 30 Nov
+      { week_start: '2026-11-30', day_of_week: 'Tuesday', morning_departure: '07:00', evening_departure: '15:00' }, // 1 Dec
+      { week_start: '2026-11-30', day_of_week: 'Wednesday', morning_departure: null, evening_departure: null }, // no times
+      { week_start: '2026-12-07', day_of_week: 'Friday', morning_departure: null, evening_departure: '15:00' }, // 11 Dec
+    ];
+    expect(plannedRides(rows, '2026-12', '2026-12-10')).toBe(1);
+    expect(plannedRides(rows, '2026-12', '2026-12-31')).toBe(2);
+  });
+});
+
+describe('feeTimeliness', () => {
+  const students = [
+    { id: 'a', full_name: 'Ali' },
+    { id: 'b', full_name: 'Sara' },
+    { id: 'c', full_name: 'Omar' },
+    { id: 'd', full_name: 'Hina' },
+  ];
+
+  it('uses the earlier of the office record and an accepted receipt', () => {
+    const result = feeTimeliness({
+      students,
+      payments: [
+        { student_id: 'a', recorded_at: '2026-11-28T06:00:00Z' }, // paid early
+        { student_id: 'b', recorded_at: '2026-12-06T06:00:00Z' }, // recorded late…
+        { student_id: 'c', recorded_at: '2026-12-08T06:00:00Z' }, // …and really late
+      ],
+      receipts: [{ student_id: 'b', created_at: '2026-12-02T10:00:00Z' }], // …but sent on time
+      month: '2026-12',
+      dueDay: 2,
+      today: '2026-12-10',
+    });
+    expect(result.rows.map((row) => row.state)).toEqual(['on_time', 'on_time', 'late', 'overdue']);
+    expect(result).toMatchObject({ due: '2026-12-02', onTime: 2, late: 1, overdue: 1, notDue: 0, lateShare: 0.5 });
+  });
+
+  it('does not call anyone late before the due day', () => {
+    const result = feeTimeliness({ students, payments: [], receipts: [], month: '2026-12', dueDay: 10, today: '2026-12-05' });
+    expect(result).toMatchObject({ notDue: 4, overdue: 0, lateShare: null });
+  });
+});
+
+describe('helpers', () => {
+  it('shifts months across years', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+  });
+
+  it('formats shares', () => {
+    expect(percent(0.125)).toBe('13%');
+    expect(percent(null)).toBe('—');
+  });
+});
