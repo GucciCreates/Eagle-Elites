@@ -13,6 +13,7 @@ import { DAYS, formatTime, fromScheduleRows, getNextWeekStart, type Holiday, typ
 import type { TimeOption } from '@/lib/time-options';
 import { daysBetween } from '@/lib/student/trip-live';
 import { skipWindow } from '@/lib/student/days-off';
+import { copyableDays } from '@/lib/student/copy-week';
 
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string, undo?: () => void) => void;
@@ -174,6 +175,58 @@ function MyRides({
   const dates = datesOf(week);
   const serviceDays = dates.filter((date) => !holidays.some((holiday) => holiday.date === date));
   const booked = serviceDays.filter((date) => rowFor(list, date)).length;
+  const sameTime = (options: TimeOption[], date: string, time: string) => onWeekday(options, date).some((option) => option.time_value.slice(0, 5) === time.slice(0, 5));
+  const plan =
+    week === 'next' && thisWeek.length > 0
+      ? copyableDays({
+          source: thisWeek,
+          target: nextWeek,
+          dates,
+          isHoliday: (date) => holidays.some((holiday) => holiday.date === date),
+          isOff: (date) => Boolean(daysOff.pausedOn(date)) || daysOff.skips.has(date),
+          isOpen: (date) => pickupOpen(date, now, cutoffs),
+          offers: (date, pickup, dropoff) => sameTime(timeOptions.arrival, date, pickup) && sameTime(timeOptions.departure, date, dropoff),
+        })
+      : null;
+  const [copying, setCopying] = useState(false);
+  const dayName = (date: string) => short(date).day;
+
+  /** "Same as this week": books next week's open days with this week's times. */
+  const copyWeek = async () => {
+    if (!plan?.copy.length) return;
+    setCopying(true);
+    const saved = await Promise.all(
+      plan.copy.map(async ({ date, ride }) => {
+        if (demo) return { ...ride, id: `demo-${date}`, change_count: 0, last_changed_at: new Date().toISOString() };
+        const { data, error } = await supabase
+          .from('weekly_schedules')
+          .insert({
+            student_id: studentId,
+            week_start: weekStarts.next,
+            day_of_week: weekdayOf(date),
+            pickup_point_id: ride.pickup_point_id ?? defaultStop,
+            morning_departure: ride.arrival_time,
+            evening_departure: ride.departure_time,
+          })
+          .select('*, pickup_points(name)')
+          .single();
+        return error || !data ? null : fromScheduleRows([data as WeeklyScheduleRow])[0];
+      }),
+    );
+    setCopying(false);
+    const done = saved.filter((row): row is WeeklySchedule => row !== null);
+    if (done.length) onNextWeek([...nextWeek.filter((row) => !done.some((item) => item.day_of_week === row.day_of_week)), ...done]);
+    const failed = plan.copy.length - done.length;
+    const notes = [
+      plan.notOffered.length ? `${plan.notOffered.map(dayName).join(', ')}: that time isn’t offered, pick another.` : '',
+      failed ? `${failed} ${failed === 1 ? 'day' : 'days'} didn’t save. Try again.` : '',
+    ].filter(Boolean);
+    say(
+      done.length === 0 ? 'error' : notes.length ? 'warn' : 'ok',
+      `${done.length ? `Copied ${done.length} ${done.length === 1 ? 'day' : 'days'} from this week.` : 'Nothing copied.'}${notes.length ? ` ${notes.join(' ')}` : ''}`,
+    );
+  };
+
   const range = (value: Week) => {
     const days = DAYS.map((day) => getPakistanDateForWeekday(weekStarts[value], day));
     const first = short(days[0]);
@@ -222,6 +275,17 @@ function MyRides({
             })}
           </ol>
         </div>
+      )}
+      {plan && plan.copy.length > 0 && (
+        <button
+          type="button"
+          onClick={() => void copyWeek()}
+          disabled={copying}
+          className="st-press mb-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--st-gold)]/40 bg-[var(--st-gold-soft)] px-4 text-[15px] font-semibold text-[var(--st-gold-text)] disabled:opacity-60"
+        >
+          <Icon name="calendar" size={18} />
+          {copying ? 'Copying…' : `Same as this week · ${plan.copy.length} ${plan.copy.length === 1 ? 'day' : 'days'}`}
+        </button>
       )}
       {dates.length === 0 ? (
         <p className="rounded-2xl bg-white/[0.03] px-4 py-3 text-sm text-[var(--st-muted)]">No more ride days this week.</p>
