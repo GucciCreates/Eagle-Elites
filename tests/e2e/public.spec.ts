@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { horizontalOverflow, trackErrors } from './helpers';
 
 test.describe('public site', () => {

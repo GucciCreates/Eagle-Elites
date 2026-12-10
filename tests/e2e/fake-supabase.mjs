@@ -3,7 +3,8 @@
 import http from 'node:http';
 
 const PORT = Number(process.env.FAKE_SUPABASE_PORT || 54321);
-const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+// The tests pin this (FAKE_TODAY) so sample dates match the test browser's clock.
+const today = process.env.FAKE_TODAY || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
 const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'staff@example.test' };
 
 const students = [

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_TODAY } from './tests/e2e/fixtures';
 
 // End-to-end tests run the production build against tests/e2e/fake-supabase.mjs.
 const SUPABASE_URL = 'http://127.0.0.1:54321';
@@ -22,6 +23,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'node tests/e2e/fake-supabase.mjs',
+      env: { FAKE_TODAY: E2E_TODAY },
       url: `${SUPABASE_URL}/rest/v1/routes`,
       reuseExistingServer: !process.env.CI,
     },

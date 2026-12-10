@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { horizontalOverflow, signIn, trackErrors } from './helpers';
 
 test.describe('route protection (signed out)', () => {
