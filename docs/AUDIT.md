@@ -82,6 +82,17 @@ Reviewed all 60 policies exported from `pg_policies` in the live project.
 - **Retired (Dec 2026):** `bookings` was not used anywhere in the code, but students could insert rows into it. `20261209020000_retire_bookings.sql` (owner to apply) moves it to a private `archive` schema the API can't reach, keeping its rows; run `DROP TABLE archive.bookings;` once you're sure nothing outside the app uses it.
 - **Confirmed private:** `storage.buckets` shows `payment-proofs` with `public = false` (checked 27 Nov 2026), so files can't be opened through public URLs.
 
+## 7. Can a student read another student's data? (10 Dec 2026)
+
+Reviewed every policy and full-rights function in `supabase/migrations` (the tables added since §6, plus the app's server routes). **No.** Nothing needed fixing.
+
+- **Every table created in the migrations has RLS on.** Student data (`profiles`, `weekly_schedules`, `departure_selections`, `ride_skips`, `seat_pauses`, `extra_ride_requests`, `fee_receipts`, `ride_ratings`, `ride_agreements`, `student_strikes`, `incidents`, `notification_reads`, `push_subscriptions`) is readable only by its owner (`student_id`/`user_id` = `auth.uid()`) or staff. `profiles` and `daily_assignments` use a RESTRICTIVE rule, so an old or new permissive rule can't widen them.
+- **Shared on purpose:** riders on the same van see that trip's status (`trip_events`) and the van's live position for 10 minutes while the trip runs (`van_locations`); announcements go to their audience only; `app_settings` holds only the bank details shown at payment and the ride rules.
+- **Full-rights functions** callable by students act only on the caller: `my_driver`, `appeal_strike`, `late_cancel_ride` and `student_strike_points` (own id, or staff) all check `auth.uid()`. Driver ones (`driver_trip_roster`, `driver_trip_stops`) return name, institution and CNIC last 4 for that day's own trip only. `route_availability` (signed-out) returns seat counts, no names. Trigger functions can't be called directly.
+- **Server routes with the full-access key** all check the caller first: admin routes need an admin (staff roles for plan and staff), drivers can only message students on their own trip today, cron routes need `CRON_SECRET`.
+- **Small, accepted:** a signed-in user can ask `is_active_driver` about any user id (yes/no only, and students can't see other ids); anyone can add a visit through `record_site_visit`, which could inflate the visit count but stores nothing personal.
+- **Not checked here:** the live database itself. Tables made in the Supabase dashboard (`profiles`, `help_messages`, `routes`…) were checked live in §6; to recheck, run the query in §4.
+
 ## 5. Plan
 
 1. **Phase 1, security and correctness (done):** S1, S2, S4–S8 and P5 in code + one new migration with rollback, tested on PostgreSQL 16. S3 needs the owner check in §4; S9/S10 await a decision.
