@@ -7,7 +7,7 @@ export type ChecklistInput = {
   today: string;
   holidayToday: string | null;
   students: { id: string; status?: string | null; route_id: string | null }[];
-  todayTrips: { student_id: string; coaster_id: string | null; seat_confirmed: boolean }[];
+  todayTrips: { student_id: string; coaster_id: string | null; seat_confirmed: boolean; driver_id?: string | null }[];
   coasters: { id: string; coaster_number: string; seat_capacity?: number | null; maintenance_status?: string | null }[];
   drivers: { id: string; full_name: string; active: boolean; usual_vehicle_id?: string | null }[];
   applications: { id: string; applied_at?: string | null }[];
@@ -35,6 +35,20 @@ export function buildChecklist(input: ChecklistInput): ChecklistItem[] {
   const openProblems = input.problems.filter((problem) => !problem.resolved_at).length;
   add({ key: 'problems', label: 'Problems reported by drivers today', count: openProblems, tone: 'urgent', tab: 'overview' });
   add({ key: 'checks', label: 'Vehicle checks with a problem today', count: input.failedChecks, tone: 'urgent', tab: 'vehicles' });
+
+  // Riders booked on a van nobody is driving: someone will be left at the stop.
+  const noDriver = input.todayTrips.filter((trip) => trip.driver_id === null);
+  const vansWithout = new Set(noDriver.map((trip) => trip.coaster_id ?? 'none'));
+  add({
+    key: 'no-driver',
+    label: 'Trips today with no driver',
+    count: noDriver.length,
+    tone: 'urgent',
+    tab: 'assignments',
+    detail: [...vansWithout]
+      .map((id) => (id === 'none' ? 'no van yet' : input.coasters.find((coaster) => coaster.id === id)?.coaster_number ?? 'a van'))
+      .join(', '),
+  });
 
   const seatsBy = new Map<string, number>();
   for (const trip of input.todayTrips) if (trip.coaster_id) seatsBy.set(trip.coaster_id, (seatsBy.get(trip.coaster_id) ?? 0) + 1);

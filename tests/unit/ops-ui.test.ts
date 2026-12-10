@@ -45,6 +45,18 @@ describe('morning checklist', () => {
     expect(items).toEqual({ problems: 1, checks: 1, overfull: 1, 'no-trip': 1, unconfirmed: 1, maintenance: 1, drivers: 1, applications: 1 });
   });
 
+  it('flags trips nobody is driving, by van', () => {
+    const item = buildChecklist({
+      ...base,
+      todayTrips: [
+        { student_id: 's1', coaster_id: 'c1', seat_confirmed: true, driver_id: null },
+        { student_id: 's2', coaster_id: 'c1', seat_confirmed: true, driver_id: null },
+        { student_id: 'x', coaster_id: 'c2', seat_confirmed: true, driver_id: 'd1' },
+      ],
+    }).find((row) => row.key === 'no-driver');
+    expect(item).toMatchObject({ count: 2, tone: 'urgent', detail: 'LEA-1' });
+  });
+
   it('puts urgent items first and skips rider items on a holiday', () => {
     const items = buildChecklist({ ...base, holidayToday: 'Eid' });
     expect(items[0].tone).toBe('urgent');

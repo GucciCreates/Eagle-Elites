@@ -58,7 +58,7 @@ export default function MorningChecklist({
 
   const load = useCallback(async () => {
     const [tripRes, problemRes, checkRes] = await Promise.all([
-      supabase.from('daily_assignments').select('student_id, coaster_id, seat_confirmed').eq('assignment_date', today),
+      supabase.from('daily_assignments').select('student_id, coaster_id, seat_confirmed, driver_id').eq('assignment_date', today),
       supabase.from('trip_events').select('id, driver_id, leg, problem_type, note, created_at, resolved_at, riders_notified').eq('trip_date', today).eq('kind', 'problem').order('created_at', { ascending: false }),
       supabase.from('vehicle_checks').select('driver_id, coaster_id, notes, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok').eq('check_date', today).eq('all_ok', false),
     ]);

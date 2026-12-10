@@ -5,6 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { rollingPoints, type Strike } from '@/lib/punctuality';
+import { feeTimeliness } from '@/lib/admin/metrics';
+import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { card } from './ui';
 import { shortDate, useAdminId } from './kit';
 
@@ -18,6 +20,30 @@ const addDays = (iso: string, days: number) => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
+
+/**
+ * Active riders whose fee for this month isn't in yet, after the due day
+ * (Settings). Same rule as Insights › Late fees: a recorded payment or an
+ * accepted receipt counts.
+ */
+async function overdueFees(supabase: SupabaseClient, today: string) {
+  const month = `${today.slice(0, 7)}-01`;
+  const [riders, payments, receipts, settings] = await Promise.all([
+    supabase.from('profiles').select('id, full_name').eq('role', 'student').eq('status', 'active').limit(5000),
+    supabase.from('fee_payments').select('student_id, recorded_at').eq('fee_month', month).limit(5000),
+    supabase.from('fee_receipts').select('student_id, created_at').eq('fee_month', month).eq('status', 'accepted').limit(5000),
+    fetchOperationsSettings(supabase),
+  ]);
+  if (riders.error || payments.error) return 0;
+  return feeTimeliness({
+    students: riders.data ?? [],
+    payments: payments.data ?? [],
+    receipts: receipts.error ? [] : (receipts.data ?? []),
+    month: month.slice(0, 7),
+    dueDay: settings?.fee_due_day ?? 2,
+    today,
+  }).overdue;
+}
 
 /**
  * Today › "Needs you": one list of everything waiting on the office, each
@@ -44,7 +70,7 @@ export default function NeedsYou({
   const [leaves, setLeaves] = useState<PendingLeave[]>([]);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [leaveNote, setLeaveNote] = useState('');
-  const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0 });
+  const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0 });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -63,7 +89,8 @@ export default function NeedsYou({
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gt('ride_date', today),
       // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
-    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras, fees]) => {
+      canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
+    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras, fees, overdue]) => {
       if (!leaveRows.error) setLeaves((leaveRows.data ?? []) as unknown as PendingLeave[]);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
       if (!strikes.error) {
@@ -74,7 +101,7 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => rollingPoints(list, today) >= 5).length;
-      setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees) });
+      setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue });
       setLoaded(true);
     });
   }, [canDecideLeave, canSeeMoney, supabase]);
@@ -101,6 +128,7 @@ export default function NeedsYou({
     { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad' },
     { key: 'apps', tab: 'applications', icon: 'clipboard', count: applications, one: 'new application', many: 'new applications', tone: 'info' },
     { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info' },
+    { key: 'overdue', tab: 'fees', icon: 'receipt', count: counts.overdue, one: 'rider’s fee past the due day', many: 'riders’ fees past the due day', tone: 'warn' },
     { key: 'receipts', tab: 'receipts', icon: 'receipt', count: counts.receipts, one: 'payment receipt to check', many: 'payment receipts to check', tone: 'warn' },
     { key: 'leave', tab: 'leave', icon: 'calendar', count: counts.leave, one: 'driver leave request', many: 'driver leave requests', tone: 'warn' },
     { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'strike appeal', many: 'strike appeals', tone: 'warn' },
