@@ -12,6 +12,8 @@ import {
   ladderStep,
   STRIKE_LABELS,
   STRIKE_STATUS_LABELS,
+  strikeOutlook,
+  strikeReason,
   type Strike,
 } from '@/lib/punctuality';
 import { formatClock } from '@/lib/settings/operations';
@@ -66,6 +68,8 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
 
   if (ready === false) return null;
   const step = ladderStep(points);
+  const outlook = strikeOutlook(strikes, getPakistanDate());
+  const counts = (strike: Strike) => countedPoints(strike) > 0 && (outlook.clearsOn.get(strike.id) ?? '') > getPakistanDate();
 
   return (
     <section aria-labelledby="record-title" className="st-card st-rise-2 p-5 sm:p-6">
@@ -91,6 +95,41 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
         </div>
       </div>
 
+      {outlook.nextClear && (
+        <div className="mt-3 rounded-2xl border border-[var(--st-line)] p-4">
+          <p className="text-[15px] font-semibold">How to clear them</p>
+          <ul className="mt-2 grid gap-2 text-sm">
+            {outlook.earlyOn ? (
+              <li className="flex gap-2">
+                <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
+                <span>
+                  No new strikes until <strong className="font-semibold">{shortDate(outlook.earlyOn)}</strong> and one comes off early.
+                </span>
+              </li>
+            ) : (
+              outlook.earlyDone && (
+                <li className="flex gap-2">
+                  <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-good-text)]" />
+                  <span>Two clean weeks already took one strike off.</span>
+                </li>
+              )
+            )}
+            <li className="flex gap-2">
+              <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
+              <span>
+                Your oldest strike stops counting on <strong className="font-semibold">{shortDate(outlook.nextClear)}</strong>.
+              </span>
+            </li>
+            {strikes.some(canAppeal) && (
+              <li className="flex gap-2">
+                <Icon name="flag" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
+                <span>Think one is wrong? Tap Appeal next to it.</span>
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
       {ready === null ? (
         <p className="mt-4 text-sm text-[var(--st-muted)]">Loading…</p>
       ) : strikes.length === 0 ? (
@@ -104,10 +143,14 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-semibold">{STRIKE_LABELS[strike.kind]}</p>
-                <p className="text-xs text-[var(--st-muted)]">
-                  {shortDate(strike.strike_date)}
-                  {strike.note ? ` · ${strike.note}` : ''}
+                <p className="text-xs text-[var(--st-muted)]">{shortDate(strike.strike_date)}</p>
+                <p className="mt-1 text-sm">
+                  {strikeReason(strike.kind, waitMinutes)}
+                  {strike.note ? <span className="text-[var(--st-muted)]"> Note: {strike.note}</span> : null}
                 </p>
+                {counts(strike) && (
+                  <p className="mt-1 text-xs text-[var(--st-muted)]">Stops counting on {shortDate(outlook.clearsOn.get(strike.id)!)}</p>
+                )}
                 {strike.status !== 'active' && (
                   <p className={`mt-1 text-xs font-bold ${strike.status === 'forgiven' ? 'text-[var(--st-good-text)]' : strike.status === 'kept' ? 'text-[var(--st-bad-text)]' : 'text-[var(--st-info-text)]'}`}>
                     {STRIKE_STATUS_LABELS[strike.status]}

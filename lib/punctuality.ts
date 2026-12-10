@@ -99,3 +99,48 @@ export function rollingPoints(strikes: Pick<Strike, 'strike_date' | 'points' | '
   const recent = live.some((s) => now - dayNumber(s.strike_date) < 14);
   return Math.max(0, total - (recent ? 0 : 1));
 }
+
+const isoOf = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+
+/** Why a strike of this kind was given, in the rider's words. */
+export function strikeReason(kind: StrikeKind, waitMinutes: number) {
+  switch (kind) {
+    case 'no_show':
+      return 'The van came to your stop and you weren’t there.';
+    case 'kept_waiting':
+      return `The van waited more than ${waitMinutes} minutes for you.`;
+    case 'late_cancel':
+      return 'You cancelled after the cutoff, with no free emergency cancel left this month.';
+    case 'missed_return':
+      return 'You didn’t take the return van you had picked.';
+    default:
+      return 'Added by the office.';
+  }
+}
+
+/**
+ * When each counted strike stops counting (30 days after it), and when the
+ * rider can take one off early by staying strike-free for 14 days, matching
+ * rollingPoints / student_strike_points.
+ */
+export function strikeOutlook(strikes: Pick<Strike, 'id' | 'strike_date' | 'points' | 'status'>[], today: string) {
+  const now = dayNumber(today);
+  const live = strikes
+    .filter((s) => {
+      const age = now - dayNumber(s.strike_date);
+      return age >= 0 && age < 30 && countedPoints(s) > 0;
+    })
+    .sort((a, b) => a.strike_date.localeCompare(b.strike_date));
+  const clearsOn = new Map(strikes.map((s) => [s.id, isoOf(dayNumber(s.strike_date) + 30)]));
+  if (!live.length) return { clearsOn, nextClear: null, earlyOn: null, earlyDone: false };
+  const latest = dayNumber(live[live.length - 1].strike_date);
+  const earlyDone = now - latest >= 14;
+  const earlyDay = latest + 14;
+  const nextClear = isoOf(dayNumber(live[0].strike_date) + 30);
+  return {
+    clearsOn,
+    nextClear,
+    earlyOn: earlyDone ? null : isoOf(earlyDay),
+    earlyDone,
+  };
+}

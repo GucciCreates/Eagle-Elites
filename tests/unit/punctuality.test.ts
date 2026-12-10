@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canAppeal, countedPoints, formatPoints, isCleanMonth, ladderStep } from '@/lib/punctuality';
+import { canAppeal, countedPoints, formatPoints, isCleanMonth, ladderStep, rollingPoints, strikeOutlook, strikeReason } from '@/lib/punctuality';
 
 describe('punctuality helpers', () => {
   it('formats half points', () => {
@@ -46,7 +46,6 @@ describe('punctuality helpers', () => {
   });
 });
 
-import { rollingPoints } from '@/lib/punctuality';
 
 describe('rollingPoints', () => {
   const s = (strike_date: string, points: number, status: 'active' | 'forgiven' = 'active') => ({ strike_date, points, status });
@@ -60,5 +59,33 @@ describe('rollingPoints', () => {
     expect(rollingPoints([s('2026-11-01', 1)], '2026-12-03')).toBe(0);
     // Future-dated rows don't count yet.
     expect(rollingPoints([s('2026-12-05', 1)], '2026-12-03')).toBe(0);
+  });
+});
+
+describe('strikeOutlook', () => {
+  const s = (id: string, strike_date: string, points = 1, status: 'active' | 'forgiven' = 'active') => ({ id, strike_date, points, status });
+
+  it('says when each strike clears and when one can come off early', () => {
+    const out = strikeOutlook([s('a', '2026-11-20'), s('b', '2026-12-05', 0.5), s('c', '2026-12-01', 1, 'forgiven')], '2026-12-10');
+    expect(out.clearsOn.get('a')).toBe('2026-12-20');
+    expect(out.clearsOn.get('b')).toBe('2027-01-04');
+    expect(out.nextClear).toBe('2026-12-20');
+    expect(out.earlyOn).toBe('2026-12-19');
+    expect(out.earlyDone).toBe(false);
+  });
+
+  it('knows when two clean weeks already took one off', () => {
+    const out = strikeOutlook([s('a', '2026-11-20')], '2026-12-10');
+    expect(out).toMatchObject({ earlyDone: true, earlyOn: null, nextClear: '2026-12-20' });
+    expect(rollingPoints([s('a', '2026-11-20')], '2026-12-10')).toBe(0);
+  });
+
+  it('has nothing to say with no counted strikes', () => {
+    expect(strikeOutlook([s('a', '2026-12-01', 1, 'forgiven')], '2026-12-10')).toMatchObject({ nextClear: null, earlyOn: null });
+  });
+
+  it('explains each kind of strike', () => {
+    expect(strikeReason('kept_waiting', 3)).toContain('more than 3 minutes');
+    expect(strikeReason('no_show', 3)).toContain('weren’t there');
   });
 });
