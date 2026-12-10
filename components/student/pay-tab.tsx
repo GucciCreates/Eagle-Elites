@@ -276,7 +276,9 @@ function ReceiptForm({
       return setError(
         missing(insertError.message)
           ? 'Receipts need a quick update on our side. Please send it on WhatsApp for now.'
-          : /duplicate|unique/i.test(insertError.message)
+          : /already on another receipt/i.test(insertError.message)
+            ? 'This transaction ID is already on another receipt. Check it in your bank app.'
+            : /duplicate|unique/i.test(insertError.message)
             ? 'You already sent a receipt for that month.'
             : 'Could not send. Please try again.',
       );

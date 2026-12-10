@@ -23,6 +23,7 @@ MIGRATIONS=(
   20261210000000_site_visits
   20261211000000_appeal_evidence
   20261212000000_app_errors
+  20261213000000_receipt_transaction_guard
 )
 
 psql -q -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/ops_stub_schema.sql >/dev/null

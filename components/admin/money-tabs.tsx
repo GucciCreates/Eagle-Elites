@@ -68,13 +68,22 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   /** Saves one decision; `quiet` skips the toast (accepting several at once). */
   const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string, quiet = false) => {
     setBusy(receipt.id);
-    const { error } = await supabase
+    // Only a receipt still waiting: if another admin got there first, say so
+    // instead of overwriting their decision.
+    const { data: saved, error } = await supabase
       .from('fee_receipts')
       .update({ status, review_note: note.trim() || null, reviewed_by: adminId, reviewed_at: new Date().toISOString() })
-      .eq('id', receipt.id);
+      .eq('id', receipt.id)
+      .eq('status', 'pending')
+      .select('id');
     if (error) {
       setBusy(null);
       if (!quiet) say('error', failText('Could not save', error.message));
+      return false;
+    }
+    if (!saved?.length) {
+      setBusy(null);
+      if (!quiet) say('warn', 'Someone already decided this receipt. Reload to see it.');
       return false;
     }
     let paidText = '';

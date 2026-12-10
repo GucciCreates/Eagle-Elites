@@ -414,4 +414,14 @@ check "students can't clear errors" "DELETE 0" "$(as $S1 "delete from app_errors
 check "staff read them" "t" "$(as $A1 "select count(*) > 0 from app_errors" | tail -1)"
 check "staff clear one" "DELETE 1" "$(as $A1 "delete from app_errors where message = 'Fresh one'" | tail -1)"
 
+echo "--- One receipt per bank transaction (20261213000000_receipt_transaction_guard)"
+PREV=$($P -c "select ('$MONTH'::date - interval '1 month')::date")
+check "a new ID is fine" "INSERT 0 1" "$(as $S3 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S3', '$MONTH', 9500, 'QQ5000')" | tail -1)"
+OUT=$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$PREV', 9500, 'qq-5000')")
+check "another rider can't reuse it, however it's typed" "yes" "$([[ "$OUT" == *"already on another receipt"* ]] && echo yes || echo "$OUT")"
+OUT=$(as $S3 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S3', '$PREV', 9500, 'QQ 5000')")
+check "nor can the same rider for another month" "yes" "$([[ "$OUT" == *"already on another receipt"* ]] && echo yes || echo "$OUT")"
+$P -c "update fee_receipts set status = 'rejected' where transaction_id = 'QQ5000'" >/dev/null
+check "an ID from a rejected receipt can be used again" "INSERT 0 1" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$PREV', 9500, 'QQ 5000')" | tail -1)"
+
 echo; echo "$pass passed, $fail failed"
