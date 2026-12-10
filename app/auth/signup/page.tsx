@@ -19,6 +19,7 @@ import {
   validateNewPassword,
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
+import VisitBeacon from '@/components/marketing/visit-beacon';
 import Stepper from '@/components/onboarding/stepper';
 import ResendEmailButton from '@/components/auth/resend-email-button';
 
@@ -206,6 +207,7 @@ export default function SignUp() {
           Continue
         </SubmitButton>
       </form>
+      <VisitBeacon step="signup" />
     </AuthShell>
   );
 }

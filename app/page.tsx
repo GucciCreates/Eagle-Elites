@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cacheLife } from 'next/cache';
 import LandingPage from '@/components/marketing/landing-page';
+import VisitBeacon from '@/components/marketing/visit-beacon';
 import { getLandingData } from '@/lib/public/landing-data';
 
 export const metadata: Metadata = {
@@ -17,5 +18,10 @@ export default async function Page() {
   cacheLife('minutes');
 
   const data = await getLandingData();
-  return <LandingPage data={data} />;
+  return (
+    <>
+      <LandingPage data={data} />
+      <VisitBeacon step="home" />
+    </>
+  );
 }

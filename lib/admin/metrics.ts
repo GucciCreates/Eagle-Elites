@@ -192,3 +192,28 @@ export function feeTimeliness({
 export function percent(share: number | null) {
   return share === null ? '—' : `${Math.round(share * 100)}%`;
 }
+
+/* ------------------------------------------------------------------ */
+/* Before sign-up                                                      */
+/* ------------------------------------------------------------------ */
+
+export type SiteVisit = { visit_day: string; step: string; visit_id: string };
+
+/**
+ * Website visits in a month that reached the home page and the sign-up page
+ * (each browser tab counted once per step), then accounts created. A visit
+ * that went straight to sign-up still counts as reaching the site.
+ */
+export function visitFunnel(visits: SiteVisit[], month: string, accounts: number | null) {
+  const of = (step: string) => new Set(visits.filter((row) => row.step === step && inMonth(row.visit_day, month)).map((row) => row.visit_id));
+  const home = of('home');
+  const signup = of('signup');
+  const site = new Set([...home, ...signup]).size;
+  return {
+    site,
+    signup: signup.size,
+    accounts,
+    toSignup: site ? signup.size / site : null,
+    toAccount: accounts !== null && signup.size ? accounts / signup.size : null,
+  };
+}

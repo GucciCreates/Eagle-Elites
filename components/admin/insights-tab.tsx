@@ -12,12 +12,14 @@ import {
   shiftMonth,
   signupFunnel,
   signupsIn,
+  visitFunnel,
   type FeeStudent,
   type MissRow,
   type PlannedDay,
   type SignupPerson,
+  type SiteVisit,
 } from '@/lib/admin/metrics';
-import { Empty, monthLabel, Panel, Pill, shortDate, Stat } from './kit';
+import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, shortDate, Stat } from './kit';
 import { ghostBtn } from './ui';
 
 type Person = SignupPerson & FeeStudent;
@@ -28,6 +30,8 @@ type Data = {
   payments: { student_id: string; recorded_at: string }[];
   receipts: { student_id: string; created_at: string }[];
   dueDay: number;
+  /** null until the site_visits update is applied. */
+  visits: SiteVisit[] | null;
 };
 
 /** Accounts with a start date when the table records one, otherwise without. */
@@ -75,7 +79,8 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
         ? supabase.from('fee_receipts').select('student_id, created_at').eq('fee_month', first).eq('status', 'accepted').limit(5000)
         : null,
       fetchOperationsSettings(supabase),
-    ]).then(([people, planned, strikes, payments, receipts, settings]) => {
+      supabase.from('site_visits').select('visit_day, step, visit_id').gte('visit_day', first).lt('visit_day', next).limit(50000),
+    ]).then(([people, planned, strikes, payments, receipts, settings, visits]) => {
       if (cancelled) return;
       setData({
         people,
@@ -87,6 +92,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
         payments: (payments?.data ?? []) as Data['payments'],
         receipts: (receipts?.data ?? []) as Data['receipts'],
         dueDay: settings?.fee_due_day ?? 2,
+        visits: visits.error && missingTable(visits.error.message) ? null : ((visits.data ?? []) as SiteVisit[]),
       });
       setLoadedMonth(month);
     });
@@ -105,7 +111,8 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
     const misses = noShows(data.strikes, month, plannedRides(data.planned, month, upTo));
     const active = data.people.filter((person) => person.status === 'active');
     const fees = feeTimeliness({ students: active, payments: data.payments, receipts: data.receipts, month, dueDay: data.dueDay, today });
-    return { funnel, signups, misses, fees };
+    const before = data.visits ? visitFunnel(data.visits, month, signups.started) : null;
+    return { funnel, signups, misses, fees, before };
   }, [data, month, today, upTo]);
 
   return (
@@ -142,6 +149,39 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
               />
             )}
           </div>
+
+          <Panel
+            id="before-title"
+            eyebrow={`${monthLabel(month)}${month === thisMonth ? ' so far' : ''}`}
+            title="Before sign-up"
+            hint="Website visits, counted once per browser tab. No cookies or personal details are stored."
+          >
+            {!numbers.before ? (
+              <NeedsUpdate what="Website visits" />
+            ) : (
+              <div className="grid grid-cols-3 gap-3">
+                <Stat label="Visited the site" value={numbers.before.site} />
+                <Stat
+                  label="Opened sign-up"
+                  value={
+                    <>
+                      {numbers.before.signup}
+                      {numbers.before.toSignup !== null && <span className="ml-1.5 text-xs text-zinc-500">{percent(numbers.before.toSignup)}</span>}
+                    </>
+                  }
+                />
+                <Stat
+                  label="Made an account"
+                  value={
+                    <>
+                      {numbers.before.accounts ?? '—'}
+                      {numbers.before.toAccount !== null && <span className="ml-1.5 text-xs text-zinc-500">{percent(numbers.before.toAccount)}</span>}
+                    </>
+                  }
+                />
+              </div>
+            )}
+          </Panel>
 
           <Panel
             id="funnel-title"

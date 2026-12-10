@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feeTimeliness, noShows, percent, plannedRides, shiftMonth, signupFunnel, signupsIn, signupStage } from '@/lib/admin/metrics';
+import { feeTimeliness, noShows, percent, plannedRides, shiftMonth, signupFunnel, signupsIn, signupStage, visitFunnel } from '@/lib/admin/metrics';
 
 describe('signupFunnel', () => {
   const people = [
@@ -105,5 +105,24 @@ describe('helpers', () => {
   it('formats shares', () => {
     expect(percent(0.125)).toBe('13%');
     expect(percent(null)).toBe('—');
+  });
+});
+
+describe('visitFunnel', () => {
+  const visits = [
+    { visit_day: '2026-12-01', step: 'home', visit_id: 'a' },
+    { visit_day: '2026-12-01', step: 'signup', visit_id: 'a' },
+    { visit_day: '2026-12-02', step: 'home', visit_id: 'a' }, // same tab next day: still one visit this month
+    { visit_day: '2026-12-03', step: 'home', visit_id: 'b' },
+    { visit_day: '2026-12-03', step: 'signup', visit_id: 'c' }, // came straight to sign-up
+    { visit_day: '2026-11-30', step: 'home', visit_id: 'd' }, // last month
+  ];
+
+  it('counts each tab once per step and keeps the month apart', () => {
+    expect(visitFunnel(visits, '2026-12', 1)).toEqual({ site: 3, signup: 2, accounts: 1, toSignup: 2 / 3, toAccount: 0.5 });
+  });
+
+  it('has no share without a sign-up date or visits', () => {
+    expect(visitFunnel([], '2026-12', null)).toEqual({ site: 0, signup: 0, accounts: null, toSignup: null, toAccount: null });
   });
 });
