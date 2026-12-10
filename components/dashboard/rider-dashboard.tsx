@@ -193,7 +193,8 @@ function demoData(today: string) {
       },
     ] as Notification[],
     holidays: [
-      { id: "demo-holiday", date: addDays(today, 9), reason: "Public holiday" },
+      // Next week's Wednesday: always in view, never the empty Saturday the demo invites you to add.
+      { id: "demo-holiday", date: addDays(weekStartOf(today), 9), reason: "Public holiday" },
     ] as Holiday[],
     events: [
       {

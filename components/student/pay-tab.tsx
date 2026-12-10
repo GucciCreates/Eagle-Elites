@@ -83,7 +83,7 @@ export default function PayTab({
   ];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
       <h1 className="sr-only">Pay</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <section

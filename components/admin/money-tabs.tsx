@@ -284,7 +284,7 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
         <Stat label="Other" value={pkr(totals.byKind.other)} icon="receipt" />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel id="expenses-title" eyebrow={monthLabel(month)} title="Expenses" hint="Drivers log fuel and repairs with a photo from the driver app.">
           {ready === null ? (
             <p className="text-sm text-zinc-500">Loading…</p>

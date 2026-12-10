@@ -52,7 +52,7 @@ export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holid
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
       <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Add No-Service Day

@@ -154,7 +154,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         )}
       </Panel>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Panel id="risk-title" eyebrow="Rolling 30 days" title="Students with strikes" hint="5+ strikes: pause the seat for a week and call. Points fade after 30 days.">
           {byStudent.length === 0 ? (
             <Empty>Everyone is on time.</Empty>

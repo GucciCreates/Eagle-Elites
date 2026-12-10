@@ -738,7 +738,7 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'drivers' && (
-          <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.1fr]">
             <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>

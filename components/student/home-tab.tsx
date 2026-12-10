@@ -123,7 +123,7 @@ export default function HomeTab({
   ];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="st-rise flex items-end justify-between gap-3 lg:hidden">
           <div className="min-w-0">

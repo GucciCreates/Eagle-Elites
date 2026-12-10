@@ -123,7 +123,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
   };
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[1.6fr_0.8fr]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_0.8fr]">
       <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-5 text-xl font-semibold text-white">
           All Students ({students.length})
