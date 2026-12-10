@@ -10,6 +10,19 @@ import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { card } from './ui';
 import { shortDate, useAdminId } from './kit';
 
+type Counts = { receipts: number; appeals: number; leave: number; risk: number; pauses: number; incidents: number; extras: number; fees: number; overdue: number };
+const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0 };
+/** Last counts on this device, shown at once next time so the page doesn't jump while fresh ones load. */
+const CACHE_KEY = 'ee-admin-needs-you';
+function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
+    return value && typeof value === 'object' && value.counts ? { counts: { ...EMPTY, ...value.counts }, leaves: Array.isArray(value.leaves) ? value.leaves : [] } : null;
+  } catch {
+    return null;
+  }
+}
+
 type PendingLeave = { id: string; start_date: string; end_date: string; reason: string | null; drivers: { full_name: string | null } | { full_name: string | null }[] | null };
 const driverName = (leave: PendingLeave) => (Array.isArray(leave.drivers) ? leave.drivers[0] : leave.drivers)?.full_name ?? 'Driver';
 
@@ -57,6 +70,7 @@ export default function NeedsYou({
   canSeeMoney,
   onOpenTab,
   canDecideLeave = false,
+  onReady,
 }: {
   supabase: SupabaseClient;
   applications: number;
@@ -65,13 +79,29 @@ export default function NeedsYou({
   onOpenTab: (tab: string) => void;
   /** Show Approve / Decline for driver leave right here. */
   canDecideLeave?: boolean;
+  /** Called once there is something to show (last visit's numbers or fresh ones). */
+  onReady?: () => void;
 }) {
   const adminId = useAdminId(supabase);
   const [leaves, setLeaves] = useState<PendingLeave[]>([]);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [leaveNote, setLeaveNote] = useState('');
-  const [counts, setCounts] = useState({ receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0 });
+  const [counts, setCounts] = useState<Counts>(EMPTY);
   const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (loaded) onReady?.();
+  }, [loaded, onReady]);
+
+  // Last visit's numbers first (after mount: localStorage isn't there on the server).
+  useEffect(() => {
+    const last = cached();
+    if (!last) return;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setCounts(last.counts);
+    setLeaves(last.leaves);
+    setLoaded(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
 
   useEffect(() => {
     const today = getPakistanDate();
@@ -91,7 +121,8 @@ export default function NeedsYou({
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
       canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
     ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras, fees, overdue]) => {
-      if (!leaveRows.error) setLeaves((leaveRows.data ?? []) as unknown as PendingLeave[]);
+      const freshLeaves = leaveRows.error ? null : ((leaveRows.data ?? []) as unknown as PendingLeave[]);
+      if (freshLeaves) setLeaves(freshLeaves);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
       if (!strikes.error) {
         for (const row of (strikes.data ?? []) as Strike[]) {
@@ -101,8 +132,14 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => rollingPoints(list, today) >= 5).length;
-      setCounts({ receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue });
+      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue };
+      setCounts(fresh);
       setLoaded(true);
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ counts: fresh, leaves: freshLeaves ?? [] }));
+      } catch {
+        // Storage full or blocked: just load fresh next time.
+      }
     });
   }, [canDecideLeave, canSeeMoney, supabase]);
 

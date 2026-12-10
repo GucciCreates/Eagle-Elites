@@ -571,6 +571,11 @@ export default function AdminDashboard() {
             <button
               onClick={async () => {
                 await supabase.auth.signOut();
+                try {
+                  localStorage.removeItem('ee-admin-needs-you');
+                } catch {
+                  // Storage blocked: nothing was saved.
+                }
                 router.push('/admin/login');
               }}
               aria-label="Log out"

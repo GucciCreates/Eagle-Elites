@@ -3,16 +3,29 @@
 import Icon, { IconTile, type IconName } from '@/components/ui/icons';
 import type { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
-import SectionLoading from '@/components/section-loading';
+import { useCallback, useEffect, useState } from 'react';
+import NeedsYou from '@/components/admin/needs-you';
 import type { StaffRole, Student, Route, Coaster, Driver, Holiday, Application, DailyAssignment } from '@/components/admin/dashboard-types';
 
-const MorningChecklist = dynamic(() => import('@/components/admin/morning-checklist'), { loading: () => <SectionLoading /> });
-const NeedsYou = dynamic(() => import('@/components/admin/needs-you'), { loading: () => <SectionLoading /> });
-const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <SectionLoading /> });
-const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <SectionLoading /> });
+/** Holds about the space a panel takes, so the page doesn't jump when it arrives. */
+const Reserve = ({ height }: { height: string }) => (
+  <div role="status" aria-label="Loading" className={`${height} animate-pulse rounded-3xl border border-zinc-800 bg-zinc-900/50`} />
+);
+// "Needs you" is first on screen, so it ships with the page; the rest load after.
+const MorningChecklist = dynamic(() => import('@/components/admin/morning-checklist'), { loading: () => <Reserve height="h-64" /> });
+const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <Reserve height="h-[26rem] lg:h-64" /> });
+const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <Reserve height="h-40 lg:h-28" /> });
 
 /** Admin › Today: what needs the office, the live vans, money, the morning checklist and each route at a glance. */
 export default function OverviewTab({ supabase, students, routes, coasters, drivers, holidays, applications, staffRole, todayAssignments, selectedDepartureIds, activeStudentCount, unpaidCount, openMessages, unreadMessages, today, changeTab, setStudentRouteFilter, setStudentPage }: { supabase: ReturnType<typeof createClient>; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; holidays: Holiday[]; applications: Application[]; staffRole: StaffRole; todayAssignments: DailyAssignment[]; selectedDepartureIds: string[]; activeStudentCount: number; unpaidCount: number; openMessages: number; unreadMessages: number; today: string; changeTab: (tab: string) => void; setStudentRouteFilter: (route: string) => void; setStudentPage: (page: number) => void }) {
+  // The panels below "Needs you" load at the same time but show once it has
+  // its size, so they appear in place instead of being pushed down (2.5 s at most).
+  const [settled, setSettled] = useState(false);
+  const settle = useCallback(() => setSettled(true), []);
+  useEffect(() => {
+    const timer = window.setTimeout(settle, 2500);
+    return () => window.clearTimeout(timer);
+  }, [settle]);
   const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
   const awaitingSeatConfirmations = todayAssignments.filter((assignment) => !assignment.seat_confirmed).length;
   const upcomingHoliday = holidays.find((holiday) => holiday.date >= today);
@@ -36,7 +49,8 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
 
   return (
     <div className="space-y-6">
-      <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} />
+      <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} onReady={settle} />
+      <div className={`space-y-6 ${settled ? '' : 'invisible'}`} aria-busy={!settled}>
       <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />
       {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
       <MorningChecklist supabase={supabase} students={students} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />
@@ -172,6 +186,7 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }
