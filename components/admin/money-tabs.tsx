@@ -8,6 +8,8 @@ import { countedPoints, formatPoints, isCleanMonth, type Strike } from '@/lib/pu
 import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, useAdminId } from './kit';
 import { ghostBtn, input, label } from './ui';
 import { useToaster } from '@/components/ui/toast';
+import { passesAll, receiptChecks, type ReceiptCheck } from '@/lib/admin/receipts';
+import { failText } from '@/lib/offline';
 
 const thisMonth = () => `${getPakistanDate().slice(0, 7)}-01`;
 const shiftMonth = (month: string, by: number) => {
@@ -63,7 +65,8 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       });
   }, [supabase]);
 
-  const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string) => {
+  /** Saves one decision; `quiet` skips the toast (accepting several at once). */
+  const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string, quiet = false) => {
     setBusy(receipt.id);
     const { error } = await supabase
       .from('fee_receipts')
@@ -71,8 +74,8 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       .eq('id', receipt.id);
     if (error) {
       setBusy(null);
-      say('error', 'Could not save. Try again.');
-      return;
+      if (!quiet) say('error', failText('Could not save', error.message));
+      return false;
     }
     let paidText = '';
     let tone: 'ok' | 'warn' = 'ok';
@@ -92,11 +95,41 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
           : row,
       ),
     );
-    say(tone, `${status === 'accepted' ? 'Accepted.' : 'Rejected. The student can send a new one.'}${paidText}`);
+    if (!quiet) say(tone, `${status === 'accepted' ? 'Accepted.' : 'Rejected. The student can send a new one.'}${paidText}`);
+    return tone === 'ok';
+  };
+
+  const checksFor = useMemo(() => {
+    const flat = rows.map((row) => ({
+      id: row.id,
+      student_id: row.student_id,
+      fee_month: row.fee_month,
+      amount_pkr: row.amount_pkr,
+      transaction_id: row.transaction_id,
+      proof_path: row.proof_path,
+      status: row.status,
+      fee_status: row.profiles?.fee_status ?? null,
+      route_fee: row.profiles?.routes?.price ?? null,
+    }));
+    return new Map(flat.map((row) => [row.id, receiptChecks(row, flat, thisMonth())]));
+  }, [rows]);
+
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batching, setBatching] = useState(false);
+  const acceptClean = async (list: Receipt[]) => {
+    setBatching(true);
+    let done = 0;
+    for (const receipt of list) if (await review(receipt, 'accepted', '', true)) done += 1;
+    setBatching(false);
+    setBatchOpen(false);
+    say(done === list.length ? 'ok' : 'warn', done === list.length ? `Accepted ${done}, all marked paid for this month.` : `Accepted ${done} of ${list.length}. Check the rest one by one.`);
   };
 
   if (ready === false) return <NeedsUpdate what="Payment receipts" />;
-  const pending = rows.filter((row) => row.status === 'pending');
+  const clean = (row: Receipt) => passesAll(checksFor.get(row.id) ?? []);
+  // Receipts that pass every check first: they can be accepted together.
+  const pending = rows.filter((row) => row.status === 'pending').sort((a, b) => Number(clean(b)) - Number(clean(a)));
+  const cleanPending = pending.filter(clean);
   const shown = view === 'pending' ? pending : rows.filter((row) => row.status !== 'pending');
 
   return (
@@ -112,17 +145,72 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       ) : shown.length === 0 ? (
         <Empty>{view === 'pending' ? 'No receipts to check.' : 'Nothing checked yet.'}</Empty>
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
-          {shown.map((receipt) => (
-            <ReceiptItem key={receipt.id} receipt={receipt} busy={busy === receipt.id} onReview={(status, note) => void review(receipt, status, note)} />
-          ))}
-        </ul>
+        <>
+          {view === 'pending' && cleanPending.length > 0 && (
+            <div className="mb-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-zinc-200">
+                  <span className="font-semibold text-white">{cleanPending.length}</span> {cleanPending.length === 1 ? 'receipt passes' : 'receipts pass'} every check.
+                </p>
+                {!batchOpen && (
+                  <button type="button" onClick={() => setBatchOpen(true)} className="min-h-11 rounded-xl bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-200">
+                    Accept {cleanPending.length === 1 ? 'it' : `all ${cleanPending.length}`}…
+                  </button>
+                )}
+              </div>
+              {batchOpen && (
+                <div className="mt-3 border-t border-emerald-400/15 pt-3">
+                  <p className="text-sm text-zinc-300">Find each of these in the bank app first. The checks can&apos;t see the bank.</p>
+                  <ul className="mt-2 grid gap-1 text-sm">
+                    {cleanPending.map((receipt) => (
+                      <li key={receipt.id} className="flex justify-between gap-3">
+                        <span className="truncate text-zinc-300">{receipt.profiles?.full_name ?? 'Student'}</span>
+                        <span className="ee-mono shrink-0 text-white">
+                          {receipt.transaction_id} · {pkr(receipt.amount_pkr)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" disabled={batching} onClick={() => void acceptClean(cleanPending)} className="min-h-11 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-emerald-950 disabled:opacity-50">
+                      {batching ? 'Accepting…' : `All found in the bank: accept ${cleanPending.length}`}
+                    </button>
+                    <button type="button" disabled={batching} onClick={() => setBatchOpen(false)} className={ghostBtn}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {shown.map((receipt) => (
+              <ReceiptItem
+                key={receipt.id}
+                receipt={receipt}
+                checks={receipt.status === 'pending' ? (checksFor.get(receipt.id) ?? []) : []}
+                busy={busy === receipt.id || batching}
+                onReview={(status, note) => void review(receipt, status, note)}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </Panel>
   );
 }
 
-function ReceiptItem({ receipt, busy, onReview }: { receipt: Receipt; busy: boolean; onReview: (status: 'accepted' | 'rejected', note: string) => void }) {
+function ReceiptItem({
+  receipt,
+  checks,
+  busy,
+  onReview,
+}: {
+  receipt: Receipt;
+  checks: ReceiptCheck[];
+  busy: boolean;
+  onReview: (status: 'accepted' | 'rejected', note: string) => void;
+}) {
   const [supabase] = useState(() => createClient());
   const [note, setNote] = useState('');
   const price = receipt.profiles?.routes?.price ?? null;
@@ -149,7 +237,17 @@ function ReceiptItem({ receipt, busy, onReview }: { receipt: Receipt; busy: bool
               </>
             )}
           </p>
-          {mismatch && <p className="mt-1 text-xs text-amber-200">Route fee is {pkr(price ?? 0)}.</p>}
+          {mismatch && checks.length === 0 && <p className="mt-1 text-xs text-amber-200">Route fee is {pkr(price ?? 0)}.</p>}
+          {checks.length > 0 && (
+            <ul aria-label="Checks" className="mt-2 grid gap-0.5 text-xs">
+              {checks.map((check) => (
+                <li key={check.key} className={check.ok ? 'text-zinc-400' : 'font-semibold text-amber-200'}>
+                  <span aria-hidden="true">{check.ok ? '✓ ' : '✗ '}</span>
+                  {check.text}
+                </li>
+              ))}
+            </ul>
+          )}
           {receipt.review_note && <p className="mt-1 text-xs text-zinc-400">Note: {receipt.review_note}</p>}
         </div>
       </div>
