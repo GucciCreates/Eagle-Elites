@@ -21,6 +21,7 @@ import {
 } from '@/lib/admin/metrics';
 import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, shortDate, Stat } from './kit';
 import { ghostBtn } from './ui';
+import AppErrorsPanel from './app-errors-panel';
 
 type Person = SignupPerson & FeeStudent;
 type Data = {
@@ -283,6 +284,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
           )}
         </>
       )}
+      <AppErrorsPanel />
     </div>
   );
 }

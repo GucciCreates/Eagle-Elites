@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import { BRAND, siteUrl } from '@/lib/brand';
 import './globals.css';
+import ErrorReporter from '@/components/error-reporter';
 
 // Archivo: a grotesque with the plain, sturdy shapes of road and transit
 // signage. Weight axis only: the width axis doubled the file and cost
@@ -58,7 +59,10 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       data-scroll-behavior="smooth"
       className={`${archivo.variable} ${plexMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <ErrorReporter />
+      </body>
     </html>
   );
 }

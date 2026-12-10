@@ -38,6 +38,8 @@ describe('dailySummary', () => {
     expect(dailySummary({ ...base, holiday: 'Quaid Day' }).message).toContain('no service (Quaid Day)');
     expect(dailySummary({ ...base, repeatAbsent: 2 }).message).toContain('2 riders keep missing the van');
     expect(dailySummary({ ...base, repeatAbsent: 0 }).message).not.toContain('missing the van');
+    expect(dailySummary({ ...base, appErrors: 4 }).message).toContain('4 app errors today, see Insights.');
+    expect(dailySummary({ ...base, appErrors: 0 }).message).not.toContain('app error');
     expect(dailySummary({ ...base, riders: 0, planned: false }).message).toContain('auto-plan is off');
   });
 });

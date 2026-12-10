@@ -1,8 +1,14 @@
 'use client';
 
+import { useEffect } from 'react';
+import { reportClientError } from '@/lib/errors/report-client';
+
 // Last-resort screen when the root layout itself fails. It renders its own
 // document without the app's stylesheet, so styles are inline.
-export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    if (!(typeof error === 'object' && error && 'digest' in error)) reportClientError(error);
+  }, [error]);
   return (
     <html lang="en">
       <body style={{ margin: 0, minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#06080c', color: '#f5f7fb', fontFamily: 'system-ui, sans-serif' }}>

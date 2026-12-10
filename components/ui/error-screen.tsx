@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect } from 'react';
 import Icon from '@/components/ui/icons';
 import { WHATSAPP_GENERAL } from '@/lib/brand';
+import { reportClientError } from '@/lib/errors/report-client';
 
 /**
  * Friendly fallback for unexpected errors. Logs only the error's name and
@@ -29,6 +30,8 @@ export default function ErrorScreen({
   useEffect(() => {
     const name = error instanceof Error ? error.name : typeof error;
     console.error(`[eagle-elites] ${area} error`, { name, digest: digest || undefined });
+    // Errors with a digest came from the server, which has already logged them.
+    if (!digest) reportClientError(error);
   }, [area, digest, error]);
 
   return (

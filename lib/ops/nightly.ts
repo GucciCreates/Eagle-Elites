@@ -103,7 +103,7 @@ export async function sendDailySummary(
   const { data: trips } = await service.from('daily_assignments').select('coaster_id').eq('assignment_date', tomorrow).limit(5000);
   const vans = new Set((trips ?? []).map((trip) => trip.coaster_id).filter(Boolean)).size;
 
-  const [attendance, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
+  const [attendance, errors, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
     service
       .from('daily_assignments')
       .select('student_id, assignment_date, attendance_status')
@@ -111,6 +111,7 @@ export async function sendDailySummary(
       .lte('assignment_date', today)
       .not('attendance_status', 'is', null)
       .limit(20000),
+    service.from('app_errors').select('hits').eq('error_day', today).limit(500),
     countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).eq('assignment_date', today).eq('attendance_status', 'absent')),
     countOf(service.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
     countOf(service.from('student_strikes').select('id', { count: 'exact', head: true }).eq('status', 'appealed')),
@@ -128,6 +129,7 @@ export async function sendDailySummary(
     unplaced,
     noShowsToday: noShows,
     repeatAbsent: attendance.error ? 0 : findAbsenceAlerts((attendance.data ?? []) as AttendanceRow[]).length,
+    appErrors: errors.error ? 0 : (errors.data ?? []).reduce((sum, row) => sum + Number(row.hits ?? 0), 0),
     waiting: [
       { label: 'applications', count: applications },
       { label: 'receipts', count: receipts },
