@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
-# Usage: a throwaway local Postgres 16 on port 55432 (never a real project).
-#   psql -h /tmp -p 55432 -U postgres -f supabase/tests/ops_stub_schema.sql
-#   psql ... -d ops -f supabase/migrations/20261127030000_driver_operations.sql
-#   psql ... -d ops -f supabase/migrations/20261127040000_admin_operations.sql
-#   psql ... -d ops -f supabase/migrations/20261202000000_driver_app_v2.sql
-#   psql ... -d ops -f supabase/migrations/20261203000000_student_app_v2.sql
-#   psql ... -d ops -f supabase/migrations/20261204000000_admin_app_v2.sql
-#   psql ... -d ops -f supabase/migrations/20261205000000_safety_and_seats.sql
-#   psql ... -d ops -f supabase/migrations/20261206000000_extra_day_fees.sql
-#   psql ... -d ops -f supabase/migrations/20261207000000_daily_time_rules.sql
-#   psql ... -d ops -f supabase/migrations/20261208000000_van_location_trip_gate.sql
-#   bash supabase/tests/ops_migrations_test.sh
+# Run with: bash supabase/tests/run.sh (it builds the stand-in database and
+# applies the migrations first). Never against a real project.
 # Behaviour tests for the ops migrations, run against the local stub database.
-P="psql -h /tmp -p 55432 -U postgres -d ops -tA"
+# Connection: the usual PG* variables (supabase/tests/run.sh sets them).
+P="psql -d ops -tA"
 pass=0; fail=0
 TODAY=$($P -c "select (now() at time zone 'Asia/Karachi')::date")
 TOMORROW=$($P -c "select (now() at time zone 'Asia/Karachi')::date + 1")
@@ -305,7 +296,7 @@ check "driver removes it when the trip ends" "DELETE 1" "$(as $D1 "delete from v
 # One location per driver: D1's evening trip is running, D2 has no trip running.
 LOC="insert into van_locations (driver_id, trip_date, leg, latitude, longitude) values ('$D1', '$TODAY', 'evening', 2, 2), ('$D2', '$TODAY', 'morning', 1, 1)"
 $P -c "$LOC" >/dev/null
-check "re-running the update clears only locations of ended trips" "$D1" "$(psql -h /tmp -p 55432 -U postgres -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261208000000_van_location_trip_gate.sql >/dev/null 2>&1; $P -c "select string_agg(driver_id::text, ',') from van_locations")"
+check "re-running the update clears only locations of ended trips" "$D1" "$(psql -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261208000000_van_location_trip_gate.sql >/dev/null 2>&1; $P -c "select string_agg(driver_id::text, ',') from van_locations")"
 $P -c "delete from van_locations; $LOC" >/dev/null
 check "the tidy-up gives the same result whoever runs it" "$D1" "$($P -c "set request.jwt.claim.sub = '$S6'; delete from van_locations v where not van_trip_running(v.driver_id, v.trip_date, v.leg)" >/dev/null; $P -c "select string_agg(driver_id::text, ',') from van_locations")"
 $P -c "delete from van_locations" >/dev/null
@@ -359,5 +350,68 @@ check "staff can still change anything" "UPDATE 1" "$(as $A1 "update weekly_sche
 as $S8 "update weekly_schedules set day_of_week = 'Sunday', week_start = '2000-01-03' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'" >/dev/null
 check "a student can't move a ride to another day" "1" "$($P -c "select count(*) from weekly_schedules where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
 setcut 21:00 10:00 13:20
+
+echo "--- Appeals the records settle (20261211000000_appeal_evidence)"
+SX=50000000-0000-0000-0000-0000000000a1
+$P -c "insert into profiles (id, full_name, status) values ('$SX', 'Student Appeals', 'active');
+  insert into holidays (date, reason) values ('2025-03-03', 'Test holiday');
+  insert into ride_skips (student_id, skip_date) values ('$SX', '2025-03-04');
+  insert into seat_pauses (student_id, start_date, end_date) values ('$SX', '2025-03-05', '2025-03-06');
+  insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure) values ('$SX', '2025-03-10', 'Monday', '07:30'), ('$SX', '2025-03-10', 'Tuesday', '07:30');
+  insert into daily_assignments (student_id, assignment_date, driver_arrived_at) values ('$SX', '2025-03-10', '2025-03-10 07:45+05'), ('$SX', '2025-03-11', '2025-03-11 07:33+05');
+  insert into student_strikes (student_id, strike_date, kind, points, auto) values
+    ('$SX', '2025-03-03', 'no_show', 1, true), ('$SX', '2025-03-04', 'no_show', 1, true), ('$SX', '2025-03-05', 'late_cancel', 0.5, true),
+    ('$SX', '2025-03-10', 'kept_waiting', 0.5, true), ('$SX', '2025-03-11', 'no_show', 1, true),
+    ('$SX', '2025-03-04', 'other', 1, true), ('$SX', '2025-03-03', 'kept_waiting', 0.5, false);" >/dev/null
+appeal() { # date, kind -> the function's answer
+  local id; id=$($P -c "select id from student_strikes where student_id = '$SX' and strike_date = '$1' and kind = '$2'")
+  as $SX "select appeal_strike('$id', 'Please check')" | tail -1
+}
+state() { $P -c "select status || '|' || coalesce(decision_note, '') from student_strikes where student_id = '$SX' and strike_date = '$1' and kind = '$2'"; }
+check "no-service day: forgiven at once, says why" '{"note": "Checked automatically: that was a no-service day.", "status": "forgiven"}' "$(appeal 2025-03-03 no_show)"
+check "the strike itself is forgiven with that note" "forgiven|Checked automatically: that was a no-service day." "$(state 2025-03-03 no_show)"
+check "marked not riding: forgiven" "forgiven|Checked automatically: you had marked that day as not riding." "$(appeal 2025-03-04 no_show >/dev/null; state 2025-03-04 no_show)"
+check "seat paused: late cancel forgiven" "forgiven|Checked automatically: your seat was paused that day." "$(appeal 2025-03-05 late_cancel >/dev/null; state 2025-03-05 late_cancel)"
+check "van 15 min late: kept-waiting forgiven" "forgiven|Checked automatically: the van was more than 5 minutes late." "$(appeal 2025-03-10 kept_waiting >/dev/null; state 2025-03-10 kept_waiting)"
+check "van 3 min late: goes to the office" '{"status": "appealed"}' "$(appeal 2025-03-11 no_show)"
+check "and waits there" "appealed|" "$(state 2025-03-11 no_show)"
+check "'other' strikes always go to the office" "appealed|" "$(appeal 2025-03-04 other >/dev/null; state 2025-03-04 other)"
+check "strikes the office added always go to the office" "appealed|" "$(appeal 2025-03-03 kept_waiting >/dev/null; state 2025-03-03 kept_waiting)"
+check "4 settled at once, 3 left for the office" "appealed:3|forgiven:4" "$($P -c "select string_agg(status || ':' || n, '|' order by status) from (select status, count(*) n from student_strikes where student_id = '$SX' group by status) x")"
+fails "signed-out visitors can't appeal" "$($P -c "set role anon; select appeal_strike(gen_random_uuid(), 'Please check')" 2>&1)"
+
+echo "--- Website visits (20261210000000_site_visits)"
+V1=7a000000-0000-0000-0000-000000000001
+anon() { $P -c "set role anon; $*" 2>&1; }
+anon "select record_site_visit('home', '$V1'); select record_site_visit('home', '$V1'); select record_site_visit('signup', '$V1'); select record_site_visit('admin', '$V1')" >/dev/null
+check "a visit counts once per step, unknown steps are ignored" "home|signup" "$($P -c "select string_agg(step, '|' order by step) from site_visits where visit_id = '$V1'")"
+fails "visitors can't read visits" "$(anon "select count(*) from site_visits")"
+fails "visitors can't write visits directly" "$(anon "insert into site_visits (visit_day, step, visit_id) values (current_date, 'home', gen_random_uuid())")"
+check "students can't read visits" "0" "$(as $S1 "select count(*) from site_visits" | tail -1)"
+check "staff can" "2" "$(as $A1 "select count(*) from site_visits" | tail -1)"
+
+echo "--- App error log (20261212000000_app_errors)"
+anon "select record_app_error('rider', 'Cannot read properties of undefined', '/dashboard', 'at x'); select record_app_error('rider', 'Cannot read properties of undefined', '/dashboard', 'at y')" >/dev/null
+check "the same error the same day is counted on one row" "1|2|at y" "$($P -c "select count(*), sum(hits), max(last_stack) from app_errors")"
+anon "select record_app_error('hacker', 'x'); select record_app_error('rider', '   ')" >/dev/null
+check "unknown sources and empty messages are ignored" "1" "$($P -c "select count(*) from app_errors")"
+anon "select record_app_error('site', repeat('a', 400), repeat('/p', 200), repeat('s', 3000))" >/dev/null
+check "long fields are cut to size" "300|200|1500" "$($P -c "select char_length(message), char_length(last_path), char_length(last_stack) from app_errors where source = 'site'")"
+as $S1 "select record_app_error('rider', 'Signed-in crash')" >/dev/null
+check "a signed-in crash notes who saw it" "$S1" "$($P -c "select last_user from app_errors where message = 'Signed-in crash'")"
+$P -c "select record_app_error('server', 'Flood ' || n) from generate_series(1, 250) n" >/dev/null
+check "no more than 200 new rows a day" "200" "$($P -c "select count(*) from app_errors where error_day = (now() at time zone 'Asia/Karachi')::date")"
+anon "select record_app_error('rider', 'Cannot read properties of undefined')" >/dev/null
+check "but known errors still count up" "3" "$($P -c "select hits from app_errors where message = 'Cannot read properties of undefined'")"
+$P -c "insert into app_errors (error_day, source, message) values ((now() at time zone 'Asia/Karachi')::date - 31, 'rider', 'Old one')" >/dev/null
+$P -c "delete from app_errors where message like 'Flood %'" >/dev/null
+anon "select record_app_error('admin', 'Fresh one')" >/dev/null
+check "rows older than 30 days are cleared" "0" "$($P -c "select count(*) from app_errors where message = 'Old one'")"
+fails "visitors can't read errors" "$(anon "select count(*) from app_errors")"
+fails "visitors can't write errors directly" "$(anon "insert into app_errors (error_day, source, message) values (current_date, 'site', 'x')")"
+check "students can't read errors" "0" "$(as $S1 "select count(*) from app_errors" | tail -1)"
+check "students can't clear errors" "DELETE 0" "$(as $S1 "delete from app_errors" | tail -1)"
+check "staff read them" "t" "$(as $A1 "select count(*) > 0 from app_errors" | tail -1)"
+check "staff clear one" "DELETE 1" "$(as $A1 "delete from app_errors where message = 'Fresh one'" | tail -1)"
 
 echo; echo "$pass passed, $fail failed"

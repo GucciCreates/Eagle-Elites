@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Builds a throwaway database named "ops" from ops_stub_schema.sql, applies the
+# migrations below in order, then runs ops_migrations_test.sh. Exits non-zero
+# if a migration fails or any check fails. Used by CI (.github/workflows/ci.yml).
+#
+# Never point this at a real project: it drops and recreates the "ops" database.
+# Connection comes from the usual PG* variables; the default is a local
+# Postgres on the /tmp socket, port 55432.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export PGHOST="${PGHOST:-/tmp}" PGPORT="${PGPORT:-55432}" PGUSER="${PGUSER:-postgres}"
+
+MIGRATIONS=(
+  20261127030000_driver_operations
+  20261127040000_admin_operations
+  20261202000000_driver_app_v2
+  20261203000000_student_app_v2
+  20261204000000_admin_app_v2
+  20261205000000_safety_and_seats
+  20261206000000_extra_day_fees
+  20261207000000_daily_time_rules
+  20261208000000_van_location_trip_gate
+  20261210000000_site_visits
+  20261211000000_appeal_evidence
+  20261212000000_app_errors
+)
+
+psql -q -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/ops_stub_schema.sql >/dev/null
+for name in "${MIGRATIONS[@]}"; do
+  echo "apply $name"
+  psql -q -v ON_ERROR_STOP=1 -d ops -f "supabase/migrations/$name.sql" >/dev/null
+done
+echo
+out=$(bash supabase/tests/ops_migrations_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Database tests failed."; exit 1; }
