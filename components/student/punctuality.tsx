@@ -173,11 +173,25 @@ export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { su
           strike={appealing}
           onClose={() => setAppealing(null)}
           onSend={async (reason) => {
-            const { error } = demo ? { error: null } : await supabase.rpc('appeal_strike', { p_strike: appealing.id, p_reason: reason });
+            const { data, error } = demo ? { data: null, error: null } : await supabase.rpc('appeal_strike', { p_strike: appealing.id, p_reason: reason });
             if (error) return friendly(error.message, 'Could not send. Try again.');
-            setStrikes((list) => list.map((row) => (row.id === appealing.id ? { ...row, status: 'appealed', appeal_reason: reason } : row)));
+            // The database settles clear cases itself (no-service day, paused
+            // seat, marked not riding, late van) and says why.
+            const result = (data ?? null) as { status?: string; note?: string } | null;
+            const forgiven = result?.status === 'forgiven';
+            setStrikes((list) =>
+              list.map((row) =>
+                row.id === appealing.id
+                  ? { ...row, status: forgiven ? 'forgiven' : 'appealed', appeal_reason: reason, decision_note: forgiven ? (result?.note ?? null) : row.decision_note }
+                  : row,
+              ),
+            );
+            if (forgiven) {
+              const { data: total, error: totalError } = await supabase.rpc('student_strike_points', { p_student: studentId });
+              if (!totalError) setPoints(Number(total ?? 0));
+            }
             setAppealing(null);
-            say('ok', 'Appeal sent. The office will decide soon.');
+            say('ok', forgiven ? `Strike removed: ${(result?.note ?? '').replace(/^Checked automatically: /, '')}` : 'Appeal sent. The office will decide soon.');
             return null;
           }}
         />
