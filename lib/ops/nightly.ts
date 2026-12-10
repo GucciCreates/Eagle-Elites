@@ -7,6 +7,7 @@ import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { exitReasonOf } from '@/lib/insights';
 import { dailySummary, strikeNotice, weeklyDigest } from './nightly-messages';
 import { isMissingSchema } from './publish-plan';
+import { ABSENCE_WINDOW_DAYS, findAbsenceAlerts, type AttendanceRow } from './absence';
 
 type Profile = { id: string; full_name: string | null; phone: string | null; whatsapp_opt_in: boolean | null };
 type NewStrike = Pick<Strike, 'id' | 'student_id' | 'strike_date' | 'kind' | 'points' | 'status'> & { profiles: Profile | Profile[] | null };
@@ -102,7 +103,14 @@ export async function sendDailySummary(
   const { data: trips } = await service.from('daily_assignments').select('coaster_id').eq('assignment_date', tomorrow).limit(5000);
   const vans = new Set((trips ?? []).map((trip) => trip.coaster_id).filter(Boolean)).size;
 
-  const [noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
+  const [attendance, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
+    service
+      .from('daily_assignments')
+      .select('student_id, assignment_date, attendance_status')
+      .gte('assignment_date', addDays(today, -ABSENCE_WINDOW_DAYS))
+      .lte('assignment_date', today)
+      .not('attendance_status', 'is', null)
+      .limit(20000),
     countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).eq('assignment_date', today).eq('attendance_status', 'absent')),
     countOf(service.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
     countOf(service.from('student_strikes').select('id', { count: 'exact', head: true }).eq('status', 'appealed')),
@@ -119,6 +127,7 @@ export async function sendDailySummary(
     vans,
     unplaced,
     noShowsToday: noShows,
+    repeatAbsent: attendance.error ? 0 : findAbsenceAlerts((attendance.data ?? []) as AttendanceRow[]).length,
     waiting: [
       { label: 'applications', count: applications },
       { label: 'receipts', count: receipts },

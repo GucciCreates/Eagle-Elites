@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { findAbsenceAlerts, type AbsenceAlert, type AttendanceRow } from '@/lib/ops/absence';
+import { ABSENCE_WINDOW_DAYS, findAbsenceAlerts, type AbsenceAlert, type AttendanceRow } from '@/lib/ops/absence';
 import { card } from './ui';
 
-export const ABSENCE_WINDOW_DAYS = 21;
+export { ABSENCE_WINDOW_DAYS } from '@/lib/ops/absence';
 
 /** Students who keep missing the van. For admins only: guardians are never messaged. */
 export default function AbsenceAlerts({

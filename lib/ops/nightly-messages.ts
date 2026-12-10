@@ -52,6 +52,8 @@ export type SummaryNumbers = {
   vans: number;
   unplaced: number;
   noShowsToday: number;
+  /** Riders who keep missing the van (Students › absence alerts). */
+  repeatAbsent?: number;
   waiting: { label: string; count: number }[];
 };
 
@@ -64,6 +66,7 @@ export function dailySummary(numbers: SummaryNumbers) {
   else parts.push(`${day}: ${numbers.riders} rider${numbers.riders === 1 ? '' : 's'} in ${numbers.vans} van${numbers.vans === 1 ? '' : 's'}.`);
   if (numbers.unplaced > 0) parts.push(`${numbers.unplaced} without a seat, check Plan.`);
   parts.push(`Today: ${numbers.noShowsToday} no-show${numbers.noShowsToday === 1 ? '' : 's'}.`);
+  if (numbers.repeatAbsent) parts.push(`${numbers.repeatAbsent} rider${numbers.repeatAbsent === 1 ? ' keeps' : 's keep'} missing the van, worth a call.`);
   const waiting = numbers.waiting.filter((item) => item.count > 0);
   parts.push(waiting.length ? `Waiting on you: ${waiting.map((item) => `${item.count} ${item.label}`).join(', ')}.` : 'Nothing waiting on you.');
   return { title: 'Tonight’s summary', message: oneLine(parts.join(' ')) };

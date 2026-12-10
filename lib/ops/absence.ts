@@ -6,6 +6,8 @@
 export type AttendanceRow = { student_id: string; assignment_date: string; attendance_status: 'present' | 'absent' | null };
 export type AbsenceAlert = { student_id: string; kind: 'streak' | 'pattern'; streak: number; absent: number; recorded: number };
 
+/** How far back the absence rules look. */
+export const ABSENCE_WINDOW_DAYS = 21;
 export const STREAK_DAYS = 3;
 export const PATTERN_MIN_TRIPS = 4;
 
