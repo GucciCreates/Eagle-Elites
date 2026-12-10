@@ -3,11 +3,14 @@
 import { useState } from 'react';
 import Icon from '@/components/ui/icons';
 import { createClient } from '@/lib/supabase/client';
+import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import type { Route, Coaster, DailyAssignment } from '@/components/admin/dashboard-types';
 
 /** Admin › Setup › Vehicles: the fleet, each van's type, seats, usual route and repair status. */
 export default function VehiclesTab({ routes, coasters, setCoasters, todayAssignments }: { routes: Route[]; coasters: Coaster[]; setCoasters: React.Dispatch<React.SetStateAction<Coaster[]>>; todayAssignments: DailyAssignment[] }) {
   const [supabase] = useState(() => createClient());
+  const say = useToaster();
 
   const [newVehicleDetails, setNewVehicleDetails] = useState({ type: 'van', capacity: '28', routeId: '' });
   const [newVehicle, setNewVehicle] = useState('');
@@ -17,7 +20,7 @@ export default function VehiclesTab({ routes, coasters, setCoasters, todayAssign
     if (!newVehicle.trim()) return;
     setAddingVehicle(true);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('coasters')
       .insert({
         coaster_number: newVehicle.trim(),
@@ -28,15 +31,16 @@ export default function VehiclesTab({ routes, coasters, setCoasters, todayAssign
       .select()
       .single();
 
-    if (data) setCoasters((prev) => [...prev, data as Coaster]);
-
-    setNewVehicle('');
     setAddingVehicle(false);
+    if (error || !data) return say('error', failText('Couldn’t add the vehicle', error?.message));
+    setCoasters((prev) => [...prev, data as Coaster]);
+    setNewVehicle('');
   };
 
   const handleUpdateVehicle = async (vehicle: Coaster, changes: Partial<Coaster>) => {
     const { error } = await supabase.from('coasters').update(changes).eq('id', vehicle.id);
-    if (!error) setCoasters((current) => current.map((item) => item.id === vehicle.id ? { ...item, ...changes } : item));
+    if (error) say('error', failText(`Couldn’t update ${vehicle.coaster_number}`, error.message));
+    else setCoasters((current) => current.map((item) => item.id === vehicle.id ? { ...item, ...changes } : item));
   };
 
   return (

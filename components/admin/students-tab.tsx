@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
 import SectionLoading from '@/components/section-loading';
 import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import { normalizePkPhone } from '@/lib/phone';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { fetchFeePayments } from '@/lib/admin/queries';
@@ -76,7 +77,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     if (!editingStudent) return;
     setSavingStudent(true);
 
-    await supabase
+    const { error } = await supabase
       .from('profiles')
       .update({
         institution: editingStudent.institution,
@@ -84,6 +85,12 @@ export default function StudentsTab({ students, routes, departureGroups, univers
         fee_status: editingStudent.fee_status,
       })
       .eq('id', editingStudent.id);
+    if (error) {
+      // Keep the editor open with the changes.
+      say('error', failText(`Couldn’t save ${editingStudent.full_name}`, error.message));
+      setSavingStudent(false);
+      return;
+    }
 
     setStudents((prev) =>
       prev.map((student) =>

@@ -1,6 +1,7 @@
 'use client';
 
 import { createClient } from '@/lib/supabase/client';
+import { looksOffline } from '@/lib/offline';
 
 /** `sent`/`notified`: WhatsApps sent. `pushed`: phone notifications sent. */
 export type DriverApiResult = { ok: boolean; error?: string; notified?: number; sent?: number; pushed?: number; reason?: string };
@@ -26,5 +27,5 @@ export async function driverApi(path: '/api/driver/trip-status' | '/api/driver/n
 
 /** True when a failed request looks like lost signal rather than a refusal. */
 export function isOfflineError(message: string | undefined) {
-  return (typeof navigator !== 'undefined' && !navigator.onLine) || /failed to fetch|fetch failed|network|load failed/i.test(message ?? '');
+  return looksOffline(message) || /network/i.test(message ?? '');
 }

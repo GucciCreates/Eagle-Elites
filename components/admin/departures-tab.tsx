@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import { fetchDepartureSlots } from '@/lib/admin/queries';
 import type { Student, DepartureSelection, DepartureGroup, DepartureSlot, SlotDraft } from '@/components/admin/dashboard-types';
 
@@ -156,10 +157,11 @@ export default function DeparturesTab({ students, departureSelections, departure
   ) => {
     const nextStatus =
       currentStatus === 'available' ? 'unavailable' : 'available';
-    await supabase
+    const { error } = await supabase
       .from('departure_slots')
       .update({ status: nextStatus })
       .eq('id', slotId);
+    if (error) return say('error', failText('Couldn’t change that time', error.message));
 
     setDepartureSlots((prev) =>
       prev.map((slot) =>

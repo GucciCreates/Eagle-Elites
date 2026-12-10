@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { IconTile } from '@/components/ui/icons';
 import { createClient } from '@/lib/supabase/client';
+import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import { formatPkr } from '@/lib/money';
 import { AC_SURCHARGE } from '@/lib/onboarding/pricing';
 import type { Route } from '@/components/admin/dashboard-types';
@@ -10,6 +12,7 @@ import type { Route } from '@/components/admin/dashboard-types';
 /** Admin › Setup › Pricing: change each route's monthly fare and add routes. */
 export default function PricingTab({ routes, setRoutes }: { routes: Route[]; setRoutes: React.Dispatch<React.SetStateAction<Route[]>> }) {
   const [supabase] = useState(() => createClient());
+  const say = useToaster();
 
   const [editingPrice, setEditingPrice] = useState<Record<string, string>>({});
   const [savingPrice, setSavingPrice] = useState<string | null>(null);
@@ -40,6 +43,8 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
       );
       setPriceSuccess(routeId);
       setTimeout(() => setPriceSuccess(null), 3000);
+    } else {
+      say('error', failText('Couldn’t save the price', error.message));
     }
 
     setSavingPrice(null);
@@ -51,13 +56,14 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
     const parsedPrice = Number(newRoutePrice);
     if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) return;
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('routes')
       .insert({ name: newRouteName.trim(), price: parsedPrice })
       .select()
       .single();
+    if (error || !data) return say('error', failText('Couldn’t add the route', error?.message));
 
-    if (data) setRoutes((prev) => [...prev, data as Route]);
+    setRoutes((prev) => [...prev, data as Route]);
 
     setNewRouteName('');
     setNewRoutePrice('');

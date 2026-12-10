@@ -13,7 +13,8 @@ import { FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet } from '@/components
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
 import { driverApi, isOfflineError } from '@/lib/driver/api';
-import { enqueue, flushQueue, parseQueue, QUEUE_KEY, stampMark, type QueuedMark } from '@/lib/ops/offline-queue';
+import { plainError } from '@/lib/offline';
+import { addArrival, ARRIVAL_QUEUE_KEY, enqueue, flushQueue, parseArrivals, parseQueue, QUEUE_KEY, stampMark, type QueuedArrival, type QueuedMark } from '@/lib/ops/offline-queue';
 import type { ProblemType, TripLeg } from '@/lib/ops/trip-messages';
 import {
   currentRider,
@@ -62,6 +63,8 @@ function storageSet(key: string, value: string | null) {
 }
 const readQueue = () => parseQueue(storageGet(QUEUE_KEY));
 const writeQueue = (queue: QueuedMark[]) => storageSet(QUEUE_KEY, queue.length ? JSON.stringify(queue) : null);
+const readArrivals = () => parseArrivals(storageGet(ARRIVAL_QUEUE_KEY));
+const writeArrivals = (queue: QueuedArrival[]) => storageSet(ARRIVAL_QUEUE_KEY, queue.length ? JSON.stringify(queue) : null);
 
 export default function DriverDashboard() {
   const router = useRouter();
@@ -96,7 +99,7 @@ export default function DriverDashboard() {
 
   const say = useCallback((tone: DriverToast['tone'], text: string, undo?: () => void) => {
     toastId.current += 1;
-    setToast({ id: toastId.current, tone, text, undo });
+    setToast({ id: toastId.current, tone, text: tone === 'error' ? plainError(text) : text, undo });
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
   const closeSheet = useCallback(() => setSheet(null), []);
@@ -130,9 +133,15 @@ export default function DriverDashboard() {
       return;
     }
     const pending = readQueue().filter((mark) => mark.date === today);
+    const waiting = readArrivals().filter((item) => item.date === today);
     const rows = ((data ?? []) as unknown as Trip[]).map((trip) => {
       const mark = pending.find((item) => item.student_id === trip.student_id);
-      return mark ? { ...trip, attendance_status: mark.status } : trip;
+      const arrived = waiting.find((item) => item.student_id === trip.student_id);
+      return {
+        ...trip,
+        ...(mark ? { attendance_status: mark.status } : {}),
+        ...(arrived && !trip.driver_arrived_at ? { driver_arrived_at: arrived.at } : {}),
+      };
     });
     setTrips(rows);
     if (!rows.length) return;
@@ -171,13 +180,30 @@ export default function DriverDashboard() {
     return true;
   }, [arrivals, supabase]);
 
+  /** Saves an "I'm here" time; false when there was no signal. */
+  const sendArrival = useCallback(async (driverId: string, arrival: QueuedArrival) => {
+    const { error: arrivalError } = await supabase
+      .from('daily_assignments')
+      .update({ driver_arrived_at: arrival.at })
+      .eq('student_id', arrival.student_id)
+      .eq('driver_id', driverId)
+      .eq('assignment_date', arrival.date)
+      .is('driver_arrived_at', null);
+    return !(arrivalError && isOfflineError(arrivalError.message));
+  }, [supabase]);
+
   const flush = useCallback(async (driverId: string) => {
+    const arrivalsLeft: QueuedArrival[] = [];
+    for (const arrival of readArrivals()) {
+      if (!(await sendArrival(driverId, arrival).catch(() => false))) arrivalsLeft.push(arrival);
+    }
+    writeArrivals(arrivalsLeft);
     const pending = readQueue();
     if (!pending.length) return;
     const left = await flushQueue(pending, (mark) => sendMark(driverId, mark));
     writeQueue(left);
     setQueued(left.length);
-  }, [sendMark]);
+  }, [sendArrival, sendMark]);
 
   useEffect(() => {
     let cancelled = false;
@@ -386,13 +412,11 @@ export default function DriverDashboard() {
     const at = new Date().toISOString();
     setTrips((rows) => rows.map((trip) => (trip.student_id === id && !trip.driver_arrived_at ? { ...trip, driver_arrived_at: at } : trip)));
     if (arrivals) {
-      void supabase
-        .from('daily_assignments')
-        .update({ driver_arrived_at: at })
-        .eq('student_id', id)
-        .eq('driver_id', driver.id)
-        .eq('assignment_date', today)
-        .is('driver_arrived_at', null);
+      const arrival = { student_id: id, date: today, at };
+      // No signal: keep it on the phone and send it when the connection returns.
+      void sendArrival(driver.id, arrival).then((saved) => {
+        if (!saved) writeArrivals(addArrival(readArrivals(), arrival));
+      });
     }
     if (!messaging) {
       setHere((value) => ({ ...value, [id]: 'Waiting' }));

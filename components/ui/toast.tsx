@@ -1,5 +1,6 @@
 'use client';
 
+import { plainError } from '@/lib/offline';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 
@@ -100,7 +101,7 @@ export function useToast() {
   const nextId = useRef(0);
   const say = useCallback((tone: ToastTone, text: string, undo?: () => void) => {
     nextId.current += 1;
-    setToast({ id: nextId.current, tone, text, undo });
+    setToast({ id: nextId.current, tone, text: tone === 'error' ? plainError(text) : text, undo });
   }, []);
   const close = useCallback(() => setToast(null), []);
   return { toast, say, close };

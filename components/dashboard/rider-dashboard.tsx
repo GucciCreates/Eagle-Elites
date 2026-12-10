@@ -1,5 +1,6 @@
 "use client";
 
+import { plainError } from "@/lib/offline";
 import "@/components/student/student.css";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -268,7 +269,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const say = useCallback(
     (tone: StudentToast["tone"], text: string, undo?: () => void) => {
       toastId.current += 1;
-      setToast({ id: toastId.current, tone, text, undo });
+      setToast({ id: toastId.current, tone, text: tone === "error" ? plainError(text) : text, undo });
     },
     [],
   );

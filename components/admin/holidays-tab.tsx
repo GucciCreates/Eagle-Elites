@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
 import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import type { Holiday } from '@/components/admin/dashboard-types';
 
@@ -22,11 +23,17 @@ export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holid
     if (!holidayDate || !holidayReason) return;
     setAddingHoliday(true);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('holidays')
       .insert({ date: holidayDate, reason: holidayReason })
       .select()
       .single();
+    if (error || !data) {
+      // Keep what was typed so the admin can try again.
+      say('error', failText('Couldn’t add the no-service day', error?.message));
+      setAddingHoliday(false);
+      return;
+    }
 
     if (data) {
       setHolidays((prev) =>
@@ -47,7 +54,8 @@ export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holid
   };
 
   const handleDeleteHoliday = async (id: string) => {
-    await supabase.from('holidays').delete().eq('id', id);
+    const { error } = await supabase.from('holidays').delete().eq('id', id);
+    if (error) return say('error', failText('Couldn’t remove the no-service day', error.message));
     setHolidays((prev) => prev.filter((holiday) => holiday.id !== id));
   };
 

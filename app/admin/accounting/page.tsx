@@ -6,6 +6,8 @@ import Icon, { IconTile, type IconName } from '@/components/ui/icons';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { useToaster } from '@/components/ui/toast';
+import { failText } from '@/lib/offline';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { formatPkr } from '@/lib/money';
 
@@ -101,6 +103,7 @@ export default function AccountingDashboard() {
 
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  const say = useToaster();
 
   useEffect(() => {
     const now = new Date();
@@ -191,9 +194,13 @@ export default function AccountingDashboard() {
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    if (!session) return;
+    if (!session) {
+      say('error', 'Your sign-in expired. Sign in again.');
+      setAddingExpense(false);
+      return;
+    }
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('expenses')
       .insert({
         route_id: expenseForm.route_id || null,
@@ -207,7 +214,13 @@ export default function AccountingDashboard() {
       .select()
       .single();
 
-    if (data) setExpenses((prev) => [data, ...prev]);
+    if (error || !data) {
+      // Keep what was typed so it can be sent again.
+      say('error', failText('Couldn’t add the expense', error?.message));
+      setAddingExpense(false);
+      return;
+    }
+    setExpenses((prev) => [data, ...prev]);
 
     setExpenseForm((current) => ({
       ...current,
@@ -231,7 +244,8 @@ export default function AccountingDashboard() {
   };
 
   const handleDeleteExpense = async (id: string) => {
-    await supabase.from('expenses').delete().eq('id', id);
+    const { error } = await supabase.from('expenses').delete().eq('id', id);
+    if (error) return say('error', failText('Couldn’t delete the expense', error.message));
     setExpenses((prev) => prev.filter((e) => e.id !== id));
   };
 
