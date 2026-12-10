@@ -123,6 +123,9 @@ export default function DriverDashboard() {
     setError('');
     const query = (columns: string) =>
       supabase.from('daily_assignments').select(columns).eq('driver_id', driverId).eq('assignment_date', today);
+    // Asked for at the same time as the trips, so the list doesn't wait twice
+    // (a Supabase query only starts once something calls .then on it).
+    const stopsCall = supabase.rpc('driver_trip_stops', { p_date: today }).then((result) => result);
     let { data, error: tripsError } = await query('student_id, coaster_id, attendance_status, driver_arrived_at, coasters(coaster_number)');
     if (tripsError && missing(tripsError.message)) {
       setArrivals(false);
@@ -147,7 +150,7 @@ export default function DriverDashboard() {
     if (!rows.length) return;
 
     // Stops, times and phones (newest database), then names only, then profiles.
-    const stopsRes = await supabase.rpc('driver_trip_stops', { p_date: today });
+    const stopsRes = await stopsCall;
     let list: Stop[] = [];
     let ordered = false;
     if (!stopsRes.error) {
@@ -213,7 +216,28 @@ export default function DriverDashboard() {
         router.replace('/driver/login');
         return;
       }
-      const { data: row } = await supabase.from('drivers').select('id, full_name, usual_vehicle_id').eq('id', session.user.id).eq('active', true).maybeSingle();
+      const id = session.user.id;
+      // The account check and the day's data go out together: on a slow
+      // connection that is one wait instead of two. Rows only load for the
+      // signed-in driver anyway, and a non-driver is sent away below.
+      const [{ data: row }] = await Promise.all([
+        supabase.from('drivers').select('id, full_name, usual_vehicle_id').eq('id', id).eq('active', true).maybeSingle(),
+        fetchOperationsSettings(supabase).then((settings) => {
+          if (settings) setWaitMinutes(settings.wait_minutes);
+        }),
+        loadTrips(id),
+        loadEvents(id),
+        supabase
+          .from('vehicle_checks')
+          .select('fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok, notes')
+          .eq('driver_id', id)
+          .eq('check_date', today)
+          .maybeSingle()
+          .then(({ data, error: checkError }) => {
+            if (checkError) setCheckReady(!missing(checkError.message));
+            else setCheck((data as VehicleCheck | null) ?? null);
+          }),
+      ]);
       if (!row) {
         await supabase.auth.signOut();
         router.replace('/driver/login');
@@ -223,30 +247,13 @@ export default function DriverDashboard() {
       setSun(storageGet(SUN_KEY) === '1');
       setDriver(row as Driver);
       setQueued(readQueue().length);
-      setDropped(new Set(parseIdList(storageGet(dropKey(row.id, today)))));
+      setDropped(new Set(parseIdList(storageGet(dropKey(id, today)))));
       const localFlags: Record<string, boolean> = {};
       for (const value of ['morning', 'evening'] as const) {
-        localFlags[`start:${value}`] = storageGet(startKey(row.id, today, value)) === '1';
-        localFlags[`finish:${value}`] = storageGet(finishKey(row.id, today, value)) === '1';
+        localFlags[`start:${value}`] = storageGet(startKey(id, today, value)) === '1';
+        localFlags[`finish:${value}`] = storageGet(finishKey(id, today, value)) === '1';
       }
       setFlags(localFlags);
-      await Promise.all([
-        fetchOperationsSettings(supabase).then((settings) => {
-          if (settings) setWaitMinutes(settings.wait_minutes);
-        }),
-        loadTrips(row.id),
-        loadEvents(row.id),
-        supabase
-          .from('vehicle_checks')
-          .select('fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok, notes')
-          .eq('driver_id', row.id)
-          .eq('check_date', today)
-          .maybeSingle()
-          .then(({ data, error: checkError }) => {
-            if (checkError) setCheckReady(!missing(checkError.message));
-            else setCheck((data as VehicleCheck | null) ?? null);
-          }),
-      ]);
       if (!cancelled) setLoading(false);
     };
     void init();

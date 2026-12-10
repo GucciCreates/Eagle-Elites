@@ -92,6 +92,8 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
   { key: "me", label: "Me", icon: "user" },
 ];
 
+/** Last known route and departure group, per rider, to start loading early. */
+const ROUTE_KEY = "ee-rider-route-";
 const SEEN_KEY = "ee-announcements-seen";
 const missing = (message?: string) =>
   /does not exist|schema cache|could not find/i.test(message ?? "");
@@ -318,6 +320,57 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .eq("student_id", uid)
           .eq("week_start", week);
 
+      // Route and group details need the profile's route and group. They
+      // rarely change, so the ids from the last visit start these calls
+      // alongside the profile: on a slow connection that saves a whole wait.
+      const routeBits = (routeId: string | null, groupId: string | null) =>
+        Promise.all([
+          routeId
+            ? supabase
+                .from("routes")
+                .select("name, price")
+                .eq("id", routeId)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          groupId
+            ? supabase
+                .from("departure_groups")
+                .select("id, university, department")
+                .eq("id", groupId)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          groupId
+            ? supabase
+                .from("departure_slots")
+                .select("*")
+                .eq("group_id", groupId)
+                .eq("slot_date", today)
+                .order("slot_number")
+            : Promise.resolve({ data: null }),
+          groupId
+            ? supabase
+                .from("departure_selections")
+                .select("*")
+                .eq("student_id", uid)
+                .eq("selection_date", today)
+                .maybeSingle()
+            : Promise.resolve({ data: null }),
+          routeId
+            ? supabase
+                .from("pickup_points")
+                .select("*")
+                .eq("route_id", routeId)
+            : supabase.from("pickup_points").select("*"),
+          fetchTimeOptionsForGroup(supabase, groupId),
+        ]);
+      let guessed: { route: string | null; group: string | null } | null = null;
+      try {
+        guessed = JSON.parse(localStorage.getItem(`${ROUTE_KEY}${uid}`) ?? "null");
+      } catch {
+        guessed = null;
+      }
+      const guess = guessed ? routeBits(guessed.route ?? null, guessed.group ?? null) : null;
+
       const [
         profileRes,
         assignmentRes,
@@ -432,46 +485,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         );
 
       const groupId = me?.departure_group_id ?? null;
+      const fresh = { route: me?.route_id ?? null, group: groupId };
       const [routeRes, groupRes, slotsRes, selectionRes, pickupsRes, options] =
-        await Promise.all([
-          me?.route_id
-            ? supabase
-                .from("routes")
-                .select("name, price")
-                .eq("id", me.route_id)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
-          groupId
-            ? supabase
-                .from("departure_groups")
-                .select("id, university, department")
-                .eq("id", groupId)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
-          groupId
-            ? supabase
-                .from("departure_slots")
-                .select("*")
-                .eq("group_id", groupId)
-                .eq("slot_date", today)
-                .order("slot_number")
-            : Promise.resolve({ data: null }),
-          groupId
-            ? supabase
-                .from("departure_selections")
-                .select("*")
-                .eq("student_id", uid)
-                .eq("selection_date", today)
-                .maybeSingle()
-            : Promise.resolve({ data: null }),
-          me?.route_id
-            ? supabase
-                .from("pickup_points")
-                .select("*")
-                .eq("route_id", me.route_id)
-            : supabase.from("pickup_points").select("*"),
-          fetchTimeOptionsForGroup(supabase, groupId),
-        ]);
+        guess && guessed?.route === fresh.route && guessed?.group === fresh.group
+          ? await guess
+          : await routeBits(fresh.route, fresh.group);
+      try {
+        if (me) localStorage.setItem(`${ROUTE_KEY}${uid}`, JSON.stringify(fresh));
+      } catch {
+        /* storage blocked: next visit just waits for the profile */
+      }
       if (routeRes.data) setRoute(routeRes.data as Route);
       if (groupRes.data) setGroup(groupRes.data as DepartureGroup);
       if (slotsRes.data) setSlots(slotsRes.data as DepartureSlot[]);
