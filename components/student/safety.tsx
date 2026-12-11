@@ -6,6 +6,7 @@ import Icon from '@/components/ui/icons';
 import { CardHead, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
 import { CONTACTS } from '@/lib/brand';
 import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, type Point } from '@/lib/live-van';
+import type { VanLive } from '@/components/student/use-van-live';
 import { RIDE_AGREEMENT_VERSION, rideRules, type AgreementSettings } from '@/lib/ride-agreement';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
@@ -26,32 +27,20 @@ const TONE = {
   muted: 'border-[var(--st-line)] bg-[var(--st-raised)] text-zinc-200',
 } as const;
 
-type VanRow = { latitude: number; longitude: number; speed_kmh: number | null; updated_at: string };
-
 /**
  * Home › "Where's my van": the van on a map, how far it is from the stop and
  * when to leave. Only while the driver's trip is running and sharing.
  */
 export function LiveVanCard({
-  supabase,
-  demo,
-  driverId,
-  stopId,
+  live,
   morning,
 }: {
-  supabase: SupabaseClient;
-  demo: boolean;
-  driverId: string | null;
-  stopId: string | null;
+  live: VanLive;
   /** Distance and "leave now" only make sense before the morning pickup. */
   morning: boolean;
 }) {
-  const [van, setVan] = useState<VanRow | null>(
-    demo ? { latitude: 33.6702, longitude: 73.0322, speed_kmh: 28, updated_at: new Date().toISOString() } : null,
-  );
-  const [stop, setStop] = useState<Point | null>(demo ? { lat: 33.6844, lng: 73.0479 } : null);
+  const { van, stop, now } = live;
   const [walk, setWalk] = useState(5);
-  const [now, setNow] = useState(() => Date.now());
   const [notify, setNotify] = useState(false);
   const alerted = useRef(false);
 
@@ -63,41 +52,7 @@ export function LiveVanCard({
     return () => window.clearTimeout(timer);
   }, []);
 
-  useEffect(() => {
-    if (demo || !stopId) return;
-    void supabase
-      .from('pickup_points')
-      .select('latitude, longitude')
-      .eq('id', stopId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (!error && data?.latitude != null && data?.longitude != null) setStop({ lat: Number(data.latitude), lng: Number(data.longitude) });
-      });
-  }, [demo, stopId, supabase]);
-
-  useEffect(() => {
-    if (demo || !driverId) return;
-    let cancelled = false;
-    const load = () =>
-      void supabase
-        .from('van_locations')
-        .select('latitude, longitude, speed_kmh, updated_at')
-        .eq('driver_id', driverId)
-        .maybeSingle()
-        .then(({ data, error }) => {
-          if (cancelled) return;
-          setVan(error || !data ? null : { ...(data as VanRow), latitude: Number(data.latitude), longitude: Number(data.longitude) });
-          setNow(Date.now());
-        });
-    load();
-    const timer = window.setInterval(load, 15_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [demo, driverId, supabase]);
-
-  const point = van ? { lat: van.latitude, lng: van.longitude } : null;
+  const point = live.point;
   const eta = point && stop && morning ? etaMinutes(distanceKm(point, stop), van?.speed_kmh) : null;
   const advice = eta !== null ? leaveAdvice(eta, walk) : null;
   const fresh = van ? freshness(van.updated_at, now) : null;

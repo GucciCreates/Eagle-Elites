@@ -3,6 +3,10 @@
 import { useEffect, useState } from 'react';
 import Icon from '@/components/ui/icons';
 import type { TripLeg } from '@/lib/ops/trip-messages';
+import { buzz } from '@/lib/driver/daylight';
+
+/** Above this many students the progress is one bar instead of a segment each. */
+const MAX_SEGMENTS = 24;
 
 export type RunStop = { id: string; name: string; place: string | null; time: string | null; tel: string | null };
 
@@ -63,9 +67,20 @@ export default function RunScreen({
             aria-valuemin={0}
             aria-valuemax={total}
             aria-valuenow={handled}
-            className="mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--d-line)]"
+            className={total <= MAX_SEGMENTS ? 'mt-2 flex gap-1' : 'mt-2 h-2.5 overflow-hidden rounded-full bg-[var(--d-line)]'}
           >
-            <div className="d-bar h-full rounded-full bg-[var(--d-good)]" style={{ width: `${(handled / Math.max(total, 1)) * 100}%` }} />
+            {total <= MAX_SEGMENTS ? (
+              Array.from({ length: total }, (_, index) => (
+                <span
+                  key={index}
+                  className={`h-2.5 flex-1 rounded-full transition-colors duration-500 ${
+                    index < handled ? 'bg-[var(--d-good)]' : index === handled ? 'd-blink bg-[var(--d-gold)]' : 'bg-[var(--d-line)]'
+                  }`}
+                />
+              ))
+            ) : (
+              <div className="d-bar h-full rounded-full bg-[var(--d-good)]" style={{ width: `${(handled / Math.max(total, 1)) * 100}%` }} />
+            )}
           </div>
         </div>
         <button
@@ -100,7 +115,10 @@ export default function RunScreen({
             (left === null ? (
               <button
                 type="button"
-                onClick={onHere}
+                onClick={() => {
+                  buzz();
+                  onHere();
+                }}
                 className="d-press flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-wa-line)] bg-[var(--d-good-soft)] px-2 text-lg font-bold text-[var(--d-wa-text)]"
               >
                 <Icon name={canMessage ? 'whatsapp' : 'pin'} size={24} />
@@ -134,9 +152,12 @@ export default function RunScreen({
 
       <button
         type="button"
-        onClick={onDone}
+        onClick={() => {
+          buzz([40, 60, 40]);
+          onDone();
+        }}
         disabled={busy}
-        className="d-press flex min-h-[88px] items-center justify-center gap-3 rounded-[26px] bg-[var(--d-good)] text-[26px] font-extrabold text-[var(--d-good-ink)] shadow-[0_12px_30px_rgba(74,222,128,0.25)] disabled:opacity-60"
+        className="d-press flex min-h-[104px] items-center justify-center gap-3 rounded-[26px] bg-[var(--d-good)] text-[26px] font-extrabold text-[var(--d-good-ink)] shadow-[0_12px_30px_rgba(74,222,128,0.25)] disabled:opacity-60"
       >
         <Icon name="check" size={34} strokeWidth={3} />
         {morning ? 'PICKED UP' : 'DROPPED OFF'}
@@ -144,9 +165,12 @@ export default function RunScreen({
       {morning && (
         <button
           type="button"
-          onClick={onAbsent}
+          onClick={() => {
+            buzz();
+            onAbsent();
+          }}
           disabled={busy}
-          className={`d-press min-h-[58px] rounded-[20px] border-2 text-[19px] font-bold disabled:opacity-60 ${waited ? 'border-[var(--d-bad-line)] text-[var(--d-bad-text)]' : 'border-[var(--d-line)]'}`}
+          className={`d-press min-h-[64px] rounded-[20px] border-2 text-[19px] font-bold disabled:opacity-60 ${waited ? 'border-[var(--d-bad-line)] text-[var(--d-bad-text)]' : 'border-[var(--d-line)]'}`}
         >
           {waited ? 'Not here · leave now' : 'Not coming today'}
         </button>

@@ -33,6 +33,7 @@ import {
   type Rider,
 } from '@/lib/driver/trip-flow';
 import { CONTACTS } from '@/lib/brand';
+import { brightScreen, buzz, MODE_LABEL, NEXT_MODE, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { useShareLocation } from '@/components/driver/use-share-location';
 
@@ -74,7 +75,14 @@ export default function DriverDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [leg, setLeg] = useState<TripLeg>(() => legForTime(getPakistanTime()));
-  const [sun, setSun] = useState(false);
+  const [mode, setMode] = useState<ScreenMode>('auto');
+  const [clockTick, setClockTick] = useState(() => Date.now());
+  // Automatic screen: look at the sun every minute.
+  useEffect(() => {
+    if (mode !== 'auto') return;
+    const timer = window.setInterval(() => setClockTick(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [mode]);
 
   const [trips, setTrips] = useState<Trip[]>([]);
   const [stops, setStops] = useState<Record<string, Stop>>({});
@@ -244,7 +252,7 @@ export default function DriverDashboard() {
         return;
       }
       if (cancelled) return;
-      setSun(storageGet(SUN_KEY) === '1');
+      setMode(readScreenMode(storageGet(SUN_KEY)));
       setDriver(row as Driver);
       setQueued(readQueue().length);
       setDropped(new Set(parseIdList(storageGet(dropKey(id, today)))));
@@ -464,15 +472,16 @@ export default function DriverDashboard() {
   };
 
   const toggleSun = () => {
-    setSun((value) => {
-      storageSet(SUN_KEY, value ? null : '1');
-      return !value;
-    });
+    const next = NEXT_MODE[mode];
+    storageSet(SUN_KEY, next === 'auto' ? null : next);
+    setMode(next);
+    buzz(20);
   };
 
   if (loading) return <BrandLoader label="Loading your trip" />;
   if (!driver) return null;
 
+  const sun = brightScreen(mode, new Date(clockTick));
   const office = CONTACTS[0];
   const firstStop = legRiders[0] ? timeOf(legRiders[0].id) : null;
   const picked = leg === 'morning' ? riders.filter((rider) => rider.attendance === 'present').length : legRiders.filter((rider) => dropped.has(rider.id)).length;
@@ -498,11 +507,16 @@ export default function DriverDashboard() {
           <button
             type="button"
             onClick={toggleSun}
-            aria-pressed={sun}
-            aria-label={sun ? 'Dark screen' : 'Bright screen for sunlight'}
-            className="d-press grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--d-line)]"
+            aria-label={MODE_LABEL[mode]}
+            title={MODE_LABEL[mode]}
+            className="d-press relative grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--d-line)]"
           >
-            <Icon name={sun ? 'moon' : 'sun'} size={20} />
+            <Icon name={sun ? 'sun' : 'moon'} size={20} />
+            {mode === 'auto' && (
+              <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--d-gold)] text-[11px] font-extrabold text-[#06080c]">
+                A
+              </span>
+            )}
           </button>
           <button
             type="button"

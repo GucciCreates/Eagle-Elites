@@ -181,6 +181,40 @@
   transform: scale(1.12);
 }
 
+/* Swipe to confirm: the knob springs back or home unless a finger holds it. */
+.st-swipe {
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 300ms, border-color 300ms;
+}
+.st-swipe[data-dragging] {
+  cursor: grabbing;
+}
+.st-swipe-knob {
+  transition: left 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms, color 200ms;
+}
+.st-swipe-fill {
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.st-swipe[data-dragging] .st-swipe-knob,
+.st-swipe[data-dragging] .st-swipe-fill {
+  transition: none;
+}
+.st-swipe-chevrons {
+  animation: st-chevrons 1.6s ease-in-out infinite;
+}
+.st-swipe-nudge .st-swipe-knob {
+  animation: st-nudge 600ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes st-chevrons {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes st-nudge {
+  0%, 100% { transform: none; }
+  40% { transform: translateX(18px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .st-app *,
   .st-app *::after {

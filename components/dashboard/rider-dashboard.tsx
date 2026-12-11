@@ -30,6 +30,7 @@ import {
   type Strike,
 } from "@/lib/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
+import { useVanLive } from "@/components/student/use-van-live";
 import {
   AgreementCard,
   DriverCard,
@@ -651,6 +652,29 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         .then(() => undefined);
   };
 
+  // One van-position feed for the trip card's mini map and "Where's my van",
+  // polled only while either leg is on the road.
+  const vanMoving =
+    Boolean(assignment) &&
+    (demo ||
+      (["morning", "evening"] as const).some((tripLeg) => {
+        const stage = liveTrip({
+          events,
+          leg: tripLeg,
+          attendance: assignment?.attendance_status ?? null,
+        }).stage;
+        return stage === "left" || stage === "near";
+      }));
+  const vanLive = useVanLive({
+    supabase,
+    demo,
+    driverId: assignment?.driver_id ?? null,
+    stopId:
+      thisWeek.find((row) => row.day_of_week === weekdayOf(today))
+        ?.pickup_point_id ?? null,
+    active: vanMoving,
+  });
+
   if (loading || !profile)
     return <BrandLoader label="Loading your dashboard" />;
 
@@ -962,6 +986,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 banner={banner}
                 ride={ride}
                 live={live}
+                van={vanLive}
                 tripNote={tripNote}
                 onConfirmSeat={() => void confirmSeat()}
                 confirming={confirming}
@@ -1011,10 +1036,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                         live?.stage === "left" ||
                         live?.stage === "near") && (
                         <LiveVanCard
-                          supabase={supabase}
-                          demo={demo}
-                          driverId={assignment?.driver_id ?? null}
-                          stopId={todayRow?.pickup_point_id ?? null}
+                          live={vanLive}
                           morning={live?.leg !== "evening"}
                         />
                       )}

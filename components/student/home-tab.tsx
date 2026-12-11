@@ -3,6 +3,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
+import SwipeConfirm from '@/components/student/swipe-confirm';
+import type { VanLive } from '@/components/student/use-van-live';
+import { distanceKm, etaMinutes, freshness } from '@/lib/live-van';
+import { projectTrail } from '@/lib/student/trail-map';
 import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
 import { RIDE_ISSUES, STAGE_TEXT, clockMinutes, initials, pakistanMinutes, pickupCountdown, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
 
@@ -60,6 +64,7 @@ export default function HomeTab({
   banner,
   ride,
   live,
+  van = null,
   tripNote,
   onConfirmSeat,
   confirming,
@@ -83,6 +88,8 @@ export default function HomeTab({
   banner: Banner | null;
   ride: TodayRide | null;
   live: LiveTrip | null;
+  /** The van's shared position while the trip runs (mini map, minutes away). */
+  van?: VanLive | null;
   /** Shown instead of the trip card when there's no ride today. */
   tripNote: TripNote | null;
   onConfirmSeat: () => void;
@@ -152,7 +159,7 @@ export default function HomeTab({
         )}
 
         {ride ? (
-          <TripCard ride={ride} live={live} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
+          <TripCard ride={ride} live={live} van={van} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
         ) : tripNote ? (
           <section
             aria-label="Today's ride"
@@ -292,7 +299,7 @@ function useClock(fast: boolean) {
   return now;
 }
 
-function TripCard({ ride, live, onConfirmSeat, confirming, waitMinutes }: { ride: TodayRide; live: LiveTrip | null; onConfirmSeat: () => void; confirming: boolean; waitMinutes: number }) {
+function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: { ride: TodayRide; live: LiveTrip | null; van: VanLive | null; onConfirmSeat: () => void; confirming: boolean; waitMinutes: number }) {
   const leg = live?.leg ?? 'morning';
   const stage = live?.stage ?? 'waiting';
   const nowMs = useClock(Boolean(ride.arrivedAt) && leg === 'morning' && stage !== 'onboard' && stage !== 'done');
@@ -307,6 +314,9 @@ function TripCard({ ride, live, onConfirmSeat, confirming, waitMinutes }: { ride
   });
   const moving = stage === 'left' || stage === 'near';
   const time = leg === 'morning' ? ride.pickup : ride.dropoff;
+  // Minutes until the van reaches the stop, from its live position (morning pickups).
+  const eta =
+    leg === 'morning' && moving && van?.point && van.stop ? etaMinutes(distanceKm(van.point, van.stop), van.van?.speed_kmh) : null;
   const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
 
   return (
@@ -322,11 +332,21 @@ function TripCard({ ride, live, onConfirmSeat, confirming, waitMinutes }: { ride
         <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-zinc-300">{leg === 'morning' ? 'Morning' : 'Return'}</span>
       </div>
 
-      <p className="ee-mono mt-4 text-[44px] font-semibold leading-none tracking-tight sm:text-5xl">{time ?? '—'}</p>
+      {moving && van?.point && <TrailMap van={van} eta={eta} />}
+
+      {eta !== null ? (
+        <p className="mt-4 flex items-baseline gap-2" aria-live="polite">
+          <span className="text-[64px] font-extrabold leading-[0.9] tracking-[-0.04em]">{eta}</span>
+          <span className="text-[22px] font-semibold text-zinc-300">min away</span>
+        </p>
+      ) : (
+        <p className="ee-mono mt-4 text-[44px] font-semibold leading-none tracking-tight sm:text-5xl">{time ?? '—'}</p>
+      )}
       <p className="mt-2 flex items-center gap-2 text-[15px] text-zinc-200">
         <Icon name="pin" size={17} className="shrink-0 text-[var(--st-gold)]" />
         <span className="min-w-0 truncate">
-          {leg === 'morning' ? 'Pickup' : 'Drop-off'} · {ride.stop ?? 'Stop not set'}
+          {leg === 'morning' ? 'Pickup' : 'Drop-off'}
+          {eta !== null && time ? ` ${time}` : ''} · {ride.stop ?? 'Stop not set'}
         </span>
       </p>
       {countdown && (
@@ -381,16 +401,9 @@ function TripCard({ ride, live, onConfirmSeat, confirming, waitMinutes }: { ride
       </div>
 
       {!ride.seatConfirmed && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-yellow-300/20 bg-[var(--st-gold-soft)] p-3 pl-4">
-          <p className="text-[15px] font-semibold text-[var(--st-gold-text)]">Will you ride today?</p>
-          <button
-            type="button"
-            onClick={onConfirmSeat}
-            disabled={confirming}
-            className="st-press min-h-11 rounded-xl bg-[var(--st-gold)] px-4 text-sm font-bold text-[#06080c] disabled:opacity-60"
-          >
-            {confirming ? 'Confirming…' : 'Confirm my seat'}
-          </button>
+        <div className="mt-3 flex flex-col gap-2.5 rounded-2xl border border-yellow-300/20 bg-[var(--st-gold-soft)] p-3">
+          <p className="px-1 text-[15px] font-semibold text-[var(--st-gold-text)]">Will you ride today?</p>
+          <SwipeConfirm label="Swipe to confirm seat" busyLabel={confirming ? 'Confirming…' : 'Seat confirmed'} busy={confirming} onConfirm={onConfirmSeat} />
         </div>
       )}
     </section>
@@ -475,5 +488,53 @@ function RateRide({ leg, onSubmit }: { leg: TripLeg; onSubmit: (stars: number, i
         </div>
       )}
     </section>
+  );
+}
+
+const MAP_W = 320;
+const MAP_H = 128;
+
+/**
+ * A sketch of the trip, not a street map: the van's trail since you opened the
+ * app, where it is now and your stop, to scale and north up. The full street
+ * map is in "Where's my van" below.
+ */
+function TrailMap({ van, eta }: { van: VanLive; eta: number | null }) {
+  const drawn = projectTrail({ trail: van.trail, van: van.point, stop: van.stop, width: MAP_W, height: MAP_H, pad: 20 });
+  if (!drawn?.van) return null;
+  const fresh = van.van ? freshness(van.van.updated_at, van.now) : null;
+  const trail = drawn.trail.map((p) => `${p.x},${p.y}`).join(' ');
+  const label = eta !== null ? `Map sketch: the van is about ${eta} minutes from your stop` : 'Map sketch: where the van is now';
+
+  return (
+    <div className="relative mt-4 overflow-hidden rounded-2xl border border-[var(--st-line)] bg-[#0b0e13]">
+      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} role="img" aria-label={label} className="block h-32 w-full">
+        <defs>
+          <pattern id="trail-grid" width="16" height="16" patternUnits="userSpaceOnUse">
+            <path d="M16 0H0V16" fill="none" stroke="rgba(255,255,255,0.045)" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width={MAP_W} height={MAP_H} fill="url(#trail-grid)" />
+        {drawn.stop && (
+          <line x1={drawn.van.x} y1={drawn.van.y} x2={drawn.stop.x} y2={drawn.stop.y} stroke="#e8bb40" strokeOpacity="0.4" strokeWidth="3" strokeDasharray="2 7" strokeLinecap="round" />
+        )}
+        {drawn.trail.length > 1 && <polyline points={trail} fill="none" stroke="#e8bb40" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />}
+        {drawn.stop && (
+          <g>
+            <circle cx={drawn.stop.x} cy={drawn.stop.y} r="9" fill="#06080c" stroke="#e8bb40" strokeWidth="3" />
+            <text x={Math.min(Math.max(drawn.stop.x, 30), MAP_W - 30)} y={drawn.stop.y < 32 ? drawn.stop.y + 24 : drawn.stop.y - 15} textAnchor="middle" fill="#f1cf6c" fontSize="11" fontWeight="700">
+              Your stop
+            </text>
+          </g>
+        )}
+        <circle className="st-live" cx={drawn.van.x} cy={drawn.van.y} r="15" fill="#e8bb40" fillOpacity="0.2" />
+        <circle cx={drawn.van.x} cy={drawn.van.y} r="7.5" fill="#e8bb40" stroke="#06080c" strokeWidth="3" />
+      </svg>
+      {fresh && (
+        <span className={`absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold ${fresh.stale ? 'text-[var(--st-bad-text)]' : 'text-zinc-300'}`}>
+          {fresh.stale ? `Last seen ${fresh.label}` : `Live · ${fresh.label}`}
+        </span>
+      )}
+    </div>
   );
 }
