@@ -79,6 +79,7 @@ function SectionHeading({ eyebrow, title, body, id, tone = 'dark' }: { eyebrow?:
 export default function LandingPage({ data }: { data: LandingData }) {
   const { routes, routesAvailable, pickupZones, pickupStops, institutions } = data;
   const lowestFare = routes.length ? Math.min(...routes.map((r) => r.price)) : null;
+  const flatFare = lowestFare !== null && routes.every((r) => r.price === lowestFare);
 
   // One object with an @graph, not a bare list: some readers of this data
   // (browsers, extensions) expect an object and failed on the list.
@@ -160,7 +161,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
               <SectionHeading
                 id="fares-title"
                 title="Clear monthly fares"
-                body="Prices from our live route list. Open a route to add AC and see your exact first payment."
+                body={`${flatFare ? 'The same monthly fare to every campus.' : 'One monthly fare per route.'} Open a route to add AC and see your exact first payment.`}
               />
             </div>
             {!routesAvailable || routes.length === 0 ? (
@@ -210,7 +211,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
             </ol>
             <p className="mt-10 flex max-w-2xl items-start gap-3 rounded-2xl border border-[#15110a]/15 bg-white/60 px-5 py-4 text-[15px] leading-6">
               <Icon name="seat" size={20} className="mt-0.5 shrink-0" />
-              Applying doesn&apos;t confirm a seat. Your seat is confirmed once your payment is verified.
+              Your seat is locked in as soon as the team verifies your payment.
             </p>
           </div>
         </section>
@@ -268,6 +269,10 @@ export default function LandingPage({ data }: { data: LandingData }) {
               <a href={`mailto:${BRAND.email}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 px-4 transition hover:border-yellow-300/40">
                 <Icon name="mail" size={20} className="shrink-0 text-yellow-200" />
                 <span className="min-w-0 break-all text-[15px] text-zinc-200">{BRAND.email}</span>
+              </a>
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.address)}`} target="_blank" rel="noopener noreferrer" className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 px-4 py-3 transition hover:border-yellow-300/40">
+                <Icon name="pin" size={20} className="shrink-0 text-yellow-200" />
+                <span className="text-[15px] text-zinc-200"><span className="font-semibold text-white">Visit our office</span><br />{BRAND.address.replace(', Pakistan', '')}</span>
               </a>
             </div>
           </div>

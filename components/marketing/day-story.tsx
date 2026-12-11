@@ -25,12 +25,12 @@ const STEPS: Step[] = [
             <li key={day} className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
               <span className="text-xs font-semibold text-white">{day}</span>
               <span className="ee-mono text-[11px] text-zinc-300">
-                {pickup} <span className="text-zinc-600">→</span> {back}
+                {pickup} <span aria-hidden="true" className="text-zinc-500">→</span><span className="sr-only">to</span> {back}
               </span>
             </li>
           ))}
         </ul>
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-500"><Icon name="pin" size={12} /> B-17 MultiGardens</p>
+        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-zinc-400"><Icon name="pin" size={12} /> B-17 MultiGardens</p>
         <span className="mt-3 flex min-h-10 items-center justify-center rounded-xl bg-yellow-300 text-xs font-bold text-[#15110a]">Save changes</span>
       </>
     ),
@@ -52,8 +52,8 @@ const STEPS: Step[] = [
             </div>
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
-            <div className="rounded-lg bg-black/25 p-2"><dt className="text-zinc-500">Driver</dt><dd className="mt-0.5 font-semibold text-white">Your driver</dd></div>
-            <div className="rounded-lg bg-black/25 p-2"><dt className="text-zinc-500">Contact</dt><dd className="ee-mono mt-0.5 text-white">03xx xxxxxxx</dd></div>
+            <div className="rounded-lg bg-black/25 p-2"><dt className="text-zinc-400">Driver</dt><dd className="mt-0.5 font-semibold text-white">Asif Mehmood</dd></div>
+            <div className="rounded-lg bg-black/25 p-2"><dt className="text-zinc-400">Contact</dt><dd className="mt-0.5 flex items-center gap-1 font-semibold text-emerald-300"><Icon name="phone" size={11} /> Call</dd></div>
           </dl>
         </div>
         <span className="mt-3 flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-400/90 text-xs font-bold text-[#04170d]"><Icon name="check" size={14} /> Confirm my seat</span>
@@ -108,6 +108,8 @@ export default function DayStory() {
   return (
     <ol
       aria-label="A day with Eagle Elites"
+      // Scrolls sideways on phones, so keyboard users need to be able to reach it.
+      tabIndex={0}
       className="-mx-5 mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-4 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:overflow-visible lg:px-0 lg:pb-0"
     >
       {STEPS.map((step) => (

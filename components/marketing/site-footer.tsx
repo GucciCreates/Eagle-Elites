@@ -22,10 +22,10 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
             <Link prefetch={false} href="/auth/login" className={linkClass}>Log in</Link>
           </nav>
           <p className="mt-4 text-[12px] text-zinc-500">{BRAND.cities.join('  ·  ')}</p>
-          <p className="mt-1 text-[11px] text-zinc-600">
+          <p className="mt-1 text-[11px] text-zinc-400">
             © {new Date().getFullYear()} {BRAND.legalName} · {BRAND.registration}
           </p>
-          <p className="mt-2 text-[11px] text-zinc-600">
+          <p className="mt-2 text-[11px] text-zinc-400">
             Staff:{' '}
             <Link prefetch={false} href="/driver/login" className="text-zinc-500 hover:text-white">Driver</Link>
             {' · '}

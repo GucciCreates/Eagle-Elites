@@ -1,10 +1,17 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 
 export const alt = 'Eagle Elites — student & staff transport across Islamabad, Rawalpindi and Wah Cantt';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
-export default function Image() {
+/** Claims here must match the landing page: nothing it doesn't say itself. */
+const CHIPS = ['Door-to-campus vans', 'Driver named before every trip', 'SECP registered'];
+
+export default async function Image() {
+  // The same logo file the site header uses, so the share card never goes stale.
+  const logo = await readFile(join(process.cwd(), 'public/brand/logo.svg'), 'base64');
   return new ImageResponse(
     (
       <div
@@ -21,22 +28,7 @@ export default function Image() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <div
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 20,
-              background: 'linear-gradient(135deg, #fde68a, #facc15 55%, #d97706)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 34,
-              fontWeight: 900,
-              color: '#0b0f16',
-            }}
-          >
-            EE
-          </div>
+          <img src={`data:image/svg+xml;base64,${logo}`} width={72} height={72} alt="" />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ fontSize: 34, fontWeight: 800 }}>Eagle Elites</div>
             <div style={{ fontSize: 18, letterSpacing: 4, color: '#a1a1aa' }}>STUDENT & STAFF TRANSPORT</div>
@@ -49,7 +41,7 @@ export default function Image() {
         </div>
 
         <div style={{ display: 'flex', gap: 16, fontSize: 24, color: '#e4e4e7' }}>
-          {['Live GPS tracking', '15+ institutions', '24/7 WhatsApp support'].map((t) => (
+          {CHIPS.map((t) => (
             <div
               key={t}
               style={{

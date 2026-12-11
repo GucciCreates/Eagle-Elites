@@ -5,10 +5,12 @@ import Icon from '@/components/ui/icons';
 
 /** Example WhatsApp updates shown in the hero. Labelled as examples on the page. */
 const NOTES = [
-  'Your driver for today is confirmed. You’ll get their name before pickup.',
-  'Your van has left and is on the way to your stop.',
-  '5 minutes away. Please be at your pickup point.',
+  { at: '6:40', text: 'Your driver for today is confirmed. You’ll get their name before pickup.' },
+  { at: '6:52', text: 'Your van has left and is on the way to your stop.' },
+  { at: 'now', text: '5 minutes away. Please be at your pickup point.' },
 ];
+/** The demo is a school morning, whatever the visitor's own clock says. */
+const DEMO_TIME = '07:03';
 
 /** One loop of the demo: when each beat happens and what the screen shows. */
 const BEATS = [
@@ -22,24 +24,19 @@ const LOOP_MS = 11500;
 /** The frame shown to reduced-motion users and before the demo starts. */
 const STILL = 2;
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const dateFormat = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', weekday: 'long', day: 'numeric', month: 'long' });
 
 /** Plays the demo only while `ref` is on screen; reduced-motion users get one still frame. */
 function useDemo(ref: RefObject<HTMLElement | null>) {
   const [beat, setBeat] = useState<number>(STILL);
-  const [clock, setClock] = useState({ time: '', date: '' });
+  const [date, setDate] = useState('');
 
-  // Pakistan time, set on the client so server and browser HTML match.
+  // Today's date in Pakistan, set on the client so server and browser HTML match.
   useEffect(() => {
-    const tick = () => {
-      const now = new Date();
-      setClock({ time: timeFormat.format(now), date: dateFormat.format(now) });
-    };
-    tick();
-    const id = window.setInterval(tick, 10_000);
-    return () => window.clearInterval(id);
+    const show = () => setDate(dateFormat.format(new Date()));
+    show();
   }, []);
+  const clock = { time: DEMO_TIME, date };
 
   useEffect(() => {
     const el = ref.current;
@@ -73,9 +70,9 @@ function Notifications({ shown, className }: { shown: number; className: string 
   return (
     <ul className={className}>
       {NOTES.slice(0, shown)
-        .map((text, index) => ({ text, index }))
+        .map((note, index) => ({ ...note, index }))
         .reverse()
-        .map(({ text, index }, position) => (
+        .map(({ text, at, index }, position) => (
           <li
             key={index}
             className={`ee-notif grid grid-cols-[34px_1fr] gap-2.5 rounded-[18px] border border-white/[0.06] bg-[rgba(40,42,48,0.72)] px-3 py-[11px] backdrop-blur-md transition duration-500 ${position > 0 ? 'scale-[0.97] opacity-60' : ''}`}
@@ -85,7 +82,7 @@ function Notifications({ shown, className }: { shown: number; className: string 
             </span>
             <span className="min-w-0">
               <span className="flex justify-between text-[13px] font-bold text-white">
-                Eagle Elites<span className="font-medium text-zinc-400">now</span>
+                Eagle Elites<span className="font-medium text-zinc-400">{at}</span>
               </span>
               <span className="mt-0.5 block text-[13.5px] leading-[1.35] text-zinc-200">{text}</span>
             </span>
@@ -110,8 +107,8 @@ function Tracker({ campus, eta, bar }: { campus: string; eta: string | null; bar
 }
 
 /**
- * The hero's "lock screen": example WhatsApp updates arrive and a live
- * tracker shows the van getting closer.
+ * The hero's phone: example WhatsApp updates arrive one by one on a
+ * school morning, and a tracker shows the van getting closer.
  *
  * - `frame` (desktop): drawn inside a phone.
  * - `compact` (phones): no phone frame. A phone drawn inside a phone looks
@@ -143,7 +140,7 @@ export default function LockScreenPhone({ campus, variant = 'frame' }: { campus:
           {/* Room for all three notifications, so the page doesn't jump as they arrive. */}
           <Notifications shown={shown} className="mt-2.5 grid min-h-[262px] content-start gap-2" />
         </div>
-        <p className="mt-2 text-center text-xs text-zinc-500">Example notifications</p>
+        <p className="mt-2 text-center text-xs text-zinc-400">Example notifications</p>
       </div>
     );
   }
@@ -170,7 +167,7 @@ export default function LockScreenPhone({ campus, variant = 'frame' }: { campus:
           <Notifications shown={shown} className="absolute inset-x-2.5 top-[200px] grid gap-2" />
         </div>
       </div>
-      <p className="mt-3 text-xs text-zinc-500">Example notifications</p>
+      <p className="mt-3 text-xs text-zinc-400">Example notifications</p>
     </div>
   );
 }

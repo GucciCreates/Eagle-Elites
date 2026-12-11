@@ -51,9 +51,10 @@ export default function SiteHeader() {
             : 'border-white/10 bg-white/[0.04] backdrop-blur'
         }`}
       >
-        <Link href="/" onClick={close} aria-label={`${BRAND.name} home`} className="rounded-full">
+        <Link href="/" onClick={close} className="flex items-center gap-2.5 rounded-full pr-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
           <img src={BRAND.logoSrc} alt="" width={36} height={36} className="h-9 w-9 rounded-[14px]" />
+          <span className="text-[15px] font-bold tracking-tight text-white">{BRAND.name}</span>
         </Link>
 
         <div className="hidden items-center gap-1 md:flex">

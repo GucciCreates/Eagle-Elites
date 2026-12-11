@@ -81,7 +81,7 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
                 <Icon name="whatsapp" size={20} className="text-[#25d366]" /> Which route suits me?
               </a>
             </div>
-            <p className="mt-3 text-xs text-zinc-500">Applying doesn&apos;t confirm a seat. Your seat is confirmed once your payment is verified.</p>
+            <p className="mt-3 text-xs text-zinc-400">Your seat is locked in as soon as the team verifies your payment.</p>
           </div>
         </section>
 

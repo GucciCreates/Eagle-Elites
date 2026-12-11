@@ -21,8 +21,8 @@ type Props = {
 };
 
 /**
- * Hero: what riding with us feels like (a phone lock screen with live
- * updates) next to the visitor's first question, "do you come to my area,
+ * Hero: what riding with us feels like (example WhatsApp updates on a
+ * phone) next to the visitor's first question, "do you come to my area,
  * and what does it cost?", answered in place.
  */
 export default function TransitHero({ routes, zones, stops, cities, registration }: Props) {
@@ -40,6 +40,11 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
   const suggestions = zones.slice(0, 4);
+  // Every route is priced on its own, but today they're all the same: say so plainly.
+  const prices = routes.map((r) => r.price);
+  const lowest = prices.length ? Math.min(...prices) : null;
+  const flatFare = lowest !== null && prices.every((p) => p === lowest);
+  const fareLine = lowest === null ? null : flatFare ? `${formatPkr(lowest)} a month, any campus` : `From ${formatPkr(lowest)} a month`;
   // Route names are campuses ("Air University (E-9 Campus)"), so where we
   // pick up from comes from the brand's city list, not the route names.
   const placeList = cities.length > 1 ? `${cities.slice(0, -1).join(', ')} and ${cities.at(-1)}` : cities[0];
@@ -60,11 +65,17 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           </p>
 
           <h1 className="ee-display mt-5 max-w-[14ch] text-[2.6rem] text-white sm:text-[3.6rem] xl:text-[4.4rem]">
-            Your van, <span className="text-yellow-300">right on your lock screen.</span>
+            Your daily ride to campus, <span className="text-yellow-300">handled.</span>
           </h1>
           <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
-            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get every update on your phone.
+            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get updates on WhatsApp.
           </p>
+          {fareLine && (
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-yellow-300/25 bg-yellow-300/[0.07] px-3.5 py-1.5 text-[15px] font-semibold text-yellow-100">
+              <Icon name="wallet" size={16} className="text-yellow-300" />
+              {fareLine}
+            </p>
+          )}
 
           {/* Is my area covered? */}
           <div className="mt-8 max-w-xl rounded-[1.25rem] border border-white/10 bg-[#0b1018]/90 p-3 shadow-[0_24px_60px_rgba(0,0,0,0.35)] sm:p-4">
@@ -134,7 +145,20 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                       })}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-zinc-400">Message us and we&apos;ll tell you the exact stop and fare.</p>
+                    // The area is served but not yet tied to a route: still give the
+                    // price and a way to book, and confirm the exact stop on WhatsApp.
+                    <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
+                      {fareLine && <p className="text-sm font-semibold text-white">{fareLine}</p>}
+                      <p className="mt-0.5 text-xs text-zinc-400">We&apos;ll confirm your exact stop and pickup time on WhatsApp.</p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary min-h-11 px-4 text-sm">
+                          Reserve <Icon name="arrow-right" size={16} />
+                        </Link>
+                        <a href={whatsappLink(`Hi Eagle Elites, where is the nearest stop to ${answer.areas[0] ?? query.trim()}, and what time is pickup?`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp min-h-11 px-4 text-sm">
+                          <Icon name="whatsapp" size={18} /> Ask about my stop
+                        </a>
+                      </div>
+                    </div>
                   )}
                 </div>
               )}

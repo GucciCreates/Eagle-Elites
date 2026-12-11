@@ -5,7 +5,7 @@ test.describe('public site', () => {
   test('landing page shows live fares and each route opens its first payment', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your van, right on your lock screen.');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to campus, handled.');
     await expect(page.locator('#home')).toContainText('Door-to-campus vans from Islamabad, Rawalpindi and Wah Cantt.');
     const fares = page.locator('#fares');
     const airUni = fares.getByRole('button', { name: /E-9 \/ Air Uni/ });

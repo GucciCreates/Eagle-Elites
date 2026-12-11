@@ -96,7 +96,7 @@ export function reminderText(step: SignupStep, name: string | null, site: string
   if (step === 'confirm_email') {
     return `${hello}, this is Eagle Elites. You started signing up for a van seat. Please open the confirmation email we sent (check spam too), then finish at ${login}. Reply here if it didn't arrive.`;
   }
-  return `${hello}, this is Eagle Elites. You started signing up for a van seat but didn't finish. It takes about 3 minutes: ${login}. Reply here if you have any questions.`;
+  return `${hello}, this is Eagle Elites. You started signing up for a van seat but didn't finish. It takes about five minutes: ${login}. Reply here if you have any questions.`;
 }
 
 /** Whole days between two times, for "3 days ago". */
