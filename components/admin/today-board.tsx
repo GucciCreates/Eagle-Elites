@@ -6,6 +6,7 @@ import Icon from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { osmLink } from '@/lib/live-van';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
+import { monthPayments, pendingReceiptCount, todayTrips } from '@/lib/admin/today-data';
 import { Pill, pkr, timeOf } from './kit';
 import { card } from './ui';
 
@@ -55,7 +56,7 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
     const today = getPakistanDate();
     const load = () =>
       void Promise.all([
-        supabase.from('daily_assignments').select('coaster_id, driver_id, driver_name, attendance_status, coasters(coaster_number)').eq('assignment_date', today).limit(5000),
+        todayTrips(supabase, today),
         supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('trip_date', today).limit(5000),
         supabase.from('van_locations').select('driver_id, latitude, longitude, updated_at').eq('trip_date', today).gte('updated_at', new Date(Date.now() - 10 * 60_000).toISOString()),
       ]).then(([tripRes, eventRes, spotRes]) => {
@@ -157,9 +158,9 @@ export function MoneyStrip({ supabase, onOpenTab }: { supabase: SupabaseClient; 
     const today = getPakistanDate();
     const month = `${today.slice(0, 7)}-01`;
     void Promise.all([
-      supabase.from('fee_payments').select('amount').eq('fee_month', month).limit(10000),
+      monthPayments(supabase, month),
       supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').neq('fee_status', 'paid'),
-      supabase.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      pendingReceiptCount(supabase),
       supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000),
     ]).then(([paid, unpaid, receipts, spent]) => {
       setNumbers({

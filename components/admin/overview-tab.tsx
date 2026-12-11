@@ -5,6 +5,7 @@ import type { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
 import NeedsYou from '@/components/admin/needs-you';
+import { clearSharedRequests } from '@/lib/admin/shared-request';
 import type { StaffRole, Student, Route, Coaster, Driver, Holiday, Application, DailyAssignment } from '@/components/admin/dashboard-types';
 
 /** Holds about the space a panel takes, so the page doesn't jump when it arrives. */
@@ -26,6 +27,8 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
     const timer = window.setTimeout(settle, 2500);
     return () => window.clearTimeout(timer);
   }, [settle]);
+  // The cards share requests while Today is open; coming back opens it with fresh numbers.
+  useEffect(() => () => clearSharedRequests(), []);
   const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
   const awaitingSeatConfirmations = todayAssignments.filter((assignment) => !assignment.seat_confirmed).length;
   const upcomingHoliday = holidays.find((holiday) => holiday.date >= today);

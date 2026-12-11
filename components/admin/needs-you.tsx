@@ -7,6 +7,7 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { rollingPoints, type Strike } from '@/lib/punctuality';
 import { feeTimeliness } from '@/lib/admin/metrics';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { monthPayments, pendingReceiptCount } from '@/lib/admin/today-data';
 import { card } from './ui';
 import { shortDate, useAdminId } from './kit';
 
@@ -43,7 +44,7 @@ async function overdueFees(supabase: SupabaseClient, today: string) {
   const month = `${today.slice(0, 7)}-01`;
   const [riders, payments, receipts, settings] = await Promise.all([
     supabase.from('profiles').select('id, full_name').eq('role', 'student').eq('status', 'active').limit(5000),
-    supabase.from('fee_payments').select('student_id, recorded_at').eq('fee_month', month).limit(5000),
+    monthPayments(supabase, month),
     supabase.from('fee_receipts').select('student_id, created_at').eq('fee_month', month).eq('status', 'accepted').limit(5000),
     fetchOperationsSettings(supabase),
   ]);
@@ -107,21 +108,21 @@ export default function NeedsYou({
     const today = getPakistanDate();
     const count = (result: { count: number | null; error: unknown }) => (result.error ? 0 : (result.count ?? 0));
     void Promise.all([
-      canSeeMoney ? supabase.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending') : Promise.resolve({ count: 0, error: null }),
+      canSeeMoney ? pendingReceiptCount(supabase) : Promise.resolve({ count: 0, error: null }),
       supabase.from('student_strikes').select('id', { count: 'exact', head: true }).eq('status', 'appealed'),
-      supabase.from('driver_leave_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+      // The count and the first three requests in one go when they're shown here.
+      canDecideLeave
+        ? supabase.from('driver_leave_requests').select('id, start_date, end_date, reason, drivers(full_name)', { count: 'exact' }).eq('status', 'pending').order('start_date').limit(3)
+        : supabase.from('driver_leave_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', addDays(today, -30)).limit(5000),
       supabase.from('seat_pauses').select('id', { count: 'exact', head: true }).like('reason', 'Paused automatically%').gte('end_date', today),
-      canDecideLeave
-        ? supabase.from('driver_leave_requests').select('id, start_date, end_date, reason, drivers(full_name)').eq('status', 'pending').order('start_date').limit(3)
-        : Promise.resolve({ data: [], error: null }),
       supabase.from('incidents').select('id', { count: 'exact', head: true }).neq('status', 'closed'),
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gt('ride_date', today),
       // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
       canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
-    ]).then(([receipts, appeals, leave, strikes, pauses, leaveRows, incidents, extras, fees, overdue]) => {
-      const freshLeaves = leaveRows.error ? null : ((leaveRows.data ?? []) as unknown as PendingLeave[]);
+    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue]) => {
+      const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
       if (!strikes.error) {

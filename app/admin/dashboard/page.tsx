@@ -52,6 +52,7 @@ const ApplicationsTab = dynamic(() => import('@/components/admin/applications-ta
 const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading /> });
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
+const SignupsTab = dynamic(() => import('@/components/admin/signups-tab'), { loading: () => <SectionLoading /> });
 const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
 const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
@@ -78,6 +79,9 @@ const DeparturesTab = dynamic(() => import('@/components/admin/departures-tab'),
 const StudentsTab = dynamic(() => import('@/components/admin/students-tab'), { loading: () => <SectionLoading /> });
 const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { loading: () => <SectionLoading /> });
 
+/** Rows the database returns per request at most; a full page may be cut short. */
+const WEEK_PAGE = 1000;
+
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
@@ -88,7 +92,7 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
 /** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
 const ADMIN_NAV_GROUPS = [
   { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'insights', 'activity'] },
-  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'messages', 'punctuality', 'safety', 'drivers', 'performance', 'demand'] },
+  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety', 'drivers', 'performance', 'demand'] },
   { key: 'trips', label: 'Trips', icon: 'van', tabs: ['plan', 'extra-rides', 'assignments', 'attendance', 'departures', 'schedule', 'leave', 'holidays'] },
   { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'] },
   { key: 'setup', label: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'vehicles', 'stops', 'announcements', 'whatsapp', 'staff'] },
@@ -181,23 +185,44 @@ export default function AdminDashboard() {
         return;
       }
 
-      const { data: adminCheck } = await supabase
-        .from('admin_users')
-        .select('id')
-        .eq('id', session.user.id)
-        .single();
+      // Fetch Today's card code while the checks below run (it loads only once
+      // the page shows, otherwise).
+      void import('@/components/admin/morning-checklist');
+      void import('@/components/admin/today-board');
 
-      if (!adminCheck) {
+      // The lists start now, beside the admin check: the database shows
+      // non-admins nothing, and they are sent to the login page below anyway.
+      const slotWindowStart = shiftIsoDate(getPakistanDate(), -SLOT_HISTORY_DAYS);
+      const essentials = Promise.all([
+        fetchAdminStudents(supabase),
+        supabase.from('routes').select('*'),
+        supabase.from('coasters').select('*'),
+        supabase.from('drivers').select('id, email, full_name, phone, cnic, usual_vehicle_id, active').order('full_name'),
+        fetchHelpMessages(supabase),
+        supabase.from('holidays').select('*').order('date'),
+        supabase
+          .from('profiles')
+          .select('*')
+          .eq('status', 'pending')
+          .order('applied_at', { ascending: true }),
+        supabase
+          .from('departure_selections')
+          .select('student_id, slot_id, selection_date')
+          .eq('selection_date', getPakistanDate()),
+      ]);
+
+      // One look at admin_users for both "is this an admin?" and the staff role.
+      // staff_role arrives with the admin-operations update; until then everyone is an owner.
+      let admin = await supabase.from('admin_users').select('id, staff_role').eq('id', session.user.id).maybeSingle();
+      if (admin.error) admin = await supabase.from('admin_users').select('id').eq('id', session.user.id).maybeSingle();
+      if (!admin.data) {
         router.push('/admin/login');
         return;
       }
-      // staff_role arrives with the admin-operations update; until then everyone is an owner.
-      const { data: roleRow } = await supabase.from('admin_users').select('staff_role').eq('id', session.user.id).maybeSingle();
-      const role = (roleRow as { staff_role?: string } | null)?.staff_role;
+      const role = (admin.data as { staff_role?: string }).staff_role;
       if (role === 'operations' || role === 'accounts') setStaffRole(role);
       setAdminReady(true);
 
-      const slotWindowStart = shiftIsoDate(getPakistanDate(), -SLOT_HISTORY_DAYS);
       const [
         { data: studentsData },
         { data: routesData },
@@ -205,37 +230,34 @@ export default function AdminDashboard() {
         { data: driversData },
         { data: helpData },
         { data: holidaysData },
-        { data: notificationsData, count: notificationsCount },
         { data: applicationsData },
-        { data: departureGroupsData },
-        { data: departureSlotsData, error: departureSlotsError },
         { data: departureSelectionsData, error: departureSelectionsError },
-        { data: activityData },
-      ] = await Promise.all([
-        fetchAdminStudents(supabase),
-        supabase.from('routes').select('*'),
-        supabase.from('coasters').select('*'),
-        supabase.from('drivers').select('id, email, full_name, phone, cnic, usual_vehicle_id, active').order('full_name'),
-        fetchHelpMessages(supabase),
-        supabase.from('holidays').select('*').order('date'),
+      ] = await essentials;
+
+      // Lists that Today doesn't show load after it, without holding the page.
+      void Promise.all([
         fetchAnnouncements(supabase),
-        supabase
-          .from('profiles')
-          .select('*')
-          .eq('status', 'pending')
-          .order('applied_at', { ascending: true }),
         supabase
           .from('departure_groups')
           .select('*')
           .eq('active', true)
           .order('university'),
         fetchDepartureSlots(supabase, slotWindowStart),
-        supabase
-          .from('departure_selections')
-          .select('student_id, slot_id, selection_date')
-          .eq('selection_date', getPakistanDate()),
         supabase.from('admin_activity_log').select('id, action, details, created_at').order('created_at', { ascending: false }).limit(100),
-      ]);
+      ]).then(([{ data: notificationsData, count: notificationsCount }, { data: departureGroupsData }, { data: departureSlotsData, error: departureSlotsError }, { data: activityData }]) => {
+        if (notificationsData) {
+          setNotifications(notificationsData as Notification[]);
+          setNotificationTotal(notificationsCount ?? notificationsData.length);
+        }
+        if (departureGroupsData) setDepartureGroups(departureGroupsData as DepartureGroup[]);
+        if (departureSlotsData) {
+          setDepartureSlots(departureSlotsData as DepartureSlot[]);
+          setSlotsLoadedFrom(slotWindowStart);
+        }
+        if (departureSlotsError) setDepartureStatusError(departureSlotsError.message || 'Departure selection data is temporarily unavailable.');
+        // Entries logged while this loaded stay on top.
+        if (activityData) setActivityEntries((current) => [...current, ...(activityData as ActivityEntry[]).filter((entry) => !current.some((row) => row.id === entry.id))].slice(0, 100));
+      });
 
       if (studentsData) setStudents(studentsData as Student[]);
       if (routesData) setRoutes(routesData as Route[]);
@@ -243,30 +265,12 @@ export default function AdminDashboard() {
       if (driversData) setDrivers(driversData as Driver[]);
       if (helpData) setHelpMessages(helpData as HelpMessage[]);
       if (holidaysData) setHolidays(holidaysData as Holiday[]);
-      if (notificationsData) {
-        setNotifications(notificationsData as Notification[]);
-        setNotificationTotal(notificationsCount ?? notificationsData.length);
-      }
       if (applicationsData) setApplications(applicationsData as Application[]);
-      if (activityData) setActivityEntries(activityData as ActivityEntry[]);
-      if (departureGroupsData)
-        setDepartureGroups(departureGroupsData as DepartureGroup[]);
-      if (departureSlotsData) {
-        setDepartureSlots(departureSlotsData as DepartureSlot[]);
-        setSlotsLoadedFrom(slotWindowStart);
-      }
-      if (departureSlotsError || departureSelectionsError) {
-        setDepartureStatusError(
-          departureSlotsError?.message ?? departureSelectionsError?.message ??
-            'Departure selection data is temporarily unavailable.',
-        );
-      }
-      if (departureSelectionsData)
-        setSelectedDepartureIds(
-          departureSelectionsData.map((selection) => selection.student_id),
-        );
-      if (departureSelectionsData)
+      if (departureSelectionsError) setDepartureStatusError(departureSelectionsError.message || 'Departure selection data is temporarily unavailable.');
+      if (departureSelectionsData) {
+        setSelectedDepartureIds(departureSelectionsData.map((selection) => selection.student_id));
         setDepartureSelections(departureSelectionsData as DepartureSelection[]);
+      }
       setLoading(false);
     };
 
@@ -330,14 +334,26 @@ export default function AdminDashboard() {
     const weekEndDate = new Date(`${weekStart}T00:00:00Z`);
     weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6);
     const weekEnd = weekEndDate.toISOString().slice(0, 10);
+    const columns = 'id, student_id, assignment_date, route_id, coaster_id, driver_id, seat_confirmed, profiles!inner(full_name, route_id), coasters(coaster_number, seat_capacity)';
+    const dayRows = () => supabase.from('daily_assignments').select(columns).eq('assignment_date', assignDate);
+    const inWeek = assignDate >= weekStart && assignDate <= weekEnd;
     void Promise.all([
-      supabase.from('daily_assignments').select('id, student_id, assignment_date, route_id, coaster_id, driver_id, seat_confirmed, profiles!inner(full_name, route_id), coasters(coaster_number, seat_capacity)').gte('assignment_date', weekStart).lte('assignment_date', weekEnd),
-      supabase.from('daily_assignments').select('id, student_id, assignment_date, route_id, coaster_id, driver_id, seat_confirmed, profiles!inner(full_name, route_id), coasters(coaster_number, seat_capacity)').eq('assignment_date', assignDate),
+      supabase.from('daily_assignments').select(columns).gte('assignment_date', weekStart).lte('assignment_date', weekEnd),
+      // Another week's day always needs its own request.
+      inWeek ? Promise.resolve(null) : dayRows(),
       supabase.from('weekly_schedules').select('student_id, week_start, day_of_week, profiles!inner(full_name, route_id, routes(name)), pickup_points(name)').eq('week_start', getPakistanWeekStart(1)),
-    ]).then(([week, today, plan]) => {
-      if (week.data) setWeeklyAssignments(week.data as unknown as DailyAssignment[]);
-      if (today.data) setTodayAssignments(today.data as unknown as DailyAssignment[]);
+    ]).then(async ([week, day, plan]) => {
+      const weekRows = week.data as unknown as DailyAssignment[] | null;
+      if (weekRows) setWeeklyAssignments(weekRows);
       if (plan.data) setWeeklyPlan(plan.data as unknown as WeeklyPlanRow[]);
+      // A day inside this week comes out of the week's rows, unless the week
+      // hit the database's 1,000-row page and may be cut short.
+      if (inWeek && weekRows && weekRows.length < WEEK_PAGE) {
+        setTodayAssignments(weekRows.filter((row) => row.assignment_date === assignDate));
+        return;
+      }
+      const rows = day ?? (await dayRows());
+      if (rows.data) setTodayAssignments(rows.data as unknown as DailyAssignment[]);
     });
   }, [adminReady, assignDate, supabase]);
 
@@ -490,6 +506,7 @@ export default function AdminDashboard() {
       icon: 'clipboard' as IconName,
       title: 'Applications',
     },
+    { key: 'signups', icon: 'mail' as IconName, title: 'Unfinished Sign-ups' },
     { key: 'assignments', icon: 'van' as IconName, title: 'Daily Assignments' },
     { key: 'drivers', icon: 'user' as IconName, title: 'Driver Accounts' },
     { key: 'departures', icon: 'bus' as IconName, title: 'Departures' },
@@ -670,6 +687,7 @@ export default function AdminDashboard() {
         {activeTab === 'stops' && <StopsTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
+        {activeTab === 'signups' && <SignupsTab />}
 
         {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} activeStudentCount={activeStudentCount} unpaidCount={unpaidCount} openMessages={openMessages} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 

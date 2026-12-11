@@ -6,7 +6,7 @@ export type AdminApiResult<T = Record<string, unknown>> = ({ ok: true } & T) | {
 
 /** Calls an admin API route with the signed-in admin's session. */
 export async function adminApi<T = Record<string, unknown>>(
-  path: '/api/admin/plan' | '/api/admin/staff',
+  path: '/api/admin/plan' | '/api/admin/staff' | '/api/admin/signups',
   init: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown } = {},
 ): Promise<AdminApiResult<T>> {
   try {

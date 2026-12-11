@@ -80,25 +80,28 @@ export default function LandingPage({ data }: { data: LandingData }) {
   const { routes, routesAvailable, pickupZones, pickupStops, institutions } = data;
   const lowestFare = routes.length ? Math.min(...routes.map((r) => r.price)) : null;
 
-  const structuredData = [
-    {
-      '@context': 'https://schema.org',
-      '@type': 'LocalBusiness',
-      name: BRAND.name,
-      legalName: BRAND.legalName,
-      description: 'Daily student and staff transport to universities across Islamabad, Rawalpindi and Wah Cantt.',
-      email: BRAND.email,
-      telephone: `+${CONTACTS[0].e164}`,
-      address: { '@type': 'PostalAddress', streetAddress: 'Office 01, GT Road, Barrier No. 03', addressLocality: 'Wah Cantt', addressCountry: 'PK' },
-      areaServed: BRAND.cities,
-      ...(lowestFare !== null && { priceRange: `From ${formatPkr(lowestFare)} / month` }),
-    },
-    {
-      '@context': 'https://schema.org',
-      '@type': 'FAQPage',
-      mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
-    },
-  ];
+  // One object with an @graph, not a bare list: some readers of this data
+  // (browsers, extensions) expect an object and failed on the list.
+  const structuredData = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'LocalBusiness',
+        name: BRAND.name,
+        legalName: BRAND.legalName,
+        description: 'Daily student and staff transport to universities across Islamabad, Rawalpindi and Wah Cantt.',
+        email: BRAND.email,
+        telephone: `+${CONTACTS[0].e164}`,
+        address: { '@type': 'PostalAddress', streetAddress: 'Office 01, GT Road, Barrier No. 03', addressLocality: 'Wah Cantt', addressCountry: 'PK' },
+        areaServed: BRAND.cities,
+        ...(lowestFare !== null && { priceRange: `From ${formatPkr(lowestFare)} / month` }),
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: FAQ.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+      },
+    ],
+  };
 
   return (
     <div id="top" className="relative min-h-screen overflow-x-clip bg-[#070b10] text-white">
