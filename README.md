@@ -235,7 +235,7 @@ This replaces the old "plan next week on Sunday, change once per day" rule.
 
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
 
 ## Tests
 

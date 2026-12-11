@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { activeLeg, daysBetween, initials, liveTrip, monthLabel, monthStart, rateableLeg, type LiveEvent } from '@/lib/student/trip-live';
-import { clockMinutes, pickupCountdown } from '@/lib/student/trip-live';
+import { clockMinutes, clockText, pickupCountdown, stopWait } from '@/lib/student/trip-live';
 
 const ev = (leg: LiveEvent['leg'], kind: LiveEvent['kind'], at: string, extra: Partial<LiveEvent> = {}): LiveEvent => ({
   leg,
@@ -90,5 +90,26 @@ describe('pickupCountdown', () => {
   it('reads database clock times', () => {
     expect(clockMinutes('07:15:00')).toBe(435);
     expect(clockMinutes(null)).toBeNull();
+  });
+});
+
+describe('stopWait', () => {
+  const at = '2026-12-09T02:00:00.000Z';
+  const t = (seconds: number) => Date.parse(at) + seconds * 1000;
+  it('is null before "I\'m here" or for a bad time', () => {
+    expect(stopWait(null, t(0), 3)).toBeNull();
+    expect(stopWait('not a time', t(0), 3)).toBeNull();
+  });
+  it('counts down the wait and how much is used', () => {
+    expect(stopWait(at, t(0), 3)).toEqual({ left: 180, used: 0 });
+    expect(stopWait(at, t(90), 3)).toEqual({ left: 90, used: 0.5 });
+    expect(stopWait(at, t(400), 3)).toEqual({ left: 0, used: 1 });
+  });
+  it('treats a phone clock behind the server as a fresh wait', () => {
+    expect(stopWait(at, t(-30), 3)).toEqual({ left: 180, used: 0 });
+  });
+  it('formats seconds as m:ss', () => {
+    expect(clockText(185)).toBe('3:05');
+    expect(clockText(0)).toBe('0:00');
   });
 });

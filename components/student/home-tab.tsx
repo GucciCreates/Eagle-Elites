@@ -8,7 +8,7 @@ import type { VanLive } from '@/components/student/use-van-live';
 import { distanceKm, etaMinutes, freshness } from '@/lib/live-van';
 import { projectTrail } from '@/lib/student/trail-map';
 import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
-import { RIDE_ISSUES, STAGE_TEXT, clockMinutes, initials, pakistanMinutes, pickupCountdown, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
+import { RIDE_ISSUES, STAGE_TEXT, clockMinutes, clockText, initials, pakistanMinutes, pickupCountdown, stopWait, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
 
 export type Banner = { tone: 'gold' | 'red' | 'blue'; icon: IconName; text: string; action: string; onAction: () => void };
 
@@ -318,6 +318,19 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
   const eta =
     leg === 'morning' && moving && van?.point && van.stop ? etaMinutes(distanceKm(van.point, van.stop), van.van?.speed_kmh) : null;
   const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
+  const atStop = leg === 'morning' && stage !== 'onboard' && stage !== 'done' && Boolean(ride.arrivedAt);
+
+  // One buzz when the van reaches the stop while the app is open.
+  useEffect(() => {
+    if (!atStop) return;
+    try {
+      navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      /* no vibration on this device */
+    }
+  }, [atStop]);
+
+  if (atStop) return <VanAtStop ride={ride} nowMs={nowMs} waitMinutes={waitMinutes} />;
 
   return (
     <section
@@ -406,6 +419,58 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
           <SwipeConfirm label="Swipe to confirm seat" busyLabel={confirming ? 'Confirming…' : 'Seat confirmed'} busy={confirming} onConfirm={onConfirmSeat} />
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * The driver tapped "I'm here" at this rider's stop: the whole card turns
+ * gold with the van's number and the wait left, the same timer the driver sees.
+ */
+function VanAtStop({ ride, nowMs, waitMinutes }: { ride: TodayRide; nowMs: number; waitMinutes: number }) {
+  const wait = stopWait(ride.arrivedAt, nowMs, waitMinutes);
+  const over = !wait || wait.left === 0;
+  return (
+    <section aria-label="Your van is at the stop" className="st-rise-2 st-arrived relative overflow-hidden rounded-[28px] bg-[var(--st-gold)] p-5 text-[#06080c] sm:p-6">
+      <p role="status" className="flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-[0.1em]">
+        <span className="st-live h-2 w-2 rounded-full bg-[#06080c]" />
+        Van is here
+      </p>
+      <h2 className="mt-3 text-[30px] font-extrabold leading-[1.05] tracking-[-0.02em]">Your van is at the stop</h2>
+      <p className="mt-2 flex items-center gap-2 text-[15px] font-semibold">
+        <Icon name="pin" size={17} className="shrink-0" />
+        <span className="min-w-0 truncate">{ride.stop ?? 'Your stop'}</span>
+      </p>
+
+      <div className="mt-5 flex items-end justify-between gap-4 rounded-2xl bg-black/[0.12] p-4">
+        <div aria-live="polite">
+          <p className="text-[13px] font-bold uppercase tracking-[0.08em] opacity-75">{over ? 'Wait is over' : 'Leaves in'}</p>
+          <p className={`mt-1 text-[52px] leading-none ${over ? 'whitespace-nowrap text-[44px] font-extrabold tracking-[-0.03em]' : 'ee-mono font-semibold tracking-tight'}`}>{over ? 'Go now' : clockText(wait.left)}</p>
+        </div>
+        {ride.vehicle && (
+          <div className="shrink-0 rounded-xl border-2 border-[#06080c] bg-white px-3 py-1.5 text-center leading-none">
+            <p className="text-[10px] font-bold uppercase tracking-wider">Van</p>
+            <p className="ee-mono mt-1 text-xl font-bold">{ride.vehicle}</p>
+          </div>
+        )}
+      </div>
+      <div aria-hidden="true" className="mt-3 h-2 overflow-hidden rounded-full bg-black/[0.15]">
+        <div className="h-full rounded-full bg-[#06080c] transition-[width] duration-1000 ease-linear" style={{ width: `${(1 - (wait?.used ?? 1)) * 100}%` }} />
+      </div>
+      <p className="mt-3 text-sm font-medium opacity-80">
+        {over ? 'The driver may leave any moment. Call if you are close.' : `The van waits ${waitMinutes} min. Boarding after that is ½ strike.`}
+      </p>
+
+      <div className="mt-4 flex items-center gap-3 rounded-2xl bg-black/[0.12] p-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#06080c] text-sm font-bold text-[var(--st-gold)]">{initials(ride.driverName ?? 'Driver')}</span>
+        <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{ride.driverName ?? 'Your driver'}</p>
+        {ride.driverPhone && (
+          <a href={telHref(ride.driverPhone)} className="st-press flex min-h-11 items-center gap-2 rounded-xl bg-[#06080c] px-4 text-sm font-bold text-[var(--st-gold)]">
+            <Icon name="phone" size={17} /> Call
+          </a>
+        )}
+      </div>
+
     </section>
   );
 }

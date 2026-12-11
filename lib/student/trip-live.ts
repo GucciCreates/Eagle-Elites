@@ -151,6 +151,23 @@ const spell = (minutes: number) => {
   return rest ? `${hours} h ${rest} min` : `${hours} h`;
 };
 
+/**
+ * The van's wait at this rider's stop, once the driver taps "I'm here":
+ * seconds left (0 once over) and how much of the wait is used (0 to 1).
+ * Null when there is no arrival time or it can't be read.
+ */
+export function stopWait(arrivedAt: string | null, nowMs: number, waitMinutes: number): { left: number; used: number } | null {
+  if (!arrivedAt) return null;
+  const start = Date.parse(arrivedAt);
+  if (Number.isNaN(start)) return null;
+  const total = Math.max(waitMinutes, 1) * 60_000;
+  const leftMs = Math.min(Math.max(start + total - nowMs, 0), total);
+  return { left: Math.ceil(leftMs / 1000), used: 1 - leftMs / total };
+}
+
+/** "3:05" from seconds. */
+export const clockText = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export type Countdown = { tone: 'muted' | 'gold' | 'bad'; text: string; urgent: boolean };
 
 /**

@@ -189,6 +189,8 @@ function MyRides({
         })
       : null;
   const [copying, setCopying] = useState(false);
+  // A tapped day pill: scroll to that day and open it (n changes on every tap).
+  const [jump, setJump] = useState<{ date: string; n: number } | null>(null);
   const dayName = (date: string) => short(date).day;
 
   /** "Same as this week": books next week's open days with this week's times. */
@@ -254,27 +256,47 @@ function MyRides({
         ))}
       </div>
       {serviceDays.length > 0 && (
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <p className="text-sm text-zinc-300">
-            <span className="font-semibold text-white">{booked}</span> of {serviceDays.length} {serviceDays.length === 1 ? 'day' : 'days'} booked
-          </p>
-          <ol aria-hidden="true" className="flex gap-1">
-            {dates.map((date) => {
-              const off = holidays.some((holiday) => holiday.date === date);
-              const on = Boolean(rowFor(list, date));
-              return (
-                <li
-                  key={date}
-                  className={`grid size-6 place-items-center rounded-full text-[10px] font-bold ${
-                    off ? 'text-[var(--st-muted)] line-through' : on ? 'bg-[var(--st-gold)] text-[#06080c]' : 'border border-[var(--st-line-strong)] text-[var(--st-muted)]'
-                  }`}
+        <p className="mb-2 text-sm text-zinc-300">
+          <span className="font-semibold text-white">{booked}</span> of {serviceDays.length} {serviceDays.length === 1 ? 'day' : 'days'} booked
+        </p>
+      )}
+      {dates.length > 0 && (
+        <ol aria-label="Jump to a day" className="-mx-1 mb-4 flex gap-1.5 overflow-x-auto px-1 py-1">
+          {DAYS.map((day) => getPakistanDateForWeekday(weekStarts[week], day)).map((date) => {
+            const past = date < today;
+            const holiday = holidays.find((item) => item.date === date);
+            const ride = rowFor(list, date);
+            const off = Boolean(daysOff.pausedOn(date)) || daysOff.skips.has(date);
+            const parts = short(date);
+            const isToday = date === today;
+            const state = holiday ? 'No service' : !ride ? 'No ride' : off ? 'Not riding' : `Pickup ${formatTime(ride.arrival_time)}`;
+            return (
+              <li key={date} className="min-w-[2.75rem] max-w-[4rem] flex-1">
+                <button
+                  type="button"
+                  disabled={past}
+                  onClick={() => setJump((current) => ({ date, n: (current?.n ?? 0) + 1 }))}
+                  aria-label={`${isToday ? 'Today, ' : ''}${pretty(date)}: ${past ? 'past' : state}`}
+                  className={`st-press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-2xl border leading-none disabled:opacity-35 ${
+                    holiday
+                      ? 'border-transparent bg-white/[0.03] text-[var(--st-muted)]'
+                      : ride && !off
+                        ? 'border-transparent bg-[var(--st-gold)] text-[#06080c]'
+                        : ride
+                          ? 'border-[var(--st-gold)]/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]'
+                          : 'border-dashed border-[var(--st-line-strong)] text-zinc-300'
+                  } ${isToday ? 'ring-2 ring-white/70 ring-offset-2 ring-offset-[var(--st-card)]' : ''}`}
                 >
-                  {short(date).day.slice(0, 1)}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider">{isToday ? 'Today' : parts.day}</span>
+                  <span className={`text-lg font-bold tabular-nums ${holiday || off ? 'line-through decoration-2' : ''}`}>{parts.num}</span>
+                  <span className="text-[10px] font-semibold tabular-nums opacity-80">
+                    {holiday ? 'Off' : ride ? (off ? 'Skip' : formatTime(ride.arrival_time).replace(/\s?[AP]M$/i, '')) : '+'}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       )}
       {plan && plan.copy.length > 0 && (
         <button
@@ -310,6 +332,7 @@ function MyRides({
               note={daysOff.pausedOn(date) ? 'Seat paused' : daysOff.skips.has(date) ? 'Not riding' : null}
               autoAdd={date === addDate}
               onAutoAdded={onAddShown}
+              jump={jump?.date === date ? jump.n : 0}
               say={say}
             />
           ))}
@@ -357,6 +380,7 @@ function DayRow({
   note,
   autoAdd = false,
   onAutoAdded,
+  jump = 0,
   say,
 }: {
   supabase: SupabaseClient;
@@ -376,6 +400,8 @@ function DayRow({
   /** Open the add form and scroll here (from Home's "Add tomorrow's ride"). */
   autoAdd?: boolean;
   onAutoAdded?: () => void;
+  /** Bumped when this day's pill is tapped: scroll here and open it. */
+  jump?: number;
   say: Say;
 }) {
   const row = useRef<HTMLLIElement>(null);
@@ -398,6 +424,19 @@ function DayRow({
   const arrivals = onWeekday(timeOptions.arrival, date);
   const returns = openReturnTimes(onWeekday(timeOptions.departure, date), date, now, cutoffs);
   const editing = Boolean(saved) || adding;
+
+  // A new tap on this day's pill opens it (once per tap, not on later changes).
+  const [seenJump, setSeenJump] = useState(jump);
+  if (jump !== seenJump) {
+    setSeenJump(jump);
+    if (jump && !holiday) {
+      if (saved && (canPickup || canReturn)) setOpen(true);
+      else if (!saved && canPickup) setAdding(true);
+    }
+  }
+  useEffect(() => {
+    if (jump) row.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [jump]);
 
   const dirty = saved
     ? draft.stop !== (saved.pickup_point_id ?? defaultStop) || draft.pickup !== saved.arrival_time || draft.dropoff !== saved.departure_time

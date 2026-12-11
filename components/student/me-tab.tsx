@@ -8,6 +8,7 @@ import WhatsAppOptInCard from '@/components/whatsapp-opt-in-card';
 import PhoneAlertsCard from '@/components/student/phone-alerts-card';
 import { CardHead, GhostButton, inputClass, Notice, PrimaryButton } from '@/components/student/ui';
 import { RecordCard } from '@/components/student/punctuality';
+import StreakCard from '@/components/student/streak-card';
 import { LeavingCard, ReportCardCard } from '@/components/student/insights';
 import { PASSWORD_MIN_LENGTH, validateNewPassword } from '@/lib/auth/form';
 import { CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
@@ -76,6 +77,7 @@ export default function MeTab({
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <ReportCardCard supabase={supabase} demo={demo} studentId={profile.id} />
+        <StreakCard supabase={supabase} demo={demo} studentId={profile.id} />
         <RecordCard supabase={supabase} demo={demo} studentId={profile.id} waitMinutes={waitMinutes} say={say} />
         <HelpCard supabase={supabase} demo={demo} studentId={profile.id} say={say} />
         <PasswordCard supabase={supabase} demo={demo} say={say} />

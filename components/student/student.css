@@ -215,6 +215,20 @@
   40% { transform: translateX(18px); }
 }
 
+.st-ring {
+  transition: stroke-dashoffset 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* "Van is here": a soft glow ring so the gold card is hard to miss. */
+.st-arrived {
+  box-shadow: 0 0 0 0 rgba(232, 187, 64, 0.55);
+  animation: st-arrived 2s ease-out infinite;
+}
+@keyframes st-arrived {
+  0% { box-shadow: 0 0 0 0 rgba(232, 187, 64, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 14px rgba(232, 187, 64, 0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .st-app *,
   .st-app *::after {
