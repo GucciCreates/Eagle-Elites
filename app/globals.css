@@ -543,11 +543,12 @@ select {
     transform: translate(10%, -14%) scale(0.9);
   }
 }
+/* One slow drift, then still: an endless loop costs battery on low-end phones. */
 .ee-aurora-a {
-  animation: ee-aurora-a 16s ease-in-out infinite;
+  animation: ee-aurora-a 16s ease-in-out 1;
 }
 .ee-aurora-b {
-  animation: ee-aurora-b 19s ease-in-out infinite;
+  animation: ee-aurora-b 19s ease-in-out 1;
 }
 
 /* Dropdowns and popovers. */

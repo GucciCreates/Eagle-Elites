@@ -17,6 +17,7 @@ const NAV = [
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [current, setCurrent] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const session = useSessionDestination();
 
@@ -25,6 +26,25 @@ export default function SiteHeader() {
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Desktop menu: highlight the section being read. Only on pages that have them.
+  useEffect(() => {
+    const sections = NAV.map(([, href]) => document.getElementById(href.slice(2))).filter((el): el is HTMLElement => el !== null);
+    if (!sections.length) return;
+    const onScreen = new Map<string, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => (entry.isIntersecting ? onScreen.set(entry.target.id, entry.intersectionRatio) : onScreen.delete(entry.target.id)));
+        // The first nav section (in page order) inside the reading band wins.
+        const id = sections.find((section) => onScreen.has(section.id))?.id ?? null;
+        setCurrent(id);
+      },
+      // A band across the middle of the screen: a section counts once it reaches it.
+      { rootMargin: '-35% 0px -55% 0px' },
+    );
+    sections.forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -59,7 +79,12 @@ export default function SiteHeader() {
 
         <div className="hidden items-center gap-1 md:flex">
           {NAV.map(([label, href]) => (
-            <a key={href} href={href} className="rounded-full px-3 py-1.5 text-[13px] text-zinc-400 transition hover:bg-white/[0.05] hover:text-white">
+            <a
+              key={href}
+              href={href}
+              aria-current={current === href.slice(2) ? 'location' : undefined}
+              className={`rounded-full px-3 py-1.5 text-[13px] transition hover:bg-white/[0.05] hover:text-white ${current === href.slice(2) ? 'bg-white/[0.07] text-white' : 'text-zinc-400'}`}
+            >
               {label}
             </a>
           ))}

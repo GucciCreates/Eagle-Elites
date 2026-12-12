@@ -25,11 +25,8 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
           <p className="mt-1 text-[11px] text-zinc-400">
             © {new Date().getFullYear()} {BRAND.legalName} · {BRAND.registration}
           </p>
-          <p className="mt-2 text-[11px] text-zinc-400">
-            Staff:{' '}
-            <Link prefetch={false} href="/driver/login" className="text-zinc-500 hover:text-white">Driver</Link>
-            {' · '}
-            <Link prefetch={false} href="/admin/login" className="text-zinc-500 hover:text-white">Admin</Link>
+          <p className="mt-2 text-[11px]">
+            <Link prefetch={false} href="/staff" className="text-zinc-400 underline-offset-4 hover:text-white hover:underline">Staff</Link>
           </p>
         </div>
       </footer>

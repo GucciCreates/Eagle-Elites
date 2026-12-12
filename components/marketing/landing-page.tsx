@@ -73,6 +73,14 @@ const FAQ = [
   },
 ];
 
+/** "Air University" → "AU", "NUST" → "NUST", "FAST-NUCES" → "FAST". */
+function monogram(name: string) {
+  const words = name.split(/[\s-]+/).filter(Boolean);
+  if (words.length === 1) return words[0].slice(0, 4).toUpperCase();
+  if (/^[A-Z]{2,}$/.test(words[0])) return words[0].slice(0, 4);
+  return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+}
+
 function SectionHeading({ eyebrow, title, body, id, tone = 'dark' }: { eyebrow?: string; title: string; body?: string; id?: string; tone?: 'dark' | 'light' }) {
   const light = tone === 'light';
   return (
@@ -128,7 +136,9 @@ export default function LandingPage({ data }: { data: LandingData }) {
           <ul className="mx-auto grid max-w-7xl gap-px bg-white/[0.07] sm:grid-cols-2 lg:grid-cols-4">
             {TRUST.map((item) => (
               <li key={item.title} className="flex gap-3.5 bg-[#0a0e14] px-5 py-5 sm:px-8 sm:py-7">
-                <Icon name={item.icon} size={22} className="mt-0.5 shrink-0 text-emerald-300" />
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-yellow-300/[0.1] text-yellow-300">
+                  <Icon name={item.icon} size={20} />
+                </span>
                 <div>
                   <p className="font-semibold text-white">{item.title}</p>
                   <p className="mt-1 text-sm leading-6 text-zinc-300">{item.body}</p>
@@ -141,19 +151,25 @@ export default function LandingPage({ data }: { data: LandingData }) {
         {/* INSTITUTIONS */}
         <section aria-labelledby="campuses-title" className="px-5 pt-12 sm:px-8">
           <div className="mx-auto max-w-7xl">
-            <p id="campuses-title" className="text-[13px] font-semibold text-zinc-300">Riding daily to</p>
-            <ul className="mt-4 flex flex-wrap gap-2.5">
+            <p id="campuses-title" className="text-[15px] font-semibold text-white">Campuses we drive to</p>
+            <ul className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {institutions.map((name) => {
                 const logo = institutionLogo(name);
+                const short = institutionShortName(name);
                 return (
                   <li key={name}>
-                    <Link href={`/campus/${slugify(name)}`} className="group flex min-h-12 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 text-[15px] font-semibold text-zinc-200 transition hover:border-yellow-300/35 hover:text-white">
-                      {logo && (
+                    <Link href={`/campus/${slugify(name)}`} className="group flex min-h-16 items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[15px] font-semibold text-zinc-100 transition hover:border-yellow-300/35 hover:text-white">
+                      {logo ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={logo} alt="" width={28} height={28} className="h-7 w-7 object-contain grayscale transition group-hover:grayscale-0" />
+                        <img src={logo} alt="" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" />
+                      ) : (
+                        // No official logo file yet (see lib/public/institutions.ts): a monogram instead.
+                        <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-yellow-300/[0.12] font-bold tracking-tight text-yellow-200 ${monogram(short).length > 3 ? 'text-[10px]' : 'text-[12px]'}`}>
+                          {monogram(short)}
+                        </span>
                       )}
-                      {institutionShortName(name)}
-                      <Icon name="arrow-right" size={15} className="text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-yellow-300" />
+                      <span className="min-w-0 flex-1 leading-5">{short}</span>
+                      <Icon name="arrow-right" size={15} className="shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-yellow-300" />
                     </Link>
                   </li>
                 );
@@ -291,8 +307,9 @@ export default function LandingPage({ data }: { data: LandingData }) {
           <div className="mx-auto grid max-w-7xl gap-x-10 gap-y-8 lg:grid-cols-[0.8fr_1.2fr] lg:grid-rows-[auto_1fr]">
             <SectionHeading id="faq-title" title="Questions riders and parents ask" />
             <div className="divide-y divide-white/10 border-y border-white/10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-              {FAQ.map((item) => (
-                <details key={item.q} className="group [&_summary::-webkit-details-marker]:hidden">
+              {FAQ.map((item, i) => (
+                // The first answer (what you pay at the start) is open: it's the most asked.
+                <details key={item.q} open={i === 0} className="group [&_summary::-webkit-details-marker]:hidden">
                   <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[17px] font-semibold text-white transition hover:text-yellow-100">
                     {item.q}
                     <Icon name="plus" size={20} className="shrink-0 text-yellow-300 transition-transform duration-300 group-open:rotate-45" />
@@ -319,7 +336,10 @@ export default function LandingPage({ data }: { data: LandingData }) {
           <div className="mx-auto flex max-w-7xl flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h2 id="final-title" className="ee-display max-w-[18ch] text-[2.3rem] text-white sm:text-[3.4rem]">Reserve your seat for this semester.</h2>
-              <p className="mt-4 max-w-xl text-[17px] leading-7 text-zinc-300">About five minutes, with Google or your email.</p>
+              <p className="mt-4 max-w-xl text-[17px] leading-7 text-zinc-300">
+                {lowestFare !== null && <><span className="font-semibold text-yellow-200">{flatFare ? `${formatPkr(lowestFare)} a month, any campus.` : `From ${formatPkr(lowestFare)} a month.`}</span>{' '}</>}
+                Sign-up takes about five minutes, with Google or your email.
+              </p>
             </div>
             <SignupCta />
           </div>

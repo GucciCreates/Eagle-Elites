@@ -70,7 +70,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             Your daily ride to campus, <span className="text-yellow-300">handled.</span>
           </h1>
           <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
-            Door-to-campus vans from {placeList}. Set your week&apos;s times once, know your driver before you leave home, and get updates on WhatsApp.
+            Door-to-campus vans from {placeList}, with your driver named before every trip.
           </p>
           {fareLine && (
             <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-yellow-300/25 bg-yellow-300/[0.07] px-3.5 py-1.5 text-[15px] font-semibold text-yellow-100">
