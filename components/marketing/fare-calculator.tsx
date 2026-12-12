@@ -6,6 +6,7 @@ import Icon from '@/components/ui/icons';
 import { whatsappLink } from '@/lib/brand';
 import { AC_SURCHARGE, RESERVATION_FEE, amountDue, formatPkr, monthlyFee } from '@/lib/onboarding/pricing';
 import { routeEnds } from '@/lib/public/coverage';
+import { formatTime12 } from '@/lib/time-options';
 import type { LiveRoute } from '@/lib/public/landing-data';
 import { seatBadge } from '@/lib/public/seats';
 import { savePickedRoute } from '@/lib/onboarding/picked-route';
@@ -82,11 +83,35 @@ function RouteList({ routes }: { routes: LiveRoute[] }) {
   );
 }
 
-/** AC choice, the fees and the exact first payment for one route, with Reserve. */
+/** Up to five times, then "+N more", so a long list doesn't swamp the card. */
+function TimeRow({ label, values }: { label: string; values: string[] }) {
+  const shown = values.slice(0, 5);
+  return (
+    <div>
+      <p className="text-[13px] font-semibold text-[#5b5240]">{label}</p>
+      <p className="ee-mono mt-1 text-[15px] leading-6 tabular-nums">
+        {shown.map(formatTime12).join(' · ')}
+        {values.length > shown.length && <span className="text-[#5b5240]"> · +{values.length - shown.length} more</span>}
+      </p>
+    </div>
+  );
+}
+
+/** Pickup times, AC choice, the fees and the exact first payment for one route, with Reserve. */
 function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: boolean; onToggleAc: () => void }) {
   const full = route.seatsLeft === 0;
+  const times = route.times;
   return (
     <div className="rounded-2xl bg-[#f4efe2] p-4 text-[#15110a] sm:p-6">
+      {times && (
+        <div className="mb-4">
+          <div className="grid gap-3 rounded-xl bg-white/60 px-4 py-3 ring-1 ring-[#15110a]/10 sm:grid-cols-2">
+            {times.pickup.length > 0 && <TimeRow label="Morning pickups" values={times.pickup} />}
+            {times.back.length > 0 && <TimeRow label="Returns" values={times.back} />}
+          </div>
+          <p className="mt-2 px-1 text-[13px] text-[#5b5240]">You pick your times for each day in the app.</p>
+        </div>
+      )}
       <button
         type="button"
         role="switch"
@@ -138,12 +163,14 @@ function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: bo
           </Link>
         )}
         <a
-          href={whatsappLink(`Hi Eagle Elites, I'm interested in the ${route.name} route${wantsAc ? ' (AC)' : ''}. Could you confirm pickup points and timings?`)}
+          href={whatsappLink(
+            `Hi Eagle Elites, I'm interested in the ${route.name} route${wantsAc ? ' (AC)' : ''}. ${times ? 'Where is my nearest stop?' : 'Could you confirm pickup points and timings?'}`,
+          )}
           target="_blank"
           rel="noopener noreferrer"
           className="ee-btn ee-btn-ink-outline"
         >
-          <Icon name="whatsapp" size={18} /> Ask about pickup times
+          <Icon name="whatsapp" size={18} /> {times ? 'Ask about my stop' : 'Ask about pickup times'}
         </a>
       </div>
     </div>

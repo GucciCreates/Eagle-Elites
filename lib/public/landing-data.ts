@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { cacheLife } from 'next/cache';
+import { pickupTimesByRoute, type PickupTimes, type TimeOptionRow } from './pickup-times';
 
 export type LiveRoute = {
   id: string;
@@ -8,6 +9,8 @@ export type LiveRoute = {
   price: number;
   /** null = capacity not tracked for this route. */
   seatsLeft: number | null;
+  /** The office's pickup and return times for this route; null until the office sets them. */
+  times?: PickupTimes | null;
 };
 
 /** A named stop on a route (public pickup_points table). */
@@ -71,7 +74,7 @@ export async function getLandingData(): Promise<LandingData> {
   'use cache';
   cacheLife('minutes');
 
-  const [routes, availability, zones, groups, points] = await Promise.all([
+  const [routes, availability, zones, groups, points, timeOptions] = await Promise.all([
     rest<{ id: string; name: string; price: number }[]>(
       'routes?select=id,name,price&order=price.asc,name.asc',
     ),
@@ -82,13 +85,23 @@ export async function getLandingData(): Promise<LandingData> {
     rest<{ name: string }[]>(
       'pickup_zones?select=name&active=eq.true&order=sort_order.asc,name.asc',
     ),
-    rest<{ university: string }[]>(
-      'departure_groups?select=university&active=eq.true&order=university.asc',
+    rest<{ id: string; university: string }[]>(
+      'departure_groups?select=id,university&active=eq.true&order=university.asc',
     ),
     rest<{ name: string; route_id: string | null }[]>(
       'pickup_points?select=name,route_id&order=name.asc',
     ),
+    // The office's time list (public: the same list riders pick from).
+    rest<TimeOptionRow[]>(
+      'time_options?select=kind,time_value,group_id&active=eq.true&order=time_value.asc',
+    ),
   ]);
+  const routeRows = Array.isArray(routes) ? routes : [];
+  const timesByRoute = pickupTimesByRoute(
+    routeRows,
+    Array.isArray(timeOptions) ? timeOptions : [],
+    Array.isArray(groups) ? groups : [],
+  );
 
   const seatsByRoute = new Map(
     (Array.isArray(availability) ? availability : []).map((row) => [
@@ -106,11 +119,12 @@ export async function getLandingData(): Promise<LandingData> {
 
   return {
     routesAvailable: Array.isArray(routes),
-    routes: (Array.isArray(routes) ? routes : []).map((route) => ({
+    routes: routeRows.map((route) => ({
       id: route.id,
       name: route.name,
       price: Number(route.price) || 0,
       seatsLeft: seatsByRoute.get(route.id) ?? null,
+      times: timesByRoute[route.id] ?? null,
     })),
     pickupZones: pickupZones.length ? pickupZones : FALLBACK_PICKUP_ZONES,
     pickupStops: (Array.isArray(points) ? points : [])

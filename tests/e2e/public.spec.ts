@@ -22,6 +22,14 @@ test.describe('public site', () => {
     await expect(receipt).toContainText('PKR 12,500'); // + 1,000 reservation
     await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 
+    // The office's times: general ones for Air Uni; NUST also gets its own 6:30.
+    await expect(fares).toContainText('7:10 AM · 8:40 AM');
+    await expect(fares).toContainText('4:30 PM');
+    await expect(fares).not.toContainText('6:30 AM');
+    await fares.getByRole('button', { name: /H-11 \/ NUST/ }).click();
+    await expect(fares).toContainText('6:30 AM · 7:10 AM · 8:40 AM');
+    await expect(fares.getByRole('link', { name: /Ask about my stop/ })).toBeVisible();
+
     expect(errors).toEqual([]);
   });
 

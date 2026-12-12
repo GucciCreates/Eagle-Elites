@@ -33,6 +33,13 @@ const data = {
   departure_groups: ['Air University', 'Bahria University', 'NUST', 'FAST-NUCES'].map((university, i) => ({
     id: `g${i}`, university, department: 'All programs', active: true,
   })),
+  // The office's time list: general times, plus one only for NUST (g2).
+  time_options: [
+    { id: 't1', kind: 'arrival', time_value: '07:10:00', group_id: null, active: true, sort_order: 0 },
+    { id: 't2', kind: 'arrival', time_value: '08:40:00', group_id: null, active: true, sort_order: 0 },
+    { id: 't3', kind: 'departure', time_value: '16:30:00', group_id: null, active: true, sort_order: 0 },
+    { id: 't4', kind: 'arrival', time_value: '06:30:00', group_id: 'g2', active: true, sort_order: 0 },
+  ],
   admin_users: [{ id: 'u1', staff_role: 'owner' }],
   app_settings: [{ key: 'operations', value: { skip_cutoff: '21:00', auto_plan: true, trip_whatsapp: true } }],
   ride_skips: [],
