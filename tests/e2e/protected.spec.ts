@@ -214,6 +214,24 @@ test.describe('signed-in staff', () => {
     expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
   });
 
+  test('starting a trip shares the van’s position, and a breakdown reaches the safety log', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 33.7, longitude: 72.84 });
+    await page.goto('/driver/dashboard');
+    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
+    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors, horn']) {
+      await page.getByRole('button', { name: item, exact: true }).first().click();
+    }
+    const position = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/rest/v1/van_locations'));
+    await page.getByRole('button', { name: 'START TRIP' }).click();
+    expect((await position).postDataJSON()).toMatchObject({ leg: 'morning', latitude: 33.7, longitude: 72.84 });
+    await expect(page.getByText('Students can see where the van is')).toBeVisible();
+    const report = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/rest/v1/incidents'));
+    await page.getByRole('button', { name: 'Problem' }).click();
+    await page.getByRole('button', { name: 'Van problem' }).click();
+    expect((await report).postDataJSON()).toMatchObject({ kind: 'breakdown' });
+  });
+
   test('driver runs the morning trip one student at a time', async ({ page }) => {
     await page.goto('/driver/dashboard');
     await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
@@ -248,6 +266,14 @@ test.describe('signed-in staff', () => {
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Day off' }).click();
     await expect(page.getByRole('dialog', { name: 'Ask for a day off' }).getByRole('button', { name: 'Send request' })).toBeVisible();
+  });
+
+  test('Profit by Route opens Accounting, and Accounting opens the unpaid list', async ({ page }) => {
+    await page.goto('/admin/dashboard?tab=profit');
+    await page.getByRole('link', { name: /Accounting/ }).click();
+    await expect(page).toHaveURL(/\/admin\/accounting$/);
+    await page.getByRole('button', { name: 'See who' }).click();
+    await expect(page.getByRole('heading', { name: 'Fee collection dashboard' })).toBeVisible();
   });
 
   test('accounting page loads', async ({ page }) => {

@@ -33,7 +33,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     const query = studentSearch.trim().toLocaleLowerCase();
     const matchesSearch =
       !query ||
-      [student.full_name, student.email, student.institution, student.routes?.name, student.cnic_last4, student.department, student.pickup_area]
+      [student.full_name, student.email, student.institution, student.routes?.name, student.cnic_last4, student.pickup_area]
         .some((value) => value?.toLocaleLowerCase().includes(query));
     const matchesRoute =
       studentRouteFilter === 'all' ||
@@ -45,7 +45,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     const group = departureGroups.find((item) => item.id === student.departure_group_id);
     const matchesUniversity = studentUniversityFilter === 'all' ||
       (studentUniversityFilter === 'unassigned' ? !student.institution : student.institution === studentUniversityFilter || group?.university === studentUniversityFilter);
-    const matchesDepartment = studentDepartmentFilter === 'all' || group?.department === studentDepartmentFilter || student.department === studentDepartmentFilter;
+    const matchesDepartment = studentDepartmentFilter === 'all' || group?.department === studentDepartmentFilter;
     const matchesPickup = studentPickupFilter === 'all' || student.pickup_area === studentPickupFilter;
     return matchesSearch && matchesRoute && matchesFee && matchesUniversity && matchesDepartment && matchesPickup;
   }).sort((a, b) => {
@@ -53,13 +53,13 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     const groupB = departureGroups.find((item) => item.id === b.departure_group_id);
     const value = (student: Student, group: DepartureGroup | undefined) => ({
       name: student.full_name, enrollment: student.cnic_last4 ?? '', university: student.institution ?? group?.university ?? '',
-      department: student.department ?? group?.department ?? '', pickup: student.pickup_area ?? '', fee: student.fee_status ?? '', route: student.routes?.name ?? '',
+      department: group?.department ?? '', pickup: student.pickup_area ?? '', fee: student.fee_status ?? '', route: student.routes?.name ?? '',
     })[studentSort as 'name' | 'enrollment' | 'university' | 'department' | 'pickup' | 'fee' | 'route'];
     const compared = String(value(a, groupA)).localeCompare(String(value(b, groupB)), undefined, { numeric: true, sensitivity: 'base' });
     return studentSortDirection === 'asc' ? compared : -compared;
   });
 
-  const departments = uniqueOptions([...departureGroups.map((group) => group.department), ...students.map((student) => student.department)]);
+  const departments = uniqueOptions(departureGroups.map((group) => group.department));
   const pickupAreas = uniqueOptions(students.map((student) => student.pickup_area));
   const studentsPerPage = 50;
   const pageCount = Math.max(1, Math.ceil(matchingStudents.length / studentsPerPage));
@@ -129,14 +129,19 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     setBulkUpdatingFees(false);
   };
 
+  // The edit panel shares the row on wide screens, so the table keeps its columns only where they fit.
+  const columns = editingStudent
+    ? 'sm:flex'
+    : 'lg:grid lg:grid-cols-[1.25rem_minmax(0,1.4fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_4rem_9rem]';
+
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_0.8fr]">
+    <div className={`grid grid-cols-1 gap-6 ${editingStudent ? 'xl:grid-cols-[minmax(0,1.6fr)_minmax(0,0.8fr)]' : ''}`}>
       <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-5 text-xl font-semibold text-white">
           All Students ({students.length})
         </h2>
 
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           <label className="sr-only" htmlFor="student-search">Search students</label>
           <input
             id="student-search"
@@ -147,8 +152,8 @@ export default function StudentsTab({ students, routes, departureGroups, univers
               setStudentPage(0);
               setSelectedStudentIds([]);
             }}
-            placeholder="Search name, enrolment no., email, or pickup area…"
-            className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-yellow-400"
+            placeholder="Search name, enrolment no., email…"
+            className="col-span-2 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white outline-none placeholder:text-zinc-600 focus:border-yellow-400"
           />
           <label className="sr-only" htmlFor="student-route-filter">Filter by route</label>
           <select
@@ -230,12 +235,12 @@ export default function StudentsTab({ students, routes, departureGroups, univers
           </div>
         </div>
 
-        <div className="mb-2 hidden grid-cols-[2rem_minmax(9rem,1.2fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem_5rem] gap-3 px-3 text-[10px] uppercase tracking-wide text-zinc-500 lg:grid">
+        <div className={`mb-2 hidden gap-3 px-3 text-[10px] uppercase tracking-wide text-zinc-500 ${editingStudent ? '' : columns}`}>
           <span></span><span>Name / enrolment</span><span>University / department</span><span>Pickup / route</span><span>Fee</span><span></span>
         </div>
         <div className="space-y-2">
           {visibleStudents.map((student) => (
-            <div key={student.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-3 lg:grid lg:grid-cols-[2rem_minmax(9rem,1.2fr)_minmax(7rem,1fr)_minmax(7rem,1fr)_5rem_5rem]">
+            <div key={student.id} className={`flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-3 ${columns}`}>
               <input
                 type="checkbox"
                 aria-label={`Select ${student.full_name}`}
@@ -243,17 +248,17 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                 onChange={(event) => setSelectedStudentIds((current) => event.target.checked ? [...current, student.id] : current.filter((id) => id !== student.id))}
                 className="h-4 w-4 shrink-0 accent-yellow-400"
               />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-[55%] sm:basis-0">
                 <p className="truncate font-medium text-white">{student.full_name}</p>
                 <p className="truncate text-xs text-zinc-400">{student.email}</p>
                 <p className="truncate text-xs text-zinc-500">Enrolment: {student.cnic_last4 || '—'}</p>
               </div>
-              <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.institution || '—'}</p><p className="truncate text-zinc-500">{student.department || departureGroups.find((group) => group.id === student.departure_group_id)?.department || '—'}</p></div>
+              <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.institution || '—'}</p><p className="truncate text-zinc-500">{departureGroups.find((group) => group.id === student.departure_group_id)?.department || '—'}</p></div>
               <div className="hidden min-w-0 text-xs text-zinc-300 sm:block"><p className="truncate">{student.pickup_area || 'Pickup not set'}</p><p className="truncate text-zinc-500">{student.routes?.name || 'No route'}</p></div>
-              <span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-medium ${student.fee_status === 'paid' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
+              <span className={`shrink-0 justify-self-start rounded-full px-2 py-1 text-[10px] font-medium ${student.fee_status === 'paid' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
                 {student.fee_status === 'paid' ? 'Paid' : 'Unpaid'}
               </span>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex w-full shrink-0 gap-2 pl-7 sm:w-auto sm:pl-0 lg:justify-self-end">
                 {normalizePkPhone(student.phone) && <a href={`https://wa.me/${normalizePkPhone(student.phone)}?text=${encodeURIComponent(`Hello ${student.full_name}, this is Eagle Elites transport.`)}`} target="_blank" rel="noreferrer" aria-label={`Message ${student.full_name} on WhatsApp`} className="rounded-lg border border-emerald-700/60 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20">WhatsApp</a>}
                 <button type="button" onClick={() => setEditingStudent(student)} className="rounded-lg bg-zinc-700 px-3 py-1.5 text-xs text-zinc-200 transition hover:bg-zinc-600">Edit</button>
               </div>
@@ -284,6 +289,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
             </h2>
             <button
               type="button"
+              aria-label="Close"
               onClick={() => setEditingStudent(null)}
               className="text-xl text-zinc-500 transition hover:text-white"
             >

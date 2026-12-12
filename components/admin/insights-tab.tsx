@@ -210,7 +210,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
                         </span>
                       </div>
                       <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-                        <div className="h-full rounded-full bg-yellow-400/80" style={{ width: `${width}%` }} />
+                        <div className="h-full rounded-full bg-yellow-400" style={{ width: `${width}%` }} />
                       </div>
                       {row.stuckLabel && row.stuck > 0 && (
                         <p className="mt-1 text-xs text-zinc-500">

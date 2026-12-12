@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
+import { shortDate } from '@/components/admin/kit';
 import { useToaster } from '@/components/ui/toast';
 import { failText } from '@/lib/offline';
 import { fetchDepartureSlots } from '@/lib/admin/queries';
@@ -175,7 +176,7 @@ export default function DeparturesTab({ students, departureSelections, departure
       <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {getPakistanDate()}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
             <h2 className="mt-1 text-xl font-semibold text-white">Today&apos;s departure overview</h2>
             <p className="mt-1 text-sm text-zinc-400">Vehicle planning by university, department, and departure slot.</p>
           </div>
@@ -201,7 +202,7 @@ export default function DeparturesTab({ students, departureSelections, departure
       <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {getPakistanDate()}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
             <h2 className="mt-1 text-xl font-semibold text-white">Students without a departure selection</h2>
             <p className="mt-1 text-sm text-zinc-400">Only students in groups with slots posted for today are included.</p>
           </div>

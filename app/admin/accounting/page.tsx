@@ -279,6 +279,7 @@ export default function AccountingDashboard() {
   const totalExpenses = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
   const netProfit = totalCollected - totalExpenses;
   const leakage = totalExpected - totalCollected;
+  const unpaidCount = students.filter((s) => s.fee_status !== 'paid').length;
 
   // Expenses by category
   const expensesByCategory = CATEGORIES.map((cat) => ({
@@ -490,19 +491,17 @@ export default function AccountingDashboard() {
               <div className="bg-red-950/40 border border-red-800/50 rounded-2xl p-4 flex items-center justify-between">
                 <div>
                   <p className="text-red-400 font-bold">
-                    Revenue leakage detected
+                    {formatPKR(leakage)} still to collect
                   </p>
                   <p className="text-zinc-400 text-sm mt-0.5">
-                    {formatPKR(leakage)} uncollected from{' '}
-                    {students.filter((s) => s.fee_status !== 'paid').length}{' '}
-                    students
+                    {unpaidCount === 1 ? '1 student has' : `${unpaidCount} students have`} not paid yet
                   </p>
                 </div>
                 <button
-                  onClick={() => router.push('/admin/dashboard')}
-                  className="px-4 py-2 bg-red-800 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition"
+                  onClick={() => router.push('/admin/dashboard?tab=fees')}
+                  className="shrink-0 px-4 py-2 bg-red-800 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition"
                 >
-                  Fix Now
+                  See who
                 </button>
               </div>
             )}

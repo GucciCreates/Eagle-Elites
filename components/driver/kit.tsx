@@ -15,7 +15,7 @@ export function Toast({ toast, onClose }: { toast: DriverToast | null; onClose: 
       toast={toast}
       onClose={onClose}
       size="large"
-      icons={{ ok: 'whatsapp', warn: 'alert', error: 'alert' }}
+      icons={{ ok: 'check', warn: 'alert', error: 'alert' }}
       motionClass="d-toast"
       pressClass="d-press"
     />

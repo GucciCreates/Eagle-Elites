@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeLeg, daysBetween, initials, liveTrip, monthLabel, monthStart, rateableLeg, type LiveEvent } from '@/lib/student/trip-live';
+import { activeLeg, daysBetween, initials, isVanMoving, liveTrip, monthLabel, monthStart, rateableLeg, type LiveEvent } from '@/lib/student/trip-live';
 import { clockMinutes, clockText, pickupCountdown, stopWait } from '@/lib/student/trip-live';
 
 const ev = (leg: LiveEvent['leg'], kind: LiveEvent['kind'], at: string, extra: Partial<LiveEvent> = {}): LiveEvent => ({
@@ -44,11 +44,31 @@ describe('student live trip', () => {
     expect(activeLeg([], '12:30', false)).toBe('morning');
   });
 
+  it('knows when a van is on the road', () => {
+    const started = ev('morning', 'on_the_way', '02:00');
+    const arrived = ev('morning', 'arrived', '03:00');
+    expect(isVanMoving([])).toBe(false);
+    expect(isVanMoving([started])).toBe(true);
+    expect(isVanMoving([started, arrived])).toBe(false);
+    expect(isVanMoving([started, arrived, ev('evening', 'on_the_way', '11:00')])).toBe(true);
+  });
+
+  it('keeps a morning van on screen past noon while it is still on the road', () => {
+    const started = [ev('morning', 'on_the_way', '06:30')]; // 11:30 in Pakistan
+    const at = (time: string) => Date.parse(`2026-12-02T${time}:00Z`);
+    expect(activeLeg(started, '12:15', true, at('07:15'))).toBe('morning');
+    expect(activeLeg([...started, ev('morning', 'arrived', '07:20')], '12:21', true, at('07:21'))).toBe('evening');
+    // The driver forgot to tap "We arrived": the return trip shows after three hours.
+    expect(activeLeg(started, '14:45', true, at('09:45'))).toBe('evening');
+  });
+
   it('offers a rating once a leg is finished and not yet rated', () => {
     expect(rateableLeg({ events: [], now: '08:00', attendance: null, rated: [] })).toBeNull();
     expect(rateableLeg({ events: [ev('morning', 'arrived', '02:40')], now: '08:00', attendance: 'present', rated: [] })).toBe('morning');
     expect(rateableLeg({ events: [], now: '13:00', attendance: 'present', rated: [] })).toBe('morning');
     expect(rateableLeg({ events: [], now: '13:00', attendance: 'present', rated: ['morning'] })).toBeNull();
+    // Picked up after noon with the van still on the road: nothing to rate yet.
+    expect(rateableLeg({ events: [ev('morning', 'on_the_way', '07:30')], now: '13:00', attendance: 'present', rated: [], nowMs: Date.parse('2026-12-02T08:00:00Z') })).toBeNull();
     expect(rateableLeg({ events: [ev('evening', 'arrived', '12:00')], now: '17:30', attendance: 'present', rated: ['morning'] })).toBe('evening');
     expect(rateableLeg({ events: [ev('morning', 'arrived', '02:40')], now: '13:00', attendance: 'absent', rated: [] })).toBeNull();
   });

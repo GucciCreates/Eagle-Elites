@@ -289,7 +289,7 @@ function DriverChecks({ canEdit }: { canEdit: boolean }) {
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="min-w-0 flex-1 truncate text-sm font-medium text-white">{row.full_name}</p>
+                    <p className="min-w-0 basis-full truncate text-sm font-medium text-white sm:flex-1 sm:basis-0">{row.full_name}</p>
                     <Pill tone={badges.cnic ? 'good' : 'muted'}>ID {badges.cnic ? '✓' : '—'}</Pill>
                     <Pill tone={badges.licence ? (badges.licenceSoon ? 'warn' : 'good') : 'muted'}>
                       Licence {badges.licence ? (badges.licenceSoon ? 'expires soon' : '✓') : row.licence_checked_on ? 'expired' : '—'}
@@ -646,8 +646,8 @@ export function StopsTab({ canEdit }: { canEdit: boolean }) {
           {shown.map((stop) => (
             <li key={stop.id} className="py-3">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="min-w-0 flex-1 truncate text-sm font-medium text-white">{stop.name}</p>
-                <span className="text-xs text-zinc-500">{stop.route_id ? routes[stop.route_id] ?? '' : ''}</span>
+                <p className="min-w-0 basis-full truncate text-sm font-medium text-white sm:flex-1 sm:basis-0">{stop.name}</p>
+                <span className="flex-1 text-xs text-zinc-500 sm:flex-none">{stop.route_id ? routes[stop.route_id] ?? '' : ''}</span>
                 {stop.latitude != null && stop.longitude != null ? (
                   <a href={osmLink({ lat: Number(stop.latitude), lng: Number(stop.longitude) })} target="_blank" rel="noopener noreferrer" className="ee-mono text-xs text-sky-300 underline underline-offset-2">
                     {Number(stop.latitude).toFixed(4)}, {Number(stop.longitude).toFixed(4)}

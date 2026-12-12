@@ -131,9 +131,9 @@ export default function PayTab({
             <CardHead id="how-title" title="How to pay" hint="Bank app, Raast, Easypaisa or JazzCash: transfer to this account." />
             <dl className="divide-y divide-[var(--st-line)]">
               {rows.map((row) => (
-                <div key={row.label} className="flex min-h-14 items-center gap-3 py-2.5">
-                  <dt className="w-28 shrink-0 text-sm text-[var(--st-muted)]">{row.label}</dt>
-                  <dd className={`min-w-0 flex-1 text-[15px] ${row.label === 'IBAN' || row.label === 'Account no.' || row.label === 'Your reference' ? 'ee-mono break-all' : 'font-semibold'}`}>{row.value}</dd>
+                <div key={row.label} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5">
+                  <dt className="w-full shrink-0 text-sm text-[var(--st-muted)] sm:w-28">{row.label}</dt>
+                  <dd className={`min-w-0 flex-1 text-[15px] ${row.label === 'IBAN' || row.label === 'Account no.' || row.label === 'Your reference' ? 'ee-mono break-all text-sm tracking-tight sm:text-[15px]' : 'font-semibold'}`}>{row.value}</dd>
                   {'copy' in row && row.copy && <CopyChip value={row.value} label={row.label} />}
                 </div>
               ))}
@@ -368,7 +368,7 @@ function CleanMonthCard({ today, paid, points, dueDay, discount }: { today: stri
         </span>
       </div>
       <p className="mt-1 text-[15px] font-semibold">
-        {month}: {formatPoints(points)} strike{points === 1 ? '' : 's'}
+        {month}: {formatPoints(points)} strike{points > 0 && points <= 1 ? '' : 's'}
         {!lost && ` · ${formatPoints(left)} to spare`}
       </p>
       <div

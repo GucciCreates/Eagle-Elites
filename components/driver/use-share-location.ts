@@ -24,7 +24,8 @@ export function useShareLocation({ supabase, driverId, leg, active }: { supabase
       if (shared.current) {
         shared.current = false;
         last.current = null;
-        void supabase.from('van_locations').delete().eq('driver_id', driverId);
+        // A Supabase call is only sent once something waits for it: keep the then().
+        void supabase.from('van_locations').delete().eq('driver_id', driverId).then(() => undefined);
       }
       return;
     }
@@ -36,23 +37,29 @@ export function useShareLocation({ supabase, driverId, leg, active }: { supabase
       (position) => {
         const point = { lat: position.coords.latitude, lng: position.coords.longitude };
         const now = Date.now();
-        setState('on');
         if (!shouldSend(last.current, point, now)) return;
         last.current = { point, at: now };
         shared.current = true;
         const speed = position.coords.speed;
-        void supabase.from('van_locations').upsert(
-          {
-            driver_id: driverId,
-            trip_date: new Date().toISOString().slice(0, 10), // replaced by the server
-            leg,
-            latitude: Number(point.lat.toFixed(6)),
-            longitude: Number(point.lng.toFixed(6)),
-            accuracy_m: Number.isFinite(position.coords.accuracy) ? Math.round(position.coords.accuracy) : null,
-            speed_kmh: speed !== null && Number.isFinite(speed) ? Math.min(300, Math.round(speed * 3.6)) : null,
-          },
-          { onConflict: 'driver_id' },
-        );
+        void supabase
+          .from('van_locations')
+          .upsert(
+            {
+              driver_id: driverId,
+              trip_date: new Date().toISOString().slice(0, 10), // replaced by the server
+              leg,
+              latitude: Number(point.lat.toFixed(6)),
+              longitude: Number(point.lng.toFixed(6)),
+              accuracy_m: Number.isFinite(position.coords.accuracy) ? Math.round(position.coords.accuracy) : null,
+              speed_kmh: speed !== null && Number.isFinite(speed) ? Math.min(300, Math.round(speed * 3.6)) : null,
+            },
+            { onConflict: 'driver_id' },
+          )
+          .then(({ error }) => {
+            // Say "students can see the van" only once a position has arrived.
+            if (!error) setState('on');
+            else last.current = null; // try again with the next reading
+          });
       },
       (error) => setState(error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable'),
       { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },

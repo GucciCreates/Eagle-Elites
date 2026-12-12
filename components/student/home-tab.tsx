@@ -20,6 +20,8 @@ export type TodayRide = {
   driverName: string | null;
   driverPhone: string | null;
   seatConfirmed: boolean;
+  /** The driver has already ticked this rider today (picked up or not coming). */
+  marked: boolean;
   /** Raw pickup clock ("07:15:00") for the countdown. */
   pickupAt: string | null;
   /** When the driver tapped "I'm here" at this student's stop. */
@@ -259,8 +261,8 @@ function Row({ icon, label, value, action }: { icon: IconName; label: string; va
   return (
     <div className="flex min-h-14 items-center gap-3 py-3">
       <Icon name={icon} size={18} className="shrink-0 text-[var(--st-muted)]" />
-      <span className="min-w-0 flex-1 truncate text-[15px] text-zinc-300">{label}</span>
-      <span className="shrink-0 text-right text-[15px] font-semibold">{value}</span>
+      <span className="min-w-0 flex-1 text-[15px] leading-snug text-zinc-300">{label}</span>
+      <span className="max-w-[55%] text-right text-[15px] font-semibold">{value}</span>
       {action && (
         <button type="button" onClick={action.onClick} aria-label={`${action.label} ${label.toLowerCase()}’s ride`} className="st-press -my-1 min-h-10 shrink-0 rounded-xl border border-yellow-300/35 px-3 text-sm font-semibold text-[var(--st-gold-text)]">
           {action.label}
@@ -322,6 +324,8 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
   const eta =
     leg === 'morning' && moving && van?.point && van.stop ? etaMinutes(distanceKm(van.point, van.stop), van.van?.speed_kmh) : null;
   const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
+  // Asked until the ride itself answers it.
+  const askSeat = !ride.seatConfirmed && !ride.marked && stage !== 'onboard' && stage !== 'done' && (leg === 'morning' || stage === 'waiting');
   const atStop = leg === 'morning' && stage !== 'onboard' && stage !== 'done' && Boolean(ride.arrivedAt);
 
   // One buzz when the van reaches the stop while the app is open.
@@ -417,7 +421,7 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
         )}
       </div>
 
-      {!ride.seatConfirmed && (
+      {askSeat && (
         <div className="mt-3 flex flex-col gap-2.5 rounded-2xl border border-yellow-300/20 bg-[var(--st-gold-soft)] p-3">
           <p className="px-1 text-[15px] font-semibold text-[var(--st-gold-text)]">Will you ride today?</p>
           <SwipeConfirm label="Swipe to confirm seat" busyLabel={confirming ? 'Confirming…' : 'Seat confirmed'} busy={confirming} onConfirm={onConfirmSeat} />

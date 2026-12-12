@@ -105,13 +105,13 @@ export default function WhatsAppTab() {
           {status ? (
             <>
               <Pill ok={status.whatsapp}>
-                WhatsApp API {status.whatsapp ? 'configured' : 'not configured'}
+                {status.whatsapp ? 'WhatsApp connected' : 'WhatsApp not connected yet'}
               </Pill>
               <Pill ok={status.serviceRole}>
-                Service role key {status.serviceRole ? 'set' : 'missing'}
+                {status.serviceRole ? 'Sending service ready' : 'Sending service not set up'}
               </Pill>
               <Pill ok={status.cronSecret}>
-                Cron secret {status.cronSecret ? 'set' : 'missing'}
+                {status.cronSecret ? 'Nightly reminders on' : 'Nightly reminders off'}
               </Pill>
             </>
           ) : (
@@ -121,12 +121,14 @@ export default function WhatsAppTab() {
           )}
         </div>
         {status && Object.keys(status.templates).length > 0 && (
-          <p className="mt-3 text-xs text-zinc-500">
-            Templates:{' '}
-            {Object.entries(status.templates)
-              .map(([k, v]) => `${k} → ${v}`)
-              .join(' · ')}
-          </p>
+          <details className="mt-3 text-xs text-zinc-500">
+            <summary className="cursor-pointer">Message templates (for whoever sets up WhatsApp)</summary>
+            <p className="mt-2 break-words">
+              {Object.entries(status.templates)
+                .map(([k, v]) => `${k} → ${v}`)
+                .join(' · ')}
+            </p>
+          </details>
         )}
       </div>
 

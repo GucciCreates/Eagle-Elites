@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
 import { useToaster } from '@/components/ui/toast';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
+import { shortDate } from '@/components/admin/kit';
 import type { Student, Route, Coaster, Driver, DailyGroup, AssignmentGroup, DailyAssignment } from '@/components/admin/dashboard-types';
 
 /** Admin › Trips › Assignments: pick each route's van and driver for a day and ask riders to confirm seats. */
@@ -28,6 +29,13 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
       students: students.filter((s) => s.route_id === route.id),
     }))
     .filter((group) => group.students.length > 0);
+
+  /** What a route's menus show: the admin's pick, or the van and driver already saved for the day. */
+  const choiceFor = (routeId: string): AssignmentGroup => {
+    if (groupAssignments[routeId]) return groupAssignments[routeId];
+    const saved = todayAssignments.find((row) => row.route_id === routeId);
+    return { coaster_id: saved?.coaster_id ?? '', driver_id: saved?.driver_id ?? '' } as AssignmentGroup;
+  };
 
   const handleSaveAssignments = async () => {
     setSavingAssignment(true);
@@ -87,14 +95,14 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
   const handleSeatReminder = async () => {
     const unconfirmedIds = todayAssignments.filter((item) => !item.seat_confirmed).map((item) => item.student_id);
     if (!unconfirmedIds.length) return;
-    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${assignDate}. Open the Eagle Elites student dashboard to confirm.` });
+    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${shortDate(assignDate)}. Open the Eagle Elites student dashboard to confirm.` });
     sayWhatsApp(result);
   };
 
   return (
     <div className="space-y-5">
     <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation · {assignDate}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></div>
       {todayAssignments.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{todayAssignments.filter((row) => !row.seat_confirmed).map((row) => <p key={row.student_id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm text-zinc-300">{students.find((student) => student.id === row.student_id)?.full_name ?? 'Student'}</p>)}</div>}
       {todayAssignments.length === 0 && <p className="mt-3 text-sm text-zinc-500">Save vehicle assignments for this day to track seat confirmations.</p>}
     </section>
@@ -144,7 +152,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
                     {group.route_name}
                   </h3>
                   <p className="text-xs text-zinc-400">
-                    {group.students.length} students on this route
+                    {group.students.length} student{group.students.length === 1 ? '' : 's'} on this route
                   </p>
                 </div>
               </div>
@@ -167,13 +175,13 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
                   </label>
                   <select aria-label="Vehicle"
                     value={
-                      groupAssignments[group.route_id]?.coaster_id ?? ''
+                      choiceFor(group.route_id).coaster_id ?? ''
                     }
                     onChange={(event) =>
                       setGroupAssignments((prev) => ({
                         ...prev,
                         [group.route_id]: {
-                          ...prev[group.route_id],
+                          ...choiceFor(group.route_id),
                           coaster_id: event.target.value,
                         },
                       }))
@@ -191,13 +199,13 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
 
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-xs text-zinc-400">Driver account</label>
-                  <select aria-label="Driver account" value={groupAssignments[group.route_id]?.driver_id ?? ''} onChange={(event) => setGroupAssignments((prev) => ({ ...prev, [group.route_id]: { ...prev[group.route_id], driver_id: event.target.value } }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
+                  <select aria-label="Driver account" value={choiceFor(group.route_id).driver_id ?? ''} onChange={(event) => setGroupAssignments((prev) => ({ ...prev, [group.route_id]: { ...choiceFor(group.route_id), driver_id: event.target.value } }))} className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5 text-sm text-white outline-none focus:border-yellow-400">
                     <option value="">Select driver account…</option>{drivers.filter((driver) => driver.active).map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}{driver.phone ? ` · ${driver.phone}` : ''}</option>)}
                   </select>
                 </div>
               </div>
               {(() => {
-                const selectedVehicle = coasters.find((item) => item.id === groupAssignments[group.route_id]?.coaster_id);
+                const selectedVehicle = coasters.find((item) => item.id === choiceFor(group.route_id).coaster_id);
                 return selectedVehicle && selectedVehicle.seat_capacity && group.students.length > selectedVehicle.seat_capacity ? <p role="alert" className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm font-medium text-red-200">Capacity warning: {group.students.length} students for {selectedVehicle.seat_capacity} seats. Choose a larger vehicle or split this route.</p> : null;
               })()}
             </div>

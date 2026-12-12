@@ -440,8 +440,8 @@ export default function DriverDashboard() {
     setHere((value) => ({ ...value, [id]: 'Sending…' }));
     const result = await driverApi('/api/driver/notify-student', { studentId: id, leg, kind: 'here' });
     const told = Boolean(result.sent || result.pushed);
-    const text = result.ok ? (told ? 'Told ✓' : result.reason ?? 'Not sent') : 'Not sent';
-    setHere((value) => ({ ...value, [id]: text }));
+    // The button is small: it shows the clock, and the reason goes in the notice below.
+    setHere((value) => ({ ...value, [id]: told ? 'Told ✓' : 'Waiting' }));
     if (!result.ok || !told) say('warn', result.error ?? result.reason ?? 'Message not sent. Try Call.');
   };
 
@@ -449,7 +449,12 @@ export default function DriverDashboard() {
     const result = await driverApi('/api/driver/trip-status', { leg, kind: 'problem', problemType, notifyRiders: true });
     // Accidents and breakdowns also go in the office's safety log.
     if (problemType === 'accident' || problemType === 'breakdown') {
-      void supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${leg} trip).` });
+      const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${leg} trip).` });
+      if (logError && result.ok) {
+        setSheet(null);
+        say('warn', 'Students told. Please call the office too.');
+        return;
+      }
     }
     setSheet(null);
     if (result.ok) say('ok', 'Office and students told');
@@ -525,7 +530,7 @@ export default function DriverDashboard() {
               await supabase.auth.signOut();
               router.replace('/driver/login');
             }}
-            className="d-press grid h-11 w-11 place-items-center rounded-xl text-[var(--d-muted)]"
+            className="d-press grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--d-line)] text-[var(--d-muted)]"
           >
             <Icon name="logout" size={20} />
           </button>
@@ -626,7 +631,7 @@ export default function DriverDashboard() {
               absent={absentCount}
               nextTrip={
                 leg === 'morning' && !eveningDone && eveningRiders.length
-                  ? `Evening trip: ${eveningRiders.length} student${eveningRiders.length === 1 ? '' : 's'}${eveningTime ? ` at ${eveningTime}` : ''}`
+                  ? `Return trip: ${eveningRiders.length} student${eveningRiders.length === 1 ? '' : 's'}${eveningTime ? ` at ${eveningTime}` : ''}`
                   : 'See you tomorrow'
               }
               onNext={leg === 'morning' && !eveningDone && eveningRiders.length ? () => setLeg('evening') : null}

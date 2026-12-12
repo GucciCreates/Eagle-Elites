@@ -367,7 +367,7 @@ export default function ApplicationsTab({
                         Transaction ID · amount due · reference
                       </p>
                       <p className="font-mono text-white">
-                        {app.payment_transaction_id} ·{' '}
+                        {app.payment_transaction_id || '—'} ·{' '}
                         {formatPkr(app.amount_due)} ·{' '}
                         {app.payment_reference ?? '—'}
                       </p>
@@ -403,8 +403,8 @@ export default function ApplicationsTab({
                   </div>
                 </div>
 
-                <div className="mt-4 grid gap-3 border-t border-zinc-800 pt-4 lg:grid-cols-2">
-                  <div className="flex gap-2">
+                <div className="mt-4 grid gap-3 border-t border-zinc-800 pt-4 lg:grid-cols-2 lg:items-end">
+                  <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
                     <select
                       value={routeFor(app)}
                       onChange={(e) =>
@@ -424,12 +424,12 @@ export default function ApplicationsTab({
                       type="button"
                       disabled={busy !== null}
                       onClick={() => void approve([app.id])}
-                      className="flex-none rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-black disabled:opacity-40"
+                      className="rounded-xl bg-emerald-500 px-4 sm:flex-none py-2.5 text-sm font-semibold text-black disabled:opacity-40"
                     >
                       {busy === app.id ? '…' : 'Approve + assign'}
                     </button>
                   </div>
-                  <div className="space-y-2">
+                  <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap gap-1.5">
                       {REJECTION_REASONS.map((r) => (
                         <button

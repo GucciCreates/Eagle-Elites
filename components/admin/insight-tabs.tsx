@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
@@ -65,7 +66,7 @@ export function ProfitTab() {
         id="profit-title"
         eyebrow="Owner and accounts"
         title="Profit by route"
-        hint="Fees recorded for the month, minus fuel, repairs and other costs of each route's usual van. Driver pay isn't in the app, so it isn't taken off."
+        hint="Fees recorded for the month, minus fuel, repairs and other costs of each route's usual van. Salaries and rent aren't taken off here; they are in Accounting."
         action={<Segmented label="Month" value={month} onChange={setMonth} options={months.map((key) => ({ key, label: monthLabel(key).split(' ')[0] }))} />}
       >
         {!data ? (
@@ -84,13 +85,23 @@ export function ProfitTab() {
                   {row.students} paid · {pkr(row.revenue)} in · {pkr(row.costs)} costs
                 </p>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-                  <div className={`h-full rounded-full ${row.margin >= 0 ? 'bg-emerald-400/70' : 'bg-red-400/70'}`} style={{ width: `${(Math.abs(row.margin) / best) * 100}%` }} />
+                  <div className={`h-full rounded-full ${row.margin >= 0 ? 'bg-emerald-500' : 'bg-red-400'}`} style={{ width: `${(Math.abs(row.margin) / best) * 100}%` }} />
                 </div>
               </li>
             ))}
           </ul>
         )}
       </Panel>
+      <Link
+        href="/admin/accounting"
+        className="flex items-center justify-between gap-4 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5 transition hover:border-zinc-600"
+      >
+        <span className="min-w-0">
+          <span className="block font-semibold text-white">Accounting</span>
+          <span className="mt-0.5 block text-sm text-zinc-400">The whole month with salaries and rent, profit, and the last six months.</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-zinc-400">→</span>
+      </Link>
     </div>
   );
 }
@@ -147,8 +158,8 @@ export function DemandTab() {
                   </span>
                 </div>
                 <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
-                  <span className="h-full bg-sky-400/70" style={{ width: `${(row.riders / top) * 100}%` }} />
-                  <span className="h-full bg-amber-300/80" style={{ width: `${(row.waiting / top) * 100}%` }} />
+                  <span className="h-full bg-sky-500" style={{ width: `${(row.riders / top) * 100}%` }} />
+                  <span className="h-full bg-amber-400" style={{ width: `${(row.waiting / top) * 100}%` }} />
                 </div>
               </li>
             ))}
@@ -156,10 +167,10 @@ export function DemandTab() {
         )}
         <p className="mt-4 flex flex-wrap gap-4 text-xs text-zinc-400">
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-sky-400/70" /> Riding
+            <span className="h-2 w-2 rounded-full bg-sky-500" /> Riding
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-300/80" /> Waiting
+            <span className="h-2 w-2 rounded-full bg-amber-400" /> Waiting
           </span>
         </p>
       </Panel>

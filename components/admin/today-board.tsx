@@ -174,7 +174,7 @@ export function MoneyStrip({ supabase, onOpenTab }: { supabase: SupabaseClient; 
   const items = [
     { key: 'collected', label: 'Collected this month', value: numbers ? pkr(numbers.collected) : '…', tab: 'fees', tone: numbers?.collected ? 'text-emerald-300' : 'text-white' },
     { key: 'unpaid', label: 'Students unpaid', value: numbers ? String(numbers.unpaid) : '…', tab: 'fees', tone: numbers?.unpaid ? 'text-red-300' : 'text-white' },
-    { key: 'spent', label: 'Spent this month', value: numbers ? pkr(numbers.spent) : '…', tab: 'expenses', tone: 'text-white' },
+    { key: 'spent', label: 'Van costs this month', value: numbers ? pkr(numbers.spent) : '…', tab: 'expenses', tone: 'text-white' },
   ];
 
   return (

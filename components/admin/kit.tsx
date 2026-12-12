@@ -71,7 +71,7 @@ export function Stat({ label, value, tone = 'text-white', icon }: { label: strin
         {icon && <Icon name={icon} size={14} />}
         {label}
       </p>
-      <p className={`ee-mono mt-1 text-2xl font-semibold ${tone}`}>{value}</p>
+      <p className={`ee-mono mt-1 text-lg font-semibold tabular-nums sm:text-2xl ${tone}`}>{value}</p>
     </div>
   );
 }

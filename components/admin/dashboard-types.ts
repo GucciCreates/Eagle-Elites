@@ -16,7 +16,6 @@ export type Student = {
   departure_group_id?: string | null;
   cnic_last4?: string | null;
   user_type?: string | null;
-  department?: string | null;
   pickup_area?: string | null;
   payment_proof_url?: string | null;
   phone?: string | null;

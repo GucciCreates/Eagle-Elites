@@ -708,7 +708,7 @@ select {
   --tw-shadow-color: rgb(32 41 57 / 0.08) !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='divide-zinc-800'] > :not(:first-child) {
+.admin-shell[data-admin-theme='light'] [class*='divide-zinc-800'] > :not(:last-child) {
   border-color: var(--admin-stroke) !important;
 }
 

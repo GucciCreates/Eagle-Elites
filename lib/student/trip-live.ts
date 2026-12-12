@@ -25,12 +25,29 @@ export type LiveTrip = {
 
 const PROGRESS: Record<LiveStage, number> = { waiting: 4, left: 38, near: 72, onboard: 100, done: 100 };
 
-/** Morning until the morning trip is done or noon, then the return trip. */
-export function activeLeg(events: LiveEvent[], now: string, hasReturn: boolean): TripLeg {
+/** The driver has started a trip and hasn't finished it yet. */
+export function isVanMoving(events: LiveEvent[]): boolean {
+  return (['morning', 'evening'] as const).some((leg) => {
+    const trip = events.filter((event) => event.leg === leg);
+    return trip.length > 0 && !trip.some((event) => event.kind === 'arrived');
+  });
+}
+
+/** A morning trip still counts as running this long after the driver's last update. */
+const MORNING_RUNNING_MS = 3 * 3_600_000;
+
+/**
+ * Morning until the morning trip is done or noon, then the return trip. A
+ * morning van still on the road after noon stays on screen until it arrives.
+ */
+export function activeLeg(events: LiveEvent[], now: string, hasReturn: boolean, nowMs = Date.now()): TripLeg {
   if (!hasReturn) return 'morning';
-  const morningDone = events.some((event) => event.leg === 'morning' && event.kind === 'arrived');
+  const morning = events.filter((event) => event.leg === 'morning');
+  const morningDone = morning.some((event) => event.kind === 'arrived');
   const eveningStarted = events.some((event) => event.leg === 'evening');
-  return morningDone || eveningStarted || now >= '12:00' ? 'evening' : 'morning';
+  if (morningDone || eveningStarted) return 'evening';
+  const running = morning.some((event) => nowMs - new Date(event.created_at).getTime() < MORNING_RUNNING_MS);
+  return now < '12:00' || running ? 'morning' : 'evening';
 }
 
 export function liveTrip({
@@ -87,16 +104,20 @@ export function rateableLeg({
   now,
   attendance,
   rated,
+  nowMs = Date.now(),
 }: {
   events: LiveEvent[];
   now: string;
   attendance: 'present' | 'absent' | null;
   rated: TripLeg[];
+  nowMs?: number;
 }): TripLeg | null {
   if (attendance === 'absent') return null;
   const finished = (leg: TripLeg) => events.some((event) => event.leg === leg && event.kind === 'arrived');
   if (finished('evening') && !rated.includes('evening')) return 'evening';
-  if ((finished('morning') || (attendance === 'present' && now >= '12:00')) && !rated.includes('morning')) return 'morning';
+  // Past noon the morning ride counts as over, unless the van is still on the road.
+  const morningOver = finished('morning') || (attendance === 'present' && activeLeg(events, now, true, nowMs) === 'evening');
+  if (morningOver && !rated.includes('morning')) return 'morning';
   return null;
 }
 

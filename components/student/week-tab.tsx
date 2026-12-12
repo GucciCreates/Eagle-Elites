@@ -872,7 +872,7 @@ function ClassDays({ initial, onSave }: { initial: string[]; onSave: (days: stri
         title="Class days"
         hint={days.length ? 'Helps us plan vans around your timetable.' : 'Tap the days you have classes. It helps us plan vans around your timetable.'}
       />
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-3">
         {DAYS.map((day) => {
           const on = days.includes(day);
           return (

@@ -281,7 +281,7 @@ export function DriverPerformanceTab() {
               return (
                 <li key={row.id} className="rounded-2xl border border-zinc-800 bg-zinc-950/60">
                   <button type="button" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : row.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-2 p-4 text-left">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                       <span className="block truncate font-medium text-white">
                         {row.full_name}
                         {!row.active && <span className="ml-2 text-xs text-zinc-500">inactive</span>}

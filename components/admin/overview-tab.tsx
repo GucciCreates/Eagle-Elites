@@ -22,7 +22,7 @@ const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((
  * Admin › Today: what needs the office, the live vans, the morning checklist,
  * money and each route at a glance. Each number appears once.
  */
-export default function OverviewTab({ supabase, students, routes, coasters, drivers, holidays, applications, staffRole, todayAssignments, selectedDepartureIds, activeStudentCount, unreadMessages, today, changeTab, setStudentRouteFilter, setStudentPage }: { supabase: ReturnType<typeof createClient>; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; holidays: Holiday[]; applications: Application[]; staffRole: StaffRole; todayAssignments: DailyAssignment[]; selectedDepartureIds: string[]; activeStudentCount: number; unreadMessages: number; today: string; changeTab: (tab: string) => void; setStudentRouteFilter: (route: string) => void; setStudentPage: (page: number) => void }) {
+export default function OverviewTab({ supabase, students, routes, coasters, drivers, holidays, applications, staffRole, todayAssignments, selectedDepartureIds, departuresPosted, activeStudentCount, unreadMessages, today, changeTab, setStudentRouteFilter, setStudentPage }: { supabase: ReturnType<typeof createClient>; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; holidays: Holiday[]; applications: Application[]; staffRole: StaffRole; todayAssignments: DailyAssignment[]; selectedDepartureIds: string[]; /** The office posted departure times for today, so riders can pick one. */ departuresPosted: boolean; activeStudentCount: number; unreadMessages: number; today: string; changeTab: (tab: string) => void; setStudentRouteFilter: (route: string) => void; setStudentPage: (page: number) => void }) {
   // The panels below "Needs you" load at the same time but show once it has
   // its size, so they appear in place instead of being pushed down (2.5 s at most).
   const [settled, setSettled] = useState(false);
@@ -102,9 +102,13 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
       <section aria-label="Today's plan" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-4 sm:px-5">
         <p className="text-sm text-zinc-300">
           <span className="font-semibold text-white">{todayAssignments.length}</span> riders on a van today
-          <span aria-hidden="true" className="mx-2 text-zinc-600">·</span>
-          <span className="font-semibold text-white">{selectedDepartureIds.length}</span> of {activeStudentCount} picked a time
-          {studentsWithoutSelection > 0 && <span className="text-zinc-500"> ({studentsWithoutSelection} still to choose)</span>}
+          {departuresPosted && (
+            <>
+              <span aria-hidden="true" className="mx-2 text-zinc-600">·</span>
+              <span className="font-semibold text-white">{selectedDepartureIds.length}</span> of {activeStudentCount} picked a departure
+              {studentsWithoutSelection > 0 && <span className="text-zinc-500"> ({studentsWithoutSelection} still to choose)</span>}
+            </>
+          )}
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => changeTab('departures')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Departures</button>

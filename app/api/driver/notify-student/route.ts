@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       ok: true,
       sent: 0,
       pushed: push.sent,
-      reason: push.sent ? undefined : 'This student has WhatsApp updates turned off.',
+      reason: push.sent ? undefined : 'Not on WhatsApp. Call if they don’t come.',
     });
   }
 
@@ -68,6 +68,6 @@ export async function POST(request: Request) {
     ok: true,
     sent: summary.sent,
     pushed: push.sent,
-    reason: summary.sent || push.sent ? undefined : summary.skipped ? 'Already sent, or WhatsApp is not set up.' : 'Could not send right now.',
+    reason: summary.sent || push.sent ? undefined : summary.skipped ? 'No WhatsApp sent. Call if they don’t come.' : 'Could not send right now.',
   });
 }

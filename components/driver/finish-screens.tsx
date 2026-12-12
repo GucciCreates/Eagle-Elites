@@ -53,12 +53,12 @@ export function DoneScreen({
         <span className="rounded-2xl bg-[var(--d-good-soft)] px-4 py-2.5 text-lg font-bold text-[var(--d-good-text)]">
           {picked} {leg === 'morning' ? 'picked up' : 'dropped off'}
         </span>
-        {leg === 'morning' && <span className="rounded-2xl bg-[var(--d-card)] px-4 py-2.5 text-lg font-bold">{absent} not coming</span>}
+        {leg === 'morning' && absent > 0 && <span className="rounded-2xl bg-[var(--d-card)] px-4 py-2.5 text-lg font-bold">{absent} not coming</span>}
       </div>
       {nextTrip && <p className="mt-4 text-lg text-[var(--d-muted)]">{nextTrip}</p>}
       {onNext && (
         <button type="button" onClick={onNext} className="d-press mt-6 min-h-16 w-full rounded-[22px] border-2 border-[var(--d-line)] text-xl font-bold">
-          Go to evening trip
+          Go to return trip
         </button>
       )}
     </div>

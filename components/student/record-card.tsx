@@ -197,7 +197,7 @@ export default function RecordCard({
           {data.strikes && points > 0 && (
             <div className={`mt-4 rounded-2xl border p-4 ${TONE[step.tone]}`}>
               <p className="text-[15px] font-bold">
-                {formatPoints(points)} strike{points === 1 ? '' : 's'} in the last 30 days
+                {formatPoints(points)} strike{points <= 1 ? '' : 's'} in the last 30 days
               </p>
               <p className="mt-0.5 text-sm opacity-90">
                 {step.title}. {step.text}

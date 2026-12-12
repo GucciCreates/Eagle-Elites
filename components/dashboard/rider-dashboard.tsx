@@ -60,6 +60,7 @@ import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
 import {
   activeLeg,
   initials,
+  isVanMoving,
   liveTrip,
   monthStart,
   rateableLeg,
@@ -522,11 +523,31 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     void init();
   }, [demo, router, supabase, today]);
 
-  // Driver updates for today's trip, refreshed every minute while open.
+  // Driver updates and this student's own stop ("I'm here", picked up),
+  // refreshed while the page is open: every 20 seconds with the van on the
+  // road, every 30 otherwise.
   const driverId = assignment?.driver_id ?? null;
+  const assignmentId = assignment?.id ?? null;
+  const tripRunning = isVanMoving(events);
   useEffect(() => {
-    if (demo || !driverId) return;
-    const load = () =>
+    if (demo || !driverId || !assignmentId) return;
+    const load = () => {
+      if (document.hidden) return;
+      void supabase
+        .from("daily_assignments")
+        .select("driver_arrived_at, attendance_status")
+        .eq("id", assignmentId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (!data) return;
+          setAssignment((current) =>
+            current &&
+            (current.driver_arrived_at !== data.driver_arrived_at ||
+              current.attendance_status !== data.attendance_status)
+              ? { ...current, ...data }
+              : current,
+          );
+        });
       void supabase
         .from("trip_events")
         .select("leg, kind, problem_type, created_at, resolved_at")
@@ -534,10 +555,15 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         .eq("driver_id", driverId)
         .order("created_at")
         .then(({ data }) => data && setEvents(data as LiveEvent[]));
+    };
     load();
-    const timer = window.setInterval(load, 60_000);
-    return () => window.clearInterval(timer);
-  }, [demo, driverId, supabase, today]);
+    const timer = window.setInterval(load, tripRunning ? 20_000 : 30_000);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
+  }, [assignmentId, demo, driverId, supabase, today, tripRunning]);
 
   /* ---------------------------------------------------------------- actions */
 
@@ -727,6 +753,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         driverName: assignment.driver_name || null,
         driverPhone: assignment.driver_contact || null,
         seatConfirmed: assignment.seat_confirmed,
+        marked: Boolean(assignment.attendance_status),
         pickupAt: todayRow?.arrival_time ?? null,
         arrivedAt: assignment.driver_arrived_at ?? null,
       }
@@ -850,13 +877,17 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     classDays.includes(weekdayOf(tomorrow)) &&
     pickupOpen(tomorrow, `${today} ${now}`, daysOff.cutoffs);
 
+  const feeLate = Number(today.slice(8, 10)) > daysOff.feeDueDay;
   const banner: Banner | null = !profile.route_id
     ? null
     : !paid && !liveReceipt
       ? {
-          tone: "red",
+          // Red only once the due day has passed.
+          tone: feeLate ? "red" : "gold",
           icon: "wallet",
-          text: "This month’s fee is due",
+          text: feeLate
+            ? "This month’s fee is late"
+            : "This month’s fee is due",
           action: "Pay",
           onAction: () => setTab("pay"),
         }

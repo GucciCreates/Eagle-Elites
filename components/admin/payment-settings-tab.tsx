@@ -75,7 +75,7 @@ export default function PaymentSettingsTab() {
   };
 
   return (
-    <div className={`${card} max-w-2xl`}>
+    <div className={card}>
       <h2 className="text-lg font-semibold text-white">Payment details</h2>
       <p className="mt-1 text-sm text-zinc-400">
         Shown to students on the onboarding payment step.

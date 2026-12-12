@@ -145,7 +145,7 @@ export default function StartScreen({
                 onClick={() => onLegChange(value)}
                 className={`d-press min-h-10 rounded-lg px-3 text-sm font-bold ${leg === value ? 'bg-[var(--d-gold)] text-[#06080c]' : 'text-[var(--d-muted)]'}`}
               >
-                {value === 'morning' ? 'Morning' : 'Evening'}
+                {value === 'morning' ? 'Morning' : 'Return'}
               </button>
             ))}
           </div>
@@ -260,7 +260,7 @@ export default function StartScreen({
 
       <div className="mt-auto grid gap-3 pt-2">
         <p className="text-center text-base text-[var(--d-muted)]">
-          {ready ? 'Students get a WhatsApp when you start' : left === CHECK_ITEMS.length ? `Tap all ${left} to check the van` : `Check ${left} more item${left === 1 ? '' : 's'}`}
+          {ready ? 'Students are told when you start' : left === CHECK_ITEMS.length ? `Tap all ${left} to check the van` : `Check ${left} more item${left === 1 ? '' : 's'}`}
         </p>
         <button
           type="button"

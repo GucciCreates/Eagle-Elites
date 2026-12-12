@@ -241,7 +241,7 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
                           </>
                         ) : (
                           <>
-                            <span className="min-w-0 flex-1 text-sm text-white">
+                            <span className="w-full min-w-0 text-sm text-white sm:w-auto sm:flex-1">
                               <span className="font-semibold">
                                 {formatTime12(option.time_value)}
                               </span>
