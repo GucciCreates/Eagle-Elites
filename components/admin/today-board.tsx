@@ -6,7 +6,7 @@ import Icon from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { osmLink } from '@/lib/live-van';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
-import { monthPayments, pendingReceiptCount, todayTrips } from '@/lib/admin/today-data';
+import { monthPayments, todayTrips } from '@/lib/admin/today-data';
 import { Pill, pkr, timeOf } from './kit';
 import { card } from './ui';
 
@@ -152,7 +152,7 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
 
 /** Today › this month's money in one row (owner and accounts only). */
 export function MoneyStrip({ supabase, onOpenTab }: { supabase: SupabaseClient; onOpenTab: (tab: string) => void }) {
-  const [numbers, setNumbers] = useState<{ collected: number; unpaid: number; receipts: number; spent: number } | null>(null);
+  const [numbers, setNumbers] = useState<{ collected: number; unpaid: number; spent: number } | null>(null);
 
   useEffect(() => {
     const today = getPakistanDate();
@@ -160,33 +160,31 @@ export function MoneyStrip({ supabase, onOpenTab }: { supabase: SupabaseClient; 
     void Promise.all([
       monthPayments(supabase, month),
       supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').neq('fee_status', 'paid'),
-      pendingReceiptCount(supabase),
       supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000),
-    ]).then(([paid, unpaid, receipts, spent]) => {
+    ]).then(([paid, unpaid, spent]) => {
       setNumbers({
         collected: (paid.data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
         unpaid: unpaid.error ? 0 : (unpaid.count ?? 0),
-        receipts: receipts.error ? 0 : (receipts.count ?? 0),
         spent: (spent.data ?? []).reduce((sum, row) => sum + Number(row.amount_pkr ?? 0), 0),
       });
     });
   }, [supabase]);
 
+  // Receipts to check are counted in "Needs you", not repeated here.
   const items = [
     { key: 'collected', label: 'Collected this month', value: numbers ? pkr(numbers.collected) : '…', tab: 'fees', tone: numbers?.collected ? 'text-emerald-300' : 'text-white' },
     { key: 'unpaid', label: 'Students unpaid', value: numbers ? String(numbers.unpaid) : '…', tab: 'fees', tone: numbers?.unpaid ? 'text-red-300' : 'text-white' },
-    { key: 'receipts', label: 'Receipts to check', value: numbers ? String(numbers.receipts) : '…', tab: 'receipts', tone: numbers?.receipts ? 'text-amber-200' : 'text-white' },
     { key: 'spent', label: 'Spent this month', value: numbers ? pkr(numbers.spent) : '…', tab: 'expenses', tone: 'text-white' },
   ];
 
   return (
-    <section aria-label="Money this month" className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <section aria-label="Money this month" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
       {items.map((item) => (
         <button
           key={item.key}
           type="button"
           onClick={() => onOpenTab(item.tab)}
-          className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 text-left transition hover:border-zinc-600"
+          className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 text-left transition first:col-span-2 hover:border-zinc-600 lg:first:col-span-1"
         >
           <p className="flex items-center gap-1.5 text-xs text-zinc-400">
             <Icon name="wallet" size={13} />

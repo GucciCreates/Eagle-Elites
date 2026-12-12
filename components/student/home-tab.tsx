@@ -82,6 +82,7 @@ export default function HomeTab({
   waitMinutes,
   belowTrip,
   side,
+  record,
 }: {
   name: string;
   dateLabel: string;
@@ -114,6 +115,8 @@ export default function HomeTab({
   belowTrip?: ReactNode;
   /** Cards in the side column (driver, safety). */
   side?: ReactNode;
+  /** The record card: last on phones, under today's ride on a wide screen. */
+  record?: ReactNode;
 }) {
   const [skipOpen, setSkipOpen] = useState(false);
   const tomorrowSkipped = Boolean(tomorrow.skip?.skipped);
@@ -130,7 +133,7 @@ export default function HomeTab({
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:items-start lg:gap-5">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div className="st-rise flex items-end justify-between gap-3 lg:hidden">
           <div className="min-w-0">
@@ -235,7 +238,7 @@ export default function HomeTab({
         {slots}
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:row-span-2">
         <section aria-label="Coming up" className="st-card st-rise-3 divide-y divide-[var(--st-line)] px-5">
           {ride && (
             <Row icon="route" label="Return today" value={ride.dropoff ?? 'Not set'} />
@@ -247,6 +250,7 @@ export default function HomeTab({
         {rating && <RateRide key={rating.leg} leg={rating.leg} onSubmit={rating.onSubmit} />}
         {side}
       </div>
+      {record}
     </div>
   );
 }

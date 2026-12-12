@@ -235,7 +235,7 @@ export function SafetyCard({ supabase, demo, say }: { supabase: SupabaseClient; 
         onClick={() => setOpen(true)}
         className="st-press st-rise-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-red-300/25 bg-[var(--st-bad-soft)] px-4 text-left text-[var(--st-bad-text)]"
       >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-500 text-sm font-extrabold text-white">SOS</span>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-600 text-sm font-extrabold text-white">SOS</span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-bold">Safety and SOS</span>
           <span className="block text-xs opacity-90">Emergency help or report a problem privately</span>
@@ -271,10 +271,10 @@ function SafetySheet({ supabase, demo, say, onClose }: { supabase: SupabaseClien
   return (
     <Sheet title="Safety and SOS" subtitle="In danger right now? Call first." onClose={onClose}>
       <div className="grid grid-cols-2 gap-2">
-        <a href="tel:15" className="st-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-500 text-[15px] font-bold text-white">
+        <a href="tel:15" className="st-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-600 text-[15px] font-bold text-white">
           <Icon name="phone" size={18} /> Police 15
         </a>
-        <a href="tel:1122" className="st-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-500 text-[15px] font-bold text-white">
+        <a href="tel:1122" className="st-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-600 text-[15px] font-bold text-white">
           <Icon name="phone" size={18} /> Rescue 1122
         </a>
         <a href={`tel:+${CONTACTS[0].e164}`} className="st-press col-span-2 flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-[var(--st-line-strong)] text-[15px] font-bold">

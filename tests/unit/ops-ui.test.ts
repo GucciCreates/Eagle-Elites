@@ -1,7 +1,7 @@
 import { vanStatus } from '@/components/admin/today-board';
 import { searchAll } from '@/components/admin/global-search';
 import { describe, expect, it } from 'vitest';
-import { buildChecklist, type ChecklistInput } from '@/lib/ops/checklist';
+import { buildChecklist, vansLikelyRunning, type ChecklistInput } from '@/lib/ops/checklist';
 import { formatClock, parseOperationsSettings } from '@/lib/settings/operations';
 import { skipWindow } from '@/lib/student/days-off';
 
@@ -42,7 +42,28 @@ const base: ChecklistInput = {
 describe('morning checklist', () => {
   it('lists each problem with the right count', () => {
     const items = Object.fromEntries(buildChecklist(base).map((item) => [item.key, item.count]));
-    expect(items).toEqual({ problems: 1, checks: 1, overfull: 1, 'no-trip': 1, unconfirmed: 1, maintenance: 1, drivers: 1, applications: 1 });
+    // Applications are counted in "Needs you", not repeated here.
+    expect(items).toEqual({ problems: 1, checks: 1, overfull: 1, 'no-trip': 1, unconfirmed: 1, maintenance: 1, drivers: 1 });
+  });
+
+  it('flags routes with active riders but no working vehicle', () => {
+    const routes = [
+      { id: 'r1', name: 'Wah Cantt' },
+      { id: 'r2', name: 'Taxila' },
+      { id: 'r3', name: 'Empty' },
+    ];
+    const input = {
+      ...base,
+      routes,
+      students: [
+        { id: 's1', status: 'active', route_id: 'r1' }, // on a van today
+        { id: 's5', status: 'active', route_id: 'r2' }, // no van today, and r2's only van is in the shop
+      ],
+      coasters: [...base.coasters, { id: 'c3', coaster_number: 'LEA-3', maintenance_status: 'maintenance', default_route_id: 'r2' }],
+    };
+    expect(buildChecklist(input).find((row) => row.key === 'no-vehicle')).toMatchObject({ count: 1, tone: 'urgent', detail: 'Taxila' });
+    const fixed = { ...input, coasters: [...base.coasters, { id: 'c4', coaster_number: 'LEA-4', maintenance_status: 'active', default_route_id: 'r2' }] };
+    expect(buildChecklist(fixed).some((row) => row.key === 'no-vehicle')).toBe(false);
   });
 
   it('flags trips nobody is driving, by van', () => {
@@ -61,6 +82,13 @@ describe('morning checklist', () => {
     const items = buildChecklist({ ...base, holidayToday: 'Eid' });
     expect(items[0].tone).toBe('urgent');
     expect(items.some((item) => item.key === 'no-trip' || item.key === 'unconfirmed')).toBe(false);
+  });
+
+  it('knows when vans are usually on the road, in Pakistan time', () => {
+    expect(vansLikelyRunning(new Date('2026-12-12T02:30:00Z'))).toBe(true); // 7:30 am
+    expect(vansLikelyRunning(new Date('2026-12-12T05:30:00Z'))).toBe(false); // 10:30 am
+    expect(vansLikelyRunning(new Date('2026-12-12T11:00:00Z'))).toBe(true); // 4:00 pm
+    expect(vansLikelyRunning(new Date('2026-12-12T16:00:00Z'))).toBe(false); // 9:00 pm
   });
 
   it('is empty when all is well', () => {

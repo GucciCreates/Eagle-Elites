@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import TimeSelect from '@/components/time-select';
 import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
@@ -49,6 +49,7 @@ export default function WeekTab({
   setChangeOpen,
   addDate = null,
   onAddShown,
+  extra,
   say,
 }: {
   supabase: SupabaseClient;
@@ -70,6 +71,8 @@ export default function WeekTab({
   /** Home's "Add tomorrow's ride": open this day's add form in My rides. */
   addDate?: string | null;
   onAddShown?: () => void;
+  /** "Need an extra day?", last on the page. */
+  extra?: ReactNode;
   say: Say;
 }) {
   const focused = useCallback(() => setChangeOpen(false), [setChangeOpen]);
@@ -95,11 +98,16 @@ export default function WeekTab({
           onAddShown={onAddShown}
           say={say}
         />
-        <ClassDays initial={classDays} onSave={onClassDays} />
       </div>
-      <div className="order-first grid grid-cols-[minmax(0,1fr)] gap-4 lg:order-none">
-        {daysOff.skipsReady && <NotRiding daysOff={daysOff} holidays={holidays} say={say} />}
-        {daysOff.pausesReady && <PauseSeat daysOff={daysOff} say={say} />}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {(daysOff.skipsReady || daysOff.pausesReady) && (
+          <div className="st-card st-rise-2 divide-y divide-[var(--st-line)] px-5 sm:px-6">
+            {daysOff.skipsReady && <NotRiding daysOff={daysOff} holidays={holidays} say={say} />}
+            {daysOff.pausesReady && <PauseSeat daysOff={daysOff} say={say} />}
+          </div>
+        )}
+        <ClassDays initial={classDays} onSave={onClassDays} />
+        {extra}
       </div>
     </div>
   );
@@ -685,7 +693,7 @@ function NotRiding({ daysOff, holidays, say }: { daysOff: DaysOff; holidays: Hol
   };
 
   return (
-    <section aria-labelledby="not-riding-title" className="st-card st-rise-2 p-5 sm:p-6">
+    <section aria-labelledby="not-riding-title" className="py-5">
       <CardHead id="not-riding-title" title="Days you won't ride" hint={`Tap a day so the van doesn't wait. Tomorrow closes at ${formatClock(daysOff.cutoff)}.`} />
       <ul aria-label="Next two weeks" className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
         {days.map(({ date, locked }) => {
@@ -738,14 +746,24 @@ function PauseSeat({ daysOff, say }: { daysOff: DaysOff; say: Say }) {
   };
 
   return (
-    <section aria-labelledby="pause-title" className="st-card st-rise-3 p-5 sm:p-6">
-      <CardHead
-        id="pause-title"
-        title="Pause my seat"
-        hint="Away for holidays or exams? We'll keep your seat and skip you on those days."
-      />
+    <section aria-labelledby="pause-title" className="py-4">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 id="pause-title" className="text-[15px] font-semibold">
+            Away for longer?
+          </h2>
+          <p className="text-sm text-[var(--st-muted)]">We keep your seat and skip you on those days.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="st-press flex min-h-11 shrink-0 items-center gap-2 rounded-xl border border-[var(--st-line-strong)] px-3 text-sm font-semibold"
+        >
+          <Glyph name="pause" size={16} /> Pause my seat
+        </button>
+      </div>
       {daysOff.pauses.length > 0 && (
-        <ul className="mb-4 grid gap-2">
+        <ul className="mt-3 grid gap-2">
           {daysOff.pauses.map((pause) => {
             const started = pause.start_date < daysOff.earliest;
             return (
@@ -774,9 +792,6 @@ function PauseSeat({ daysOff, say }: { daysOff: DaysOff; say: Say }) {
           })}
         </ul>
       )}
-      <GhostButton onClick={() => setOpen(true)} className="w-full">
-        <Glyph name="pause" size={18} /> Pause my seat
-      </GhostButton>
       {open && <PauseSheet daysOff={daysOff} onClose={() => setOpen(false)} say={say} />}
     </section>
   );

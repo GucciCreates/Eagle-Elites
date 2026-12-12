@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { E2E_TODAY, expect, test } from './fixtures';
 import { horizontalOverflow, signIn, trackErrors } from './helpers';
 
 test.describe('route protection (signed out)', () => {
@@ -35,7 +35,10 @@ test.describe('signed-in staff', () => {
     const sidebar = page.getByRole('complementary', { name: 'Admin sections' });
     await expect(sidebar).toBeVisible();
     await expect(sidebar.getByRole('button', { name: /Students/ })).toBeVisible();
-    await expect(page.getByText('Total Students')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
+    // Each number once: no repeated count tiles under the list.
+    await expect(page.getByRole('region', { name: 'Today\'s plan' })).toBeVisible();
+    await expect(page.getByText('Total Students')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -52,7 +55,7 @@ test.describe('signed-in staff', () => {
     expect(errors).toEqual([]);
   });
 
-  test('admin sections: Today inbox and the new People, Trips and Money tabs open', async ({ page }) => {
+  test('admin sections: Today inbox and the Riders, Drivers & vans, Money and Setup tabs open', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
     await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
@@ -72,6 +75,8 @@ test.describe('signed-in staff', () => {
     await expect(page.getByText(/discount amount isn.t set yet/)).toBeVisible();
     await sidebar.getByRole('button', { name: /Profit by Route/ }).click();
     await expect(page.getByRole('heading', { name: 'Profit by route' })).toBeVisible();
+    // Rarely used reports are folded under "More".
+    await sidebar.getByText('More', { exact: true }).click();
     await sidebar.getByRole('button', { name: /Demand/ }).click();
     await expect(page.getByRole('heading', { name: 'Why students leave' })).toBeVisible();
     await sidebar.getByRole('button', { name: /^Safety/ }).click();
@@ -110,8 +115,8 @@ test.describe('signed-in staff', () => {
     await page.getByRole('navigation', { name: 'money sections' }).getByRole('button', { name: /Expenses/ }).click();
     await expect(page.getByText('Wiper blades')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-    await bar.getByRole('button', { name: /People/ }).click();
-    await page.getByRole('navigation', { name: 'people sections' }).getByRole('button', { name: /Punctuality/ }).click();
+    await bar.getByRole('button', { name: /Riders/ }).click();
+    await page.getByRole('navigation', { name: 'riders sections' }).getByRole('button', { name: /Punctuality/ }).click();
     await expect(page.getByText('I told the driver on the phone')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     expect(errors).toEqual([]);
@@ -138,6 +143,33 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('region', { name: 'Van check' }).getByText('Van checked')).toBeVisible();
     await expect(start).toBeEnabled();
     expect(errors.filter((e) => !/\/api\/driver\//.test(e))).toEqual([]);
+  });
+
+  test('rider sees strikes on Home and can appeal one', async ({ page }) => {
+    const day = E2E_TODAY;
+    const rider = { id: 'u1', full_name: 'Sana Iqbal', email: 'sana@example.test', phone: '03001234567', institution: 'NUST', role: 'student', status: 'active', fee_status: 'paid', route_id: 'r2', departure_group_id: null, whatsapp_opt_in: true };
+    await page.route(/\/rest\/v1\/profiles/, (route) =>
+      route.fulfill({ json: (route.request().headers().accept ?? '').includes('pgrst.object') ? rider : [rider] }),
+    );
+    const strike = (id: string, kind: string, points: number) => ({ id, student_id: 'u1', strike_date: day, kind, points, note: null, status: 'active', appeal_reason: null, decision_note: null });
+    await page.route(/\/rest\/v1\/student_strikes/, (route) => route.fulfill({ json: [strike('k8', 'no_show', 1), strike('k9', 'no_show', 2)] }));
+    await page.route(/\/rpc\/student_strike_points/, (route) => route.fulfill({ json: 3 }));
+    await page.route(/\/rpc\/appeal_strike/, (route) => route.fulfill({ json: { status: 'appealed' } }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/dashboard');
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Me', exact: true }).click();
+    // The top bar's strikes button brings the record card into view.
+    await page.getByRole('button', { name: 'My record: 3 strikes' }).click();
+    const record = page.getByRole('region', { name: 'My record' });
+    await expect(record.getByText('3 strikes in the last 30 days')).toBeInViewport();
+    await record.getByRole('button', { name: 'See strikes and appeal' }).click();
+    await record.getByRole('button', { name: 'Appeal' }).first().click();
+    const sheet = page.getByRole('dialog', { name: 'Appeal this strike' });
+    await sheet.getByLabel('What happened?').fill('I was at the stop');
+    await sheet.getByRole('button', { name: 'Send appeal' }).click();
+    await expect(page.getByText('Appeal sent. The office will decide soon.')).toBeVisible();
+    await expect(record.getByRole('button', { name: 'Appeal' })).toHaveCount(1);
+    if (process.env.SHOT) await record.screenshot({ path: `${process.env.SHOT}/new-strikes.png` });
   });
 
   test('admin morning checklist shows driver problems', async ({ page }) => {

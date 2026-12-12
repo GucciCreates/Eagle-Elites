@@ -34,6 +34,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-PK', { hour: 
 export default function MorningChecklist({
   supabase,
   students,
+  routes,
   coasters,
   drivers,
   applications,
@@ -42,6 +43,7 @@ export default function MorningChecklist({
 }: {
   supabase: SupabaseClient;
   students: ChecklistInput['students'];
+  routes?: ChecklistInput['routes'];
   coasters: ChecklistInput['coasters'];
   drivers: (ChecklistInput['drivers'][number] & { phone?: string | null })[];
   applications: ChecklistInput['applications'];
@@ -82,7 +84,7 @@ export default function MorningChecklist({
 
   const holidayToday = holidays.find((holiday) => holiday.date === today)?.reason ?? null;
   const items = loaded
-    ? buildChecklist({ today, holidayToday, students, todayTrips: trips, coasters, drivers, applications, problems, failedChecks: failedChecks.length, nowMs })
+    ? buildChecklist({ today, holidayToday, students, routes, todayTrips: trips, coasters, drivers, applications, problems, failedChecks: failedChecks.length, nowMs })
     : [];
   const driverName = (id: string) => drivers.find((driver) => driver.id === id)?.full_name ?? 'Driver';
   const driverPhone = (id: string) => drivers.find((driver) => driver.id === id)?.phone ?? null;

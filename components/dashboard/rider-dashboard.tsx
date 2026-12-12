@@ -3,7 +3,7 @@
 import { plainError } from "@/lib/offline";
 import "@/components/student/student.css";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandLoader from "@/components/ui/brand-loader";
 import Logo from "@/components/brand/logo";
@@ -17,6 +17,7 @@ import HomeTab, {
 import WeekTab from "@/components/student/week-tab";
 import PayTab, { type FeeReceipt } from "@/components/student/pay-tab";
 import MeTab from "@/components/student/me-tab";
+import RecordCard from "@/components/student/record-card";
 import DepartureSlots from "@/components/student/departure-slots";
 import { CantMakeItSheet } from "@/components/student/punctuality";
 import { formatClock } from "@/lib/settings/operations";
@@ -218,6 +219,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [today] = useState(() => getPakistanDate());
   const [now] = useState(() => getPakistanTime());
   const [tab, setTab] = useState<Tab>("home");
+  // Each section opens at its top. A layout effect, so a card that scrolls
+  // itself into view (My rides, My record) still wins.
+  const shownTab = useRef(tab);
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    window.scrollTo(0, 0);
+  }, [tab]);
   const [loading, setLoading] = useState(true);
 
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -255,6 +264,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
+  // The top bar's strikes button opens Home at "My record".
+  const [recordFocus, setRecordFocus] = useState(false);
+  const recordShown = useCallback(() => setRecordFocus(false), []);
   // A day Home asked My week to open for adding a ride (cleared once shown).
   const [addDate, setAddDate] = useState<string | null>(null);
   const clearAddDate = useCallback(() => setAddDate(null), []);
@@ -939,11 +951,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               <p className="hidden min-w-0 flex-1 truncate text-sm text-[var(--st-muted)] lg:block">
                 {route?.name ?? profile.institution ?? ""}
               </p>
-              {/* Strikes stay on Me; the top bar flags them only once they cost something. */}
+              {/* Strikes stay in Home's record card; the top bar flags them only once they cost something. */}
               {recordPoints !== null && recordPoints >= CLEAN_MONTH_MAX_STRIKES && (
                 <button
                   type="button"
-                  onClick={() => setTab("me")}
+                  onClick={() => {
+                    setTab("home");
+                    setRecordFocus(true);
+                  }}
                   aria-label={`My record: ${formatPoints(recordPoints)} strikes`}
                   className="st-press flex h-11 items-center gap-1.5 rounded-2xl border border-red-300/25 bg-[var(--st-bad-soft)] px-3 text-sm font-bold text-[var(--st-bad-text)]"
                 >
@@ -1061,6 +1076,21 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     <SafetyCard supabase={supabase} demo={demo} say={say} />
                   </>
                 }
+                record={
+                  // Nothing to show before a rider has a route (unless strikes remain).
+                  profile.route_id || strikes?.length ? (
+                    <RecordCard
+                      supabase={supabase}
+                      demo={demo}
+                      studentId={profile.id}
+                      waitMinutes={daysOff.waitMinutes}
+                      focus={recordFocus}
+                      onFocused={recordShown}
+                      say={say}
+                      className="lg:col-start-1"
+                    />
+                  ) : null
+                }
                 nextHoliday={
                   nextHoliday
                     ? {
@@ -1090,20 +1120,20 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 setChangeOpen={setChangeOpen}
                 addDate={addDate}
                 onAddShown={clearAddDate}
+                extra={
+                  profile.route_id && profile.status === "active" ? (
+                    <ExtraRidesCard
+                      supabase={supabase}
+                      demo={demo}
+                      studentId={profile.id}
+                      today={today}
+                      holidays={holidays}
+                      say={say}
+                    />
+                  ) : null
+                }
                 say={say}
               />
-            )}
-            {tab === "week" && profile.route_id && profile.status === "active" && (
-              <div className="mt-4">
-                <ExtraRidesCard
-                  supabase={supabase}
-                  demo={demo}
-                  studentId={profile.id}
-                  today={today}
-                  holidays={holidays}
-                  say={say}
-                />
-              </div>
             )}
             {tab === "pay" && (
               <PayTab
@@ -1122,7 +1152,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 receiptsReady={receiptsReady}
                 payments={payments}
                 cleanMonth={
-                  // Only a money reward belongs on Pay; the strikes record is under Me.
+                  // Only a money reward belongs on Pay; the strikes record is on Home.
                   monthPoints === null || !daysOff.cleanDiscount
                     ? null
                     : {
@@ -1147,7 +1177,6 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   (todayRow ?? nextWeek[0] ?? thisWeek[0])?.pickup_points
                     ?.name ?? null
                 }
-                waitMinutes={daysOff.waitMinutes}
                 onLogout={() => void logout()}
                 say={say}
               />

@@ -8,7 +8,9 @@ export type ChecklistInput = {
   holidayToday: string | null;
   students: { id: string; status?: string | null; route_id: string | null }[];
   todayTrips: { student_id: string; coaster_id: string | null; seat_confirmed: boolean; driver_id?: string | null }[];
-  coasters: { id: string; coaster_number: string; seat_capacity?: number | null; maintenance_status?: string | null }[];
+  coasters: { id: string; coaster_number: string; seat_capacity?: number | null; maintenance_status?: string | null; default_route_id?: string | null }[];
+  /** Routes, to flag ones with riders but no vehicle. Optional for older callers. */
+  routes?: { id: string; name: string }[];
   drivers: { id: string; full_name: string; active: boolean; usual_vehicle_id?: string | null }[];
   applications: { id: string; applied_at?: string | null }[];
   problems: { id: string; resolved_at: string | null }[];
@@ -25,7 +27,15 @@ export type ChecklistItem = {
   detail?: string;
 };
 
-export const APPLICATION_WAIT_HOURS = 48;
+/**
+ * True while vans are usually on the road (Pakistan time): the morning run,
+ * 6:00–10:00, and the returns, 12:00–18:00. Admin Today puts the live vans
+ * and drivers' reports first then.
+ */
+export function vansLikelyRunning(now = new Date()) {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', hourCycle: 'h23' }).format(now));
+  return (hour >= 6 && hour < 10) || (hour >= 12 && hour < 18);
+}
 
 export function buildChecklist(input: ChecklistInput): ChecklistItem[] {
   const onTrip = new Set(input.todayTrips.map((trip) => trip.student_id));
@@ -80,9 +90,21 @@ export function buildChecklist(input: ChecklistInput): ChecklistItem[] {
   const parked = input.drivers.filter((driver) => driver.active && !driver.usual_vehicle_id);
   add({ key: 'drivers', label: 'Active drivers without a usual vehicle', count: parked.length, tone: 'warn', tab: 'drivers', detail: parked.map((d) => d.full_name).join(', ') });
 
-  const cutoff = input.nowMs - APPLICATION_WAIT_HOURS * 3_600_000;
-  const waiting = input.applications.filter((app) => app.applied_at && Date.parse(app.applied_at) < cutoff).length;
-  add({ key: 'applications', label: `Applications waiting more than ${APPLICATION_WAIT_HOURS} hours`, count: waiting, tone: 'warn', tab: 'applications' });
+  // Applications aren't listed here: "Needs you" already counts them, once.
+
+  // Routes with active riders and no working vehicle, today or by default.
+  const inService = (coaster: ChecklistInput['coasters'][number]) => coaster.maintenance_status !== 'maintenance' && coaster.maintenance_status !== 'retired';
+  const tripVan = new Map(input.todayTrips.filter((trip) => trip.coaster_id).map((trip) => [trip.student_id, trip.coaster_id]));
+  const bare = (input.routes ?? []).filter((route) => {
+    const riders = input.students.filter((student) => student.status === 'active' && student.route_id === route.id);
+    if (!riders.length) return false;
+    if (riders.some((student) => tripVan.has(student.id))) return false;
+    return !input.coasters.some((coaster) => coaster.default_route_id === route.id && inService(coaster));
+  });
+  add({ key: 'no-vehicle', label: 'Routes with riders but no vehicle', count: bare.length, tone: 'urgent', tab: 'vehicles', detail: bare.map((route) => route.name).join(', ') });
+
+  // Urgent first, so the worst problem is always at the top.
+  items.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'urgent' ? -1 : 1));
 
   return items;
 }

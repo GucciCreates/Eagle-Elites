@@ -1,6 +1,7 @@
 'use client';
 
-import Icon, { IconTile, type IconName } from '@/components/ui/icons';
+import Icon from '@/components/ui/icons';
+import { vansLikelyRunning } from '@/lib/ops/checklist';
 import type { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
@@ -17,8 +18,11 @@ const MorningChecklist = dynamic(() => import('@/components/admin/morning-checkl
 const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <Reserve height="h-[26rem] lg:h-64" /> });
 const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <Reserve height="h-40 lg:h-28" /> });
 
-/** Admin › Today: what needs the office, the live vans, money, the morning checklist and each route at a glance. */
-export default function OverviewTab({ supabase, students, routes, coasters, drivers, holidays, applications, staffRole, todayAssignments, selectedDepartureIds, activeStudentCount, unpaidCount, openMessages, unreadMessages, today, changeTab, setStudentRouteFilter, setStudentPage }: { supabase: ReturnType<typeof createClient>; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; holidays: Holiday[]; applications: Application[]; staffRole: StaffRole; todayAssignments: DailyAssignment[]; selectedDepartureIds: string[]; activeStudentCount: number; unpaidCount: number; openMessages: number; unreadMessages: number; today: string; changeTab: (tab: string) => void; setStudentRouteFilter: (route: string) => void; setStudentPage: (page: number) => void }) {
+/**
+ * Admin › Today: what needs the office, the live vans, the morning checklist,
+ * money and each route at a glance. Each number appears once.
+ */
+export default function OverviewTab({ supabase, students, routes, coasters, drivers, holidays, applications, staffRole, todayAssignments, selectedDepartureIds, activeStudentCount, unreadMessages, today, changeTab, setStudentRouteFilter, setStudentPage }: { supabase: ReturnType<typeof createClient>; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; holidays: Holiday[]; applications: Application[]; staffRole: StaffRole; todayAssignments: DailyAssignment[]; selectedDepartureIds: string[]; activeStudentCount: number; unreadMessages: number; today: string; changeTab: (tab: string) => void; setStudentRouteFilter: (route: string) => void; setStudentPage: (page: number) => void }) {
   // The panels below "Needs you" load at the same time but show once it has
   // its size, so they appear in place instead of being pushed down (2.5 s at most).
   const [settled, setSettled] = useState(false);
@@ -29,8 +33,9 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
   }, [settle]);
   // The cards share requests while Today is open; coming back opens it with fresh numbers.
   useEffect(() => () => clearSharedRequests(), []);
+  // Decided once when Today opens, so sections don't swap places while you read.
+  const [vansRunning] = useState(() => vansLikelyRunning());
   const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
-  const awaitingSeatConfirmations = todayAssignments.filter((assignment) => !assignment.seat_confirmed).length;
   const upcomingHoliday = holidays.find((holiday) => holiday.date >= today);
 
   const routeSummaries = routes.map((route) => {
@@ -50,91 +55,62 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
 
   const unassignedActiveStudents = students.filter((student) => student.status === 'active' && !student.route_id).length;
 
+  const holidayBanner = upcomingHoliday && (
+    <div className="flex items-center gap-3 rounded-3xl border border-yellow-400/20 bg-yellow-400/[0.08] p-4 text-sm text-yellow-100">
+      <Icon name="calendar" size={18} className="shrink-0 text-yellow-300" />
+      <span>
+        {upcomingHoliday.date === today ? 'No service today' : 'Next no-service day'}: <span className="font-semibold">{upcomingHoliday.reason}</span>
+        {upcomingHoliday.date !== today && (
+          <>
+            {' '}on{' '}
+            {new Date(upcomingHoliday.date).toLocaleDateString('en-PK', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </>
+        )}
+      </span>
+    </div>
+  );
+  const needsYou = (
+    <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} onReady={settle} />
+  );
+  const vans = <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />;
+  const checklist = <MorningChecklist supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />;
+
   return (
     <div className="space-y-6">
-      <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} onReady={settle} />
-      <div className={`space-y-6 ${settled ? '' : 'invisible'}`} aria-busy={!settled}>
-      <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />
-      {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
-      <MorningChecklist supabase={supabase} students={students} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />
-      <div className="ee-stagger grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-        {[
-          {
-            label: 'Total Students',
-            value: students.length,
-            icon: 'users' as IconName,
-            color: 'text-white',
-            tab: 'students',
-          },
-          {
-            label: 'Pending Applications',
-            value: applications.length,
-            icon: 'clipboard' as IconName,
-            color: 'text-yellow-400',
-            tab: 'applications',
-          },
-          {
-            label: 'Unpaid Fees',
-            value: unpaidCount,
-            icon: 'wallet' as IconName,
-            color: 'text-red-400',
-            tab: 'fees',
-          },
-          {
-            label: 'Open Messages',
-            value: openMessages,
-            icon: 'chat' as IconName,
-            color: 'text-yellow-400',
-            tab: 'messages',
-          },
-          {
-            label: 'Total Vehicles',
-            value: coasters.length,
-            icon: 'van' as IconName,
-            color: 'text-white',
-            tab: 'vehicles',
-          },
-        ].map((stat) => (
-          <button
-            key={stat.label}
-            type="button"
-            onClick={() => changeTab(stat.tab)}
-            className="ee-lift group rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 text-left hover:border-zinc-600 hover:bg-zinc-900 sm:rounded-3xl sm:p-5"
-          >
-            <IconTile name={stat.icon} tone={stat.color.includes('red') ? 'red' : stat.color.includes('yellow') ? 'gold' : 'neutral'} />
-            <p className="mt-4 text-3xl font-bold text-white">{stat.value}</p>
-            <p className="mt-1 text-xs font-medium text-zinc-400">{stat.label}</p>
-            <p className="mt-2 text-[11px] font-medium text-zinc-500 transition group-hover:text-yellow-300">Open section <span aria-hidden="true">↗</span></p>
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-4">
-        <section className="rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5">
-          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-            <div><p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-yellow-300">Daily control center</p><h2 className="mt-1 text-lg font-semibold text-white">Operations snapshot</h2></div>
-            <span className="rounded-full border border-zinc-700 bg-zinc-950/70 px-3 py-1.5 text-xs text-zinc-400">Selected date · {today || 'Date unavailable'}</span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Departure choices</p><p className="mt-2 text-2xl font-bold text-white">{selectedDepartureIds.length}<span className="ml-1 text-sm font-medium text-zinc-500">/ {activeStudentCount}</span></p><p className="mt-1 text-xs text-zinc-500">{studentsWithoutSelection} still to choose</p></div>
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Students assigned today</p><p className="mt-2 text-2xl font-bold text-white">{todayAssignments.length}</p><p className="mt-1 text-xs text-zinc-500">Across current vehicle assignments</p></div>
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4"><p className="text-xs text-zinc-500">Seats awaiting confirmation</p><p className={`mt-2 text-2xl font-bold ${awaitingSeatConfirmations ? 'text-amber-200' : 'text-emerald-300'}`}>{awaitingSeatConfirmations}</p><p className="mt-1 text-xs text-zinc-500">From today&apos;s assignments</p></div>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={() => changeTab('departures')} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-yellow-300">Review departures <span aria-hidden="true">→</span></button><button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Manage vehicle assignments</button></div>
-        </section>
-      </div>
-
-      {upcomingHoliday && (
-        <div className="flex items-center gap-3 rounded-3xl border border-yellow-400/20 bg-yellow-400/[0.08] p-4 text-sm text-yellow-100">
-          <Icon name="calendar" size={18} className="shrink-0 text-yellow-300" />
-          Upcoming no-service day: {upcomingHoliday.reason} on{' '}
-          {new Date(upcomingHoliday.date).toLocaleDateString('en-PK', {
-            weekday: 'long',
-            month: 'long',
-            day: 'numeric',
-          })}
-        </div>
+      {holidayBanner}
+      {/* While vans are on the road the live board and drivers' reports come
+          first; the rest of the day, what's waiting on the office does. */}
+      {vansRunning ? (
+        <>
+          {vans}
+          {checklist}
+          {needsYou}
+        </>
+      ) : (
+        needsYou
       )}
+      <div className={`space-y-6 ${settled ? '' : 'invisible'}`} aria-busy={!settled}>
+      {!vansRunning && (
+        <>
+          {vans}
+          {checklist}
+        </>
+      )}
+      {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
+
+      {/* Today's plan in one line: the counts that aren't in "Needs you" or the checklist. */}
+      <section aria-label="Today's plan" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-4 sm:px-5">
+        <p className="text-sm text-zinc-300">
+          <span className="font-semibold text-white">{todayAssignments.length}</span> riders on a van today
+          <span aria-hidden="true" className="mx-2 text-zinc-600">·</span>
+          <span className="font-semibold text-white">{selectedDepartureIds.length}</span> of {activeStudentCount} picked a time
+          {studentsWithoutSelection > 0 && <span className="text-zinc-500"> ({studentsWithoutSelection} still to choose)</span>}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => changeTab('departures')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Departures</button>
+          <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Vehicle assignments</button>
+        </div>
+      </section>
 
       <section className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/80">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800 px-5 py-4">

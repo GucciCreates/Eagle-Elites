@@ -3,205 +3,20 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
-import { CardHead, GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
+import { GhostButton, inputClass, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
 import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
-import {
-  canAppeal,
-  countedPoints,
-  formatPoints,
-  ladderStep,
-  STRIKE_LABELS,
-  STRIKE_STATUS_LABELS,
-  strikeOutlook,
-  strikeReason,
-  type Strike,
-} from '@/lib/punctuality';
+import { STRIKE_LABELS, type Strike } from '@/lib/punctuality';
 import { formatClock } from '@/lib/settings/operations';
-
-type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 
 const missing = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
 /** Rule messages from the database are written for students. */
-const friendly = (message: string, fallback: string) =>
+export const friendly = (message: string, fallback: string) =>
   /reason|cutoff|today or tomorrow|no ride|already|reached you|appealed|say what/i.test(message) ? message : fallback;
 
-const TONE = {
-  good: 'border-emerald-300/20 bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
-  info: 'border-sky-300/20 bg-[var(--st-info-soft)] text-[var(--st-info-text)]',
-  warn: 'border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
-  bad: 'border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
-} as const;
-
-const shortDate = (iso: string) =>
+export const shortDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
 
-/** "My record": strikes in the last 30 days, what they mean, and appeals. */
-export function RecordCard({ supabase, demo, studentId, waitMinutes, say }: { supabase: SupabaseClient; demo: boolean; studentId: string; waitMinutes: number; say: Say }) {
-  const [strikes, setStrikes] = useState<Strike[]>([]);
-  const [points, setPoints] = useState(0);
-  const [ready, setReady] = useState<boolean | null>(demo ? true : null);
-  const [appealing, setAppealing] = useState<Strike | null>(null);
-  const [rulesOpen, setRulesOpen] = useState(false);
-
-  useEffect(() => {
-    if (demo) return;
-    const since = addDays(getPakistanDate(), -30);
-    void Promise.all([
-      supabase
-        .from('student_strikes')
-        .select('id, student_id, strike_date, kind, points, note, status, appeal_reason, decision_note')
-        .eq('student_id', studentId)
-        .gt('strike_date', since)
-        .order('strike_date', { ascending: false }),
-      supabase.rpc('student_strike_points', { p_student: studentId }),
-    ]).then(([list, total]) => {
-      if (list.error) {
-        if (missing(list.error.message)) setReady(false);
-        return;
-      }
-      const rows = ((list.data ?? []) as Strike[]).map((row) => ({ ...row, points: Number(row.points) }));
-      setStrikes(rows);
-      setPoints(total.error ? rows.reduce((sum, row) => sum + countedPoints(row), 0) : Number(total.data ?? 0));
-      setReady(true);
-    });
-  }, [demo, studentId, supabase]);
-
-  if (ready === false) return null;
-  const step = ladderStep(points);
-  const outlook = strikeOutlook(strikes, getPakistanDate());
-  const counts = (strike: Strike) => countedPoints(strike) > 0 && (outlook.clearsOn.get(strike.id) ?? '') > getPakistanDate();
-
-  return (
-    <section aria-labelledby="record-title" className="st-card st-rise-2 p-5 sm:p-6">
-      <CardHead
-        id="record-title"
-        title="My record"
-        hint="Last 30 days · only you and the office see this"
-        action={
-          <button type="button" onClick={() => setRulesOpen(true)} className="st-press min-h-10 rounded-full border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
-            Rules
-          </button>
-        }
-      />
-      <div className={`flex items-center gap-4 rounded-2xl border p-4 ${TONE[step.tone]}`}>
-        <span className="ee-mono grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-black/20 text-2xl font-semibold" aria-hidden="true">
-          {formatPoints(points)}
-        </span>
-        <div className="min-w-0">
-          <p className="text-[15px] font-bold">
-            {step.title} · {formatPoints(points)} strike{points === 1 ? '' : 's'}
-          </p>
-          <p className="mt-0.5 text-sm opacity-90">{step.text}</p>
-        </div>
-      </div>
-
-      {outlook.nextClear && (
-        <div className="mt-3 rounded-2xl border border-[var(--st-line)] p-4">
-          <p className="text-[15px] font-semibold">How to clear them</p>
-          <ul className="mt-2 grid gap-2 text-sm">
-            {outlook.earlyOn ? (
-              <li className="flex gap-2">
-                <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-                <span>
-                  No new strikes until <strong className="font-semibold">{shortDate(outlook.earlyOn)}</strong> and one comes off early.
-                </span>
-              </li>
-            ) : (
-              outlook.earlyDone && (
-                <li className="flex gap-2">
-                  <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-good-text)]" />
-                  <span>Two clean weeks already took one strike off.</span>
-                </li>
-              )
-            )}
-            <li className="flex gap-2">
-              <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-              <span>
-                Your oldest strike stops counting on <strong className="font-semibold">{shortDate(outlook.nextClear)}</strong>.
-              </span>
-            </li>
-            {strikes.some(canAppeal) && (
-              <li className="flex gap-2">
-                <Icon name="flag" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-                <span>Think one is wrong? Tap Appeal next to it.</span>
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
-
-      {ready === null ? (
-        <p className="mt-4 text-sm text-[var(--st-muted)]">Loading…</p>
-      ) : strikes.length === 0 ? (
-        <p className="mt-4 text-sm text-[var(--st-muted)]">Nothing here. You&apos;ve been on time.</p>
-      ) : (
-        <ul className="mt-4 divide-y divide-[var(--st-line)]">
-          {strikes.map((strike) => (
-            <li key={strike.id} className="flex items-start gap-3 py-3">
-              <span className="ee-mono mt-0.5 w-8 shrink-0 text-center text-sm font-semibold text-[var(--st-gold-text)]">
-                {strike.points > 0 ? `+${formatPoints(strike.points)}` : 'Free'}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-semibold">{STRIKE_LABELS[strike.kind]}</p>
-                <p className="text-xs text-[var(--st-muted)]">{shortDate(strike.strike_date)}</p>
-                <p className="mt-1 text-sm">
-                  {strikeReason(strike.kind, waitMinutes)}
-                  {strike.note ? <span className="text-[var(--st-muted)]"> Note: {strike.note}</span> : null}
-                </p>
-                {counts(strike) && (
-                  <p className="mt-1 text-xs text-[var(--st-muted)]">Stops counting on {shortDate(outlook.clearsOn.get(strike.id)!)}</p>
-                )}
-                {strike.status !== 'active' && (
-                  <p className={`mt-1 text-xs font-bold ${strike.status === 'forgiven' ? 'text-[var(--st-good-text)]' : strike.status === 'kept' ? 'text-[var(--st-bad-text)]' : 'text-[var(--st-info-text)]'}`}>
-                    {STRIKE_STATUS_LABELS[strike.status]}
-                    {strike.decision_note ? ` · ${strike.decision_note}` : ''}
-                  </p>
-                )}
-              </div>
-              {canAppeal(strike) && (
-                <button type="button" onClick={() => setAppealing(strike)} className="st-press min-h-10 shrink-0 rounded-full border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
-                  Appeal
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {appealing && (
-        <AppealSheet
-          strike={appealing}
-          onClose={() => setAppealing(null)}
-          onSend={async (reason) => {
-            const { data, error } = demo ? { data: null, error: null } : await supabase.rpc('appeal_strike', { p_strike: appealing.id, p_reason: reason });
-            if (error) return friendly(error.message, 'Could not send. Try again.');
-            // The database settles clear cases itself (no-service day, paused
-            // seat, marked not riding, late van) and says why.
-            const result = (data ?? null) as { status?: string; note?: string } | null;
-            const forgiven = result?.status === 'forgiven';
-            setStrikes((list) =>
-              list.map((row) =>
-                row.id === appealing.id
-                  ? { ...row, status: forgiven ? 'forgiven' : 'appealed', appeal_reason: reason, decision_note: forgiven ? (result?.note ?? null) : row.decision_note }
-                  : row,
-              ),
-            );
-            if (forgiven) {
-              const { data: total, error: totalError } = await supabase.rpc('student_strike_points', { p_student: studentId });
-              if (!totalError) setPoints(Number(total ?? 0));
-            }
-            setAppealing(null);
-            say('ok', forgiven ? `Strike removed: ${(result?.note ?? '').replace(/^Checked automatically: /, '')}` : 'Appeal sent. The office will decide soon.');
-            return null;
-          }}
-        />
-      )}
-      {rulesOpen && <RulesSheet waitMinutes={waitMinutes} onClose={() => setRulesOpen(false)} />}
-    </section>
-  );
-}
-
-function AppealSheet({ strike, onClose, onSend }: { strike: Strike; onClose: () => void; onSend: (reason: string) => Promise<string | null> }) {
+export function AppealSheet({ strike, onClose, onSend }: { strike: Strike; onClose: () => void; onSend: (reason: string) => Promise<string | null> }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -235,7 +50,7 @@ function AppealSheet({ strike, onClose, onSend }: { strike: Strike; onClose: () 
   );
 }
 
-function RulesSheet({ waitMinutes, onClose }: { waitMinutes: number; onClose: () => void }) {
+export function RulesSheet({ waitMinutes, onClose }: { waitMinutes: number; onClose: () => void }) {
   const rules: [string, string][] = [
     ['Be at your stop 5 minutes early', `The van waits ${waitMinutes} minutes after it arrives, then leaves.`],
     ['Not at the stop', '1 strike.'],

@@ -89,18 +89,23 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
   accounts: ['staff'],
 };
 
-/** The five admin sections. Phones get them as a bottom bar, desktops as a sidebar. */
+/**
+ * The five admin sections. Phones get them as a bottom bar (with `short`
+ * labels), desktops as a sidebar. `more` tabs are rarely needed: the sidebar
+ * folds them under "More"; on phones they sit at the end of Setup.
+ */
 const ADMIN_NAV_GROUPS = [
-  { key: 'today', label: 'Today', icon: 'home', tabs: ['overview', 'insights', 'activity'] },
-  { key: 'people', label: 'People', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety', 'drivers', 'performance', 'demand'] },
-  { key: 'trips', label: 'Trips', icon: 'van', tabs: ['plan', 'extra-rides', 'assignments', 'attendance', 'departures', 'schedule', 'leave', 'holidays'] },
-  { key: 'money', label: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'] },
-  { key: 'setup', label: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'vehicles', 'stops', 'announcements', 'whatsapp', 'staff'] },
-] as const satisfies readonly { key: string; label: string; icon: IconName; tabs: readonly string[] }[];
+  { key: 'today', label: 'Today', short: 'Today', icon: 'home', tabs: ['overview', 'plan', 'assignments', 'attendance', 'departures', 'extra-rides', 'schedule'], more: [] },
+  { key: 'riders', label: 'Riders', short: 'Riders', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety'], more: [] },
+  { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'van', tabs: ['drivers', 'vehicles', 'leave', 'performance'], more: [] },
+  { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'], more: [] },
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'holidays', 'stops', 'announcements', 'whatsapp', 'staff'], more: ['insights', 'demand', 'activity'] },
+] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[]; more: readonly string[] }[];
 
 const ADMIN_TAB_GROUP = Object.fromEntries(
-  ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key])),
+  ADMIN_NAV_GROUPS.flatMap((group) => [...group.tabs, ...group.more].map((tab) => [tab, group.key])),
 ) as Record<string, string>;
+const MORE_TABS: readonly string[] = ADMIN_NAV_GROUPS.flatMap((group) => group.more);
 
 export default function AdminDashboard() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -550,15 +555,19 @@ export default function AdminDashboard() {
     settings: 1,
   }[key] ?? 0);
   const navGroupAttention = (groupKey: string) => ({
-    today: 0,
-    people: applications.length + unreadMessages,
-    trips: Math.max(0, students.filter((student) => student.status === 'active').length - selectedDepartureIds.length) + attendanceRows.filter((row) => row.attendance_status === null).length,
+    today: Math.max(0, students.filter((student) => student.status === 'active').length - selectedDepartureIds.length) + attendanceRows.filter((row) => row.attendance_status === null).length,
+    riders: applications.length + unreadMessages,
+    fleet: 0,
     money: staffRole === 'operations' ? 0 : unpaidCount,
     setup: 0,
   }[groupKey] ?? 0);
-  /** The tabs this staff member sees in a section, in the section's own order. */
-  const tabsOf = (groupKey: string) =>
-    (ADMIN_NAV_GROUPS.find((group) => group.key === groupKey)?.tabs ?? []).flatMap((key) => tabs.filter((tab) => tab.key === key));
+  const pick = (keys: readonly string[]) => keys.flatMap((key) => tabs.filter((tab) => tab.key === key));
+  /** The tabs this staff member sees in a section, in the section's own order (phones: "more" ones last). */
+  const tabsOf = (groupKey: string, withMore = true) => {
+    const group = ADMIN_NAV_GROUPS.find((item) => item.key === groupKey);
+    return group ? pick(withMore ? [...group.tabs, ...group.more] : group.tabs) : [];
+  };
+  const moreTabs = pick(MORE_TABS);
   const firstTabOf = (groupKey: string) => tabsOf(groupKey)[0]?.key ?? 'overview';
 
   if (loading) {
@@ -620,7 +629,7 @@ export default function AdminDashboard() {
                     {attention > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-white">{attention > 99 ? '99+' : attention}</span>}
                   </p>
                   <ul className="space-y-0.5">
-                    {tabsOf(group.key).map((tab) => {
+                    {tabsOf(group.key, false).map((tab) => {
                       const active = activeTab === tab.key;
                       const badge = tabBadge(tab.key);
                       const urgent = ['applications', 'fees', 'messages'].includes(tab.key) && badge > 0;
@@ -644,6 +653,33 @@ export default function AdminDashboard() {
                 </div>
               );
             })}
+            {moreTabs.length > 0 && (
+              // Rarely needed reports, folded away; open while one of them is showing.
+              <details open={MORE_TABS.includes(activeTab)} className="group/more">
+                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 rounded-xl px-3 text-sm text-zinc-400 transition hover:bg-white/[0.04] hover:text-white [&::-webkit-details-marker]:hidden">
+                  <Icon name="plus" size={15} className="text-zinc-500 transition group-open/more:rotate-45" />
+                  More
+                </summary>
+                <ul className="mt-0.5 space-y-0.5">
+                  {moreTabs.map((tab) => {
+                    const active = activeTab === tab.key;
+                    return (
+                      <li key={tab.key}>
+                        <button
+                          type="button"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => changeTab(tab.key)}
+                          className={`flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm transition ${active ? 'bg-yellow-400/[0.12] font-semibold text-yellow-100' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
+                        >
+                          <Icon name={tab.icon} size={17} className={active ? 'text-yellow-300' : 'text-zinc-500'} />
+                          <span className="flex-1 truncate">{tab.title}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            )}
           </div>
         </aside>
 
@@ -689,7 +725,7 @@ export default function AdminDashboard() {
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
         {activeTab === 'signups' && <SignupsTab />}
 
-        {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} activeStudentCount={activeStudentCount} unpaidCount={unpaidCount} openMessages={openMessages} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
+        {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
         {activeTab === 'schedule' && (
           <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
@@ -877,7 +913,7 @@ export default function AdminDashboard() {
                     <Icon name={group.icon} size={22} />
                     {attention > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[9px] font-bold leading-4 text-white">{attention > 99 ? '99+' : attention}</span>}
                   </span>
-                  {group.label}
+                  {group.short}
                 </button>
               </li>
             );

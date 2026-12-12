@@ -18,7 +18,7 @@ export function strikeNotice({ name, kinds, date, points }: { name: string | nul
   const total = formatPoints(points);
   const step = ladderStep(points).level;
   const base = `Hi ${first}, Eagle Elites here. On ${shortDay(date)} we noted: ${what}. You now have ${total} strike${points === 1 ? '' : 's'} (only you and the office can see this).`;
-  const appeal = 'If this is wrong, tap Appeal in the app under Me › My record.';
+  const appeal = 'If this is wrong, tap Appeal in the app under Home › My record.';
 
   if (step >= 5) {
     return {
