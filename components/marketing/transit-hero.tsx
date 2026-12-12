@@ -10,7 +10,7 @@ import { answerCoverage, campusLabel } from '@/lib/public/coverage';
 import type { LiveRoute, PickupStop } from '@/lib/public/landing-data';
 import { seatBadge } from '@/lib/public/seats';
 import { savePickedRoute } from '@/lib/onboarding/picked-route';
-import LockScreenPhone from '@/components/marketing/lock-screen-phone';
+import WhatsAppDemo from '@/components/marketing/whatsapp-demo';
 
 type Props = {
   routes: LiveRoute[];
@@ -27,6 +27,7 @@ type Props = {
  */
 export default function TransitHero({ routes, zones, stops, cities, registration }: Props) {
   const [query, setQuery] = useState('');
+  const [allAreas, setAllAreas] = useState(false);
   const inputId = useId();
   const answerId = useId();
   const session = useSessionDestination();
@@ -39,7 +40,8 @@ export default function TransitHero({ routes, zones, stops, cities, registration
 
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
-  const suggestions = zones.slice(0, 4);
+  const suggestions = allAreas ? zones : zones.slice(0, 3);
+  const chip = 'min-h-9 rounded-full border border-white/10 px-3 text-[13px] font-medium text-zinc-200 transition hover:border-yellow-300/40 hover:text-white';
   // Every route is priced on its own, but today they're all the same: say so plainly.
   const prices = routes.map((r) => r.price);
   const lowest = prices.length ? Math.min(...prices) : null;
@@ -100,12 +102,17 @@ export default function TransitHero({ routes, zones, stops, cities, registration
             <div id={answerId} aria-live="polite" className="px-1">
               {answer.kind === 'idle' && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] text-zinc-400">Try</span>
+                  <span className="text-[13px] text-zinc-400">{allAreas ? 'We pick up in' : 'Try'}</span>
                   {suggestions.map((zone) => (
-                    <button key={zone} type="button" onClick={() => setQuery(zone)} className="min-h-9 rounded-full border border-white/10 px-3 text-[13px] font-medium text-zinc-200 transition hover:border-yellow-300/40 hover:text-white">
+                    <button key={zone} type="button" onClick={() => setQuery(zone)} className={chip}>
                       {zone}
                     </button>
                   ))}
+                  {zones.length > 3 && (
+                    <button type="button" aria-expanded={allAreas} onClick={() => setAllAreas((v) => !v)} className="min-h-9 rounded-full px-2 text-[13px] font-semibold text-yellow-200 underline-offset-4 hover:underline">
+                      {allAreas ? 'Fewer' : `All ${zones.length} areas`}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -171,6 +178,18 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                   <a href={whatsappLink(`Hi Eagle Elites, do you pick up from ${answer.query}? I'd like transport to campus.`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp mt-3 min-h-11 px-4 text-sm">
                     <Icon name="whatsapp" size={18} /> Ask for a stop here
                   </a>
+                  {zones.length > 0 && (
+                    <div className="mt-4 border-t border-white/[0.07] pt-3">
+                      <p className="text-[13px] text-zinc-400">Is one of these close to you? Tap it to see the fare.</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {zones.map((zone) => (
+                          <button key={zone} type="button" onClick={() => setQuery(zone)} className={chip}>
+                            {zone}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -186,12 +205,12 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           {/* Phones: the example alerts come after the area check and Reserve, so the
               useful part of the page is on the first screen. */}
           <div className="mt-10 lg:hidden">
-            <LockScreenPhone variant="compact" campus={campus} />
+            <WhatsAppDemo variant="compact" campus={campus} />
           </div>
         </div>
 
         <div className="ee-enter hidden [animation-delay:120ms] lg:block">
-          <LockScreenPhone campus={campus} />
+          <WhatsAppDemo campus={campus} />
         </div>
       </div>
     </section>

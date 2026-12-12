@@ -33,7 +33,7 @@ test.describe('public site', () => {
     await expect(hero.getByText(/Yes, we pick up at/)).toContainText('B-17 MultiGardens');
     await expect(hero.getByText('Rawalpindi → H-11 / NUST')).toBeVisible();
     await expect(hero.getByRole('link', { name: /^Reserve/ }).first()).toHaveAttribute('href', '/auth/signup');
-    // The phone's live tracker switches to that route's campus.
+    // The example chat switches to that route's campus.
     await expect(hero.getByText('Van to H-11 / NUST').first()).toBeAttached();
     expect(errors).toEqual([]);
   });
@@ -43,6 +43,9 @@ test.describe('public site', () => {
     await page.getByLabel('Is my area covered?').fill('Lahore');
     await expect(page.getByText(/isn.t on our list yet/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ask for a stop here' })).toHaveAttribute('href', /wa\.me\/.*Lahore/);
+    // The areas we do serve are one tap away.
+    await page.locator('#home').getByRole('button', { name: 'B-17 MultiGardens' }).click();
+    await expect(page.getByText(/Yes, we pick up at/)).toContainText('B-17 MultiGardens');
   });
 
   test('campus pages list the routes to that campus', async ({ page }) => {

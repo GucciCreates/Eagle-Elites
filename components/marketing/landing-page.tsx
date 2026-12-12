@@ -26,6 +26,14 @@ const TRUST: { icon: IconName; title: string; body: string }[] = [
   { icon: 'gps', title: 'GPS-tracked vehicles', body: 'Every route, every day.' },
 ];
 
+/** What a parent gets, beyond the trust facts at the top of the page. */
+const PARENT_FACTS: { icon: IconName; title: string; body: string }[] = [
+  { icon: 'phone', title: 'Your number on file', body: 'Every application includes a parent or guardian contact, so the office can always reach you.' },
+  { icon: 'calendar', title: 'No surprises', body: 'Holidays and changes are announced in the portal and on WhatsApp before anyone leaves home.' },
+  { icon: 'clipboard', title: 'Receipts for every payment', body: 'Fee status, receipts and payment history are kept in the rider’s dashboard.' },
+  { icon: 'shield', title: 'A registered company', body: `SECP registered (${BRAND.registration.replace('SECP Registered · ', '')}), with an office you can visit.` },
+];
+
 const FAQ = [
   {
     q: 'How much will I pay at the start?',
@@ -69,7 +77,7 @@ function SectionHeading({ eyebrow, title, body, id, tone = 'dark' }: { eyebrow?:
   const light = tone === 'light';
   return (
     <div className="ee-reveal max-w-2xl">
-      {eyebrow && <p className={`text-[13px] font-semibold ${light ? 'text-[#8a6a12]' : 'text-yellow-200'}`}>{eyebrow}</p>}
+      {eyebrow && <p className={`text-[13px] font-semibold ${light ? 'text-[#755708]' : 'text-yellow-200'}`}>{eyebrow}</p>}
       <h2 id={id} className={`ee-display mt-2 text-[2rem] sm:text-[2.6rem] ${light ? 'text-[#15110a]' : 'text-white'}`}>{title}</h2>
       {body && <p className={`mt-4 text-[17px] leading-7 ${light ? 'text-[#4a4232]' : 'text-zinc-300'}`}>{body}</p>}
     </div>
@@ -161,7 +169,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
               <SectionHeading
                 id="fares-title"
                 title="Clear monthly fares"
-                body={`${flatFare ? 'The same monthly fare to every campus.' : 'One monthly fare per route.'} Open a route to add AC and see your exact first payment.`}
+                body={flatFare ? 'The same monthly fare to every campus. Pick yours and add AC to see your exact first payment.' : 'One monthly fare per route. Open a route to add AC and see your exact first payment.'}
               />
             </div>
             {!routesAvailable || routes.length === 0 ? (
@@ -177,19 +185,6 @@ export default function LandingPage({ data }: { data: LandingData }) {
             ) : (
               <FaresBoard routes={routes} />
             )}
-          </div>
-        </section>
-
-        {/* A DAY WITH EAGLE ELITES */}
-        <section id="your-day" aria-labelledby="day-title" className="scroll-mt-20 border-t border-white/[0.07] bg-[#0a0e14] px-5 py-16 sm:px-8 sm:py-20">
-          <div className="mx-auto max-w-7xl">
-            <SectionHeading
-              id="day-title"
-              eyebrow="Your dashboard"
-              title="A day with Eagle Elites"
-              body="Sample screens from the rider dashboard."
-            />
-            <DayStory />
           </div>
         </section>
 
@@ -216,33 +211,78 @@ export default function LandingPage({ data }: { data: LandingData }) {
           </div>
         </section>
 
-        {/* PARENTS */}
-        <section id="parents" aria-labelledby="parents-title" className="scroll-mt-20 px-5 py-16 sm:px-8 sm:py-20">
+        {/* A DAY WITH EAGLE ELITES */}
+        <section id="your-day" aria-labelledby="day-title" className="scroll-mt-20 border-t border-white/[0.07] bg-[#0a0e14] px-5 py-16 sm:px-8 sm:py-20">
           <div className="mx-auto max-w-7xl">
             <SectionHeading
-              id="parents-title"
-              eyebrow="For parents"
-              title="Know who’s driving. Know they boarded."
-              body="Every application includes a parent or guardian contact. Questions about safety, routes or fees? Call us directly."
+              id="day-title"
+              eyebrow="Your dashboard"
+              title="A day with Eagle Elites"
+              body="Sample screens from the rider dashboard."
             />
-            <ul className="mt-8 grid gap-3 md:grid-cols-2">
-              {CONTACTS.map((contact) => (
-                <li key={contact.e164} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:p-5">
-                  <div>
-                    <p className="font-semibold text-white">{contact.name}</p>
-                    <p className="ee-mono mt-0.5 text-[15px] text-zinc-300">{contact.display}</p>
-                  </div>
-                  <div className="flex gap-2">
-                    <a href={`tel:+${contact.e164}`} className="ee-btn ee-btn-secondary min-h-12 px-4">
-                      <Icon name="phone" size={18} /> Call
-                    </a>
-                    <a href={`https://wa.me/${contact.e164}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${contact.name}`} className="ee-btn ee-btn-whatsapp h-12 w-12 px-0">
-                      <Icon name="whatsapp" size={20} />
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <DayStory />
+          </div>
+        </section>
+
+        {/* PARENTS: light, so the page alternates dark and light */}
+        <section id="parents" aria-labelledby="parents-title" className="scroll-mt-20 bg-[#f4efe2] px-5 py-16 text-[#15110a] sm:px-8 sm:py-20">
+          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+            <div>
+              <SectionHeading
+                id="parents-title"
+                tone="light"
+                eyebrow="For parents"
+                title="Know who’s driving. Know they boarded."
+                body="Questions about safety, routes or fees? Call us directly, or come and see us."
+              />
+              <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+                {PARENT_FACTS.map((fact) => (
+                  <li key={fact.title} className="flex gap-3">
+                    <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#15110a] text-yellow-300">
+                      <Icon name={fact.icon} size={16} />
+                    </span>
+                    <div>
+                      <p className="font-semibold">{fact.title}</p>
+                      <p className="mt-1 text-[15px] leading-6 text-[#4a4232]">{fact.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="self-start rounded-[1.5rem] bg-white/70 p-4 shadow-[0_1px_0_rgba(21,17,10,0.08)] ring-1 ring-[#15110a]/10 sm:p-6">
+              <p className="text-[13px] font-semibold text-[#755708]">Talk to us</p>
+              <ul className="mt-3 divide-y divide-[#15110a]/10">
+                {CONTACTS.map((contact) => (
+                  <li key={contact.e164} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                    <div>
+                      <p className="font-semibold">{contact.name}</p>
+                      <p className="ee-mono mt-0.5 text-[15px] text-[#4a4232]">{contact.display}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <a href={`tel:+${contact.e164}`} className="ee-btn ee-btn-ink min-h-12 px-4">
+                        <Icon name="phone" size={18} /> Call
+                      </a>
+                      <a href={`https://wa.me/${contact.e164}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${contact.name}`} className="ee-btn ee-btn-whatsapp h-12 w-12 px-0">
+                        <Icon name="whatsapp" size={20} />
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 flex items-start gap-3 rounded-xl border border-[#15110a]/15 px-4 py-3.5 transition hover:border-[#15110a]/40"
+              >
+                <Icon name="pin" size={20} className="mt-0.5 shrink-0" />
+                <span className="text-[15px] leading-6">
+                  <span className="font-semibold">Visit our office</span>
+                  <span className="block text-[#4a4232]">{BRAND.address.replace(', Pakistan', '')}</span>
+                </span>
+              </a>
+            </div>
           </div>
         </section>
 
@@ -269,10 +309,6 @@ export default function LandingPage({ data }: { data: LandingData }) {
               <a href={`mailto:${BRAND.email}`} className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 px-4 transition hover:border-yellow-300/40">
                 <Icon name="mail" size={20} className="shrink-0 text-yellow-200" />
                 <span className="min-w-0 break-all text-[15px] text-zinc-200">{BRAND.email}</span>
-              </a>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(BRAND.address)}`} target="_blank" rel="noopener noreferrer" className="flex min-h-14 items-center gap-3 rounded-xl border border-white/10 px-4 py-3 transition hover:border-yellow-300/40">
-                <Icon name="pin" size={20} className="shrink-0 text-yellow-200" />
-                <span className="text-[15px] text-zinc-200"><span className="font-semibold text-white">Visit our office</span><br />{BRAND.address.replace(', Pakistan', '')}</span>
               </a>
             </div>
           </div>

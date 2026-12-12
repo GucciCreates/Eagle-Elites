@@ -92,7 +92,8 @@ export default function SiteHeader() {
             prefetch={false}
             href={signedIn ? signedIn.href : '/auth/signup'}
             onClick={close}
-            className="inline-flex h-9 items-center rounded-full bg-yellow-300 px-4 text-[13px] font-semibold text-[#15110a] transition hover:bg-yellow-200 active:scale-[0.97]"
+            // Phones get Reserve from the page and the bottom bar, so it isn't shown twice here.
+            className="hidden h-9 items-center rounded-full bg-yellow-300 px-4 text-[13px] font-semibold text-[#15110a] transition hover:bg-yellow-200 active:scale-[0.97] md:inline-flex"
           >
             {signedIn ? signedIn.label : 'Reserve'}
           </Link>
