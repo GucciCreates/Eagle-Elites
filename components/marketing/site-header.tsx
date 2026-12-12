@@ -83,7 +83,7 @@ export default function SiteHeader() {
               key={href}
               href={href}
               aria-current={current === href.slice(2) ? 'location' : undefined}
-              className={`rounded-full px-3 py-1.5 text-[13px] transition hover:bg-white/[0.05] hover:text-white ${current === href.slice(2) ? 'bg-white/[0.07] text-white' : 'text-zinc-400'}`}
+              className={`rounded-full px-3 py-1.5 text-[13px] transition hover:bg-white/[0.05] hover:text-white ${current === href.slice(2) ? 'bg-white/[0.07] text-white' : 'text-zinc-300'}`}
             >
               {label}
             </a>

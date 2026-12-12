@@ -6,11 +6,13 @@ import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import Icon from '@/components/ui/icons';
 import { BRAND, whatsappLink } from '@/lib/brand';
+import FaresBoard from '@/components/marketing/fare-calculator';
+import { CampusCards, FinalCta, HowItWorks, ParentsSection, SectionHeading, TrustStrip, fareSummary } from '@/components/marketing/sections';
+import WhatsAppDemo from '@/components/marketing/whatsapp-demo';
 import { formatPkr } from '@/lib/onboarding/pricing';
 import { placeMatches, routeEnds } from '@/lib/public/coverage';
 import { institutionShortName, slugify } from '@/lib/public/institutions';
 import { getLandingData, type LiveRoute } from '@/lib/public/landing-data';
-import { seatBadge } from '@/lib/public/seats';
 
 type Params = { slug: string };
 
@@ -54,100 +56,101 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
 
   const list: LiveRoute[] = campus.direct.length ? campus.direct : campus.routes;
   const ask = whatsappLink(`Hi Eagle Elites, I study at ${campus.name}. Which route and pickup point suits me?`);
-  const others = campus.institutions.filter((item) => item !== campus.name);
+  const fare = fareSummary(list.map((route) => route.price));
+  const cities = BRAND.cities;
+  const placeList = cities.length > 1 ? `${cities.slice(0, -1).join(', ')} and ${cities.at(-1)}` : cities[0];
 
   return (
     <div id="top" className="relative min-h-screen overflow-x-clip bg-[#070b10] text-white">
       <SiteHeader />
       <main>
-        <section className="relative isolate px-5 pb-14 pt-10 sm:px-8 sm:pt-16">
-          <div aria-hidden="true" className="ee-network-grid absolute inset-0 -z-10" />
-          <div className="mx-auto max-w-7xl">
-            <nav aria-label="Breadcrumb" className="ee-mono text-[11px] uppercase tracking-[0.14em] text-zinc-500">
-              <Link href="/" className="hover:text-white">Home</Link> <span aria-hidden="true">/</span> Campuses <span aria-hidden="true">/</span>{' '}
-              <span className="text-yellow-200">{campus.short}</span>
-            </nav>
-            <h1 className="ee-display mt-5 max-w-[16ch] text-[2.5rem] sm:text-6xl">
-              Daily transport to <span className="text-yellow-300">{campus.short}</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-zinc-300 sm:text-lg">
-              Door-to-campus rides for {campus.name} students and staff, from pickup points across {BRAND.cities.join(', ')}. Set your week once and see your van and driver before every trip.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-primary ee-btn-lg">
-                Reserve my seat <Icon name="arrow-right" size={18} />
-              </Link>
-              <a href={ask} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary ee-btn-lg">
-                <Icon name="whatsapp" size={20} className="text-[#25d366]" /> Which route suits me?
-              </a>
-            </div>
-            <p className="mt-3 text-xs text-zinc-400">Your seat is locked in as soon as the team verifies your payment.</p>
+        {/* HERO: the same promise as the home page, for this campus */}
+        <section className="relative isolate overflow-hidden">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-[-20%] -z-10 opacity-70 blur-[70px]">
+            <span className="ee-aurora-a absolute left-[55%] top-[12%] h-[52%] w-[46%] rounded-full bg-[radial-gradient(circle,rgba(240,201,74,0.38),transparent_65%)]" />
+            <span className="ee-aurora-b absolute left-[66%] top-[44%] h-[46%] w-[40%] rounded-full bg-[radial-gradient(circle,rgba(232,140,60,0.22),transparent_65%)]" />
           </div>
-        </section>
-
-        <section aria-labelledby="routes-title" className="border-t border-white/[0.07] bg-[#0a0e14] px-5 py-16 sm:px-8">
-          <div className="mx-auto max-w-7xl">
-            <p className="ee-mono text-[11px] uppercase tracking-[0.18em] text-yellow-200/80">Routes & fares</p>
-            <h2 id="routes-title" className="ee-display mt-3 text-3xl sm:text-4xl">
-              {campus.direct.length ? `Routes to ${campus.short}` : 'Our routes'}
-            </h2>
-            {!campus.direct.length && (
-              <p className="mt-3 max-w-xl text-sm leading-6 text-zinc-400">
-                Ask us which route stops closest to {campus.name}. We&apos;ll confirm the exact pickup point and timings.
+          <div className="mx-auto grid max-w-7xl gap-12 px-5 pb-14 pt-6 sm:px-8 sm:pt-12 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-14 lg:pb-20">
+            <div className="ee-stagger min-w-0">
+              <nav aria-label="Breadcrumb" className="text-[13px] text-zinc-400">
+                <Link href="/" className="hover:text-white">Home</Link>
+                <span aria-hidden="true" className="mx-1.5 text-zinc-600">/</span>
+                <span className="font-semibold text-yellow-200" aria-current="page">{campus.short}</span>
+              </nav>
+              <h1 className="ee-display mt-5 max-w-[15ch] text-[2.6rem] text-white sm:text-[3.6rem] xl:text-[4.2rem]">
+                Your daily ride to <span className="text-yellow-300">{campus.short}</span>, handled.
+              </h1>
+              <p className="mt-5 max-w-xl text-[17px] leading-7 text-zinc-300 sm:text-lg sm:leading-8">
+                Door-to-campus vans for {campus.name} students and staff from {placeList}, with your driver named before every trip.
               </p>
-            )}
-            {list.length ? (
-              <ul className="mt-8 divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/10">
-                {list.map((route) => {
-                  const badge = seatBadge(route.seatsLeft);
-                  const { from, to } = routeEnds(route.name);
-                  return (
-                    <li key={route.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                      <p className="font-semibold">
-                        {from}
-                        {to && (
-                          <>
-                            <Icon name="arrow-right" size={14} className="mx-1.5 inline text-yellow-300" />
-                            {to}
-                          </>
-                        )}
-                      </p>
-                      <div className="flex items-center gap-4">
-                        {badge && <span className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${badge.tone}`}>{badge.text}</span>}
-                        <span className="ee-mono text-lg text-yellow-200">{formatPkr(route.price)}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <a href={ask} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp mt-6">
-                <Icon name="whatsapp" size={18} /> Ask for a fare
-              </a>
-            )}
-            <p className="mt-6 text-sm text-zinc-400">
-              <Link href="/#home" className="font-semibold text-yellow-200 underline-offset-4 hover:underline">Check if your area is covered</Link> or{' '}
-              <Link href="/#fares" className="font-semibold text-yellow-200 underline-offset-4 hover:underline">calculate your first payment</Link>.
-            </p>
+              {fare && (
+                <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-yellow-300/25 bg-yellow-300/[0.07] px-3.5 py-1.5 text-[15px] font-semibold text-yellow-100">
+                  <Icon name="wallet" size={16} className="text-yellow-300" />
+                  {fare}
+                </p>
+              )}
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row" data-page-cta>
+                <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-primary ee-btn-lg">
+                  Reserve my seat <Icon name="arrow-right" size={18} />
+                </Link>
+                <a href={ask} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary ee-btn-lg">
+                  <Icon name="whatsapp" size={20} className="text-[#25d366]" /> Which route suits me?
+                </a>
+              </div>
+              <div className="mt-10 lg:hidden">
+                <WhatsAppDemo variant="compact" campus={campus.short} />
+              </div>
+            </div>
+            <div className="ee-enter hidden [animation-delay:120ms] lg:block">
+              <WhatsAppDemo campus={campus.short} />
+            </div>
           </div>
         </section>
 
-        {others.length > 0 && (
-          <section aria-labelledby="other-campuses" className="px-5 py-14 sm:px-8">
-            <div className="mx-auto max-w-7xl">
-              <h2 id="other-campuses" className="ee-mono text-[11px] uppercase tracking-[0.18em] text-zinc-500">Other campuses we serve</h2>
-              <ul className="mt-4 flex flex-wrap gap-2.5">
-                {others.map((name) => (
-                  <li key={name}>
-                    <Link href={`/campus/${slugify(name)}`} className="flex min-h-12 items-center rounded-xl border border-white/[0.08] px-4 text-sm font-semibold text-zinc-300 transition hover:border-yellow-300/35 hover:text-white">
-                      {institutionShortName(name)}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+        <TrustStrip />
+
+        {/* FARES for this campus (or every route, if none names it) */}
+        <section id="campus-fares" aria-labelledby="campus-fares-title" className="scroll-mt-20 px-5 py-16 sm:px-8 sm:py-20">
+          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+            <div>
+              <SectionHeading
+                id="campus-fares-title"
+                title={campus.direct.length ? `Fares to ${campus.short}` : 'Our routes'}
+                body={
+                  campus.direct.length
+                    ? campus.direct.length > 1
+                      ? 'Pick your campus and add AC to see your exact first payment.'
+                      : 'Add AC to see your exact first payment.'
+                    : `Ask us which route stops closest to ${campus.name}. We’ll confirm the exact pickup point and timings.`
+                }
+              />
+              <p className="mt-6 text-[15px] text-zinc-400">
+                <Link href="/#home" className="font-semibold text-yellow-200 underline-offset-4 hover:underline">Check if your area is covered</Link>
+              </p>
             </div>
-          </section>
-        )}
+            {list.length ? (
+              <FaresBoard routes={list} />
+            ) : (
+              <div className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-6">
+                <h3 className="font-semibold text-amber-100">Fares are being updated</h3>
+                <p className="mt-2 text-[15px] text-zinc-300">Message the team for a current fare and pickup details.</p>
+                <a href={ask} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp mt-4">
+                  <Icon name="whatsapp" size={18} /> Ask for a fare
+                </a>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <HowItWorks id="campus-steps" />
+        <CampusCards
+          institutions={campus.institutions}
+          exclude={campus.name}
+          title="Other campuses we drive to"
+          className="border-t border-white/[0.07] bg-[#0a0e14] px-5 py-14 sm:px-8"
+        />
+        <ParentsSection id="campus-parents" />
+        <FinalCta title={`Reserve your seat to ${campus.short}.`} fare={fare} />
       </main>
       <SiteFooter whatsapp={ask} />
     </div>

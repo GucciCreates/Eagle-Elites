@@ -59,9 +59,17 @@ test.describe('public site', () => {
   test('campus pages list the routes to that campus', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/campus/nust');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Daily transport to NUST');
-    await expect(page.getByRole('heading', { name: 'Routes to NUST' })).toBeVisible();
-    await expect(page.getByText('PKR 8,000')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to NUST, handled.');
+    await expect(page.getByRole('heading', { name: 'Fares to NUST' })).toBeVisible();
+    // Only the NUST route, with its first payment and the office's times.
+    const fares = page.locator('#campus-fares');
+    await expect(fares.getByRole('button', { name: /H-11 \/ NUST/ })).toBeVisible();
+    await expect(fares.getByRole('button', { name: /Air Uni/ })).toHaveCount(0);
+    await expect(fares.locator('dl[aria-live="polite"]')).toContainText('PKR 9,000'); // 8,000 + 1,000 reservation
+    await expect(fares).toContainText('6:30 AM');
+    // Other campuses, not this one.
+    await expect(page.getByRole('link', { name: /Air University/ })).toBeVisible();
+    await expect(page.locator('#campuses-title + ul').getByRole('link', { name: /^NUST/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
