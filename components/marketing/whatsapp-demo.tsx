@@ -1,161 +1,149 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import Icon from '@/components/ui/icons';
-import { BRAND } from '@/lib/brand';
+import Icon, { type IconName } from '@/components/ui/icons';
 
-/**
- * The hero's phone: a WhatsApp chat with the office on a school morning.
- * This is what riders really get (messages, not an app), so it's what we show.
- * Labelled as an example on the page.
- */
-const MESSAGES = (campus: string) => [
-  { at: '6:40', text: 'Good morning! Today’s ride: Coaster EE-12 with Asif Mehmood. Driver and contact are in your dashboard.' },
-  { at: '6:52', text: `Your van to ${campus} has left and is on the way to your stop.` },
-  { at: '7:03', text: '5 minutes away. Please be at your pickup point.' },
+/** What riders get on a school morning, in order. The map's label follows along. */
+const UPDATES = (campus: string) => [
+  { text: `Good morning Ayesha. Coaster EE-12 with Imran Ali is your van to ${campus} today.`, when: '6:40 am', van: 'Leaving soon', at: 0 },
+  { text: `Your van to ${campus} has left and is on the way to your stop.`, when: '6:52 am', van: '9 mins away', at: 1 },
+  { text: 'Your van is 4 minutes away. Please be at your pickup point.', when: 'Just now', van: '4 mins away', at: 2 },
 ];
 
-/** One loop: a "typing…" moment before each message lands. */
-const BEATS = [
-  { at: 0, shown: 0, typing: true },
-  { at: 1100, shown: 1, typing: false },
-  { at: 2600, shown: 1, typing: true },
-  { at: 3500, shown: 2, typing: false },
-  { at: 5000, shown: 2, typing: true },
-  { at: 5900, shown: 3, typing: false },
-] as const;
-const LOOP_MS = 10500;
-/** All three messages: for reduced motion, and before the demo starts. */
-const STILL = BEATS.length - 1;
+const STEP_MS = 4200;
+/** The last update: what shows with reduced motion, and before the demo starts. */
+const STILL = 2;
 
-/** Plays only while `ref` is on screen; reduced-motion users get the full chat, still. */
-function useDemo(ref: RefObject<HTMLElement | null>) {
-  const [beat, setBeat] = useState<number>(STILL);
-
+/** Steps through the updates while `ref` is on screen; stays still with reduced motion. */
+function useSteps(ref: RefObject<HTMLElement | null>, count: number) {
+  const [step, setStep] = useState(STILL);
   useEffect(() => {
     const el = ref.current;
     if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let timers: number[] = [];
-    const stop = () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      timers = [];
-    };
-    const play = () => {
-      stop();
-      BEATS.forEach((b, i) => timers.push(window.setTimeout(() => setBeat(i), b.at)));
-      timers.push(window.setTimeout(play, LOOP_MS));
-    };
-    // A hidden copy (display: none) never intersects, so only the visible one plays.
-    const observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? play() : stop()), { threshold: 0.25 });
+    let timer = 0;
+    const stop = () => window.clearInterval(timer);
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        stop();
+        if (entry.isIntersecting) timer = window.setInterval(() => setStep((value) => (value + 1) % count), STEP_MS);
+      },
+      { threshold: 0.25 },
+    );
     observer.observe(el);
     return () => {
       observer.disconnect();
       stop();
     };
-  }, [ref]);
-
-  return BEATS[beat];
+  }, [ref, count]);
+  return step;
 }
 
-function ChatHeader({ typing }: { typing: boolean }) {
+/** Where the van is at each step, on the drawn route (viewBox 300 × 620). */
+const VAN = [
+  { x: 92, y: 430 },
+  { x: 150, y: 398 },
+  { x: 168, y: 330 },
+];
+const ROUTE = 'M92 430 L150 398 L168 330 L112 262 L172 196 L238 152';
+
+function RouteMap({ campus, step }: { campus: string; step: number }) {
   return (
-    <div className="flex items-center gap-2.5 bg-[#1f2c34] px-3 py-2.5">
-      <Icon name="arrow-left" size={18} className="shrink-0 text-zinc-300" />
-      {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
-      <img src={BRAND.logoSrc} alt="" width={34} height={34} className="h-[34px] w-[34px] shrink-0 rounded-full" />
-      <span className="min-w-0 leading-tight">
-        <span className="block truncate text-[14px] font-semibold text-white">{BRAND.name}</span>
-        <span className={`block text-[11.5px] ${typing ? 'text-[#25d366]' : 'text-zinc-400'}`}>{typing ? 'typing…' : 'Business account'}</span>
-      </span>
-    </div>
+    <svg viewBox="0 0 300 620" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
+      <defs>
+        <pattern id="hp-blocks" width="26" height="26" patternUnits="userSpaceOnUse" patternTransform="rotate(-33)">
+          <rect width="26" height="26" fill="#151c27" />
+          <path d="M0 0H26M0 0V26" stroke="#263143" strokeWidth="1.3" />
+        </pattern>
+        <radialGradient id="hp-glow">
+          <stop offset="0" stopColor="#e8bb40" stopOpacity="0.5" />
+          <stop offset="1" stopColor="#e8bb40" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <rect width="300" height="620" fill="url(#hp-blocks)" />
+      {/* Hills to the north, parks, and the main roads. */}
+      <path d="M0 0H300V92C252 70 214 118 160 92S62 66 0 108Z" fill="#16261f" />
+      <path d="M196 232l48-26 22 42-46 28Z M28 300l40-24 20 34-42 26Z M206 470l52-30 24 46-50 30Z" fill="#16281f" />
+      <g fill="none" stroke="#35425a" strokeLinecap="round">
+        <path d="M-10 352 310 148" strokeWidth="7" />
+        <path d="M-10 520 310 316" strokeWidth="5" />
+        <path d="M34 120 250 470" strokeWidth="5" />
+        <path d="M170 90 320 330" strokeWidth="4" />
+        <path d="M-10 190 190 620" strokeWidth="4" />
+      </g>
+      {/* The route: gold, with a soft glow under it. */}
+      <path d={ROUTE} fill="none" stroke="#e8bb40" strokeOpacity="0.22" strokeWidth="13" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={ROUTE} fill="none" stroke="#f1cf6c" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+      <g fill="#0b1018" stroke="#f1cf6c" strokeWidth="3">
+        <circle cx="112" cy="262" r="6" />
+        <circle cx="172" cy="196" r="6" />
+      </g>
+      <circle cx="238" cy="152" r="22" fill="url(#hp-glow)" />
+      <circle cx="238" cy="152" r="8" fill="#f1cf6c" stroke="#0b1018" strokeWidth="2.5" />
+      <g className="ee-hero-van" style={{ transform: `translate(${VAN[step].x}px, ${VAN[step].y}px)` }}>
+        <circle r="44" fill="url(#hp-glow)" />
+        <circle r="17" fill="#e8bb40" stroke="#0b1018" strokeWidth="2" />
+        <path d="M-9 -5.5h14.5l3.5 4.5v5H-9Z M-9 -1H8.5 M-3 -5.5V-1 M2.5 -5.5V-1" fill="none" stroke="#15110a" strokeWidth="1.6" strokeLinejoin="round" />
+        <circle cx="-5" cy="4.5" r="1.8" fill="#15110a" />
+        <circle cx="4.5" cy="4.5" r="1.8" fill="#15110a" />
+      </g>
+      <g className="text-[11px] font-semibold" fill="#eceef2">
+        <text x="102" y="250" textAnchor="end">Your stop</text>
+        <text x="238" y="134" textAnchor="middle">{campus.length > 18 ? 'Campus' : campus}</text>
+      </g>
+    </svg>
   );
 }
 
-function Bubble({ text, at, faded = false }: { text: string; at: string; faded?: boolean }) {
+function FactPill({ icon, children }: { icon: IconName; children: string }) {
   return (
-    <li className={`ee-chat-in max-w-[88%] rounded-[12px] rounded-tl-[4px] px-2.5 pb-1.5 pt-2 text-[13px] leading-[1.38] ${faded ? 'bg-[#1a252c] text-zinc-300' : 'bg-[#202c33] text-zinc-100'}`}>
-      {text}
-      <span className="float-right ml-2 mt-1.5 text-[10.5px] leading-none text-zinc-400">{at}</span>
-    </li>
-  );
-}
-
-function Typing() {
-  return (
-    <li className="ee-chat-in flex w-fit gap-1 rounded-[12px] rounded-tl-[4px] bg-[#202c33] px-3 py-3" aria-hidden="true">
-      {[0, 150, 300].map((delay) => (
-        <span key={delay} className="ee-typing-dot h-1.5 w-1.5 rounded-full bg-zinc-400" style={{ animationDelay: `${delay}ms` }} />
-      ))}
-    </li>
-  );
-}
-
-function DatePill({ children }: { children: string }) {
-  return <li className="mx-auto w-fit rounded-md bg-[#182229] px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wide text-zinc-400">{children}</li>;
-}
-
-function Chat({ campus, shown, typing, className }: { campus: string; shown: number; typing: boolean; className: string }) {
-  const messages = MESSAGES(campus);
-  return (
-    <ul className={className}>
-      <DatePill>Yesterday</DatePill>
-      <Bubble faded at="8:15 pm" text="Your ride for tomorrow is set: pickup 7:10 at B-17 MultiGardens." />
-      <DatePill>Today</DatePill>
-      {messages.slice(0, shown).map((m) => (
-        <Bubble key={m.at} text={m.text} at={m.at} />
-      ))}
-      {typing && <Typing />}
-    </ul>
+    <span className="flex items-center gap-2 whitespace-nowrap rounded-xl border border-white/12 bg-[#0d1219]/95 px-3 py-2 text-[13px] font-medium text-zinc-100 shadow-[0_12px_30px_rgba(0,0,0,0.5)]">
+      <Icon name={icon} size={15} className="text-yellow-300" /> {children}
+    </span>
   );
 }
 
 /**
- * - `frame` (desktop): drawn inside a phone.
- * - `compact` (phones): no phone frame. A phone drawn inside a phone looks
- *   tiny, so the chat appears at real size.
+ * The hero's phone: the live van on a map, with the WhatsApp update a rider
+ * gets at that moment. Sample names and times, labelled as an example.
  */
-export default function WhatsAppDemo({ campus, variant = 'frame' }: { campus: string; variant?: 'frame' | 'compact' }) {
+export default function WhatsAppDemo({ campus }: { campus: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const { shown, typing } = useDemo(ref);
-
-  if (variant === 'compact') {
-    return (
-      <div ref={ref} aria-hidden="true">
-        <div className="overflow-hidden rounded-[22px] border border-white/10 bg-[#0b141a] shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
-          <ChatHeader typing={typing} />
-          {/* Room for every message, so the page doesn't jump as they arrive. */}
-          <Chat campus={campus} shown={shown} typing={typing} className="flex min-h-[360px] flex-col justify-end gap-1.5 px-3 py-3" />
-        </div>
-        <p className="mt-2 text-center text-xs text-zinc-400">Example messages</p>
-      </div>
-    );
-  }
+  const updates = UPDATES(campus);
+  const step = useSteps(ref, updates.length);
+  const update = updates[step];
 
   return (
-    <div ref={ref} className="relative mx-auto flex w-full flex-col items-center">
-      <div
-        aria-hidden="true"
-        className="relative h-[560px] w-[290px] rounded-[48px] bg-[#0e0f12] p-[10px] shadow-[0_0_0_2px_#2a2c31,0_50px_110px_rgba(0,0,0,0.7),0_0_90px_rgba(240,201,74,0.13)]"
-      >
-        <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[38px] bg-[#0b141a]">
-          <div className="flex h-9 shrink-0 items-end justify-between bg-[#1f2c34] px-6 pb-1 text-[11px] font-semibold text-white">
-            <span className="tabular-nums">7:03</span>
-            <span aria-hidden="true" className="absolute left-1/2 top-2 h-[22px] w-[80px] -translate-x-1/2 rounded-full bg-black" />
-            <span className="flex gap-1 text-zinc-300">
-              <Icon name="gps" size={11} />
-            </span>
-          </div>
-          <ChatHeader typing={typing} />
-          <Chat campus={campus} shown={shown} typing={typing} className="flex flex-1 flex-col justify-end gap-1.5 overflow-hidden px-2.5 py-3" />
-          <div className="flex shrink-0 items-center gap-2 px-2 pb-4 pt-1">
-            <span className="flex h-9 flex-1 items-center rounded-full bg-[#1f2c34] px-3.5 text-[12.5px] text-zinc-400">Message</span>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#00a884] text-[#0b141a]">
-              <Icon name="chat" size={16} />
-            </span>
+    <div ref={ref} className="mx-auto w-full max-w-[27rem]">
+      <div aria-hidden="true" className="relative pb-6">
+        <div className="relative mx-auto h-[540px] w-[268px] rounded-[46px] bg-[#0b0d11] p-[9px] shadow-[0_0_0_2px_#3a3d44,0_50px_110px_rgba(0,0,0,0.7),0_0_120px_rgba(232,187,64,0.22)] xl:ml-auto xl:mr-10">
+          <div className="relative h-full w-full overflow-hidden rounded-[37px] bg-[#151c27]">
+            <RouteMap campus={campus} step={step} />
+            <span className="absolute left-1/2 top-2.5 h-[22px] w-[78px] -translate-x-1/2 rounded-full bg-black" />
+            <div className="absolute left-4 top-12 rounded-xl border border-white/10 bg-[#0b1018]/95 px-3 py-2 text-[12px] leading-[1.45] shadow-[0_10px_24px_rgba(0,0,0,0.5)]">
+              <span className="block font-semibold text-yellow-300">Live van</span>
+              <span className="block text-zinc-200"><span className="ee-mono">EE-12</span> · {update.van}</span>
+            </div>
           </div>
         </div>
+
+        {/* The same moment, as it reaches the rider on WhatsApp. */}
+        <div className="absolute bottom-10 left-0 flex w-[19.5rem] gap-3 rounded-2xl border border-white/12 bg-[#0d1219]/95 p-3.5 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#25d366] text-white"><Icon name="whatsapp" size={21} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-baseline justify-between gap-2">
+              <span className="text-[13.5px] font-semibold text-white">Eagle Elites live update</span>
+              <span className="shrink-0 text-[11px] text-zinc-400">{update.when}</span>
+            </p>
+            {/* Room for the longest message, so the card keeps its size. */}
+            <p key={step} className="ee-chat-in mt-1 min-h-[3.75rem] text-[13px] leading-5 text-zinc-300">{update.text}</p>
+          </div>
+        </div>
+        <div className="absolute bottom-0 right-0 flex flex-col items-end gap-2 xl:bottom-14 xl:translate-x-6">
+          <FactPill icon="user">Driver named</FactPill>
+          <FactPill icon="snow">AC available</FactPill>
+        </div>
       </div>
-      <p className="mt-3 text-xs text-zinc-400">Example messages</p>
+      <p className="text-center text-xs text-zinc-400">Example trip</p>
     </div>
   );
 }

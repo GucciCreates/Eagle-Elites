@@ -2,23 +2,25 @@ import { expect, test } from './fixtures';
 import { horizontalOverflow, trackErrors } from './helpers';
 
 test.describe('public site', () => {
-  test('landing page shows live fares and each route opens its first payment', async ({ page }) => {
+  test('landing page shows live fares, and picking a route shows its first payment', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to campus, handled.');
     await expect(page.locator('#home')).toContainText('Door-to-campus vans from Islamabad, Rawalpindi and Wah Cantt,');
     const fares = page.locator('#fares');
-    const airUni = fares.getByRole('button', { name: /E-9 \/ Air Uni/ });
-    await expect(airUni).toContainText('Hassan Abdal');
-    await expect(airUni).toContainText('PKR 11,000');
-    await expect(airUni).toContainText('Full · join waitlist');
-    await expect(fares.getByText('Only 3 seats left')).toBeVisible();
+    const airUni = fares.getByRole('radio', { name: /E-9 \/ Air Uni/ });
+    const airCard = fares.locator('label').filter({ hasText: 'E-9 / Air Uni' });
+    await expect(airCard).toContainText('Hassan Abdal');
+    await expect(airCard).toContainText('PKR 11,000');
+    await expect(airCard).toContainText('Full · join waitlist');
+    await expect(fares.locator('label').getByText('Only 3 seats left')).toBeVisible();
 
-    await airUni.click();
-    await expect(airUni).toHaveAttribute('aria-expanded', 'true');
-    await fares.getByRole('switch', { name: /Air-conditioned/ }).click();
+    await airCard.click();
+    await expect(airUni).toBeChecked();
+    await fares.getByRole('switch', { name: /AC vehicle upgrade/ }).click();
     const receipt = fares.locator('dl[aria-live="polite"]');
-    await expect(receipt).toContainText('PKR 11,500'); // 11,000 + 500 AC
+    await expect(receipt).toContainText('PKR 11,000');
+    await expect(receipt).toContainText('PKR 500'); // AC
     await expect(receipt).toContainText('PKR 12,500'); // + 1,000 reservation
     await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 
@@ -26,9 +28,13 @@ test.describe('public site', () => {
     await expect(fares).toContainText('7:10 AM · 8:40 AM');
     await expect(fares).toContainText('4:30 PM');
     await expect(fares).not.toContainText('6:30 AM');
-    await fares.getByRole('button', { name: /H-11 \/ NUST/ }).click();
+    await fares.locator('label').filter({ hasText: 'H-11 / NUST' }).click();
     await expect(fares).toContainText('6:30 AM · 7:10 AM · 8:40 AM');
     await expect(fares.getByRole('link', { name: /Ask about my stop/ })).toBeVisible();
+    await expect(fares.getByRole('link', { name: /Reserve seat on this route/ })).toHaveAttribute('href', '/auth/signup');
+
+    // Campus cards: how many routes go there and when, from the same data.
+    await expect(page.locator('#campuses').getByRole('link', { name: /^NUST/ })).toContainText('1 route · 6:30 – 8:40 AM');
 
     expect(errors).toEqual([]);
   });
@@ -38,11 +44,16 @@ test.describe('public site', () => {
     await page.goto('/');
     await page.getByLabel('Is my area covered?').fill('b17');
     const hero = page.locator('#home');
-    await expect(hero.getByText(/Yes, we pick up at/)).toContainText('B-17 MultiGardens');
-    await expect(hero.getByText('Rawalpindi → H-11 / NUST')).toBeVisible();
-    await expect(hero.getByRole('link', { name: /^Reserve/ }).first()).toHaveAttribute('href', '/auth/signup');
-    // The example chat switches to that route's campus.
-    await expect(hero.getByText('Van to H-11 / NUST').first()).toBeAttached();
+    const match = hero.getByRole('listitem').filter({ hasText: 'B-17 MultiGardens' });
+    await expect(match).toContainText('Covered · morning 6:30 AM, 7:10 AM, 8:40 AM');
+    await expect(match).toContainText('H-11 / NUST');
+    await expect(match).toContainText('PKR 8,000');
+    await expect(match).toContainText('Only 3 seats left');
+    await expect(match.getByRole('link', { name: 'Book this route' })).toHaveAttribute('href', '/auth/signup');
+    // An area we serve that isn't tied to a route yet still gets a fare and a way to book.
+    await page.getByLabel('Is my area covered?').fill('Br 1–3');
+    await expect(hero.getByText('Covered · we pick up here')).toBeVisible();
+    await expect(hero.getByRole('link', { name: 'Ask about my stop' })).toHaveAttribute('href', /wa\.me\/.*Wah%20Cantt/);
     expect(errors).toEqual([]);
   });
 
@@ -53,7 +64,7 @@ test.describe('public site', () => {
     await expect(page.getByRole('link', { name: 'Ask for a stop here' })).toHaveAttribute('href', /wa\.me\/.*Lahore/);
     // The areas we do serve are one tap away.
     await page.locator('#home').getByRole('button', { name: 'B-17 MultiGardens' }).click();
-    await expect(page.getByText(/Yes, we pick up at/)).toContainText('B-17 MultiGardens');
+    await expect(page.locator('#home').getByRole('listitem')).toContainText('B-17 MultiGardens');
   });
 
   test('campus pages list the routes to that campus', async ({ page }) => {
@@ -63,8 +74,8 @@ test.describe('public site', () => {
     await expect(page.getByRole('heading', { name: 'Fares to NUST' })).toBeVisible();
     // Only the NUST route, with its first payment and the office's times.
     const fares = page.locator('#campus-fares');
-    await expect(fares.getByRole('button', { name: /H-11 \/ NUST/ })).toBeVisible();
-    await expect(fares.getByRole('button', { name: /Air Uni/ })).toHaveCount(0);
+    await expect(fares.getByRole('radio', { name: /H-11 \/ NUST/ })).toBeChecked();
+    await expect(fares.getByRole('radio', { name: /Air Uni/ })).toHaveCount(0);
     await expect(fares.locator('dl[aria-live="polite"]')).toContainText('PKR 9,000'); // 8,000 + 1,000 reservation
     await expect(fares).toContainText('6:30 AM');
     // Other campuses, not this one.
@@ -206,6 +217,22 @@ test.describe('public site', () => {
     await expect(pause.getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
+  test('landing page keeps its business and FAQ data for search engines', async ({ page }) => {
+    await page.goto('/');
+    const data = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent()) ?? '{}');
+    expect(data['@graph'].map((item: { '@type': string }) => item['@type'])).toEqual(['LocalBusiness', 'FAQPage']);
+    expect(data['@graph'][0].priceRange).toMatch(/From PKR\s8,000/);
+    // Every question in the data is on the page.
+    for (const question of data['@graph'][1].mainEntity) await expect(page.locator('#faq summary', { hasText: question.name })).toHaveCount(1);
+  });
+
+  test('the closing card offers Google and email, without loading the sign-in SDK early', async ({ page }) => {
+    await page.goto('/');
+    const card = page.locator('section[aria-labelledby="final-title"]');
+    await expect(card.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Sign up with email' })).toHaveAttribute('href', '/auth/signup');
+  });
+
   test('landing page does not download the sign-in SDK before it loads', async ({ page }) => {
     let loaded = false;
     const early: Promise<string>[] = [];
@@ -241,6 +268,14 @@ test.describe('public site', () => {
 
 test.describe('phone layout', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('the bottom bar offers Reserve, and steps aside at the receipt', async ({ page }) => {
+    await page.goto('/');
+    const bar = page.getByRole('link', { name: 'Chat with us on WhatsApp' });
+    await expect(bar).toBeInViewport();
+    await page.locator('#fares').getByRole('link', { name: /Reserve seat on this route/ }).scrollIntoViewIfNeeded();
+    await expect(bar).not.toBeInViewport();
+  });
 
   for (const path of ['/', '/campus/nust', '/auth/login', '/auth/signup', '/demo']) {
     test(`${path} has no sideways scrolling`, async ({ page }) => {

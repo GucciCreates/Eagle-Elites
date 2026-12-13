@@ -2,18 +2,20 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
 import { useSessionDestination } from '@/lib/auth/use-session-destination';
 import { BRAND } from '@/lib/brand';
 
 const NAV = [
+  ['Campuses', '/#campuses'],
   ['Fares', '/#fares'],
-  ['How it works', '/#how-it-works'],
-  ['Parents', '/#parents'],
+  ['Your day', '/#your-day'],
+  ['For parents', '/#parents'],
   ['FAQ', '/#faq'],
 ] as const;
 
-/** A small floating pill: logo, a few links and one clear action. */
+/** A floating glass bar: logo, the page's sections and one clear action. */
 export default function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -62,81 +64,67 @@ export default function SiteHeader() {
   const signedIn = session.state === 'signed-in' ? session : null;
 
   return (
-    <header className="sticky top-0 z-50 px-4 pt-3">
+    <header className="sticky top-0 z-50 px-3 pt-3 sm:px-8 sm:pt-5">
       <nav
         aria-label="Main navigation"
-        className={`mx-auto flex h-12 max-w-3xl items-center justify-between rounded-full border pl-1.5 pr-1.5 transition-[background-color,border-color,box-shadow] duration-300 ${
-          scrolled || open
-            ? 'border-white/10 bg-[#0b1018]/85 shadow-[0_10px_30px_rgba(0,0,0,0.4)] backdrop-blur-xl'
-            : 'border-white/10 bg-white/[0.04] backdrop-blur'
+        className={`mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 rounded-2xl border border-white/10 pl-3.5 pr-2 backdrop-blur-xl transition-[background-color,box-shadow] duration-300 sm:h-16 sm:pl-4 sm:pr-3 ${
+          scrolled || open ? 'bg-[#0d1219]/90 shadow-[0_14px_40px_rgba(0,0,0,0.45)]' : 'bg-[#0d1219]/70'
         }`}
       >
-        <Link href="/" onClick={close} className="flex items-center gap-2.5 rounded-full pr-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
-          <img src={BRAND.logoSrc} alt="" width={36} height={36} className="h-9 w-9 rounded-[14px]" />
-          <span className="text-[15px] font-bold tracking-tight text-white">{BRAND.name}</span>
+        <Link href="/" onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-xl pr-2">
+          <Emblem width={38} />
+          <span className="whitespace-nowrap text-[17px] font-bold tracking-tight text-yellow-300">{BRAND.name}</span>
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
+        <div className="hidden items-center gap-0.5 lg:flex">
           {NAV.map(([label, href]) => (
             <a
               key={href}
               href={href}
               aria-current={current === href.slice(2) ? 'location' : undefined}
-              className={`rounded-full px-3 py-1.5 text-[13px] transition hover:bg-white/[0.05] hover:text-white ${current === href.slice(2) ? 'bg-white/[0.07] text-white' : 'text-zinc-300'}`}
+              className={`rounded-lg px-3.5 py-2 text-[14.5px] transition hover:text-white ${current === href.slice(2) ? 'bg-white/[0.07] text-white' : 'text-zinc-300'}`}
             >
               {label}
             </a>
           ))}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           {!signedIn && (
-            <Link prefetch={false} href="/auth/login" className="hidden rounded-full px-3 py-1.5 text-[13px] text-zinc-300 transition hover:text-white md:inline-block">
+            <Link prefetch={false} href="/auth/login" onClick={close} className="inline-flex min-h-10 items-center whitespace-nowrap rounded-xl border border-white/15 px-3.5 text-[14px] font-medium text-white transition hover:border-white/35 hover:bg-white/[0.05]">
               Log in
             </Link>
           )}
-          <button
-            ref={toggleRef}
-            type="button"
-            className="grid h-9 w-9 place-items-center rounded-full text-zinc-300 transition hover:bg-white/[0.06] md:hidden"
-            aria-label={open ? 'Close menu' : 'Open menu'}
-            aria-expanded={open}
-            aria-controls="mobile-navigation"
-            onClick={() => setOpen((v) => !v)}
-          >
-            {open ? (
-              <Icon name="close" size={18} />
-            ) : (
-              <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
-                <path d="M4 8h16M4 16h10" />
-              </svg>
-            )}
-          </button>
           <Link
             prefetch={false}
             href={signedIn ? signedIn.href : '/auth/signup'}
             onClick={close}
             // Phones get Reserve from the page and the bottom bar, so it isn't shown twice here.
-            className="hidden h-9 items-center rounded-full bg-yellow-300 px-4 text-[13px] font-semibold text-[#15110a] transition hover:bg-yellow-200 active:scale-[0.97] md:inline-flex"
+            className="ee-btn ee-btn-primary hidden min-h-10 rounded-xl px-4 py-2 text-[14px] md:inline-flex"
           >
-            {signedIn ? signedIn.label : 'Reserve'}
+            {signedIn ? signedIn.label : 'Reserve my seat'} <Icon name="arrow-right" size={15} />
           </Link>
+          <button
+            ref={toggleRef}
+            type="button"
+            className="grid h-11 w-11 place-items-center rounded-xl text-zinc-200 transition hover:bg-white/[0.06] lg:hidden"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+            aria-controls="mobile-navigation"
+            onClick={() => setOpen((v) => !v)}
+          >
+            <Icon name={open ? 'close' : 'menu'} size={20} />
+          </button>
         </div>
       </nav>
 
       {open && (
-        <div id="mobile-navigation" className="ee-pop mx-auto mt-2 max-w-3xl rounded-3xl border border-white/10 bg-[#0b1018] p-2 shadow-[0_18px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl md:hidden">
+        <div id="mobile-navigation" className="ee-pop absolute inset-x-3 top-full mt-2 rounded-2xl sm:inset-x-8 border border-white/10 bg-[#0d1219] p-2 shadow-[0_18px_50px_rgba(0,0,0,0.5)] lg:hidden">
           {NAV.map(([label, href]) => (
-            <a key={href} href={href} onClick={close} className="flex min-h-11 items-center rounded-2xl px-4 text-[15px] text-zinc-200 hover:bg-white/[0.05]">
+            <a key={href} href={href} onClick={close} className="flex min-h-12 items-center rounded-xl px-4 text-[15px] text-zinc-200 hover:bg-white/[0.05]">
               {label}
             </a>
           ))}
-          {!signedIn && (
-            <Link prefetch={false} href="/auth/login" onClick={close} className="flex min-h-11 items-center rounded-2xl px-4 text-[15px] text-zinc-400 hover:bg-white/[0.05]">
-              Log in
-            </Link>
-          )}
         </div>
       )}
     </header>
