@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandLoader from "@/components/ui/brand-loader";
+import ConnectionBanner, { useOnline } from "@/components/ui/connection-banner";
 import Logo, { Emblem } from "@/components/brand/logo";
 import Icon, { type IconName } from "@/components/ui/icons";
 import { Sheet, Toast, type StudentToast } from "@/components/student/ui";
@@ -215,6 +216,7 @@ function demoData(today: string) {
 export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  const online = useOnline();
   const [today] = useState(() => getPakistanDate());
   const [now] = useState(() => getPakistanTime());
   const [tab, setTab] = useState<Tab>("home");
@@ -743,7 +745,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   });
 
   if (loading || !profile)
-    return <BrandLoader label="Loading your dashboard" />;
+    return <BrandLoader label="Loading your daily dashboard" preview="boarding-pass" />;
 
   /* ---------------------------------------------------------------- derived */
 
@@ -1100,6 +1102,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 {initials(profile.full_name)}
               </button>
             </div>
+            <ConnectionBanner app="student" online={online} className="mx-4 mb-3 sm:mx-6" />
           </header>
 
           <main

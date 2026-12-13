@@ -12,10 +12,11 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   return (
     <html lang="en">
       <body style={{ margin: 0, minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#06080c', color: '#f5f7fb', fontFamily: 'system-ui, sans-serif' }}>
-        <title>Something went wrong | Eagles Elite</title>
+        <title>Temporary roadblock | Eagles Elite</title>
         <main role="alert" style={{ maxWidth: 420, padding: 32, textAlign: 'center' }}>
-          <p style={{ color: '#f1cf6c', fontSize: 12, letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 600 }}>Eagles Elite</p>
-          <h1 style={{ fontSize: 28, margin: '8px 0 12px' }}>Something went wrong</h1>
+          {/* eslint-disable-next-line @next/next/no-img-element -- nothing else is loaded on this screen */}
+          <img src="/brand/emblem.png" alt="Eagles Elite" width={84} height={84} style={{ borderRadius: '50%' }} />
+          <h1 style={{ fontSize: 28, margin: '16px 0 12px' }}>Temporary roadblock</h1>
           <p style={{ color: '#8e97a6', lineHeight: 1.6, fontSize: 14 }}>Please try again. If it keeps happening, contact us on WhatsApp at 0322 5166580.</p>
           <button
             type="button"

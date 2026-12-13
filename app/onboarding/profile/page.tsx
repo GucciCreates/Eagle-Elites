@@ -7,12 +7,11 @@ import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
 import OnboardingShell from '@/components/onboarding/onboarding-shell';
 import FilePicker from '@/components/onboarding/file-picker';
 import SeatSummary from '@/components/onboarding/seat-summary';
-import { GroupTitle, Segmented, SelectRow, SwitchCard, TimeChips, cardClass } from '@/components/onboarding/fields';
+import { GroupTitle, Segmented, SelectRow, SwitchCard, cardClass } from '@/components/onboarding/fields';
 import Icon from '@/components/ui/icons';
 import { normalizePkPhone } from '@/lib/phone';
-import { fetchTimeOptionsForGroup, type TimeOption } from '@/lib/time-options';
 import { AC_SURCHARGE, amountDue, formatPkr } from '@/lib/onboarding/pricing';
-import { allowedTime, campusForRoute, onlyDepartment, routeForCampus } from '@/lib/onboarding/campus-choice';
+import { campusForRoute, onlyDepartment, routeForCampus } from '@/lib/onboarding/campus-choice';
 import { routesToCampus } from '@/lib/public/campus-routes';
 import { seatBadge } from '@/lib/public/seats';
 import { canSaveDrafts, clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
@@ -52,8 +51,6 @@ type Form = {
   pickupPointId: string;
   pickupArea: string;
   pickupOther: string;
-  preferredMorning: string;
-  preferredEvening: string;
 };
 
 const EMPTY: Form = {
@@ -71,8 +68,6 @@ const EMPTY: Form = {
   pickupPointId: '',
   pickupArea: '',
   pickupOther: '',
-  preferredMorning: '',
-  preferredEvening: '',
 };
 
 type Errors = Partial<Record<keyof Form | 'agreement', string>>;
@@ -109,11 +104,6 @@ export default function OnboardingProfile() {
   const [availability, setAvailability] = useState<
     Record<string, Availability>
   >({});
-  const [timeOptions, setTimeOptions] = useState<{
-    arrival: TimeOption[];
-    departure: TimeOption[];
-  }>({ arrival: [], departure: [] });
-
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
     setErrors((prev) => ({ ...prev, [key]: undefined }));
@@ -224,8 +214,6 @@ export default function OnboardingProfile() {
           wantsAc: Boolean(profile.wants_ac),
           pickupPointId: profile.pickup_point_id ?? '',
           pickupArea: profile.pickup_area ?? '',
-          preferredMorning: profile.preferred_morning?.slice(0, 5) ?? '',
-          preferredEvening: profile.preferred_evening?.slice(0, 5) ?? '',
         };
         if (profile.status === 'rejected')
           setRejection({
@@ -243,6 +231,10 @@ export default function OnboardingProfile() {
       const picked = loadPickedRoute();
       if (!next.routeId && picked && (routeRows ?? []).some((r: { id: string }) => r.id === picked.routeId)) {
         next = { ...next, routeId: picked.routeId, wantsAc: picked.wantsAc };
+        // And the stop they picked on the corridor map: one of the route's own, or a pickup area.
+        const point = ((pointRows ?? []) as PickupPoint[]).find((p) => p.route_id === picked.routeId && p.name.trim() === picked.stop);
+        if (point) next = { ...next, pickupPointId: point.id };
+        else if ((zoneRows ?? []).some((z: { name: string }) => z.name.trim() === picked.stop)) next = { ...next, pickupArea: picked.stop ?? '' };
       }
       // Fill in what there is only one answer to: the route's campus, the campus's department.
       const chosen = ((routeRows ?? []) as Route[]).find((r) => r.id === next.routeId);
@@ -268,12 +260,6 @@ export default function OnboardingProfile() {
     void init();
   }, [router, supabase]);
 
-  useEffect(() => {
-    void fetchTimeOptionsForGroup(supabase, form.departmentId || null).then(
-      setTimeOptions,
-    );
-  }, [supabase, form.departmentId]);
-
   const universities = useMemo(
     () => Array.from(new Set(groups.map((g) => g.university))),
     [groups],
@@ -286,8 +272,6 @@ export default function OnboardingProfile() {
   const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));
   const samePrice = routes.every((r) => r.price === routes[0].price);
   const seatsLeft = route ? (availability[route.id]?.seats_left ?? null) : null;
-  const morning = allowedTime(form.preferredMorning, timeOptions.arrival);
-  const evening = allowedTime(form.preferredEvening, timeOptions.departure);
   const pickup =
     routePoints.find((p) => p.id === form.pickupPointId)?.name ??
     (routePoints.length ? '' : form.pickupArea === 'Other' ? form.pickupOther.trim() : form.pickupArea);
@@ -419,8 +403,9 @@ export default function OnboardingProfile() {
           (form.pickupArea === 'Other'
             ? form.pickupOther.trim()
             : form.pickupArea),
-        preferred_morning: morning || null,
-        preferred_evening: evening || null,
+        // Asked on this form until Dec 2026; times are now picked day by day in the dashboard.
+        preferred_morning: null,
+        preferred_evening: null,
         student_id_card_path: idCardPath,
         status: 'payment_pending',
       };
@@ -487,7 +472,7 @@ export default function OnboardingProfile() {
       current={2}
       name={name}
       eyebrow={rejection ? 'Fix and resubmit' : undefined}
-      title="Route, timing & rider details"
+      title="Route & rider details"
       subtitle="Pick your daily ride first, then tell us who’s travelling."
     >
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:items-start">
@@ -497,7 +482,7 @@ export default function OnboardingProfile() {
             value={stage}
             onChange={(next) => (next === 'details' ? goToDetails() : setStage('route'))}
             options={[
-              { value: 'route', label: 'A. Route & timings' },
+              { value: 'route', label: 'A. Route & stop' },
               { value: 'details', label: <>B. {isStudent ? 'Student' : 'Your'} <span className="max-sm:hidden">& guardian </span>details</> },
             ]}
           />
@@ -603,14 +588,10 @@ export default function OnboardingProfile() {
                 note="Air-conditioned ride, morning and evening."
               />
 
-              <div>
-                <GroupTitle>Times that suit you</GroupTitle>
-                <div className="space-y-4">
-                  <TimeChips id="preferredMorning" label="Morning pickup" value={form.preferredMorning} options={timeOptions.arrival} onChange={(v) => set('preferredMorning', v)} />
-                  <TimeChips id="preferredEvening" label="Campus return" value={form.preferredEvening} options={timeOptions.departure} onChange={(v) => set('preferredEvening', v)} />
-                </div>
-                <p className="mt-3 text-[13.5px] leading-5 text-zinc-400">Optional. You can choose times for each day once you’re riding.</p>
-              </div>
+              <p className="flex items-start gap-2.5 text-[14.5px] leading-6 text-zinc-300">
+                <Icon name="clock" size={19} className="mt-0.5 shrink-0 text-yellow-300" />
+                You’ll choose your pickup and return times in your dashboard, once your seat is confirmed.
+              </p>
 
               <div>
                 {route && (
@@ -747,7 +728,7 @@ export default function OnboardingProfile() {
           )}
         </div>
 
-        <SeatSummary route={route} wantsAc={form.wantsAc} pickup={pickup} morning={morning} evening={evening} full={seatsLeft === 0} saved={canSave && Boolean(userId)} />
+        <SeatSummary route={route} wantsAc={form.wantsAc} pickup={pickup} full={seatsLeft === 0} saved={canSave && Boolean(userId)} />
       </div>
     </OnboardingShell>
   );

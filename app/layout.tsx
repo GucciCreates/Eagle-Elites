@@ -2,7 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { Archivo, IBM_Plex_Mono } from 'next/font/google';
 import { BRAND, siteUrl } from '@/lib/brand';
 import './globals.css';
+import { Suspense } from 'react';
 import ErrorReporter from '@/components/error-reporter';
+import RouteProgress from '@/components/ui/route-progress';
 
 // Archivo: a grotesque with the plain, sturdy shapes of road and transit
 // signage. Weight axis only: the width axis doubled the file and cost
@@ -60,6 +62,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       className={`${archivo.variable} ${plexMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <Suspense>
+          <RouteProgress />
+        </Suspense>
         {children}
         <ErrorReporter />
       </body>

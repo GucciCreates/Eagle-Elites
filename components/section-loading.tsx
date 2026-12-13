@@ -1,9 +1,14 @@
-/** Slim progress indicator shown while a dashboard tab is switching. */
-export default function SectionLoading() {
+import Skeleton, { type SkeletonVariant } from '@/components/ui/skeleton';
+
+/**
+ * Shown while part of a dashboard loads. `bar` is the slim line for when the
+ * page before it is still on screen; the others outline what is coming.
+ */
+export default function SectionLoading({ variant = 'default' }: { variant?: SkeletonVariant }) {
   return (
-    <div role="status" aria-live="polite" className="relative mb-4 h-0.5 overflow-hidden rounded-full bg-white/[0.06]">
+    <div role="status" aria-live="polite" className={variant === 'bar' ? 'relative mb-4 h-0.5 overflow-hidden rounded-full bg-white/[0.06]' : 'ee-sk-late'}>
       <span className="sr-only">Loading section…</span>
-      <span aria-hidden="true" className="ee-skeleton absolute inset-0 rounded-full !bg-[linear-gradient(90deg,transparent,rgba(232,187,64,0.9),transparent)]" />
+      {variant === 'bar' ? <span aria-hidden="true" className="ee-section-bar absolute inset-0" /> : <Skeleton variant={variant} />}
     </div>
   );
 }

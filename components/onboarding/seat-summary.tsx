@@ -1,6 +1,5 @@
 import Icon from '@/components/ui/icons';
 import { AC_SURCHARGE, RESERVATION_FEE, amountDue, formatPkr, monthlyFee } from '@/lib/onboarding/pricing';
-import { formatTime12 } from '@/lib/time-options';
 
 function Line({ label, amount }: { label: string; amount: string }) {
   return (
@@ -16,20 +15,15 @@ export default function SeatSummary({
   route,
   wantsAc,
   pickup,
-  morning,
-  evening,
   full,
   saved,
 }: {
   route: { name: string; price: number } | null;
   wantsAc: boolean;
   pickup: string;
-  morning: string;
-  evening: string;
   full: boolean;
   saved: boolean;
 }) {
-  const times = [morning && `${formatTime12(morning)} pickup`, evening && `${formatTime12(evening)} return`].filter(Boolean).join(' · ');
   return (
     <section aria-labelledby="summary-title" className="drop-shadow-[0_24px_50px_rgba(0,0,0,0.45)] lg:sticky lg:top-6">
       <div className="ee-receipt border-t-[5px] border-yellow-400 px-5 pb-9 pt-5 text-[#15110a]">
@@ -46,7 +40,6 @@ export default function SeatSummary({
             <div className="mt-4 rounded-xl bg-[#e6dcc0] px-4 py-3">
               <p className="text-[16px] font-semibold leading-6">{route.name}</p>
               <p className="mt-0.5 text-[14px] leading-5 text-[#4a4231]">{pickup || 'Pickup area not chosen yet'}</p>
-              {times && <p className="ee-mono mt-1 text-[13.5px] leading-5 text-[#4a4231]">{times}</p>}
               <p className="mt-1 text-[14px] leading-5 text-[#4a4231]">{wantsAc ? 'AC vehicle' : 'Standard vehicle'}</p>
             </div>
             <dl aria-live="polite" className="mt-4 space-y-2.5">

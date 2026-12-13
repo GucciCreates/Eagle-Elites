@@ -67,7 +67,9 @@ export type IconName =
   | 'skip'
   | 'check-circle'
   | 'shifts'
-  | 'van-log';
+  | 'van-log'
+  | 'bolt'
+  | 'refresh';
 
 const PATHS: Record<IconName, string> = {
   ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4V8Zm11-2v12',
@@ -135,6 +137,8 @@ const PATHS: Record<IconName, string> = {
   'check-circle': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-8.8 2.8 2.8 5.2-5.5',
   shifts: 'M11 20H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3.5M4 10h16M8 3v4m8-4v4m1 14a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5Zm0-6.3v2.1l1.4 1',
   'van-log': 'M11.5 17H4V6a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v3.5M4 10.5h9M7 17v2.5M7 13.8h.01M4 7H2.5m18 0H19m-4.5 5H20a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5.5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1Zm1.3-1.2h2.9V13h-2.9v-2.2Zm-.2 5.7 1.2 1.2 2-2.2',
+  bolt: 'M13 3 5 13.5h6L10 21l9-11h-6.5L13 3Z',
+  refresh: 'M19.5 12a7.5 7.5 0 1 1-2.3-5.4L20 9.2M20 4.5v4.7h-4.7',
   star: 'm12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z',
 };
 

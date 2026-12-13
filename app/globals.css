@@ -555,12 +555,172 @@ select {
   }
 }
 
-/* Loading placeholders. */
-.ee-skeleton {
+/* Golden bar at the top while a page loads (components/ui/route-progress.tsx). */
+.ee-route-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 90;
+  height: 3px;
+  pointer-events: none;
+}
+
+.ee-route-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(90deg, #d39f25, #e8bb40 60%, #fbe29a);
+  box-shadow: 0 0 12px rgba(232, 187, 64, 0.75), 0 0 3px rgba(232, 187, 64, 0.9);
+  transform-origin: left;
+}
+
+/* A short wait first, so a page that opens at once doesn't flash the bar. */
+.ee-route-bar[data-state='loading'] > span {
+  animation: ee-route-go 8s cubic-bezier(0.08, 0.82, 0.17, 1) 90ms both;
+}
+
+.ee-route-bar[data-state='done'] > span {
+  animation: ee-route-end 420ms ease-out both;
+}
+
+@keyframes ee-route-go {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.92); }
+}
+
+@keyframes ee-route-end {
+  0% { transform: scaleX(0.7); opacity: 1; }
+  55% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Full-screen loader: the gold line fills as the dot rides to campus. */
+.ee-loader {
+  background: radial-gradient(60% 45% at 50% 34%, rgba(232, 187, 64, 0.07), transparent 70%), #06080c;
+}
+
+.ee-loader-fill {
+  stroke-dasharray: 100;
+  animation: ee-loader-fill 2.6s cubic-bezier(0.45, 0.05, 0.4, 1) infinite;
+}
+
+.ee-loader-dot {
+  animation: ee-loader-dot 2.6s cubic-bezier(0.45, 0.05, 0.4, 1) infinite;
+}
+
+@keyframes ee-loader-fill {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  82% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes ee-loader-dot {
+  0% { transform: translateX(0); opacity: 0; }
+  6% { opacity: 1; }
+  82% { transform: translateX(440px); opacity: 1; }
+  100% { transform: translateX(440px); opacity: 0; }
+}
+
+/* Outlines of what is loading (components/ui/skeleton.tsx), with a gold shine. */
+:root {
+  --sk-bg: #121821;
+  --sk-soft: rgba(255, 255, 255, 0.025);
+  --sk-line: #242d3a;
+  --sk-block: #364253;
+  --sk-shine: rgba(232, 187, 64, 0.13);
+}
+
+.ee-sk-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--sk-line);
+  border-radius: 1rem;
+  background: var(--sk-bg);
+}
+
+.ee-sk-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 38%, var(--sk-shine) 50%, transparent 62%);
+  animation: ee-sk-shine 2.2s ease-in-out infinite;
+}
+
+.ee-sk-box {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--sk-line);
   border-radius: 0.75rem;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04) 25%, rgba(255, 255, 255, 0.09) 37%, rgba(255, 255, 255, 0.04) 63%);
+}
+
+.ee-sk-line {
+  display: block;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--sk-block);
+}
+
+@keyframes ee-sk-shine {
+  from { transform: translateX(-70%); }
+  to { transform: translateX(70%); }
+}
+
+/* Sections that open straight away never show an outline. */
+.ee-sk-late {
+  animation: ee-sk-late 1ms linear 140ms both;
+}
+
+@keyframes ee-sk-late {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.ee-section-bar {
+  background: linear-gradient(90deg, transparent 20%, rgba(232, 187, 64, 0.95) 50%, transparent 80%);
   background-size: 200% 100%;
   animation: ee-shimmer 1.4s linear infinite;
+}
+
+/* Corridor map on the home page: a faint street grid behind the lines. */
+.ee-corridors {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+/* No internet / back online (components/ui/connection-banner.tsx). */
+.ee-net {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  border: 1px solid #b8912f;
+  border-radius: 0.875rem;
+  background: #2a2413;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: #f7dc8e;
+}
+
+.ee-net[data-online='true'] {
+  border-color: #2fa36b;
+  background: #10291f;
+  color: #8ff0bd;
+}
+
+.ee-net[data-app='driver'] {
+  border-width: 2px;
+  font-size: 1rem;
+}
+
+[data-sun] .ee-net,
+[data-admin-theme='light'] .ee-net {
+  background: #fff3cf;
+  color: #5f4512;
+}
+
+[data-sun] .ee-net[data-online='true'],
+[data-admin-theme='light'] .ee-net[data-online='true'] {
+  background: #dff6e9;
+  color: #0b5c37;
 }
 
 /* Hover lift for clickable cards. */
@@ -603,6 +763,11 @@ select {
 
   .ee-reveal {
     animation: none !important;
+  }
+
+  /* The loader's dot waits at campus. */
+  .ee-loader-dot {
+    transform: translateX(440px);
   }
 
   /* SVG <animate> ignores CSS durations, so hide those moving parts. */
@@ -672,6 +837,14 @@ select {
   --fm-tag: #161d27;
   background: var(--fm-ground);
 }
+.admin-shell[data-admin-theme='light'] {
+  --sk-bg: #ffffff;
+  --sk-soft: #f7f8fa;
+  --sk-line: #e3e7ec;
+  --sk-block: #d6dce4;
+  --sk-shine: rgba(232, 187, 64, 0.22);
+}
+
 .admin-shell[data-admin-theme='light'] .ee-fleet-map {
   --fm-ground: #eef1f5;
   --fm-hills: #dcebdf;

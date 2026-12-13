@@ -45,7 +45,7 @@ test.beforeEach(async ({ context }) => {
   await signIn(context);
 });
 
-test('step 2: campus picks the route, times follow the campus, and the summary adds up', async ({ page }) => {
+test('step 2: campus picks the route, the summary adds up, and times are left to the dashboard', async ({ page }) => {
   const errors = trackErrors(page);
   const { saved } = await applicant(page, APPLICANT);
   await page.goto('/onboarding/profile');
@@ -62,10 +62,8 @@ test('step 2: campus picks the route, times follow the campus, and the summary a
   await expect(page.getByText('Only 3 seats left')).toBeVisible();
   await page.getByLabel('Pickup area').selectOption({ label: 'Saddar' });
   await page.getByRole('switch', { name: /AC vehicle/ }).click();
-  // 6:30 AM is a NUST-only time.
-  await page.getByRole('group', { name: 'Morning pickup' }).getByRole('button', { name: '6:30 AM' }).click();
-  await page.getByRole('group', { name: 'Campus return' }).getByRole('button', { name: '4:30 PM' }).click();
-  await expect(summary).toContainText('6:30 AM pickup · 4:30 PM return');
+  await expect(page.getByText('Morning pickup')).toHaveCount(0);
+  await expect(page.getByText(/choose your pickup and return times in your dashboard/)).toBeVisible();
   await expect(summary).toContainText('Saddar');
   await expect(summary).toContainText('PKR 9,500'); // 8,000 + 500 AC + 1,000 reservation
   await expect(summary).toContainText('Draft saved');
@@ -90,7 +88,7 @@ test('step 2: campus picks the route, times follow the campus, and the summary a
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({
     status: 'payment_pending', user_type: 'student', institution: 'NUST', departure_group_id: 'g2', requested_route_id: 'r2',
-    wants_ac: true, pickup_point_id: 'p2', pickup_area: 'Saddar', preferred_morning: '06:30', preferred_evening: '16:30',
+    wants_ac: true, pickup_point_id: 'p2', pickup_area: 'Saddar', preferred_morning: null, preferred_evening: null,
     cnic_last4: '01-235678-001', phone: '+923001234567', guardian_name: 'Khalid Khan', guardian_phone: '+923007654321', guardian_relation: 'Father',
   });
   // The draft is cleared once it's submitted.

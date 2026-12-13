@@ -1,4 +1,3 @@
-import { toHHMM, type TimeOption } from '@/lib/time-options';
 import { routesToCampus } from '@/lib/public/campus-routes';
 
 type Named = { id: string; name: string };
@@ -21,10 +20,4 @@ export function routeForCampus(university: string, currentRouteId: string, route
   const mine = routesToCampus(university, routes);
   if (!mine.length || mine.some((route) => route.id === currentRouteId)) return currentRouteId;
   return mine.length === 1 ? mine[0].id : '';
-}
-
-/** A saved time that this campus doesn't offer counts as not chosen. */
-export function allowedTime(value: string, options: TimeOption[]) {
-  const time = toHHMM(value);
-  return !options.length || options.some((option) => toHHMM(option.time_value) === time) ? time : '';
 }

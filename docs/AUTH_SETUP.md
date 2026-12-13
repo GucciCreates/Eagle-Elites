@@ -73,32 +73,34 @@ hour** to around 100.
 
 ## 3. Supabase → Authentication → Emails → Templates
 
-Replace the link in two templates so the links work on **any** device. The
-default links only work in the browser that asked for them, so a student
-who signs up on a laptop and opens the email on their phone gets "link
-expired".
+The two branded emails are ready to paste, as whole files. For each one: open
+the template in Supabase, switch the body to **Source**, delete what is there,
+paste the file and save.
 
-**Confirm signup.** Replace the link with:
+| Template | Subject | Body: paste all of |
+|---|---|---|
+| **Confirm sign up** | `Confirm your Eagles Elite account` | [emails/confirm-signup.html](emails/confirm-signup.html) |
+| **Reset password** | `Reset your Eagles Elite password` | [emails/reset-password.html](emails/reset-password.html) |
 
-```html
-<h2>Confirm your Eagles Elite account</h2>
-<p>Tap the button to confirm your email and choose your ride.</p>
-<p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm my email</a></p>
-<p>If you didn't sign up, you can ignore this email.</p>
-```
+Leave everything inside `{{ … }}` as it is. Supabase fills those in:
 
-**Reset password.** Replace the link with:
+| In the file | What it does |
+|---|---|
+| `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email` | The confirm button. It works on **any** phone or computer. |
+| `{{ .Token }}` | The same confirmation as a code, for when the button won't open. Students type it on the "Check your email" page. |
+| `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery` | The reset button. It sends students, admins and drivers to their own reset page. |
 
-```html
-<h2>Reset your Eagles Elite password</h2>
-<p>Tap the button to choose a new password. The link works once and expires in an hour.</p>
-<p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
-<p>If you didn't ask for this, you can ignore this email. Your password won't change.</p>
-```
+Don't swap these for Supabase's default `{{ .ConfirmationURL }}`: that link
+only works in the browser that asked for it, so a student who signs up on a
+laptop and opens the email on their phone gets "link expired".
 
-`{{ .RedirectTo }}` sends students, admins and drivers to their own reset
-page. Both link styles keep working, so nothing breaks before or after this
-change.
+The emails say "Valid for 60 minutes". That is Supabase's default (**Providers
+→ Email → Email OTP expiration**, 3600 seconds); if you change it there,
+change the words too. The seal in the emails loads from the live site, so it
+shows once the site has been published.
+
+After pasting, sign up with a personal address and ask for one password reset,
+and open both on a phone.
 
 ## 4. Google sign-in
 
@@ -125,7 +127,7 @@ sign-in isn't switched on yet") instead of failing silently.
 
 | Flow | What the student sees |
 |---|---|
-| Sign up with email | Form → "Check your email" (with a resend button) → link signs them in → choose your ride |
+| Sign up with email | Form → "Check your email" (type the code there, or resend) → link or code signs them in → choose your ride |
 | Sign up with Google | Google screen → choose your ride |
 | Log in before confirming | "Please confirm your email first" with a resend button |
 | Forgot password | Email → link opens "Set a new password" → log in |

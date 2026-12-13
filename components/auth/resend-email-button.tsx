@@ -45,7 +45,7 @@ export default function ResendEmailButton({ email, className = '' }: { email: st
         onClick={() => void resend()}
         disabled={state === 'sending' || wait > 0}
         aria-busy={state === 'sending'}
-        className="ee-btn ee-btn-primary w-full"
+        className="ee-btn ee-btn-secondary w-full"
       >
         {state === 'sending' ? 'Sending…' : wait > 0 ? `Resend email in ${wait}s` : 'Resend confirmation email'}
       </button>

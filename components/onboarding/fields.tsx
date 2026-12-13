@@ -2,7 +2,6 @@
 
 import type { ReactNode } from 'react';
 import { inputClass, stateClass } from '@/components/auth/form-ui';
-import { optionLabel, toHHMM, type TimeOption } from '@/lib/time-options';
 
 export const cardClass = 'rounded-2xl border border-white/10 bg-[#0d1219] p-4 sm:p-6';
 
@@ -107,42 +106,5 @@ export function SwitchCard({ checked, onChange, icon, title, note }: { checked: 
         <span className={`absolute top-1 h-5 w-5 rounded-full transition-all ${checked ? 'left-6 bg-[#15110a]' : 'left-1 bg-zinc-300'}`} />
       </span>
     </button>
-  );
-}
-
-/** The office's times as chips: tap to pick, tap again to clear. A plain time box until the office sets some. */
-export function TimeChips({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: TimeOption[]; onChange: (value: string) => void }) {
-  const current = toHHMM(value);
-  const times = [...options].sort((a, b) => a.time_value.localeCompare(b.time_value));
-  return (
-    <div className="grid gap-2 sm:grid-cols-[7rem_1fr] sm:gap-4">
-      {options.length === 0 ? (
-        <>
-          <label htmlFor={id} className="text-[14.5px] font-medium text-zinc-200 sm:self-center">{label}</label>
-          <input id={id} type="time" value={current} onChange={(event) => onChange(event.target.value)} className={`${inputClass} ${stateClass()} max-w-48`} />
-        </>
-      ) : (
-        <>
-          <p id={id} className="text-[14.5px] font-medium text-zinc-200 sm:pt-2.5">{label}</p>
-          <div role="group" aria-labelledby={id} className="flex flex-wrap gap-2">
-            {times.map((option) => {
-              const time = toHHMM(option.time_value);
-              const on = time === current;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => onChange(on ? '' : time)}
-                  className={`ee-mono min-h-11 rounded-lg border px-3.5 text-[14.5px] transition ${on ? 'border-yellow-400 bg-yellow-400 font-semibold text-[#15110a] shadow-[0_0_18px_rgba(232,187,64,0.3)]' : 'border-zinc-700 bg-[#0b1018] text-zinc-200 hover:border-zinc-500'}`}
-                >
-                  {optionLabel(option)}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-    </div>
   );
 }

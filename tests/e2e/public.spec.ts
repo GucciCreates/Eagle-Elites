@@ -262,7 +262,7 @@ test.describe('public site', () => {
   test('unknown pages show the not-found screen', async ({ page }) => {
     const response = await page.goto('/this-page-does-not-exist');
     expect(response?.status()).toBe(404);
-    await expect(page.getByRole('heading', { name: /isn’t here/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /isn’t on our route/ })).toBeVisible();
   });
 });
 

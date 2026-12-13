@@ -19,6 +19,7 @@ import { activeShift, allOk, boardedCount, currentStep, firstName, nextShift, ri
 import { applyOps, type DriverOp } from '@/lib/ops/offline-queue';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { paddedTime } from '@/lib/dashboard/student';
+import ConnectionBanner, { useOnline } from '@/components/ui/connection-banner';
 import { plainError } from '@/lib/offline';
 import { CONTACTS } from '@/lib/brand';
 import type { ProblemType } from '@/lib/ops/trip-messages';
@@ -80,18 +81,7 @@ export default function DriverDashboard() {
     buzz(20);
   };
 
-  const [online, setOnline] = useState(true);
-  useEffect(() => {
-    const read = () => setOnline(navigator.onLine);
-    const timer = window.setTimeout(read, 0);
-    window.addEventListener('online', read);
-    window.addEventListener('offline', read);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('online', read);
-      window.removeEventListener('offline', read);
-    };
-  }, []);
+  const online = useOnline();
 
   /* ---------- who is signed in ---------- */
 
@@ -404,11 +394,7 @@ export default function DriverDashboard() {
             {error === 'offline' ? 'No signal. This is the last list this phone has.' : 'Could not load your shifts. Call the office.'}
           </p>
         )}
-        {!online && (
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-[var(--d-gold-soft)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
-            <Icon name="clock" size={20} className="shrink-0" /> No signal. Keep going: your taps are saved and go out later.
-          </p>
-        )}
+        <ConnectionBanner app="driver" online={online} waiting={waiting} className="mb-4" />
         {(sharing === 'denied' || sharing === 'unavailable') && (
           <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-[var(--d-gold-soft)] px-4 py-2.5 text-base font-semibold text-[var(--d-gold-text)]">
             <Icon name="pin" size={20} className="shrink-0" />

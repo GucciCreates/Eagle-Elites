@@ -1,6 +1,8 @@
 import Icon from '@/components/ui/icons';
+import CorridorMap from '@/components/marketing/corridor-map';
 import DayStory from '@/components/marketing/day-story';
 import FaresBoard from '@/components/marketing/fare-calculator';
+import FleetShowcase from '@/components/marketing/fleet-showcase';
 import { CampusCards, Eyebrow, FinalCta, JoinAndParents, SectionHeading, TrustStrip } from '@/components/marketing/sections';
 import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
@@ -111,6 +113,8 @@ export default function LandingPage({ data }: { data: LandingData }) {
 
         <CampusCards id="campuses" institutions={institutions} routes={routes} title="Campuses we drive to" className="pt-12 max-sm:order-2 sm:pt-16" />
 
+        <CorridorMap routes={routes} pickupZones={pickupZones} pickupStops={pickupStops} institutions={institutions} className="max-sm:order-2" />
+
         {/* FARES */}
         <section id="fares" aria-labelledby="fares-title" className="scroll-mt-20 px-5 py-10 max-sm:order-1 sm:px-8 sm:py-16">
           <div className="mx-auto max-w-6xl">
@@ -132,6 +136,8 @@ export default function LandingPage({ data }: { data: LandingData }) {
             )}
           </div>
         </section>
+
+        <FleetShowcase className="max-sm:order-2" />
 
         {/* A DAY WITH EAGLES ELITE */}
         <section id="your-day" aria-labelledby="day-title" className="scroll-mt-20 px-5 pb-14 pt-12 max-sm:order-2 sm:px-8 sm:pb-20 sm:pt-4">

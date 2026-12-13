@@ -340,7 +340,7 @@ export default function AccountingDashboard() {
   );
 
   if (loading)
-    return <BrandLoader label="Loading accounts" />;
+    return <BrandLoader label="Loading accounts" detail="Adding up fees and expenses" preview="admin" />;
 
   return (
     <div className="min-h-screen bg-[#06080c]">

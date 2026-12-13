@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { usePickedRide } from '@/lib/onboarding/use-picked-ride';
 import VisitBeacon from '@/components/marketing/visit-beacon';
 import Stepper from '@/components/onboarding/stepper';
+import EmailCode from '@/components/auth/email-code';
 import ResendEmailButton from '@/components/auth/resend-email-button';
 
 type Errors = {
@@ -127,6 +128,7 @@ export default function SignUp() {
           Can&apos;t find it? Check your spam or promotions folder. Emails can
           take a few minutes.
         </Alert>
+        <EmailCode email={sentTo} />
         <ResendEmailButton email={sentTo} />
         <Link href="/auth/login" className="ee-btn ee-btn-secondary mt-3 w-full">
           I&apos;ve confirmed, log in

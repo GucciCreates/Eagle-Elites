@@ -1,6 +1,7 @@
 'use client';
 
 import BrandLoader from '@/components/ui/brand-loader';
+import ConnectionBanner, { useOnline } from '@/components/ui/connection-banner';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -48,37 +49,37 @@ import type {
 const PaymentSettingsTab = dynamic(() => import('@/components/admin/payment-settings-tab'), { loading: () => <SectionLoading /> });
 const TimeOptionsTab = dynamic(() => import('@/components/admin/time-options-tab'), { loading: () => <SectionLoading /> });
 const WhatsAppTab = dynamic(() => import('@/components/admin/whatsapp-tab'), { loading: () => <SectionLoading /> });
-const ApplicationsTab = dynamic(() => import('@/components/admin/applications-tab'), { loading: () => <SectionLoading /> });
-const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading /> });
+const ApplicationsTab = dynamic(() => import('@/components/admin/applications-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
-const SignupsTab = dynamic(() => import('@/components/admin/signups-tab'), { loading: () => <SectionLoading /> });
+const SignupsTab = dynamic(() => import('@/components/admin/signups-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
 const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
 const GlobalSearch = dynamic(() => import('@/components/admin/global-search'), { ssr: false });
-const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading /> });
-const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading /> });
-const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading /> });
-const ProfitTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.ProfitTab), { loading: () => <SectionLoading /> });
-const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.DemandTab), { loading: () => <SectionLoading /> });
+const PunctualityTab = dynamic(() => import('@/components/admin/punctuality-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const ReceiptsTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ReceiptsTab), { loading: () => <SectionLoading variant="admin" /> });
+const ExpensesTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.ExpensesTab), { loading: () => <SectionLoading variant="admin" /> });
+const ProfitTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.ProfitTab), { loading: () => <SectionLoading variant="admin" /> });
+const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.DemandTab), { loading: () => <SectionLoading variant="admin" /> });
 const SafetyTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.SafetyTab), { loading: () => <SectionLoading /> });
 const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.ExtraRidesTab), { loading: () => <SectionLoading /> });
 const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
 const StopsTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
-const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading /> });
+const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading variant="admin" /> });
 const PricingTab = dynamic(() => import('@/components/admin/pricing-tab'), { loading: () => <SectionLoading /> });
-const VehiclesTab = dynamic(() => import('@/components/admin/vehicles-tab'), { loading: () => <SectionLoading /> });
+const VehiclesTab = dynamic(() => import('@/components/admin/vehicles-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const HolidaysTab = dynamic(() => import('@/components/admin/holidays-tab'), { loading: () => <SectionLoading /> });
 const MessagesTab = dynamic(() => import('@/components/admin/messages-tab'), { loading: () => <SectionLoading /> });
 const AnnouncementsTab = dynamic(() => import('@/components/admin/announcements-tab'), { loading: () => <SectionLoading /> });
-const OverviewTab = dynamic(() => import('@/components/admin/overview-tab'), { loading: () => <SectionLoading /> });
-const AssignmentsTab = dynamic(() => import('@/components/admin/assignments-tab'), { loading: () => <SectionLoading /> });
-const DeparturesTab = dynamic(() => import('@/components/admin/departures-tab'), { loading: () => <SectionLoading /> });
-const StudentsTab = dynamic(() => import('@/components/admin/students-tab'), { loading: () => <SectionLoading /> });
-const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { loading: () => <SectionLoading /> });
+const OverviewTab = dynamic(() => import('@/components/admin/overview-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const AssignmentsTab = dynamic(() => import('@/components/admin/assignments-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const DeparturesTab = dynamic(() => import('@/components/admin/departures-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const StudentsTab = dynamic(() => import('@/components/admin/students-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { loading: () => <SectionLoading variant="admin" /> });
 
 /** Rows the database returns per request at most; a full page may be cut short. */
 const WEEK_PAGE = 1000;
@@ -149,6 +150,7 @@ const nameFromEmail = (email: string | undefined) => {
 };
 
 export default function AdminDashboard() {
+  const online = useOnline();
   const [students, setStudents] = useState<Student[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [coasters, setCoasters] = useState<Coaster[]>([]);
@@ -593,7 +595,7 @@ export default function AdminDashboard() {
   };
 
   if (loading) {
-    return <BrandLoader label="Loading admin panel" />;
+    return <BrandLoader label="Loading the command center" detail="Syncing vans, riders and fees" preview="admin" />;
   }
 
   return (
@@ -620,6 +622,9 @@ export default function AdminDashboard() {
             </button>
           )}
         </AdminHeader>
+        <div className="sticky top-[3.75rem] z-30 mx-auto max-w-[90rem] px-4 sm:px-6 lg:top-0">
+          <ConnectionBanner app="admin" online={online} className="mt-3" />
+        </div>
         <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-4 sm:px-6 lg:pb-8">
         <SectionTabs group={navGroup} activeTab={activeTab} onOpenTab={changeTab} phoneOnly={navGroup.key === 'today'}>
           {activeTab === 'vehicles' && (
@@ -631,7 +636,7 @@ export default function AdminDashboard() {
           )}
         </SectionTabs>
 
-        {isTabPending && <SectionLoading />}
+        {isTabPending && <SectionLoading variant="bar" />}
 
         <div key={activeTab} className="ee-enter">
         {activeTab === 'times' && <TimeOptionsTab groups={departureGroups} />}

@@ -15,7 +15,7 @@ import Icon from '@/components/ui/icons';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { fetchFeePayments } from '@/lib/admin/queries';
 import type { Student, Route, DepartureGroup, FeePayment } from '@/components/admin/dashboard-types';
-const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading /> });
+const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 
 /** Admin › People › Students: search, filter, edit riders and mark fees paid in bulk. */
 export default function StudentsTab({ students, routes, departureGroups, universities, studentRouteFilter, setStudentRouteFilter, studentPage, setStudentPage, setStudents, setFeePayments, feeReportMonth, logAdminActivity, vanOf, canSeeMoney }: { students: Student[]; routes: Route[]; departureGroups: DepartureGroup[]; universities: string[]; studentRouteFilter: string; setStudentRouteFilter: (route: string) => void; studentPage: number; setStudentPage: React.Dispatch<React.SetStateAction<number>>; setStudents: React.Dispatch<React.SetStateAction<Student[]>>; setFeePayments: React.Dispatch<React.SetStateAction<FeePayment[]>>; feeReportMonth: string; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void>; /** Today's van number for each rider who has one. */ vanOf: Map<string, string>; canSeeMoney: boolean }) {
