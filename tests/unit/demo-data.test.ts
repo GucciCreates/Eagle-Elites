@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { buildRunDay } from '@/lib/runs/day-plan';
+import { runProblems, vanClashes, type Run } from '@/lib/runs/plan';
+import { riderTime, runOptions } from '@/lib/runs/timetable';
 import { ACCOUNTS, buildDemoData, DEMO_DOMAIN, LOGINS } from '@/scripts/demo/data.mjs';
 
 type Row = Record<string, unknown>;
@@ -50,12 +53,70 @@ describe('demo data', () => {
     expect(profiles.some((profile) => profile.whatsapp_opt_in === true)).toBe(false);
   });
 
-  it('leaves the demo driver’s trip for the call, with the demo student on it', () => {
+  it('leaves the demo driver’s runs for the call, with the demo student on the first', () => {
+    for (const now of MOMENTS) {
+      const batches = build(now);
+      const trips = rows(batches, 'run_trips').filter((row) => row.driver_id === ids.driver);
+      expect(trips.map((row) => row.name)).toEqual(['Morning 1', 'Morning 2', 'Return 1', 'Return 2']);
+      const riders = rows(batches, 'run_riders').filter((row) => trips.some((trip) => trip.id === row.trip_id));
+      expect(riders.every((row) => row.status === 'booked' && !row.van_arrived_at)).toBe(true);
+      expect(riders.filter((row) => row.trip_id === trips[0].id).map((row) => row.student_id)).toContain(ids.student);
+      expect(rows(batches, 'trip_events').some((row) => row.trip_date === trips[0].run_date && row.driver_id === ids.driver)).toBe(false);
+    }
+  });
+
+  it('keeps today off the older list, which the database fills from the runs', () => {
     const batches = build(MOMENTS[0]);
-    const today = rows(batches, 'daily_assignments').filter((row) => row.assignment_date === '2026-12-14' && row.driver_id === ids.driver);
-    expect(today.map((row) => row.student_id)).toContain(ids.student);
-    expect(today.every((row) => !row.attendance_status)).toBe(true);
-    expect(rows(batches, 'trip_events').some((row) => row.trip_date === '2026-12-14' && row.driver_id === ids.driver)).toBe(false);
+    expect(rows(batches, 'daily_assignments').every((row) => String(row.assignment_date) < '2026-12-14')).toBe(true);
+  });
+
+  const toRuns = (batches: Batch[]): Run[] => rows(batches, 'runs').map((run) => ({
+    id: String(run.id), name: String(run.name), leg: run.leg as Run['leg'], weekdays: run.weekdays as number[] | null, active: true,
+    stops: rows(batches, 'run_stops').filter((stop) => stop.run_id === run.id).map((stop) => ({
+      kind: stop.kind, placeId: String(stop.pickup_point_id ?? stop.route_id), name: String((rows(batches, 'pickup_points').find((point) => point.id === stop.pickup_point_id) ?? routes.find((route) => route.id === stop.route_id))?.name), position: stop.position, time: stop.stop_time ? String(stop.stop_time).slice(0, 5) : null,
+    })) as Run['stops'],
+  }));
+
+  it.each(MOMENTS)('gives every rider a run that goes to their stop and campus, at its time (%s)', (now) => {
+    const batches = build(now);
+    const runs = toRuns(batches);
+    expect(runs.flatMap((run) => runProblems(run))).toEqual([]);
+    const campus = new Map(rows(batches, 'profiles').map((row) => [row.id, row.route_id as string]));
+    const picked = rows(batches, 'weekly_schedules').filter((row) => row.morning_run_id || row.evening_run_id);
+    expect(picked.length).toBeGreaterThan(100);
+    for (const row of picked) {
+      for (const [runId, time] of [[row.morning_run_id, row.morning_departure], [row.evening_run_id, row.evening_departure]]) {
+        const run = runs.find((item) => item.id === runId)!;
+        expect(riderTime(run, row.pickup_point_id as string, campus.get(row.student_id) ?? null)).toBe(String(time).slice(0, 5));
+      }
+    }
+  });
+
+  it('offers the demo student two morning runs and two returns', () => {
+    const batches = build(MOMENTS[0]);
+    const me = rows(batches, 'profiles').find((row) => row.id === ids.student)!;
+    const offered = (leg: Run['leg']) => runOptions(toRuns(batches), leg, '2026-12-15', me.pickup_point_id as string, me.route_id as string).map((option) => option.run.name);
+    expect(offered('morning')).toEqual(['Morning 1', 'Morning 2']);
+    expect(offered('evening')).toEqual(['Return 1', 'Return 2']);
+  });
+
+  it('can be planned for tomorrow in one press: every run gets a van, nobody is left out', () => {
+    const batches = build(MOMENTS[0]);
+    const runs = toRuns(batches);
+    const vans = rows(batches, 'coasters');
+    const day = buildRunDay({
+      date: '2026-12-15', holiday: null, runs, trips: [], rides: [], daily: [], awayDriverIds: [], extras: [], offIds: [],
+      students: rows(batches, 'profiles').filter((row) => row.status === 'active'),
+      picks: rows(batches, 'weekly_schedules').filter((row) => row.week_start === '2026-12-14' && row.day_of_week === 'Tuesday'),
+      coasters: vans, drivers: rows(batches, 'drivers'), stops: rows(batches, 'pickup_points'), campuses: routes,
+    } as unknown as Parameters<typeof buildRunDay>[0]);
+    expect(day.loose).toEqual([]);
+    expect(new Set(day.suggested.map((item) => item.runId)).size).toBe(8);
+    expect(vanClashes(runs, day.suggested.map((item) => {
+      const van = day.vans.find((option) => option.id === item.vanId)!;
+      return { runId: item.runId, van: { id: van.id, number: van.number, seats: van.seats, driverId: item.driverId, driverName: '' } };
+    }))).toEqual([]);
+    expect(Math.max(...vans.map((van) => day.suggested.filter((item) => item.vanId === van.id).length))).toBeGreaterThan(1);
   });
 
   it('shows the same fuel and repair costs in Accounting as in Expenses', () => {

@@ -1,6 +1,6 @@
 # Showing the portal to the owner
 
-About 15 minutes. All the riders, drivers and numbers are made up.
+About 20 minutes. All the riders, drivers and numbers are made up.
 
 ## Before the call
 
@@ -11,27 +11,34 @@ About 15 minutes. All the riders, drivers and numbers are made up.
    - **Driver:** a private window, `/driver/login`, `driver@demo.test`
    - **Student:** your phone or a second browser, `/auth/login`, `student@demo.test`
 4. Make the driver and student windows narrow, like a phone. Put them side by side.
-5. Practise once, then run `npm run demo:setup` again. It puts the day back to the start. Log in again afterwards.
-6. In **Drivers & vans › Fleet**, rename or remove the old test vans "hh" and "Coster 12322". They are real entries, not part of the demo.
+5. The sample runs, stops and vans show to anyone signed in, so do this shortly before the call.
+6. Practise once, then run `npm run demo:setup` again. It puts the day back to the start. Log in again afterwards.
+7. In **Drivers & vans › Fleet**, rename or remove the old test vans "hh" and "Coster 12322". They are real entries, not part of the demo.
 
 ## The story: one day with Eagle Elites
 
-### 1. The office in the morning (admin, 3 min)
+### 1. The office plans the vans (admin, 4 min)
 
 - **Today › Needs you:** everything waiting for a decision, in one list. Each line opens the right page.
-- **Live fleet map:** three vans. Imran's van EE-12 hasn't started yet. Keep this in view.
-- **Today › Plan:** press **Preview**. The app fills the vans from the riders' own weekly times.
+- **Setup › Runs:** the day's timetable, four morning runs and four returns. Open **Morning 2** with **Edit**: each stop has its own time, and NUST and Air University share the van. Close it without saving.
+- **Today › Plan:** tomorrow's runs, each with a van already suggested. One van does several runs in a day. Press **Publish runs** and every rider has a seat.
+- **Live fleet map:** Imran's van EE-12 hasn't started yet. Keep this in view.
 
-### 2. The trip, live (driver and student side by side, 5 min)
+Say: "You set the runs once. Students pick one, and the app works out the vans."
 
-1. Driver: on **Today’s Shifts**, tap **VAN IS OK**, then the gold **START … SHIFT** button on the morning pickup, whatever the time is. Allow location if asked.
-2. Student: within about 30 seconds it says **Van is on the way**, with the distance and a small map.
-3. Driver: tap **Arrived at stop**, then **Board** for Ayesha, the first stop.
-4. Driver: tap **Arrived at stop** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
-5. Driver: tap **Board**. The student now sees **You are on board**.
-6. Pick up the last two, then **WE ARRIVED**. The student is asked to rate the ride. Only the office sees ratings.
+### 2. One van, several runs (driver and student side by side, 7 min)
 
-Say: "Nobody has to phone the driver to ask where the van is."
+1. Student: **My week**, open a later day and tap **Edit time**. Under **Pickup** there are two runs, Morning 1 and Morning 2, each with the time at this student's own stop. There are two returns as well. Leave it as it is.
+2. Driver: **Today’s Shifts** shows Imran's four runs: 7:10, 9:20, 1:30 and 4:30. Tap the 9:20 run to see its stops: G-11 says **Skip**, because its only rider isn't coming today.
+3. Driver: tap **VAN IS OK**, then the gold **START 07:10 AM SHIFT** button, whatever the time is. Allow location if asked.
+4. Student: within about 30 seconds it says **Van is on the way**, with the distance and a small map.
+5. Driver: tap **Arrived at stop**, then **Board** for Ayesha, the first stop.
+6. Driver: tap **Arrived at stop** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
+7. Driver: point at the **Told me** button. It turns into **No** only when the 3 minutes are over, so nobody is marked absent early. Tap **Board**. The student now sees **You are on board**.
+8. Pick up the last two, then **WE ARRIVED**. The student is asked to rate the ride. Only the office sees ratings.
+9. Driver: Morning 1 is now green, and the next run is ready to start. If there's time, start it: the stop with nobody riding says **0 RIDING TODAY · DO NOT STOP**.
+
+Say: "Nobody has to phone the driver to ask where the van is, and the driver never stops for nobody."
 
 ### 3. Fees (student, then admin, 3 min)
 
@@ -52,6 +59,7 @@ Say: "Nobody has to phone the driver to ask where the van is."
 - **Don't tap Call or WhatsApp.** The sample phone numbers are invented, but they could belong to someone.
 - **The map shows where you are.** The driver's window shares your real location while the trip is running. Say no to location if you'd rather not; the rest still works.
 - **WhatsApp messages aren't connected yet.** If asked: the messages are built, and the WhatsApp Business account still has to be linked.
+- Before its time, a stop shows **You are early** and waits until then plus 3 minutes. For the timer to count down from 3, start after 7:30 AM.
 - If the student's page seems behind, give it 20 to 30 seconds, or refresh.
 - Things you add by hand (a holiday, a route) are real and stay on the site. Delete them afterwards.
 
@@ -60,9 +68,11 @@ Say: "Nobody has to phone the driver to ask where the van is."
 - **When is the fee due?** The website says by the 10th. The dashboards count it late after the 2nd. Pick one; the office date is in **Setup › Operations**.
 - How much is the clean-month discount? It's blank for now.
 - The real stops and pickup times for each campus.
-- **The daily runs:** how many morning and return runs, which campuses share one, and the time at each stop. These go in **Setup › Runs** once the database update is in.
+- **The daily runs:** how many morning and return runs, which campuses share one, and the time at each stop. These go in **Setup › Runs**. The sample times are invented, so don't keep them.
 - Who should have an office login, and who is Owner, Operations or Accounts?
 
 ## After the call
 
 Run `npm run demo:remove`. The demo admin can do everything an owner can, so don't leave it on the live site.
+
+This also takes away the sample runs, stops, vans, drivers and times. Enter the real ones after it, not before.

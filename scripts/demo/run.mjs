@@ -8,7 +8,8 @@
  * Reads NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from .env.local
  * and never prints the key. Setup asks for the password in the terminal; it is
  * not shown, saved or logged. Only rows that belong to @demo.test accounts, or
- * that carry this script's own fixed ids, are ever deleted.
+ * that carry this script's own fixed ids, are ever deleted: plus any ride on a
+ * sample run, because the run goes.
  */
 import { createInterface } from 'node:readline/promises';
 import { createClient } from '@supabase/supabase-js';
@@ -20,7 +21,8 @@ const MIN_PASSWORD = 8;
 
 /** Tables with rows that belong to a person, children before parents. */
 const OWNED = [
-  ['daily_assignments', 'student_id'], ['weekly_schedules', 'student_id'], ['student_timetables', 'student_id'], ['ride_skips', 'student_id'],
+  // First: taking a ride away also takes its copy out of daily_assignments.
+  ['run_riders', 'student_id'], ['daily_assignments', 'student_id'], ['weekly_schedules', 'student_id'], ['student_timetables', 'student_id'], ['ride_skips', 'student_id'],
   ['seat_pauses', 'student_id'], ['extra_ride_requests', 'student_id'], ['ride_ratings', 'student_id'], ['student_strikes', 'student_id'],
   ['fee_receipts', 'student_id'], ['fee_payments', 'student_id'], ['payments', 'student_id'], ['departure_selections', 'student_id'],
   ['help_messages', 'student_id'], ['whatsapp_messages', 'student_id'], ['ride_agreements', 'student_id'], ['bookings', 'student_id'],
@@ -30,7 +32,7 @@ const OWNED = [
 /** Rows with fixed ids that don't belong to a person. */
 const FIXED = [['notifications', 'notification'], ['expenses', 'expense'], ['time_options', 'time']];
 /** Removed last: people's rows point at them. */
-const FIXED_LAST = [['pickup_points', 'stop'], ['coasters', 'coaster'], ['departure_groups', 'group']];
+const FIXED_LAST = [['coasters', 'coaster'], ['departure_groups', 'group']];
 const ACCOUNT_TABLES = ['profiles', 'drivers', 'admin_users'];
 const FILE_BUCKETS = ['fee-receipts', 'payment-proofs', 'appeal-evidence', 'expense-receipts'];
 
@@ -160,6 +162,15 @@ async function removeRows(db, table, column, ids) {
   return count ?? 0;
 }
 
+/** Sample stops that a real run goes to stay: riders are relying on them. */
+async function removeStops(db) {
+  const stops = fixedIds('stop');
+  const { data, error } = await db.from('run_stops').select('pickup_point_id').in('pickup_point_id', stops);
+  if (error && !notThere(error)) throw new Error(`Could not check which stops are in use: ${error.message}`);
+  const used = new Set((data ?? []).map((row) => row.pickup_point_id));
+  return { rows: await removeRows(db, 'pickup_points', 'id', stops.filter((id) => !used.has(id))), kept: used.size };
+}
+
 async function removeFiles(db, userIds) {
   for (const bucket of FILE_BUCKETS) {
     for (const id of userIds) {
@@ -174,7 +185,10 @@ async function removeDemo(db) {
   const ids = users.map((user) => user.id);
   let rows = 0;
   await removeFiles(db, ids);
+  rows += await removeRows(db, 'run_riders', 'run_id', fixedIds('run'));
   for (const [table, column] of OWNED) rows += await removeRows(db, table, column, ids);
+  rows += await removeRows(db, 'run_trips', 'run_id', fixedIds('run'));
+  rows += await removeRows(db, 'runs', 'id', fixedIds('run'));
   for (const [table, kind] of FIXED) rows += await removeRows(db, table, 'id', fixedIds(kind));
   // A real trip or cost put on a sample van keeps its row and loses the van.
   for (const table of ['daily_assignments', 'vehicle_expenses']) {
@@ -182,12 +196,14 @@ async function removeDemo(db) {
     if (error && !notThere(error)) throw new Error(`Could not clear ${table}: ${error.message}`);
   }
   for (const table of ACCOUNT_TABLES) rows += await removeRows(db, table, 'id', ids);
+  const stops = await removeStops(db);
+  rows += stops.rows;
   for (const [table, kind] of FIXED_LAST) rows += await removeRows(db, table, 'id', fixedIds(kind));
   for (const user of users) {
     const { error } = await db.auth.admin.deleteUser(user.id);
     if (error) throw new Error(`Could not delete ${user.email}: ${error.message}`);
   }
-  return { accounts: users.length, rows };
+  return { accounts: users.length, rows, kept: stops.kept };
 }
 
 async function liveRoutes(db) {
@@ -275,8 +291,9 @@ try {
     console.log('\nAll three use the password you just chose. After the call, run: npm run demo:remove');
   } else if (command === 'remove') {
     await askYes('This removes every demo account and its sample data.');
-    const { accounts, rows } = await removeDemo(link.db);
+    const { accounts, rows, kept } = await removeDemo(link.db);
     console.log(`Removed ${accounts} accounts and ${rows} rows. Real accounts were not touched.`);
+    if (kept) console.log(`Kept ${kept} stop${kept === 1 ? '' : 's'}: your own runs use them. Change those under Admin › Setup › Runs.`);
   } else fail('Use: npm run demo:check, npm run demo:setup or npm run demo:remove');
 } catch (error) {
   fail(error.message);

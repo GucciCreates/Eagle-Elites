@@ -38,9 +38,9 @@ const monthName = (iso) => utc(iso).toLocaleString('en-PK', { month: 'long', yea
 /* ---------- fixed ids: rows that don't belong to a person ---------- */
 
 const fixedId = (kind, n) => `de300000-0000-4000-8${String(kind).padStart(3, '0')}-${String(n).padStart(12, '0')}`;
-const KIND = { group: 1, coaster: 2, stop: 3, time: 4, notification: 5, expense: 6 };
+const KIND = { group: 1, coaster: 2, stop: 3, time: 4, notification: 5, expense: 6, run: 7, trip: 8 };
 export const GROUP_ID = fixedId(KIND.group, 1);
-const COUNT = { group: 1, coaster: 3, stop: 20, time: 9, notification: 2, expense: 14 };
+const COUNT = { group: 1, coaster: 3, stop: 20, time: 9, notification: 2, expense: 14, run: 8, trip: 8 };
 export const fixedIds = (kind) => Array.from({ length: COUNT[kind] }, (_, i) => fixedId(KIND[kind], i + 1));
 
 /* ---------- places ---------- */
@@ -92,13 +92,30 @@ const CAMPUS = {
   fast: { institution: 'FAST-NUCES', route: /fast/i },
 };
 
+// The timetable from this week on. Imran (van 0) drives four shifts a day; on
+// Morning 2 two campuses share his van. A morning needs a time at every stop, a
+// return only at the campus gate.
+const RUNS = [
+  { key: 'early', name: 'Morning 1', leg: 'morning', van: 0, stops: [['GT Road / Taxila', '07:10'], ['B-17 MultiGardens', '07:25'], ['D-17 Society', '07:40'], ['G-13', '07:50']], campuses: [['air', '08:15']] },
+  { key: 'late', name: 'Morning 2', leg: 'morning', van: 0, stops: [['B-17 MultiGardens', '09:20'], ['G-13', '09:40'], ['G-11', '09:50'], ['F-11', '10:00']], campuses: [['nust', '10:15'], ['air', '10:30']] },
+  { key: 'nustIn', name: 'NUST morning', leg: 'morning', van: 1, stops: [['Rawalpindi Saddar', '07:10'], ['I-8', '07:25'], ['I-10', '07:40'], ['G-11', '07:50']], campuses: [['nust', '08:15']] },
+  { key: 'fastIn', name: 'FAST morning', leg: 'morning', van: 2, stops: [['F-10', '07:25'], ['F-11', '07:35'], ['G-11', '07:45'], ['G-13', '07:55']], campuses: [['fast', '08:15']] },
+  { key: 'backEarly', name: 'Return 1', leg: 'evening', van: 0, stops: [['F-11'], ['G-11'], ['G-13'], ['B-17 MultiGardens']], campuses: [['air', '13:30'], ['nust', '13:45']] },
+  { key: 'backLate', name: 'Return 2', leg: 'evening', van: 0, stops: [['G-13'], ['D-17 Society'], ['B-17 MultiGardens'], ['GT Road / Taxila']], campuses: [['air', '16:30']] },
+  { key: 'nustBack', name: 'NUST return', leg: 'evening', van: 1, stops: [['G-11'], ['I-10'], ['I-8'], ['Rawalpindi Saddar']], campuses: [['nust', '16:30']] },
+  { key: 'fastBack', name: 'FAST return', leg: 'evening', van: 2, stops: [['G-13'], ['G-11'], ['F-11'], ['F-10']], campuses: [['fast', '16:30']] },
+];
+/** The runs a van's riders take, unless they are on the later ones. */
+const USUAL_RUNS = [['early', 'backLate'], ['nustIn', 'nustBack'], ['fastIn', 'fastBack']];
+const LATE_RUNS = ['late', 'backEarly'];
+
 const DRIVERS = [
   { key: 'driver', email: LOGINS.driver.email, name: 'Imran Ali', phone: '03000000101', since: 2012 },
   { key: 'driver2', email: `driver2@${DEMO_DOMAIN}`, name: 'Sajid Mehmood', phone: '03000000102', since: 2009 },
   { key: 'driver3', email: `driver3@${DEMO_DOMAIN}`, name: 'Nadeem Akhtar', phone: '03000000103', since: 2016 },
 ];
 
-// van = which of VANS they ride; paid = this month's fee is in.
+// van = which of VANS they rode until now; paid = this month's fee is in.
 const RIDERS = [
   { key: 'student', email: LOGINS.student.email, name: 'Hamza Tariq', van: 0, stop: 'B-17 MultiGardens', morning: '07:25', paid: false },
   { key: 'rider1', name: 'Ayesha Noor', van: 0, stop: 'GT Road / Taxila', morning: '07:10', paid: true },
@@ -113,11 +130,11 @@ const RIDERS = [
   { key: 'rider10', name: 'Saad Qureshi', van: 2, stop: 'G-11', morning: '07:50', paid: true },
 ];
 
-// More riders fill the two vans that already ran today; the demo driver's van
-// stays at four stops, so a whole trip can be shown in a minute.
+// More riders fill the two vans that already ran today; the demo driver's first
+// run stays at four riders, so a whole trip can be shown in a minute.
 const MORE = [
   'Abdullah Riaz', 'Iqra Nawaz', 'Hassan Mirza', 'Areeba Khalid', 'Usama Butt', 'Maryam Zahid', 'Fahad Rasheed', 'Noor Fatima',
-  'Shahzaib Aslam', 'Kinza Waheed', 'Ahsan Latif', 'Rabia Sohail', 'Waleed Gul', 'Anum Bashir', 'Junaid Arif', 'Zoya Kamran',
+  'Shahzaib Aslam', 'Kinza Waheed',
 ];
 const MORE_STOPS = [
   [['Rawalpindi Saddar', '07:10'], ['I-8', '07:25'], ['I-10', '07:40'], ['G-11', '07:50']],
@@ -127,6 +144,16 @@ MORE.forEach((name, i) => {
   const [stop, morning] = MORE_STOPS[i % 2][Math.floor(i / 2) % 4];
   RIDERS.push({ key: `rider${11 + i}`, name, van: 1 + (i % 2), stop, morning, paid: i % 8 !== 5 });
 });
+
+// The later class. Faisal isn't riding today, so his stop has nobody: "do not stop".
+const LATE = [
+  ['Ahsan Latif', 0, 'B-17 MultiGardens'], ['Rabia Sohail', 1, 'G-13'], ['Waleed Gul', 0, 'G-13'],
+  ['Faisal Mehdi', 1, 'G-11'], ['Anum Bashir', 1, 'F-11'], ['Zoya Kamran', 0, 'F-11'],
+];
+LATE.forEach(([name, van, stop], i) => RIDERS.push({ key: `rider${11 + MORE.length + i}`, name, van, stop, morning: '07:50', paid: i !== 3, runs: LATE_RUNS }));
+/** Not riding today, and hasn't confirmed yet: every badge shows on Morning 2. */
+const SKIPS_TODAY = 'rider24';
+const UNCONFIRMED = ['student', 'rider22'];
 
 const APPLICANTS = [
   { key: 'applicant1', name: 'Laiba Anwar', campus: 'air', area: 'F-11', hoursAgo: 3, ac: true },
@@ -172,16 +199,14 @@ export function buildDemoData({ now, ids, routes }) {
   const coasterIds = fixedIds('coaster');
   const riders = RIDERS.map((rider, index) => {
     const van = VANS[rider.van];
-    return { ...person(rider), index, id: ids[rider.key], van, coasterId: coasterIds[rider.van], driverId: ids[van.driver], route: route[van.campus], institution: CAMPUS[van.campus].institution };
+    return { ...person(rider), index, id: ids[rider.key], van, coasterId: coasterIds[rider.van], driverId: ids[van.driver], runs: rider.runs ?? USUAL_RUNS[rider.van], route: route[van.campus], institution: CAMPUS[van.campus].institution };
   });
   const byKey = Object.fromEntries(riders.map((rider) => [rider.key, rider]));
   const driverOf = (key) => DRIVERS.find((driver) => driver.key === key);
 
-  // The last 20 working days, newest last; then today and the rest of two weeks.
+  // The last 20 working days, newest last.
   const history = [];
   for (let day = addDays(today, -1); history.length < 20; day = addDays(day, -1)) if (isWorkday(day)) history.unshift(day);
-  const upcoming = [today];
-  for (let day = addDays(today, 1); day < addDays(week, 14); day = addDays(day, 1)) if (isWorkday(day)) upcoming.push(day);
 
   const thisMonth = monthStart(today);
   const pause = { start: addDays(week, 7), end: addDays(week, 9) };
@@ -196,6 +221,25 @@ export function buildDemoData({ now, ids, routes }) {
   const stops = STOPS.map(([name, latitude = null, longitude = null], i) => ({ id: fixedIds('stop')[i], route_id: route.air.id, name, latitude, longitude }));
 
   const times = TIMES.map(([kind, time], i) => ({ id: fixedIds('time')[i], kind, time_value: `${time}:00`, group_id: GROUP_ID, sort_order: i, active: true }));
+
+  const runIds = Object.fromEntries(RUNS.map((run, i) => [run.key, fixedIds('run')[i]]));
+  const runOf = (rider, leg) => RUNS.find((run) => run.leg === leg && rider.runs.includes(run.key));
+  /** Be there by: the stop's time in the morning, the gate's on the way home. */
+  const runTime = (rider, leg) => {
+    const run = runOf(rider, leg);
+    return leg === 'morning' ? run.stops.find(([stop]) => stop === rider.stop)[1] : run.campuses.find(([campus]) => campus === rider.van.campus)[1];
+  };
+  // Monday to Friday, or every day when it is shown at a weekend.
+  const runs = RUNS.map((run, i) => ({ id: runIds[run.key], name: run.name, leg: run.leg, weekdays: isWorkday(today) ? [1, 2, 3, 4, 5] : null, active: true, sort_order: i }));
+  const runStops = RUNS.flatMap((run) => {
+    const places = [
+      ...run.stops.map(([stop, time = null]) => ({ kind: 'stop', pickup_point_id: stopId(stop), route_id: null, time })),
+      ...run.campuses.map(([campus, time]) => ({ kind: 'campus', pickup_point_id: null, route_id: route[campus].id, time })),
+    ];
+    // A return starts at the gates.
+    const order = run.leg === 'morning' ? places : [...places.slice(run.stops.length), ...places.slice(0, run.stops.length)];
+    return order.map(({ time, ...place }, i) => ({ run_id: runIds[run.key], ...place, position: i + 1, stop_time: time && `${time}:00` }));
+  });
 
   const admins = [{ id: ids.admin, email: LOGINS.admin.email, full_name: 'Demo Admin', staff_role: 'owner' }];
 
@@ -224,7 +268,7 @@ export function buildDemoData({ now, ids, routes }) {
     })),
     ...APPLICANTS.map((applicant, i) => ({
       ...profileDefaults, id: ids[applicant.key], email: person(applicant).email, full_name: applicant.name, status: 'pending',
-      institution: CAMPUS[applicant.campus].institution, phone: `030000000${30 + i}`, cnic_last4: String(1030 + i),
+      institution: CAMPUS[applicant.campus].institution, phone: `030000000${90 + i}`, cnic_last4: String(1090 + i),
       requested_route_id: route[applicant.campus].id, departure_group_id: GROUP_ID, pickup_area: applicant.area, preferred_morning: '08:40:00', preferred_evening: '16:30:00',
       wants_ac: applicant.ac, created_at: ago(applicant.hoursAgo + 2), applied_at: ago(applicant.hoursAgo),
       payment_transaction_id: `DEMO-APP-${i + 1}`,
@@ -235,8 +279,8 @@ export function buildDemoData({ now, ids, routes }) {
   const agreements = riders.map((rider) => ({ student_id: rider.id, version: 1 }));
   const timetables = riders.map((rider) => ({ student_id: rider.id, class_days: WORKDAYS }));
 
-  /* Weekly plans: the past weeks, this week and next week. The demo student
-     hasn't planned next week, so "copy this week" can be shown. */
+  /* Weekly plans: plain times in the past weeks, runs in this week and the next.
+     The demo student hasn't planned next week, so "copy this week" can be shown. */
   const schedules = [];
   for (const rider of riders) {
     for (let back = -5; back <= 1; back += 1) {
@@ -244,15 +288,19 @@ export function buildDemoData({ now, ids, routes }) {
       const start = addDays(week, back * 7);
       const days = back === 0 && !isWorkday(today) ? [...WORKDAYS, weekdayOf(today)] : WORKDAYS;
       for (const day of days) {
-        schedules.push({ student_id: rider.id, week_start: start, day_of_week: day, pickup_point_id: stopId(rider.stop), morning_departure: `${rider.morning}:00`, evening_departure: '16:30:00' });
+        const onRuns = back >= 0;
+        schedules.push({
+          student_id: rider.id, week_start: start, day_of_week: day, pickup_point_id: stopId(rider.stop),
+          morning_departure: `${onRuns ? runTime(rider, 'morning') : rider.morning}:00`, evening_departure: `${onRuns ? runTime(rider, 'evening') : '16:30'}:00`,
+          morning_run_id: onRuns ? runIds[runOf(rider, 'morning').key] : null, evening_run_id: onRuns ? runIds[runOf(rider, 'evening').key] : null,
+        });
       }
     }
   }
 
   const pauses = [{ student_id: byKey.rider6.id, start_date: pause.start, end_date: pause.end, reason: 'Family trip' }];
 
-  /* Trips. Past days are finished; today the demo driver hasn't started, and
-     the other two vans are as far along as the clock says. */
+  /* Past days, one finished trip per rider, as recorded before there were runs. */
   const absences = new Map([
     [`rider4:${history.at(-3)}`, true], [`rider4:${history.at(-8)}`, true], [`rider8:${history.at(-2)}`, true], [`rider2:${history.at(-6)}`, true],
   ]);
@@ -270,17 +318,41 @@ export function buildDemoData({ now, ids, routes }) {
       attendance_marked_at: at(date, rider.morning, late + (missed ? 4 : 1)), driver_arrived_at: arrived, picked_up_at: missed ? null : at(date, rider.morning, late + 1),
     };
   };
-  const assignments = [];
-  for (const rider of riders) {
-    history.forEach((date, i) => assignments.push(finishedTrip(rider, date, i)));
-    for (const date of upcoming) {
-      if (date > today && rider.key === 'student' && date >= addDays(week, 7)) continue;
-      if (rider.key === 'rider6' && date >= pause.start && date <= pause.end) continue;
-      const done = date === today && rider.van.driver !== 'driver' && past(at(date, rider.morning, 5));
-      const confirmed = date === today && rider.key !== 'student';
-      assignments.push(done ? finishedTrip(rider, date, 0) : { ...trip(rider, date), seat_confirmed: confirmed, confirmed_at: confirmed ? at(addDays(date, -1), '20:15') : null });
-    }
-  }
+  const assignments = riders.flatMap((rider) => history.map((date, i) => finishedTrip(rider, date, i)));
+
+  /* Today's runs. The demo driver hasn't started any of his; the other two vans
+     are as far along as the clock says. The database copies these rides to
+     daily_assignments by itself. Tomorrow has no vans yet: Plan fills them in. */
+  const tripIds = Object.fromEntries(RUNS.map((run, i) => [run.key, fixedIds('trip')[i]]));
+  const runTrips = RUNS.map((run) => {
+    const driver = driverOf(VANS[run.van].driver);
+    const starts = (run.leg === 'morning' ? run.stops : run.campuses)[0][1];
+    return {
+      id: tripIds[run.key], run_id: runIds[run.key], run_date: today, leg: run.leg, name: run.name, starts_at: `${starts}:00`,
+      coaster_id: coasterIds[run.van], driver_id: ids[driver.key], driver_name: driver.name, driver_contact: driver.phone,
+    };
+  });
+  const runRiders = riders.flatMap((rider) =>
+    ['morning', 'evening'].map((leg) => {
+      const run = runOf(rider, leg);
+      const time = runTime(rider, leg);
+      const arrived = at(today, time, leg === 'morning' ? 1 : -5);
+      const boarded = at(today, time, leg === 'morning' ? 2 : -1);
+      const home = at(today, '17:45');
+      const ran = VANS[run.van].driver !== 'driver';
+      const on = ran && past(boarded);
+      const confirmed = !UNCONFIRMED.includes(rider.key);
+      return {
+        student_id: rider.id, run_date: today, leg, run_id: runIds[run.key], trip_id: tripIds[run.key], route_id: rider.route.id,
+        pickup_point_id: stopId(rider.stop), stop_name: rider.stop, stop_time: `${time}:00`, status: on ? 'boarded' : 'booked',
+        seat_confirmed: confirmed, confirmed_at: confirmed ? at(addDays(today, -1), '20:15') : null,
+        van_arrived_at: ran && past(arrived) ? arrived : null, boarded_at: on ? boarded : null, marked_at: on ? boarded : null,
+        dropped_at: on && leg === 'evening' && past(home) ? home : null,
+      };
+    }),
+  );
+  // Saved after the rides, so the database marks them "not riding" itself.
+  const skips = [{ student_id: byKey[SKIPS_TODAY].id, skip_date: today }];
 
   const ridersOn = (driverKey) => riders.filter((rider) => rider.van.driver === driverKey).length;
   const events = [];
@@ -288,12 +360,13 @@ export function buildDemoData({ now, ids, routes }) {
   DRIVERS.forEach((driver, d) => {
     const coasterId = coasterIds[d];
     const day = (date, only) => {
-      const base = { driver_id: ids[driver.key], trip_date: date, coaster_id: coasterId, problem_type: null, note: null, riders_notified: ridersOn(driver.key), resolved_at: null };
+      const base = { driver_id: ids[driver.key], trip_date: date, coaster_id: coasterId, problem_type: null, note: null, riders_notified: ridersOn(driver.key), resolved_at: null, trip_id: null };
+      const tripFor = (leg) => (only ? tripIds[RUNS.find((run) => run.van === d && run.leg === leg).key] : null);
       const rows = [
-        { ...base, leg: 'morning', kind: 'on_the_way', created_at: at(date, '06:50', d) },
-        { ...base, leg: 'morning', kind: 'arrived', created_at: at(date, '08:20', d * 2) },
-        { ...base, leg: 'evening', kind: 'on_the_way', created_at: at(date, '16:30', d) },
-        { ...base, leg: 'evening', kind: 'arrived', created_at: at(date, '17:55', d * 2) },
+        { ...base, trip_id: tripFor('morning'), leg: 'morning', kind: 'on_the_way', created_at: at(date, '06:50', d) },
+        { ...base, trip_id: tripFor('morning'), leg: 'morning', kind: 'arrived', created_at: at(date, '08:20', d * 2) },
+        { ...base, trip_id: tripFor('evening'), leg: 'evening', kind: 'on_the_way', created_at: at(date, '16:30', d) },
+        { ...base, trip_id: tripFor('evening'), leg: 'evening', kind: 'arrived', created_at: at(date, '17:55', d * 2) },
       ];
       events.push(...rows.filter((row) => (!only || past(row.created_at))));
       if (!only || past(at(date, '06:40'))) {
@@ -305,7 +378,7 @@ export function buildDemoData({ now, ids, routes }) {
   });
   events.push({
     driver_id: ids.driver2, trip_date: history.at(-4), coaster_id: coasterIds[1], leg: 'morning', kind: 'problem', problem_type: 'traffic',
-    note: 'Slow traffic at Faizabad', riders_notified: ridersOn('driver2'), created_at: at(history.at(-4), '07:30'), resolved_at: at(history.at(-4), '07:52'),
+    note: 'Slow traffic at Faizabad', riders_notified: ridersOn('driver2'), created_at: at(history.at(-4), '07:30'), resolved_at: at(history.at(-4), '07:52'), trip_id: null,
   });
 
   /* Money. */
@@ -397,7 +470,8 @@ export function buildDemoData({ now, ids, routes }) {
   return [
     { table: 'departure_groups', rows: groups },
     { table: 'coasters', rows: coasters },
-    { table: 'pickup_points', rows: stops },
+    // A stop that a real run uses stays when the demo is removed, so it may be there.
+    { table: 'pickup_points', rows: stops, onConflict: 'id' },
     { table: 'time_options', rows: times },
     { table: 'admin_users', rows: admins },
     { table: 'drivers', rows: drivers },
@@ -405,9 +479,14 @@ export function buildDemoData({ now, ids, routes }) {
     { table: 'profiles', rows: profiles, onConflict: 'id' },
     { table: 'ride_agreements', rows: agreements },
     { table: 'student_timetables', rows: timetables },
+    { table: 'runs', rows: runs },
+    { table: 'run_stops', rows: runStops },
     { table: 'weekly_schedules', rows: schedules },
     { table: 'seat_pauses', rows: pauses },
     { table: 'daily_assignments', rows: assignments },
+    { table: 'run_trips', rows: runTrips },
+    { table: 'run_riders', rows: runRiders },
+    { table: 'ride_skips', rows: skips },
     { table: 'trip_events', rows: events },
     { table: 'vehicle_checks', rows: checks },
     // Marking a profile paid may have recorded this month's payment already.
