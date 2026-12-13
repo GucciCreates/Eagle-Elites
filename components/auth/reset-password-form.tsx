@@ -6,6 +6,7 @@ import AuthShell from '@/components/auth/auth-shell';
 import {
   Alert,
   Field,
+  PasswordStrength,
   SubmitButton,
   linkClass,
 } from '@/components/auth/form-ui';
@@ -23,6 +24,7 @@ type Variant = 'student' | 'admin' | 'driver';
 
 const COPY = {
   student: {
+    panel: 'login',
     path: '/auth/reset-password',
     loginPath: '/auth/login',
     loginLabel: 'Back to log in',
@@ -34,6 +36,7 @@ const COPY = {
     emailPlaceholder: 'you@example.com',
   },
   admin: {
+    panel: 'admin',
     path: '/admin/reset-password',
     loginPath: '/admin/login',
     loginLabel: 'Back to admin log in',
@@ -45,6 +48,7 @@ const COPY = {
     emailPlaceholder: 'admin@example.com',
   },
   driver: {
+    panel: 'driver',
     path: '/driver/reset-password',
     loginPath: '/driver/login',
     loginLabel: 'Back to driver log in',
@@ -244,6 +248,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
   if (sentTo && !recoveryMode) {
     return (
       <AuthShell
+        panel={copy.panel}
         eyebrow={copy.eyebrow}
         title="Check your email"
         subtitle={
@@ -263,7 +268,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
         <button
           type="button"
           onClick={() => setSentTo('')}
-          className="w-full rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
+          className="ee-btn ee-btn-secondary w-full"
         >
           Send another link
         </button>
@@ -275,7 +280,8 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
     if (updated) {
       return (
         <AuthShell
-          eyebrow={copy.eyebrow}
+          panel={copy.panel}
+        eyebrow={copy.eyebrow}
           title="Password updated"
           subtitle="Your new password is ready to use. Sign in with it to continue."
           footer={footer}
@@ -283,7 +289,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
           <Alert tone="success">Your password has been changed securely.</Alert>
           <Link
             href={copy.loginPath}
-            className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-500 px-4 py-3 font-semibold text-black shadow-[0_12px_28px_rgba(232,187,64,0.28)] transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0c1119]"
+            className="ee-btn ee-btn-primary w-full"
           >
             Continue to log in
           </Link>
@@ -293,6 +299,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
 
     return (
       <AuthShell
+        panel={copy.panel}
         eyebrow={copy.eyebrow}
         title={copy.setTitle}
         subtitle="Choose a new password for your account."
@@ -308,12 +315,12 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             error={errors.password}
-            hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
             placeholder="Create a new password"
             minLength={PASSWORD_MIN_LENGTH}
+            aria-describedby="password-strength"
             required
           />
-          <PasswordGuidance password={newPassword} />
+          <div id="password-strength"><PasswordStrength value={newPassword} /></div>
           <Field
             id="confirm-password"
             label="Confirm new password"
@@ -347,6 +354,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
   if (checkingRecovery) {
     return (
       <AuthShell
+        panel={copy.panel}
         eyebrow={copy.eyebrow}
         title="Verifying your reset link"
         subtitle="Please wait while we securely verify this one-time link."
@@ -368,7 +376,8 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
 
   return (
     <AuthShell
-      eyebrow={copy.eyebrow}
+      panel={copy.panel}
+        eyebrow={copy.eyebrow}
       title={copy.requestTitle}
       subtitle={copy.requestSubtitle}
       footer={footer}
@@ -395,48 +404,5 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
         </SubmitButton>
       </form>
     </AuthShell>
-  );
-}
-
-function PasswordGuidance({ password }: { password: string }) {
-  const checks = [
-    password.length >= PASSWORD_MIN_LENGTH,
-    /[a-z]/.test(password) && /[A-Z]/.test(password),
-    /\d/.test(password) || /[^A-Za-z0-9]/.test(password),
-  ];
-  const score = checks.filter(Boolean).length;
-  const label = !password
-    ? 'Add a password'
-    : score === 3
-      ? 'Strong'
-      : score === 2
-        ? 'Good'
-        : 'Needs improvement';
-  const barColor =
-    score === 3
-      ? 'bg-emerald-400'
-      : score === 2
-        ? 'bg-yellow-400'
-        : 'bg-zinc-600';
-
-  return (
-    <div className="-mt-2" aria-live="polite">
-      <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
-        <span>Password strength</span>
-        <span>{label}</span>
-      </div>
-      <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
-        {checks.map((check, index) => (
-          <span
-            key={index}
-            className={`h-1 rounded-full ${check ? barColor : 'bg-zinc-700'}`}
-          />
-        ))}
-      </div>
-      <p className="mt-2 text-xs text-zinc-500">
-        Use at least {PASSWORD_MIN_LENGTH} characters, a mix of upper and
-        lowercase letters, and a number or symbol.
-      </p>
-    </div>
   );
 }

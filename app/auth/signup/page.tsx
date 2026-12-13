@@ -8,6 +8,7 @@ import GoogleAuthOption from '@/components/auth/google-auth-option';
 import {
   Alert,
   Field,
+  PasswordStrength,
   SubmitButton,
   linkClass,
 } from '@/components/auth/form-ui';
@@ -19,6 +20,7 @@ import {
   validateNewPassword,
 } from '@/lib/auth/form';
 import { createClient } from '@/lib/supabase/client';
+import { usePickedRide } from '@/lib/onboarding/use-picked-ride';
 import VisitBeacon from '@/components/marketing/visit-beacon';
 import Stepper from '@/components/onboarding/stepper';
 import ResendEmailButton from '@/components/auth/resend-email-button';
@@ -40,6 +42,7 @@ export default function SignUp() {
 
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  const ride = usePickedRide(supabase);
 
   const validate = (): Errors => ({
     name: name.trim() ? undefined : 'Enter your full name.',
@@ -109,6 +112,7 @@ export default function SignUp() {
     return (
       <AuthShell
         panel="signup"
+        ride={ride}
         eyebrow="Almost there"
         title="Check your email"
         subtitle={
@@ -141,9 +145,10 @@ export default function SignUp() {
   return (
     <AuthShell
       panel="signup"
-      top={<Stepper current={1} />}
-      title="Reserve your seat"
-      subtitle="About five minutes. First, your account."
+      ride={ride}
+      top={<Stepper current={1} captions />}
+      title="Create your account"
+      subtitle="Step 1 of 4 · About five minutes in all"
       footer={
         <>
           Already have an account?{' '}
@@ -155,7 +160,7 @@ export default function SignUp() {
     >
       {error && <Alert tone="error">{error}</Alert>}
 
-      <GoogleAuthOption portal="student" disabled={loading} />
+      <GoogleAuthOption portal="student" disabled={loading} label="Continue with Google (fastest)" divider="or sign up with email" />
 
       <form onSubmit={handleSignUp} noValidate className="space-y-4">
         <Field
@@ -191,20 +196,21 @@ export default function SignUp() {
 
         <Field
           id="password"
-          label="Password"
+          label="Create password"
           password
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
-          hint={`At least ${PASSWORD_MIN_LENGTH} characters.`}
           placeholder="Create a password"
           minLength={PASSWORD_MIN_LENGTH}
+          aria-describedby="password-strength"
           required
         />
+        <div id="password-strength"><PasswordStrength value={password} /></div>
 
         <SubmitButton loading={loading} loadingText="Creating account…">
-          Continue
+          {ride ? 'Create account & confirm route' : 'Create account & pick route'}
         </SubmitButton>
       </form>
       <VisitBeacon step="signup" />

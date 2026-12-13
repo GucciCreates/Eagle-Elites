@@ -5,7 +5,7 @@ import { institutionShortName } from './institutions';
 import type { LiveRoute } from './landing-data';
 
 /** Routes whose destination names this campus, e.g. "Rawalpindi → H-11 / NUST" for NUST. */
-export function routesToCampus(campus: string, routes: LiveRoute[]) {
+export function routesToCampus<T extends { name: string }>(campus: string, routes: T[]): T[] {
   const short = institutionShortName(campus);
   return routes.filter((route) => {
     const to = routeEnds(route.name).to ?? route.name;

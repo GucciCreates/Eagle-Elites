@@ -11,6 +11,7 @@ import {
   SubmitButton,
   linkClass,
 } from '@/components/auth/form-ui';
+import RoleLinks from '@/components/auth/role-links';
 import ResendEmailButton from '@/components/auth/resend-email-button';
 import { destinationFor } from '@/lib/auth/destination';
 import {
@@ -98,20 +99,7 @@ export default function Login() {
           <Link href="/auth/signup" className={linkClass}>
             Reserve a seat
           </Link>
-          <p className="mt-3 text-[13px] text-zinc-500">
-            Staff:{' '}
-            <Link href="/driver/login" className="text-zinc-300 hover:text-white">
-              Driver login
-            </Link>
-            {' · '}
-            <Link href="/admin/login" className="text-zinc-300 hover:text-white">
-              Admin login
-            </Link>
-            {' · '}
-            <button type="button" onClick={handleDemoLogin} className="text-zinc-300 underline-offset-4 hover:text-white hover:underline">
-              Try the demo
-            </button>
-          </p>
+          <RoleLinks current="student" onDemo={handleDemoLogin} />
         </>
       }
     >
@@ -152,7 +140,7 @@ export default function Login() {
           placeholder="Your password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-xs ${linkClass}`}>
+            <Link href={resetHref} className={`text-sm ${linkClass}`}>
               Forgot password?
             </Link>
           }

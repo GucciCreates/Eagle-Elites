@@ -3,26 +3,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import AuthShell from '@/components/auth/auth-shell';
-import {
-  Alert,
-  Field,
-  SubmitButton,
-  inputClass,
-} from '@/components/auth/form-ui';
-import Stepper from '@/components/onboarding/stepper';
+import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
+import OnboardingShell from '@/components/onboarding/onboarding-shell';
 import FilePicker from '@/components/onboarding/file-picker';
-import TimeSelect from '@/components/time-select';
+import SeatSummary from '@/components/onboarding/seat-summary';
+import { GroupTitle, Segmented, SelectRow, SwitchCard, TimeChips, cardClass } from '@/components/onboarding/fields';
+import Icon from '@/components/ui/icons';
 import { normalizePkPhone } from '@/lib/phone';
 import { fetchTimeOptionsForGroup, type TimeOption } from '@/lib/time-options';
-import {
-  amountDue,
-  formatPkr,
-  monthlyFee,
-  RESERVATION_FEE,
-  AC_SURCHARGE,
-} from '@/lib/onboarding/pricing';
-import { clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
+import { AC_SURCHARGE, amountDue, formatPkr } from '@/lib/onboarding/pricing';
+import { allowedTime, campusForRoute, onlyDepartment, routeForCampus } from '@/lib/onboarding/campus-choice';
+import { routesToCampus } from '@/lib/public/campus-routes';
+import { seatBadge } from '@/lib/public/seats';
+import { canSaveDrafts, clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
 import { uploadPath } from '@/lib/upload/compress';
@@ -82,13 +75,19 @@ const EMPTY: Form = {
   preferredEvening: '',
 };
 
-const selectClass = `${inputClass} border-zinc-700/80 focus:border-yellow-400/80 focus:ring-yellow-400/20`;
 type Errors = Partial<Record<keyof Form | 'agreement', string>>;
+
+/** Puts the cursor on the first field that needs fixing, once its message is on screen. */
+function focusFirstError() {
+  window.requestAnimationFrame(() => document.querySelector<HTMLElement>('main [aria-invalid="true"]')?.focus());
+}
 
 export default function OnboardingProfile() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const [userId, setUserId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [canSave] = useState(canSaveDrafts);
   const [stage, setStage] = useState<'details' | 'route'>('route');
   const [form, setForm] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
@@ -206,6 +205,7 @@ export default function OnboardingProfile() {
       // Prefill from the saved profile (fix-and-resubmit), then the local draft.
       let next: Form = { ...EMPTY };
       if (profile) {
+        setName(profile.full_name ?? '');
         const group = groupList.find(
           (g) => g.id === profile.departure_group_id,
         );
@@ -244,6 +244,14 @@ export default function OnboardingProfile() {
       if (!next.routeId && picked && (routeRows ?? []).some((r: { id: string }) => r.id === picked.routeId)) {
         next = { ...next, routeId: picked.routeId, wantsAc: picked.wantsAc };
       }
+      // Fill in what there is only one answer to: the route's campus, the campus's department.
+      const chosen = ((routeRows ?? []) as Route[]).find((r) => r.id === next.routeId);
+      if (!next.university && chosen) {
+        next = { ...next, university: campusForRoute(chosen, Array.from(new Set(groupList.map((g) => g.university)))) };
+      }
+      if (next.university && !next.departmentId) {
+        next = { ...next, departmentId: onlyDepartment(next.university, groupList) };
+      }
       setForm(next);
       setUserId(uid);
       setReady(true);
@@ -274,13 +282,43 @@ export default function OnboardingProfile() {
   const route = routes.find((r) => r.id === form.routeId) ?? null;
   const routePoints = points.filter((p) => p.route_id === form.routeId);
   const isStudent = form.userType === 'student';
+  const campusRoutes = form.university ? routesToCampus(form.university, routes) : [];
+  const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));
+  const samePrice = routes.every((r) => r.price === routes[0].price);
+  const seatsLeft = route ? (availability[route.id]?.seats_left ?? null) : null;
+  const morning = allowedTime(form.preferredMorning, timeOptions.arrival);
+  const evening = allowedTime(form.preferredEvening, timeOptions.departure);
+  const pickup =
+    routePoints.find((p) => p.id === form.pickupPointId)?.name ??
+    (routePoints.length ? '' : form.pickupArea === 'Other' ? form.pickupOther.trim() : form.pickupArea);
+
+  const chooseRoute = (routeId: string) => {
+    const picked = routes.find((r) => r.id === routeId);
+    const university = form.university || (picked ? campusForRoute(picked, universities) : '');
+    setForm((prev) => ({
+      ...prev,
+      routeId,
+      pickupPointId: '',
+      university,
+      departmentId: prev.departmentId || onlyDepartment(university, groups),
+    }));
+    setErrors((prev) => ({ ...prev, routeId: undefined, pickupArea: undefined, university: undefined, departmentId: undefined }));
+  };
+
+  const chooseCampus = (university: string) => {
+    const routeId = university ? routeForCampus(university, form.routeId, routes) : form.routeId;
+    setForm((prev) => ({
+      ...prev,
+      university,
+      departmentId: onlyDepartment(university, groups),
+      routeId,
+      pickupPointId: routeId === prev.routeId ? prev.pickupPointId : '',
+    }));
+    setErrors((prev) => ({ ...prev, university: undefined, departmentId: undefined, routeId: undefined }));
+  };
 
   const validateDetails = (): Errors => {
     const e: Errors = {};
-    if (!form.university)
-      e.university = 'Choose your university or institution.';
-    else if (!form.departmentId)
-      e.departmentId = 'Choose your department or program.';
     const id = form.idNumber.trim();
     if (id.length < 3)
       e.idNumber = isStudent
@@ -299,6 +337,8 @@ export default function OnboardingProfile() {
 
   const validateRoute = (): Errors => {
     const e: Errors = {};
+    if (!form.university) e.university = 'Choose your campus.';
+    else if (!form.departmentId) e.departmentId = 'Choose your department or program.';
     if (!form.routeId) e.routeId = 'Choose a route.';
     if (routePoints.length > 0 ? !form.pickupPointId : !form.pickupArea)
       e.pickupArea = 'Choose where we should pick you up.';
@@ -311,13 +351,14 @@ export default function OnboardingProfile() {
     return e;
   };
 
-  const goToDetails = (event: React.FormEvent) => {
-    event.preventDefault();
+  const goToDetails = (event?: React.FormEvent) => {
+    event?.preventDefault();
     setError('');
     const e = validateRoute();
     setErrors(e);
     if (Object.keys(e).length) {
       setError('Please fix the highlighted fields.');
+      focusFirstError();
       return;
     }
     setStage('details');
@@ -342,6 +383,7 @@ export default function OnboardingProfile() {
     if (Object.keys(e).length) {
       if (Object.keys(validateRoute()).length) setStage('route');
       setError('Please fix the highlighted fields.');
+      focusFirstError();
       return;
     }
     if (!userId) return;
@@ -377,8 +419,8 @@ export default function OnboardingProfile() {
           (form.pickupArea === 'Other'
             ? form.pickupOther.trim()
             : form.pickupArea),
-        preferred_morning: form.preferredMorning || null,
-        preferred_evening: form.preferredEvening || null,
+        preferred_morning: morning || null,
+        preferred_evening: evening || null,
         student_id_card_path: idCardPath,
         status: 'payment_pending',
       };
@@ -406,519 +448,307 @@ export default function OnboardingProfile() {
 
   if (!ready) {
     return (
-      <AuthShell
-        wide
-        title="Loading your application…"
-        top={<Stepper current={2} />}
-      >
-        <div className="h-48 animate-pulse rounded-2xl bg-zinc-900" />
-      </AuthShell>
+      <OnboardingShell current={2} title="Loading your application…">
+        <div className="grid gap-6 lg:grid-cols-[1.75fr_1fr]">
+          <div className="h-96 animate-pulse rounded-2xl bg-zinc-900" />
+          <div className="h-64 animate-pulse rounded-2xl bg-zinc-900" />
+        </div>
+      </OnboardingShell>
     );
   }
 
   if (loadError) {
     return (
-      <AuthShell wide title="We couldn’t load your application">
-        <Alert tone="error">{loadError}</Alert>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="ee-btn ee-btn-primary mt-4 w-full"
-        >
-          Try again
-        </button>
-      </AuthShell>
+      <OnboardingShell current={2} title="We couldn’t load your application">
+        <div className="max-w-xl">
+          <Alert tone="error">{loadError}</Alert>
+          <button type="button" onClick={() => window.location.reload()} className="ee-btn ee-btn-primary">
+            Try again
+          </button>
+        </div>
+      </OnboardingShell>
     );
   }
 
   const rejectionInfo = rejection ? findRejectionReason(rejection.code) : null;
+  const routeOption = (r: Route) => {
+    const left = availability[r.id]?.seats_left;
+    return (
+      <option key={r.id} value={r.id}>
+        {r.name}
+        {samePrice ? '' : ` · ${formatPkr(r.price)}`}
+        {left != null && left <= 0 ? ' · Full' : ''}
+      </option>
+    );
+  };
 
   return (
-    <AuthShell
-      wide
-      eyebrow={rejection ? 'Fix and resubmit' : stage === 'route' ? 'Part 1 of 2' : 'Part 2 of 2'}
-      title={stage === 'route' ? 'Choose your ride' : 'About you'}
-      subtitle={
-        stage === 'route'
-          ? 'Your route, pickup stop and times. You’ll see the exact first payment.'
-          : 'So the team can verify you and reach you about your ride.'
-      }
-      top={<Stepper current={2} />}
+    <OnboardingShell
+      current={2}
+      name={name}
+      eyebrow={rejection ? 'Fix and resubmit' : undefined}
+      title="Route, timing & rider details"
+      subtitle="Pick your daily ride first, then tell us who’s travelling."
     >
-      {rejection && (
-        <Alert tone="info">
-          <strong>Your application needs a change.</strong>{' '}
-          {rejection.reason || rejectionInfo?.message}
-          {rejectionInfo?.fix && (
-            <span className="mt-1 block text-yellow-200/80">
-              {rejectionInfo.fix}
-            </span>
-          )}
-          <span className="mt-1 block text-yellow-200/70">
-            Your previous answers are filled in below.
-          </span>
-        </Alert>
-      )}
-      {error && <Alert tone="error">{error}</Alert>}
-
-      {stage === 'route' ? (
-        <form onSubmit={goToDetails} noValidate className="space-y-5">
-          <div>
-            <p className="mb-1.5 text-sm font-medium text-zinc-300">Route</p>
-            {routes.length === 0 ? (
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:items-start">
+        <div className={cardClass}>
+          <Segmented
+            label="Parts of this step"
+            value={stage}
+            onChange={(next) => (next === 'details' ? goToDetails() : setStage('route'))}
+            options={[
+              { value: 'route', label: 'A. Route & timings' },
+              { value: 'details', label: <>B. {isStudent ? 'Student' : 'Your'} <span className="max-sm:hidden">& guardian </span>details</> },
+            ]}
+          />
+          <div className="mt-5">
+            {rejection && (
               <Alert tone="info">
-                Routes are being updated. Please message us on WhatsApp.
+                <strong>Your application needs a change.</strong> {rejection.reason || rejectionInfo?.message}
+                {rejectionInfo?.fix && <span className="mt-1 block text-yellow-200">{rejectionInfo.fix}</span>}
+                <span className="mt-1 block text-yellow-200/80">Your previous answers are filled in below.</span>
               </Alert>
-            ) : (
-              <div className="space-y-2" role="radiogroup" aria-label="Route">
-                {routes.map((r) => {
-                  const a = availability[r.id];
-                  const full = a?.seats_left != null && a.seats_left <= 0;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={form.routeId === r.id}
-                      onClick={() => {
-                        set('routeId', r.id);
-                        set('pickupPointId', '');
-                      }}
-                      className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${form.routeId === r.id ? 'border-yellow-400/60 bg-yellow-400/10' : 'border-zinc-700/80 bg-zinc-900/80 hover:border-zinc-500'}`}
-                    >
-                      <span>
-                        <span className="block font-medium text-white">
-                          {r.name}
-                        </span>
-                        {a?.seats_left != null && (
-                          <span
-                            className={`mt-0.5 block text-xs ${full ? 'text-amber-300' : a.seats_left <= 5 ? 'text-amber-200' : 'text-emerald-300'}`}
-                          >
-                            {full
-                              ? 'Full: join the waitlist'
-                              : `${a.seats_left} seat${a.seats_left === 1 ? '' : 's'} left`}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-right text-sm font-semibold text-yellow-300">
-                        {formatPkr(r.price)}
-                        <span className="block text-[11px] font-normal text-zinc-500">
-                          per month
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
+            )}
+            {error && <Alert tone="error">{error}</Alert>}
+          </div>
+
+          {stage === 'route' ? (
+            <form onSubmit={goToDetails} noValidate className="space-y-7">
+              <div>
+                <GroupTitle>I’m travelling as</GroupTitle>
+                <Segmented
+                  label="Rider type"
+                  value={form.userType}
+                  onChange={(type) => set('userType', type)}
+                  options={[
+                    { value: 'student', label: 'Student' },
+                    { value: 'faculty', label: 'Faculty / Staff' },
+                  ]}
+                />
               </div>
-            )}
-            {errors.routeId && (
-              <p className="mt-1.5 text-xs text-red-300">{errors.routeId}</p>
-            )}
-          </div>
 
-          <div
-            className="grid grid-cols-2 gap-2"
-            role="radiogroup"
-            aria-label="Vehicle type"
-          >
-            {[false, true].map((ac) => (
-              <button
-                key={String(ac)}
-                type="button"
-                role="radio"
-                aria-checked={form.wantsAc === ac}
-                onClick={() => set('wantsAc', ac)}
-                className={`rounded-xl border px-3 py-3 text-sm transition ${form.wantsAc === ac ? 'border-yellow-400 bg-yellow-400/10 text-white' : 'border-zinc-700 bg-zinc-900 text-zinc-300'}`}
-              >
-                {ac ? `AC (+${formatPkr(AC_SURCHARGE)})` : 'Standard'}
-              </button>
-            ))}
-          </div>
+              <div>
+                <GroupTitle>Campus and route</GroupTitle>
+                {routes.length === 0 || universities.length === 0 ? (
+                  <Alert tone="info">Routes are being updated. Please message us on WhatsApp.</Alert>
+                ) : (
+                  <div className="space-y-4">
+                    <SelectRow id="university" label="Campus" value={form.university} onChange={chooseCampus} error={errors.university}>
+                      <option value="">Select your campus…</option>
+                      {universities.map((u) => (
+                        <option key={u} value={u}>{u}</option>
+                      ))}
+                    </SelectRow>
+                    {departments.length > 1 && (
+                      <SelectRow id="department" label="Department" value={form.departmentId} onChange={(id) => set('departmentId', id)} error={errors.departmentId}>
+                        <option value="">Select your program…</option>
+                        {departments.map((d) => (
+                          <option key={d.id} value={d.id}>{d.department}</option>
+                        ))}
+                      </SelectRow>
+                    )}
+                    <SelectRow id="route" label="Route" value={form.routeId} onChange={chooseRoute} error={errors.routeId} badge={seatBadge(seatsLeft)}>
+                      <option value="">Select your route…</option>
+                      {campusRoutes.length ? (
+                        <>
+                          <optgroup label={`To ${form.university}`}>{campusRoutes.map(routeOption)}</optgroup>
+                          {otherRoutes.length > 0 && <optgroup label="Other routes">{otherRoutes.map(routeOption)}</optgroup>}
+                        </>
+                      ) : (
+                        routes.map(routeOption)
+                      )}
+                    </SelectRow>
+                    {routePoints.length > 0 ? (
+                      <SelectRow
+                        id="pickup"
+                        label="Pickup area"
+                        value={form.pickupPointId}
+                        onChange={(id) => {
+                          set('pickupPointId', id);
+                          set('pickupArea', '');
+                        }}
+                        error={errors.pickupArea}
+                      >
+                        <option value="">Select a stop on this route…</option>
+                        {routePoints.map((p) => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                      </SelectRow>
+                    ) : (
+                      <SelectRow id="pickup" label="Pickup area" value={form.pickupArea} onChange={(area) => set('pickupArea', area)} error={errors.pickupArea} disabled={!form.routeId}>
+                        <option value="">{form.routeId ? 'Select your area…' : 'Choose a route first'}</option>
+                        {[...zones, 'Other'].map((z) => (
+                          <option key={z} value={z}>{z}</option>
+                        ))}
+                      </SelectRow>
+                    )}
+                    {!routePoints.length && form.pickupArea === 'Other' && (
+                      <Field
+                        id="pickupOther"
+                        label="Your area or nearest landmark"
+                        value={form.pickupOther}
+                        onChange={(e) => set('pickupOther', e.target.value)}
+                        error={errors.pickupOther}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
 
-          {form.routeId && (
-            <div>
-              <label
-                htmlFor="pickup"
-                className="mb-1.5 block text-sm font-medium text-zinc-300"
-              >
-                Pickup point
+              <SwitchCard
+                checked={form.wantsAc}
+                onChange={(value) => set('wantsAc', value)}
+                icon={<Icon name="snow" size={24} />}
+                title={<>Upgrade to an AC vehicle <span className="whitespace-nowrap">(+ {formatPkr(AC_SURCHARGE)} a month)</span></>}
+                note="Air-conditioned ride, morning and evening."
+              />
+
+              <div>
+                <GroupTitle>Times that suit you</GroupTitle>
+                <div className="space-y-4">
+                  <TimeChips id="preferredMorning" label="Morning pickup" value={form.preferredMorning} options={timeOptions.arrival} onChange={(v) => set('preferredMorning', v)} />
+                  <TimeChips id="preferredEvening" label="Campus return" value={form.preferredEvening} options={timeOptions.departure} onChange={(v) => set('preferredEvening', v)} />
+                </div>
+                <p className="mt-3 text-[13.5px] leading-5 text-zinc-400">Optional. You can choose times for each day once you’re riding.</p>
+              </div>
+
+              <div>
+                {route && (
+                  <p className="mb-3 flex items-baseline justify-between gap-4 text-[15px] text-zinc-300 lg:hidden">
+                    First payment <span className="ee-mono text-lg font-semibold text-white">{formatPkr(amountDue(route.price, form.wantsAc))}</span>
+                  </p>
+                )}
+                <SubmitButton loading={false} loadingText="">
+                  Continue to {isStudent ? 'student' : 'your'} <span className="max-sm:hidden">& guardian </span>details
+                </SubmitButton>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field
+                  id="idNumber"
+                  label={isStudent ? 'Enrolment number' : 'Employee / faculty code'}
+                  value={form.idNumber}
+                  onChange={(e) => set('idNumber', e.target.value)}
+                  error={errors.idNumber}
+                  autoComplete="off"
+                  placeholder={isStudent ? 'e.g. 01-235678-001' : 'e.g. FAC-2024-045'}
+                  hint={isStudent ? 'As printed on your student card.' : undefined}
+                />
+                <Field
+                  id="phone"
+                  label="Mobile number"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => set('phone', e.target.value)}
+                  error={errors.phone}
+                  placeholder="0300 1234567"
+                />
+              </div>
+
+              <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-[#0b1018] px-4 py-3.5 text-[14.5px] leading-6 text-zinc-300">
+                <input type="checkbox" checked={form.whatsappOptIn} onChange={(e) => set('whatsappOptIn', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-yellow-400" />
+                <span>
+                  Send me WhatsApp updates on this number (approval, fee reminders, holidays, vehicle changes). You can turn this off anytime.
+                </span>
               </label>
-              {routePoints.length > 0 ? (
-                <select
-                  id="pickup"
-                  value={form.pickupPointId}
-                  onChange={(e) => {
-                    set('pickupPointId', e.target.value);
-                    setErrors((p) => ({ ...p, pickupArea: undefined }));
-                  }}
-                  className={selectClass}
-                >
-                  <option value="">Select a stop on this route…</option>
-                  {routePoints.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <select
-                  id="pickup"
-                  value={form.pickupArea}
-                  onChange={(e) => set('pickupArea', e.target.value)}
-                  className={selectClass}
-                >
-                  <option value="">Select your area…</option>
-                  {[...zones, 'Other'].map((z) => (
-                    <option key={z} value={z}>
-                      {z}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {errors.pickupArea && (
-                <p className="mt-1.5 text-xs text-red-300">
-                  {errors.pickupArea}
+
+              <fieldset className="border-t border-zinc-800 pt-5">
+                <legend className="sr-only">Parent or guardian (recommended)</legend>
+                <p aria-hidden="true" className="text-[15px] font-semibold text-white">
+                  Parent or guardian <span className="font-normal text-zinc-400">(recommended)</span>
                 </p>
-              )}
-              {!routePoints.length && form.pickupArea === 'Other' && (
-                <div className="mt-3">
+                <p className="mb-4 mt-1 text-[13.5px] text-zinc-400">Only used to reach someone in an emergency or about the ride.</p>
+                <div className="grid gap-5 sm:grid-cols-2">
                   <Field
-                    id="pickupOther"
-                    label="Your area or nearest landmark"
-                    value={form.pickupOther}
-                    onChange={(e) => set('pickupOther', e.target.value)}
-                    error={errors.pickupOther}
+                    id="guardianName"
+                    label="Name"
+                    value={form.guardianName}
+                    autoComplete="off"
+                    onChange={(e) => set('guardianName', e.target.value)}
+                    error={errors.guardianName}
+                  />
+                  <Field
+                    id="guardianPhone"
+                    label="Their mobile number"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    value={form.guardianPhone}
+                    onChange={(e) => set('guardianPhone', e.target.value)}
+                    error={errors.guardianPhone}
+                    placeholder="0300 1234567"
+                  />
+                </div>
+                <div className="mt-5">
+                  <SelectRow id="guardianRelation" label="Relation" value={form.guardianRelation} onChange={(value) => set('guardianRelation', value)}>
+                    <option value="">Select…</option>
+                    {['Father', 'Mother', 'Guardian', 'Sibling', 'Spouse', 'Other'].map((r) => (
+                      <option key={r}>{r}</option>
+                    ))}
+                  </SelectRow>
+                </div>
+              </fieldset>
+
+              {isStudent && (
+                <div className="border-t border-zinc-800 pt-5">
+                  <FilePicker
+                    label="Student ID card (optional)"
+                    file={idCardFile}
+                    onChange={setIdCardFile}
+                    onError={setError}
+                    existingLabel={existingIdCard ? 'uploaded' : null}
+                    hint="Speeds up verification. Stored privately; only our admin team can see it."
                   />
                 </div>
               )}
-            </div>
-          )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="preferredMorning"
-                className="mb-1.5 block text-sm font-medium text-zinc-300"
-              >
-                Morning pickup
-              </label>
-              <TimeSelect
-                id="preferredMorning"
-                value={form.preferredMorning}
-                onChange={(v) => set('preferredMorning', v)}
-                options={timeOptions.arrival}
-                className={selectClass}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="preferredEvening"
-                className="mb-1.5 block text-sm font-medium text-zinc-300"
-              >
-                Evening return
-              </label>
-              <TimeSelect
-                id="preferredEvening"
-                value={form.preferredEvening}
-                onChange={(v) => set('preferredEvening', v)}
-                options={timeOptions.departure}
-                className={selectClass}
-              />
-            </div>
-          </div>
-
-          {route && (
-            <div className="rounded-2xl border border-yellow-400/25 bg-yellow-400/5 p-4 text-sm">
-              <div className="flex justify-between text-zinc-300">
-                <span>Monthly fee{form.wantsAc ? ' (AC)' : ''}</span>
-                <span>{formatPkr(monthlyFee(route.price, form.wantsAc))}</span>
+              <div className={`rounded-xl border ${errors.agreement ? 'border-red-400/60' : 'border-zinc-800'} bg-[#0b1018]`}>
+                <details className="group [&_summary::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
+                    Read the ride rules
+                    <Icon name="plus" size={18} className="text-yellow-300 transition-transform group-open:rotate-45" />
+                  </summary>
+                  <ol className="space-y-3 px-4 pb-4 text-[14.5px] leading-6 text-zinc-300">
+                    {rules.map((rule, index) => (
+                      <li key={rule.title}>
+                        <span className="font-semibold text-white">{index + 1}. {rule.title}.</span> {rule.text}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+                <label className="flex items-start gap-3 border-t border-zinc-800 px-4 py-3.5 text-[14.5px] leading-6 text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={agreed}
+                    aria-invalid={Boolean(errors.agreement)}
+                    aria-describedby={errors.agreement ? 'agreement-error' : undefined}
+                    onChange={(e) => {
+                      setAgreed(e.target.checked);
+                      setErrors((prev) => ({ ...prev, agreement: undefined }));
+                    }}
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-yellow-400"
+                  />
+                  <span>I have read the ride rules and agree to them.</span>
+                </label>
+                {errors.agreement && <p id="agreement-error" className="px-4 pb-3 text-sm text-red-300">{errors.agreement}</p>}
               </div>
-              <div className="mt-1 flex justify-between text-zinc-300">
-                <span>Seat reservation (one-time)</span>
-                <span>{formatPkr(RESERVATION_FEE)}</span>
+
+              <div className="flex gap-3">
+                <button type="button" onClick={() => setStage('route')} className="ee-btn ee-btn-secondary">Back</button>
+                <div className="flex-1">
+                  <SubmitButton loading={loading} loadingText="Saving…">Continue to payment</SubmitButton>
+                </div>
               </div>
-              <div className="mt-2 flex justify-between border-t border-yellow-400/20 pt-2 font-semibold text-white">
-                <span>Amount due now</span>
-                <span className="text-yellow-300">
-                  {formatPkr(amountDue(route.price, form.wantsAc))}
-                </span>
-              </div>
-              {availability[route.id]?.seats_left === 0 && (
-                <p className="mt-2 text-xs text-amber-200">
-                  This route is full. You’ll join the waitlist and we’ll confirm
-                  your seat before your month starts.
-                </p>
-              )}
-            </div>
+            </form>
           )}
+        </div>
 
-          <SubmitButton loading={false} loadingText="">
-            Continue
-          </SubmitButton>
-          <p className="text-center text-[13px] text-zinc-400">
-            Your progress is saved on this device.
-          </p>
-        </form>
-      ) : (
-        <form onSubmit={handleSubmit} noValidate className="space-y-5">
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-zinc-300">
-              I am a
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {(['student', 'faculty'] as const).map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  aria-pressed={form.userType === type}
-                  onClick={() => set('userType', type)}
-                  className={`rounded-xl border py-3 text-sm font-semibold transition ${form.userType === type ? 'border-yellow-400 bg-yellow-400 text-black' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'}`}
-                >
-                  {type === 'student' ? 'Student' : 'Faculty / Staff'}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-
-          <div>
-            <label
-              htmlFor="university"
-              className="mb-1.5 block text-sm font-medium text-zinc-300"
-            >
-              University / Institution
-            </label>
-            {universities.length === 0 ? (
-              <Alert tone="info">
-                No institutions are listed yet. Message us on WhatsApp and we’ll
-                add yours.
-              </Alert>
-            ) : (
-              <select
-                id="university"
-                value={form.university}
-                aria-invalid={Boolean(errors.university)}
-                onChange={(e) => {
-                  set('university', e.target.value);
-                  set('departmentId', '');
-                }}
-                className={selectClass}
-              >
-                <option value="">Select your institution…</option>
-                {universities.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
-            )}
-            {errors.university && (
-              <p className="mt-1.5 text-xs text-red-300">{errors.university}</p>
-            )}
-          </div>
-
-          {form.university && departments.length > 0 && (
-            <div>
-              <p className="mb-1.5 text-sm font-medium text-zinc-300">
-                Department / Program
-              </p>
-              <div className="space-y-2">
-                {departments.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={form.departmentId === d.id}
-                    onClick={() => set('departmentId', d.id)}
-                    className={`flex w-full items-start justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${form.departmentId === d.id ? 'border-yellow-400/50 bg-yellow-400/10' : 'border-zinc-700/80 bg-zinc-900/80 hover:border-zinc-500'}`}
-                  >
-                    <span>
-                      <span className="block font-medium text-white">
-                        {d.department}
-                      </span>
-                      {d.description && (
-                        <span className="mt-0.5 block text-xs text-zinc-400">
-                          {d.description}
-                        </span>
-                      )}
-                    </span>
-                    {form.departmentId === d.id && (
-                      <span className="text-yellow-300">✓</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {errors.departmentId && (
-                <p className="mt-1.5 text-xs text-red-300">
-                  {errors.departmentId}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="idNumber"
-              label={isStudent ? 'Enrolment number' : 'Employee / faculty code'}
-              value={form.idNumber}
-              onChange={(e) => set('idNumber', e.target.value)}
-              error={errors.idNumber}
-              autoComplete="off"
-              placeholder={
-                isStudent ? 'e.g. 01-235678-001' : 'e.g. FAC-2024-045'
-              }
-              hint={isStudent ? 'As printed on your student card.' : undefined}
-            />
-            <Field
-              id="phone"
-              label="Mobile number"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={form.phone}
-              onChange={(e) => set('phone', e.target.value)}
-              error={errors.phone}
-              placeholder="0300 1234567"
-            />
-          </div>
-
-          <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3 text-sm text-zinc-300">
-            <input
-              type="checkbox"
-              checked={form.whatsappOptIn}
-              onChange={(e) => set('whatsappOptIn', e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-yellow-400"
-            />
-            <span>
-              Send me WhatsApp updates on this number (approval, fee reminders,
-              holidays, vehicle changes). You can turn this off anytime.
-            </span>
-          </label>
-
-          <div className={`rounded-2xl border ${errors.agreement ? 'border-red-400/60' : 'border-zinc-800'} bg-zinc-900/60`}>
-            <details className="group [&_summary::-webkit-details-marker]:hidden">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
-                Read the ride rules
-                <span aria-hidden="true" className="text-yellow-300 transition-transform group-open:rotate-45">+</span>
-              </summary>
-              <ol className="space-y-3 px-4 pb-3 text-sm leading-6 text-zinc-300">
-                {rules.map((rule, index) => (
-                  <li key={rule.title}>
-                    <span className="font-semibold text-white">{index + 1}. {rule.title}.</span> {rule.text}
-                  </li>
-                ))}
-              </ol>
-            </details>
-            <label className="flex items-start gap-3 border-t border-zinc-800 px-4 py-3 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={agreed}
-                aria-invalid={Boolean(errors.agreement)}
-                aria-describedby={errors.agreement ? 'agreement-error' : undefined}
-                onChange={(e) => setAgreed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-yellow-400"
-              />
-              <span>I have read the ride rules and agree to them.</span>
-            </label>
-            {errors.agreement && (
-              <p id="agreement-error" className="px-4 pb-3 text-sm text-red-300">
-                {errors.agreement}
-              </p>
-            )}
-          </div>
-
-          <details
-            open={Boolean(form.guardianName || form.guardianPhone || errors.guardianName || errors.guardianPhone)}
-            className="group rounded-2xl border border-zinc-800 [&_summary::-webkit-details-marker]:hidden"
-          >
-            <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
-              <span>
-                Add a parent or guardian{' '}
-                <span className="font-normal text-zinc-400">(recommended)</span>
-              </span>
-              <span aria-hidden="true" className="text-yellow-300 transition-transform group-open:rotate-45">+</span>
-            </summary>
-            <div className="space-y-4 px-4 pb-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                id="guardianName"
-                label="Name"
-                value={form.guardianName}
-                autoComplete="off"
-                onChange={(e) => set('guardianName', e.target.value)}
-                error={errors.guardianName}
-              />
-              <Field
-                id="guardianPhone"
-                label="Mobile number"
-                type="tel"
-                inputMode="tel"
-                value={form.guardianPhone}
-                onChange={(e) => set('guardianPhone', e.target.value)}
-                error={errors.guardianPhone}
-                placeholder="0300 1234567"
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="guardianRelation"
-                className="mb-1.5 block text-sm font-medium text-zinc-300"
-              >
-                Relation
-              </label>
-              <select
-                id="guardianRelation"
-                value={form.guardianRelation}
-                onChange={(e) => set('guardianRelation', e.target.value)}
-                className={selectClass}
-              >
-                <option value="">Select…</option>
-                {[
-                  'Father',
-                  'Mother',
-                  'Guardian',
-                  'Sibling',
-                  'Spouse',
-                  'Other',
-                ].map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Only used to reach someone in an emergency or about the ride.
-            </p>
-            </div>
-          </details>
-
-          {isStudent && (
-            <FilePicker
-              label="Student ID card (optional)"
-              file={idCardFile}
-              onChange={setIdCardFile}
-              onError={setError}
-              existingLabel={existingIdCard ? 'uploaded' : null}
-              hint="Speeds up verification. Stored privately; only our admin team can see it."
-            />
-          )}
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => setStage('route')}
-              className="ee-btn ee-btn-secondary"
-            >
-              Back
-            </button>
-            <div className="flex-1">
-              <SubmitButton loading={loading} loadingText="Saving…">
-                Continue to payment
-              </SubmitButton>
-            </div>
-          </div>
-          <p className="text-center text-[13px] text-zinc-400">
-            Your progress is saved on this device.
-          </p>
-        </form>
-      )}
-    </AuthShell>
+        <SeatSummary route={route} wantsAc={form.wantsAc} pickup={pickup} morning={morning} evening={evening} full={seatsLeft === 0} saved={canSave && Boolean(userId)} />
+      </div>
+    </OnboardingShell>
   );
 }

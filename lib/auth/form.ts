@@ -22,6 +22,23 @@ export function validateNewPassword(value: string): string | undefined {
   return undefined;
 }
 
+/** 0 (empty) to 4. Under the minimum length it never gets past 1, whatever is in it. */
+export function passwordStrength(value: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
+  if (!value) return { score: 0, label: '' };
+  if (value.length < PASSWORD_MIN_LENGTH) return { score: 1, label: 'Too short' };
+  const extras = [
+    /[a-z]/.test(value) && /[A-Z]/.test(value),
+    /\d/.test(value) || /[^A-Za-z0-9]/.test(value),
+    value.length >= 12,
+  ].filter(Boolean).length;
+  return [
+    { score: 1 as const, label: 'Weak' },
+    { score: 2 as const, label: 'Fair' },
+    { score: 3 as const, label: 'Good' },
+    { score: 4 as const, label: 'Strong' },
+  ][extras];
+}
+
 export function validateConfirmPassword(
   password: string,
   confirm: string,

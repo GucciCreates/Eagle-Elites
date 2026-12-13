@@ -43,7 +43,7 @@ export default function SignupCta() {
   return (
     <div className="w-full shrink-0 lg:w-auto" data-page-cta>
       <div className="grid gap-3 sm:grid-cols-2">
-        <GoogleButton variant="light" onClick={() => void google()} loading={loading} />
+        <GoogleButton large onClick={() => void google()} loading={loading} />
         <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-primary ee-btn-lg whitespace-nowrap">
           Sign up with email
         </Link>

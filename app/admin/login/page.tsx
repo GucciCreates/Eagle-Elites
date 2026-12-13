@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/auth-shell';
+import RoleLinks from '@/components/auth/role-links';
 import GoogleAuthOption from '@/components/auth/google-auth-option';
 import {
   Alert,
@@ -83,18 +84,10 @@ export default function AdminLogin() {
   return (
     <AuthShell
       panel="admin"
-      eyebrow="Admin"
+      eyebrow="Staff access"
       title="Admin log in"
       subtitle="For Eagle Elites staff only."
-      footer={
-        <>
-          <Link href="/auth/login" className={linkClass}>Student</Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/auth/signup" className={linkClass}>Create student account</Link>
-          <span className="mx-2 text-zinc-600">·</span>
-          <Link href="/driver/login" className={linkClass}>Driver</Link>
-        </>
-      }
+      footer={<RoleLinks current="admin" />}
     >
       {error && <Alert tone="error">{error}</Alert>}
 
@@ -127,7 +120,7 @@ export default function AdminLogin() {
           placeholder="Admin password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-xs ${linkClass}`}>
+            <Link href={resetHref} className={`text-sm ${linkClass}`}>
               Forgot password?
             </Link>
           }

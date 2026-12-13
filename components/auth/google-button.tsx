@@ -5,23 +5,21 @@ export default function GoogleButton({
   loading = false,
   disabled = false,
   label = 'Continue with Google',
-  variant = 'dark',
+  large = false,
 }: {
   onClick: () => void;
   loading?: boolean;
   disabled?: boolean;
   label?: string;
-  /** "light" is the high-contrast white button used on the landing page. */
-  variant?: 'dark' | 'light';
+  large?: boolean;
 }) {
-  const look = variant === 'light' ? 'ee-btn-light ee-btn-lg' : 'ee-btn-secondary';
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={loading || disabled}
       aria-busy={loading}
-      className={`ee-btn ${look} w-full gap-3`}
+      className={`ee-btn ee-btn-light w-full gap-3 ${large ? 'ee-btn-lg' : ''}`}
     >
       {loading ? (
         <span

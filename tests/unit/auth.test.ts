@@ -3,6 +3,7 @@ import {
   PASSWORD_MIN_LENGTH,
   friendlyAuthError,
   normalizeEmail,
+  passwordStrength,
   validateConfirmPassword,
   validateEmail,
   validateNewPassword,
@@ -45,5 +46,18 @@ describe('form validation', () => {
     expect(friendlyAuthError(new Error('Invalid login credentials'), 'x')).toMatch(/don’t match/);
     expect(friendlyAuthError(new Error('Failed to fetch'), 'x')).toMatch(/connection/);
     expect(friendlyAuthError(null, 'fallback')).toBe('fallback');
+  });
+});
+
+describe('password strength', () => {
+  it.each([
+    ['', 0, ''],
+    ['Ab1!', 1, 'Too short'],
+    ['abcdefgh', 1, 'Weak'],
+    ['abcdefg1', 2, 'Fair'],
+    ['Abcdefg1', 3, 'Good'],
+    ['Abcdefghijk1', 4, 'Strong'],
+  ])('%s → %i %s', (value, score, label) => {
+    expect(passwordStrength(value)).toEqual({ score, label });
   });
 });

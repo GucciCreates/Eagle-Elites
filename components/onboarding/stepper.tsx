@@ -1,58 +1,58 @@
 import Icon from '@/components/ui/icons';
 
 /** The same four stops the landing page promises. */
-const STEPS = ['Account', 'Your ride', 'Payment', 'Confirmation'];
+const STEPS = ['Account', 'Route & details', 'Payment', 'Verified'];
 
-/** 4-step onboarding progress. `current` is 1-based. */
-export default function Stepper({ current }: { current: number }) {
-  const progress = ((current - 1) / (STEPS.length - 1)) * 100;
-
+/**
+ * 4-step joining progress; `current` is 1-based. Green ticks behind you, gold
+ * where you are. The step you're on is always named; the others are named when
+ * there's room (`captions` puts their names underneath, for narrow columns).
+ */
+export default function Stepper({ current, captions = false }: { current: number; captions?: boolean }) {
   return (
-    <nav aria-label="Onboarding progress" className="mb-7">
-      <p className="mb-3 text-center text-[13px] text-zinc-300 sm:hidden">
-        Step {current} of {STEPS.length}:{' '}
-        <span className="font-semibold text-white">{STEPS[current - 1]}</span>
-      </p>
-      <div className="relative">
-        <div aria-hidden="true" className="absolute left-4 right-4 top-4 h-0.5 rounded-full bg-zinc-800">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-yellow-300 to-yellow-500 transition-[width] duration-700 ease-out"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-        <ol className="relative flex justify-between">
-          {STEPS.map((label, index) => {
-            const step = index + 1;
-            const done = step < current;
-            const active = step === current;
-            return (
-              <li
-                key={label}
-                className="flex flex-col items-center gap-2"
-                aria-current={active ? 'step' : undefined}
+    <nav aria-label="Onboarding progress" className="w-full">
+      <ol className={`flex items-center ${captions ? 'sm:pb-6' : 'lg:justify-center'}`}>
+        {STEPS.map((name, index) => {
+          const step = index + 1;
+          const done = step < current;
+          const active = step === current;
+          const label = active && step === 4 ? 'Verification' : name;
+          return (
+            <li
+              key={name}
+              aria-current={active ? 'step' : undefined}
+              className={`flex items-center ${step > 1 ? `flex-1 ${captions ? '' : 'lg:flex-none'}` : ''}`}
+            >
+              {step > 1 && (
+                <span aria-hidden="true" className={`mx-1.5 h-px min-w-2 flex-1 ${captions ? 'sm:mx-2.5' : 'lg:w-5 lg:flex-none'} ${step <= current ? 'bg-emerald-400/40' : 'bg-zinc-700'}`} />
+              )}
+              <span
+                className={`relative flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border text-[13.5px] font-semibold ${
+                  active
+                    ? 'border-yellow-400 bg-yellow-400/15 px-3.5 text-yellow-200 shadow-[0_0_22px_rgba(232,187,64,0.28)]'
+                    : `w-9 ${captions ? '' : 'lg:w-auto lg:px-3.5'} ${done ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300' : 'border-zinc-700 bg-[#10151d] text-zinc-400'}`
+                }`}
               >
+                {done && <Icon name="check" size={15} strokeWidth={2.2} />}
+                {active && <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-yellow-400 shadow-[0_0_0_3px_rgba(232,187,64,0.25)]" />}
+                {!done && !active && <span aria-hidden="true" className={captions ? '' : 'lg:hidden'}>{step}</span>}
                 <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold transition ${
-                    done
-                      ? 'border-yellow-400 bg-yellow-400 text-[#15110a]'
-                      : active
-                        ? 'border-yellow-300 bg-[#0d1219] text-yellow-200 shadow-[0_0_0_5px_rgba(232,187,64,0.15)]'
-                        : 'border-zinc-700 bg-[#0d1219] text-zinc-500'
-                  }`}
+                  className={
+                    active
+                      ? ''
+                      : captions
+                        ? `absolute top-full mt-1.5 text-[12.5px] font-normal text-zinc-400 max-sm:sr-only ${step === STEPS.length ? 'right-0' : 'left-1/2 -translate-x-1/2'}`
+                        : 'max-lg:sr-only'
+                  }
                 >
-                  {done ? <Icon name="check" size={15} /> : step}
-                  <span className="sr-only">{done ? ' (done)' : ''}</span>
+                  {step}. {label}
+                  {done && <span className="sr-only"> (done)</span>}
                 </span>
-                <span
-                  className={`hidden text-[12px] sm:block ${active ? 'font-semibold text-white' : done ? 'text-yellow-200/80' : 'text-zinc-500'}`}
-                >
-                  {label}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      </div>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }

@@ -12,9 +12,13 @@ export type { AuthPortal };
 export default function GoogleAuthOption({
   portal,
   disabled = false,
+  label,
+  divider = 'or continue with email',
 }: {
   portal: AuthPortal;
   disabled?: boolean;
+  label?: string;
+  divider?: string;
 }) {
   const [supabase] = useState(() => createClient());
   const [loading, setLoading] = useState(false);
@@ -40,12 +44,12 @@ export default function GoogleAuthOption({
 
   return (
     <div className="mb-5">
-      <GoogleButton onClick={() => void start()} loading={loading} disabled={disabled} />
+      <GoogleButton onClick={() => void start()} loading={loading} disabled={disabled} label={label} />
       {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
-      <div className="mt-5 flex items-center gap-3 text-zinc-500">
-        <span className="h-px flex-1 bg-zinc-800" />
-        <span className="text-[10px] font-semibold uppercase tracking-[0.2em]">or use email</span>
-        <span className="h-px flex-1 bg-zinc-800" />
+      <div className="mt-5 flex items-center gap-3 text-[13.5px] text-zinc-400">
+        <span aria-hidden="true" className="h-px flex-1 bg-zinc-800" />
+        {divider}
+        <span aria-hidden="true" className="h-px flex-1 bg-zinc-800" />
       </div>
     </div>
   );
