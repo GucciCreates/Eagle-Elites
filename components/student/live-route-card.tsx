@@ -66,6 +66,7 @@ export default function LiveRouteCard({
   const eta = km !== null ? etaMinutes(km, van?.van?.speed_kmh) : null;
   const fresh = point && van?.van ? freshness(van.van.updated_at, van.now) : null;
 
+  const stageText = live?.text ?? STAGE_TEXT[leg][stage];
   const pill: { tone: PillTone; text: string; pulse: boolean } = live?.problem
     ? { tone: 'bad', text: `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}`, pulse: true }
     : atStop
@@ -75,10 +76,10 @@ export default function LiveRouteCard({
         : eta !== null && km !== null
           ? { tone: 'good', text: `LIVE · ${eta} min away (${roadDistanceText(km)})`, pulse: true }
           : moving
-            ? { tone: 'good', text: `LIVE · ${STAGE_TEXT[leg][stage]}`, pulse: true }
+            ? { tone: 'good', text: `LIVE · ${stageText}`, pulse: true }
             : stage === 'waiting'
-              ? { tone: 'muted', text: STAGE_TEXT[leg][stage], pulse: false }
-              : { tone: 'good', text: STAGE_TEXT[leg][stage], pulse: false };
+              ? { tone: 'muted', text: stageText, pulse: false }
+              : { tone: 'good', text: stageText, pulse: false };
 
   return (
     <section aria-labelledby="van-title" className="st-card st-rise overflow-hidden">

@@ -27,6 +27,10 @@ export type TodayRide = {
   pickupAt: string | null;
   /** When the driver tapped "I'm here" at this student's stop. */
   arrivedAt: string | null;
+  /** Booked on a run the office hasn't put a van on yet. */
+  noVanYet?: boolean;
+  /** The van for the way back, when it isn't this one. */
+  returnVan?: string | null;
 };
 
 export type TripNote = {
@@ -343,7 +347,7 @@ const circleButton = 'st-press grid h-12 w-12 place-items-center rounded-full bo
 /** Today's ride as a boarding pass: pickup and return, the van and driver, and the seat. */
 function Ticket({ ride, campus, leg, stage, onConfirmSeat, confirming }: { ride: TodayRide; campus: string | null; leg: TripLeg; stage: LiveTrip['stage']; onConfirmSeat: () => void; confirming: boolean }) {
   // Asked until the ride itself answers it.
-  const askSeat = !ride.seatConfirmed && !ride.marked && stage !== 'onboard' && stage !== 'done' && (leg === 'morning' || stage === 'waiting');
+  const askSeat = !ride.noVanYet && !ride.seatConfirmed && !ride.marked && stage !== 'onboard' && stage !== 'done' && (leg === 'morning' || stage === 'waiting');
   const whatsapp = normalizePkPhone(ride.driverPhone);
   const driver = ride.driverName ?? 'Driver';
   const side = (label: string, time: string | null, place: string, next: boolean, end: boolean) => (
@@ -371,8 +375,13 @@ function Ticket({ ride, campus, leg, stage, onConfirmSeat, confirming }: { ride:
               <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-zinc-400">
                 <Icon name="user" size={12} />
               </span>
-              <span className="truncate">{driver}</span>
+              <span className="truncate">{ride.noVanYet ? 'The office is choosing your van' : driver}</span>
             </p>
+            {ride.returnVan && (
+              <p className="mt-1.5 text-[13.5px] text-[var(--st-muted)]">
+                Return in <b className="ee-mono font-semibold text-zinc-200">{ride.returnVan}</b>
+              </p>
+            )}
           </div>
           {ride.driverPhone && (
             <div className="flex shrink-0 gap-3">
@@ -394,6 +403,7 @@ function Ticket({ ride, campus, leg, stage, onConfirmSeat, confirming }: { ride:
           </div>
         ) : (
           ride.seatConfirmed &&
+          !ride.noVanYet &&
           stage !== 'done' && (
             <p className="mt-5 flex min-h-12 items-center justify-center gap-2 rounded-full border border-emerald-400/40 bg-[var(--st-good-soft)] text-[15px] font-semibold text-[var(--st-good-text)]">
               <Icon name="check" size={18} strokeWidth={2.4} /> Seat confirmed

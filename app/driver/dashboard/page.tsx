@@ -1,100 +1,84 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import BrandLoader from '@/components/ui/brand-loader';
 import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
-import { StatusPill, Toast, type DriverToast } from '@/components/driver/kit';
-import StartScreen, { type VehicleCheck } from '@/components/driver/start-screen';
-import RunScreen, { type HereStatus, type RunStop } from '@/components/driver/run-screen';
-import { ArriveScreen, DoneScreen, NoTripScreen } from '@/components/driver/finish-screens';
-import { FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet } from '@/components/driver/sheets';
-import { createClient } from '@/lib/supabase/client';
-import { getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
-import { driverApi, isOfflineError } from '@/lib/driver/api';
-import { plainError } from '@/lib/offline';
-import { addArrival, ARRIVAL_QUEUE_KEY, enqueue, flushQueue, parseArrivals, parseQueue, QUEUE_KEY, stampMark, type QueuedArrival, type QueuedMark } from '@/lib/ops/offline-queue';
-import type { ProblemType, TripLeg } from '@/lib/ops/trip-messages';
-import {
-  currentRider,
-  dropKey,
-  finishKey,
-  firstName,
-  legForTime,
-  nextRider,
-  parseIdList,
-  remaining,
-  startKey,
-  telHref,
-  tripStage,
-  type Attendance,
-  type Rider,
-} from '@/lib/driver/trip-flow';
-import { CONTACTS } from '@/lib/brand';
-import { paddedTime } from '@/lib/dashboard/student';
-import { brightScreen, buzz, MODE_LABEL, NEXT_MODE, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
-import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { StatusPill, TabBar, Toast, type DriverTab, type DriverToast } from '@/components/driver/kit';
+import ShiftsTab from '@/components/driver/shifts-tab';
+import RunTab, { type ToldState } from '@/components/driver/run-tab';
+import LogsTab from '@/components/driver/logs-tab';
+import { DefectSheet, FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet, WalkOnSheet } from '@/components/driver/sheets';
+import { storageGet, storageSet, useDriverDay, type Tap } from '@/components/driver/use-driver-day';
 import { useShareLocation } from '@/components/driver/use-share-location';
+import { createClient } from '@/lib/supabase/client';
+import { driverApi, isOfflineError } from '@/lib/driver/api';
+import { brightScreen, buzz, MODE_LABEL, NEXT_MODE, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
+import { activeShift, allOk, boardedCount, currentStep, firstName, nextShift, ridersAt, ridingCount, startBlock, stopProgress, type Place, type Shift, type ShiftRider, type VanCheck } from '@/lib/driver/trip-flow';
+import { applyOps, type DriverOp } from '@/lib/ops/offline-queue';
+import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { paddedTime } from '@/lib/dashboard/student';
+import { plainError } from '@/lib/offline';
+import { CONTACTS } from '@/lib/brand';
+import type { ProblemType } from '@/lib/ops/trip-messages';
 
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
-type Trip = { student_id: string; coaster_id: string | null; attendance_status: Attendance; driver_arrived_at?: string | null; coasters: { coaster_number: string } | { coaster_number: string }[] | null };
-type Stop = { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null; phone?: string | null };
-type TripEvent = { leg: TripLeg; kind: string; created_at?: string };
-type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | null;
+type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | 'defect' | null;
+type Status = Extract<DriverOp, { kind: 'status' }>['status'];
 
 const SUN_KEY = 'ee-driver-sun';
-const one = <T,>(value: T | T[] | null): T | null => (Array.isArray(value) ? value[0] ?? null : value);
-const missing = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
-
-function storageGet(key: string) {
+/** Who drives with this phone, to open without signal. Removed at log out. */
+const ME_KEY = 'ee-driver-me';
+const savedDriver = (): Driver | null => {
   try {
-    return localStorage.getItem(key);
+    const value = JSON.parse(storageGet(ME_KEY) ?? 'null') as Driver | null;
+    return value && typeof value.id === 'string' && typeof value.full_name === 'string' ? value : null;
   } catch {
     return null;
   }
-}
-function storageSet(key: string, value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, value);
-  } catch {
-    // Private mode: the value lives in memory for this visit.
-  }
-}
-const readQueue = () => parseQueue(storageGet(QUEUE_KEY));
-const writeQueue = (queue: QueuedMark[]) => storageSet(QUEUE_KEY, queue.length ? JSON.stringify(queue) : null);
-const readArrivals = () => parseArrivals(storageGet(ARRIVAL_QUEUE_KEY));
-const writeArrivals = (queue: QueuedArrival[]) => storageSet(ARRIVAL_QUEUE_KEY, queue.length ? JSON.stringify(queue) : null);
+};
+const OFFICE = { name: `${CONTACTS[0].name} · Office`, tel: `tel:+${CONTACTS[0].e164}` };
+const GOOD: VanCheck = { fuel_ok: true, tyres_ok: true, lights_ok: true, brakes_ok: true, mirrors_horn_ok: true };
 
 export default function DriverDashboard() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
-  const [today] = useState(() => getPakistanDate());
   const [driver, setDriver] = useState<Driver | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [leg, setLeg] = useState<TripLeg>(() => legForTime(getPakistanTime()));
+  const [signInError, setSignInError] = useState(false);
+  const [waitMinutes, setWaitMinutes] = useState(3);
+  const [tab, setTab] = useState<DriverTab | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [told, setTold] = useState<Record<string, ToldState>>({});
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [walkOn, setWalkOn] = useState<{ shiftId: string; place: Place | null } | null>(null);
+  const [expenses, setExpenses] = useState(0);
+  const [toast, setToast] = useState<DriverToast | null>(null);
+  const toastId = useRef(0);
+
+  const say = useCallback((tone: DriverToast['tone'], text: string, undo?: () => void) => {
+    toastId.current += 1;
+    setToast({ id: toastId.current, tone, text: tone === 'error' ? plainError(text) : text, undo });
+  }, []);
+  const closeToast = useCallback(() => setToast(null), []);
+  const closeSheet = useCallback(() => setSheet(null), []);
+  const closeWalkOn = useCallback(() => setWalkOn(null), []);
+
+  /* ---------- screen brightness and signal ---------- */
+
   const [mode, setMode] = useState<ScreenMode>('auto');
   const [clockTick, setClockTick] = useState(() => Date.now());
-  // Automatic screen: look at the sun every minute.
   useEffect(() => {
     if (mode !== 'auto') return;
     const timer = window.setInterval(() => setClockTick(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, [mode]);
-
-  const [trips, setTrips] = useState<Trip[]>([]);
-  const [stops, setStops] = useState<Record<string, Stop>>({});
-  const [order, setOrder] = useState<string[]>([]);
-  const [events, setEvents] = useState<TripEvent[]>([]);
-  const [messaging, setMessaging] = useState(true);
-  /** False until the database has pickup times (admin app v2 update). */
-  const [arrivals, setArrivals] = useState(true);
-  const [waitMinutes, setWaitMinutes] = useState(3);
-  const [check, setCheck] = useState<VehicleCheck | null>(null);
-  const [checkReady, setCheckReady] = useState(true);
-  const [queued, setQueued] = useState(0);
+  const toggleSun = () => {
+    const next = NEXT_MODE[mode];
+    storageSet(SUN_KEY, next === 'auto' ? null : next);
+    setMode(next);
+    buzz(20);
+  };
 
   const [online, setOnline] = useState(true);
   useEffect(() => {
@@ -109,363 +93,198 @@ export default function DriverDashboard() {
     };
   }, []);
 
-  const [dropped, setDropped] = useState<Set<string>>(new Set());
-  const [flags, setFlags] = useState<Record<string, boolean>>({});
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [here, setHere] = useState<Record<string, HereStatus>>({});
-  const [sheet, setSheet] = useState<SheetName>(null);
-  const [toast, setToast] = useState<DriverToast | null>(null);
-  const toastId = useRef(0);
-
-  const say = useCallback((tone: DriverToast['tone'], text: string, undo?: () => void) => {
-    toastId.current += 1;
-    setToast({ id: toastId.current, tone, text: tone === 'error' ? plainError(text) : text, undo });
-  }, []);
-  const closeToast = useCallback(() => setToast(null), []);
-  const closeSheet = useCallback(() => setSheet(null), []);
-
-  /* ---------- loading ---------- */
-
-  const loadEvents = useCallback(async (driverId: string) => {
-    const { data, error: eventsError } = await supabase
-      .from('trip_events')
-      .select('leg, kind, created_at')
-      .eq('driver_id', driverId)
-      .eq('trip_date', today);
-    if (eventsError) {
-      if (missing(eventsError.message)) setMessaging(false);
-      return;
-    }
-    setEvents((data ?? []) as TripEvent[]);
-  }, [supabase, today]);
-
-  const loadTrips = useCallback(async (driverId: string) => {
-    setError('');
-    const query = (columns: string) =>
-      supabase.from('daily_assignments').select(columns).eq('driver_id', driverId).eq('assignment_date', today);
-    // Asked for at the same time as the trips, so the list doesn't wait twice
-    // (a Supabase query only starts once something calls .then on it).
-    const stopsCall = supabase.rpc('driver_trip_stops', { p_date: today }).then((result) => result);
-    let { data, error: tripsError } = await query('student_id, coaster_id, attendance_status, driver_arrived_at, coasters(coaster_number)');
-    if (tripsError && missing(tripsError.message)) {
-      setArrivals(false);
-      ({ data, error: tripsError } = await query('student_id, coaster_id, attendance_status, coasters(coaster_number)'));
-    }
-    if (tripsError) {
-      setError(isOfflineError(tripsError.message) ? 'No signal. Pull down to try again when you have signal.' : 'Could not load your trip. Call the office.');
-      return;
-    }
-    const pending = readQueue().filter((mark) => mark.date === today);
-    const waiting = readArrivals().filter((item) => item.date === today);
-    const rows = ((data ?? []) as unknown as Trip[]).map((trip) => {
-      const mark = pending.find((item) => item.student_id === trip.student_id);
-      const arrived = waiting.find((item) => item.student_id === trip.student_id);
-      return {
-        ...trip,
-        ...(mark ? { attendance_status: mark.status } : {}),
-        ...(arrived && !trip.driver_arrived_at ? { driver_arrived_at: arrived.at } : {}),
-      };
-    });
-    setTrips(rows);
-    if (!rows.length) return;
-
-    // Stops, times and phones (newest database), then names only, then profiles.
-    const stopsRes = await stopsCall;
-    let list: Stop[] = [];
-    let ordered = false;
-    if (!stopsRes.error) {
-      list = (stopsRes.data ?? []) as Stop[];
-      ordered = true;
-    } else {
-      const rosterRes = await supabase.rpc('driver_trip_roster', { p_date: today });
-      if (!rosterRes.error) {
-        list = ((rosterRes.data ?? []) as Stop[]).map((row) => ({ ...row, pickup_point: null, morning_time: null, evening_time: null }));
-      } else {
-        const { data: profiles } = await supabase.from('profiles').select('id, full_name').in('id', rows.map((row) => row.student_id));
-        list = (profiles ?? []).map((p) => ({ student_id: p.id, full_name: p.full_name, pickup_point: null, morning_time: null, evening_time: null }));
-      }
-    }
-    if (!ordered) list.sort((a, b) => a.full_name.localeCompare(b.full_name));
-    setStops(Object.fromEntries(list.map((row) => [row.student_id, row])));
-    setOrder(list.map((row) => row.student_id));
-  }, [supabase, today]);
-
-  const sendMark = useCallback(async (driverId: string, mark: QueuedMark) => {
-    const { error: updateError } = await supabase
-      .from('daily_assignments')
-      // The tap's own time, so a tick sent later still counts when it happened.
-      .update(arrivals ? { attendance_status: mark.status, picked_up_at: mark.status === 'present' ? new Date(mark.at).toISOString() : null } : { attendance_status: mark.status })
-      .eq('student_id', mark.student_id)
-      .eq('driver_id', driverId)
-      .eq('assignment_date', mark.date);
-    if (updateError && isOfflineError(updateError.message)) return false;
-    if (updateError) setError('A tick did not save. Please call the office.');
-    return true;
-  }, [arrivals, supabase]);
-
-  /** Saves an "I'm here" time; false when there was no signal. */
-  const sendArrival = useCallback(async (driverId: string, arrival: QueuedArrival) => {
-    const { error: arrivalError } = await supabase
-      .from('daily_assignments')
-      .update({ driver_arrived_at: arrival.at })
-      .eq('student_id', arrival.student_id)
-      .eq('driver_id', driverId)
-      .eq('assignment_date', arrival.date)
-      .is('driver_arrived_at', null);
-    return !(arrivalError && isOfflineError(arrivalError.message));
-  }, [supabase]);
-
-  const flush = useCallback(async (driverId: string) => {
-    const arrivalsLeft: QueuedArrival[] = [];
-    for (const arrival of readArrivals()) {
-      if (!(await sendArrival(driverId, arrival).catch(() => false))) arrivalsLeft.push(arrival);
-    }
-    writeArrivals(arrivalsLeft);
-    const pending = readQueue();
-    if (!pending.length) return;
-    const left = await flushQueue(pending, (mark) => sendMark(driverId, mark));
-    writeQueue(left);
-    setQueued(left.length);
-  }, [sendArrival, sendMark]);
+  /* ---------- who is signed in ---------- */
 
   useEffect(() => {
-    let cancelled = false;
+    let off = false;
     const init = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      setMode(readScreenMode(storageGet(SUN_KEY)));
+      const saved = savedDriver();
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (off) return;
       if (!session) {
-        router.replace('/driver/login');
+        // The login ran out and there is no signal to renew it: that is not a log out.
+        if (sessionError && isOfflineError(sessionError.message) && saved) setDriver(saved);
+        else router.replace('/driver/login');
         return;
       }
       const id = session.user.id;
-      // The account check and the day's data go out together: on a slow
-      // connection that is one wait instead of two. Rows only load for the
-      // signed-in driver anyway, and a non-driver is sent away below.
-      const [{ data: row }] = await Promise.all([
+      // Open at once with what this phone knows; the server is asked right after.
+      const known = saved?.id === id ? saved : null;
+      if (known) setDriver(known);
+      const [{ data: row, error }, settings] = await Promise.all([
         supabase.from('drivers').select('id, full_name, usual_vehicle_id').eq('id', id).eq('active', true).maybeSingle(),
-        fetchOperationsSettings(supabase).then((settings) => {
-          if (settings) setWaitMinutes(settings.wait_minutes);
-        }),
-        loadTrips(id),
-        loadEvents(id),
-        supabase
-          .from('vehicle_checks')
-          .select('fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok, notes')
-          .eq('driver_id', id)
-          .eq('check_date', today)
-          .maybeSingle()
-          .then(({ data, error: checkError }) => {
-            if (checkError) setCheckReady(!missing(checkError.message));
-            else setCheck((data as VehicleCheck | null) ?? null);
-          }),
+        fetchOperationsSettings(supabase).catch(() => null),
       ]);
-      if (!row) {
-        await supabase.auth.signOut();
-        router.replace('/driver/login');
+      if (off) return;
+      if (settings) setWaitMinutes(settings.wait_minutes);
+      if (row) {
+        storageSet(ME_KEY, JSON.stringify(row));
+        setDriver((old) => (old && JSON.stringify(old) === JSON.stringify(row) ? old : (row as Driver)));
         return;
       }
-      if (cancelled) return;
-      setMode(readScreenMode(storageGet(SUN_KEY)));
-      setDriver(row as Driver);
-      setQueued(readQueue().length);
-      setDropped(new Set(parseIdList(storageGet(dropKey(id, today)))));
-      const localFlags: Record<string, boolean> = {};
-      for (const value of ['morning', 'evening'] as const) {
-        localFlags[`start:${value}`] = storageGet(startKey(id, today, value)) === '1';
-        localFlags[`finish:${value}`] = storageGet(finishKey(id, today, value)) === '1';
+      if (error) {
+        if (!known) setSignInError(true);
+        return;
       }
-      setFlags(localFlags);
-      if (!cancelled) setLoading(false);
+      storageSet(ME_KEY, null);
+      await supabase.auth.signOut();
+      router.replace('/driver/login');
     };
     void init();
     return () => {
-      cancelled = true;
+      off = true;
     };
-  }, [loadEvents, loadTrips, router, supabase, today]);
+  }, [router, supabase]);
 
-  useEffect(() => {
-    if (!driver) return;
-    const onOnline = () => void flush(driver.id).then(() => loadTrips(driver.id));
-    window.addEventListener('online', onOnline);
-    const timer = window.setTimeout(() => void flush(driver.id), 0);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('online', onOnline);
-    };
-  }, [driver, flush, loadTrips]);
+  /* ---------- the day ---------- */
 
-  /* ---------- derived ---------- */
+  const onRefused = useCallback((op: DriverOp, reason: string | null) => {
+    if (op.kind === 'check') say('error', 'The van check did not save. Call the office.');
+    else if (op.kind === 'event') say('error', reason ?? 'The trip update did not save. Call the office.');
+    else say('error', 'A tick did not save. The office may have changed your list.');
+  }, [say]);
+  const onSent = useCallback((op: DriverOp, result: { notified?: number; pushed?: number } | null) => {
+    if (op.kind !== 'event' || op.event !== 'on_the_way' || !result) return;
+    const count = Math.max(result.notified ?? 0, result.pushed ?? 0);
+    if (count) say('ok', `Shift started. ${count} rider${count === 1 ? '' : 's'} told`);
+  }, [say]);
+  const { today, shifts, check, loaded, error, waiting, syncedAt, tap, refresh, forget } = useDriverDay({ supabase, driverId: driver?.id ?? null, onRefused, onSent });
 
-  const riders: Rider[] = useMemo(() => {
-    const rank = (id: string) => {
-      const index = order.indexOf(id);
-      return index < 0 ? 999 : index;
-    };
-    return [...trips].sort((a, b) => rank(a.student_id) - rank(b.student_id)).map((trip) => ({ id: trip.student_id, attendance: trip.attendance_status }));
-  }, [trips, order]);
-
-  const started = flags[`start:${leg}`] || events.some((event) => event.leg === leg && event.kind === 'on_the_way');
-  const finished = flags[`finish:${leg}`] || events.some((event) => event.leg === leg && event.kind === 'arrived');
-  const stage = tripStage({ leg, riders, dropped, started, finished });
-  const legRiders = leg === 'evening' ? riders.filter((rider) => rider.attendance !== 'absent') : riders;
-  const waiting = remaining(leg, riders, dropped);
-  const current = currentRider(leg, riders, dropped, chosen);
-  const vehicleNumber = trips.length ? one(trips[0].coasters)?.coaster_number ?? null : null;
-  const coasterId = trips[0]?.coaster_id ?? driver?.usual_vehicle_id ?? null;
-  const sharing = useShareLocation({ supabase, driverId: driver?.id ?? null, leg, active: stage === 'run' || stage === 'arrive' });
-
-  const timeOf = (id: string, which: TripLeg = leg) => {
-    const stop = stops[id];
-    const time = which === 'evening' ? stop?.evening_time : stop?.morning_time;
-    return time ? paddedTime(time) : null;
-  };
-  const runStop = (id: string): RunStop => ({
-    id,
-    name: stops[id]?.full_name ?? 'Student',
-    place: leg === 'morning' ? stops[id]?.pickup_point ?? null : stops[id]?.pickup_point ? `Drop at ${stops[id]?.pickup_point}` : null,
-    time: timeOf(id),
-    tel: telHref(stops[id]?.phone),
+  const running = activeShift(shifts);
+  const block = startBlock(check);
+  // The office can lift a hold only once the database has the column for it.
+  const holds = shifts.some((shift) => shift.source === 'run') || check?.cleared_at !== undefined;
+  const shown: DriverTab = tab ?? (running ? 'run' : 'shifts');
+  const van = running ?? nextShift(shifts) ?? shifts[shifts.length - 1] ?? null;
+  const coasterId = van?.coasterId ?? driver?.usual_vehicle_id ?? null;
+  // On a day without runs, students follow the return only after the van leaves campus.
+  const sharing = useShareLocation({
+    supabase,
+    driverId: driver?.id ?? null,
+    leg: running?.leg ?? 'morning',
+    active: Boolean(running && (running.source === 'run' || running.leg === 'morning' || running.passed.length)),
   });
 
-  /* ---------- actions ---------- */
-
-  const setFlag = (name: 'start' | 'finish', value: boolean) => {
-    if (!driver) return;
-    storageSet((name === 'start' ? startKey : finishKey)(driver.id, today, leg), value ? '1' : null);
-    setFlags((current) => ({ ...current, [`${name}:${leg}`]: value }));
+  const go = (next: DriverTab) => {
+    setTab(next);
+    window.scrollTo({ top: 0 });
   };
 
-  const saveDropped = (next: Set<string>) => {
-    setDropped(next);
-    if (driver) storageSet(dropKey(driver.id, today), JSON.stringify([...next]));
+  /** Everything a driver taps about a shift goes through here. */
+  const onShift = (shift: Shift) => ({ shiftId: shift.id, source: shift.source, leg: shift.leg });
+  /** The return's ticks have no place on the server on a day without runs. */
+  const kept = (shift: Shift) => shift.source === 'day' && shift.leg === 'evening';
+
+  const ping = async (shift: Shift, riders: ShiftRider[], kind: 'here' | 'next') => {
+    const ids = riders.map((rider) => rider.studentId);
+    return driverApi('/api/driver/notify-student', { studentIds: ids, leg: shift.leg, kind, ...(shift.source === 'run' ? { tripId: shift.id } : {}) });
   };
 
-  const mark = async (studentId: string, status: Attendance) => {
-    if (!driver) return;
-    setTrips((rows) => rows.map((trip) => (trip.student_id === studentId ? { ...trip, attendance_status: status } : trip)));
-    if (status === null) {
-      // Undo: forget any unsent tap, then clear it on the server.
-      const left = readQueue().filter((item) => !(item.student_id === studentId && item.date === today));
-      writeQueue(left);
-      setQueued(left.length);
-      const { error: undoError } = await supabase
-        .from('daily_assignments')
-        .update({ attendance_status: null })
-        .eq('student_id', studentId)
-        .eq('driver_id', driver.id)
-        .eq('assignment_date', today);
-      if (undoError) say('error', 'Undo did not save. Check signal.');
-      return;
-    }
-    const item = stampMark({ student_id: studentId, date: today, status });
-    if (!(await sendMark(driver.id, item))) {
-      const next = enqueue(readQueue(), item);
-      writeQueue(next);
-      setQueued(next.length);
-    }
+  /** Leaving a stop tells the next one. Not kept for later: it would be wrong by then. */
+  const tellNext = (before: Shift, after: Shift) => {
+    const [from, to] = [currentStep(before, chosen), currentStep(after)];
+    if ((to.phase !== 'stop' && to.phase !== 'drop') || !('place' in from) || from.place.key === to.place.key) return;
+    const next = ridersAt(after, to.place).filter((rider) => (to.phase === 'stop' ? rider.status === 'booked' : rider.status === 'boarded' && !rider.droppedAt));
+    if (next.length) void ping(after, next, 'next');
   };
 
-  /** Tell the next student in line that the van is coming to them now. */
-  const pingNext = (afterId: string, ridersAfter: Rider[], droppedAfter: Set<string>) => {
-    if (!messaging) return;
-    const next = nextRider(leg, ridersAfter, droppedAfter, afterId);
-    if (next) void driverApi('/api/driver/notify-student', { studentId: next.id, leg, kind: 'next' });
+  const project = (shift: Shift, op: Tap) => applyOps([shift], [{ ...op, id: 'preview', date: today, at: new Date().toISOString() } as DriverOp])[0];
+
+  const mark = (shift: Shift, riders: ShiftRider[], status: Status) => {
+    const ids = riders.map((rider) => rider.id);
+    const op: Tap = { kind: 'status', ...onShift(shift), riders: ids, status, ...(kept(shift) ? { local: true } : {}) };
+    tap(op);
+    if (status === 'booked') return;
+    const after = project(shift, op);
+    tellNext(shift, after);
+    const [from, to] = [currentStep(shift, chosen), currentStep(after, chosen)];
+    if ('place' in from && (!('place' in to) || to.place.key !== from.place.key)) setChosen(null);
+    const who = riders.length === 1 ? firstName(riders[0].name) : `${riders.length} riders`;
+    const what = { boarded: 'boarded', missed: 'not here', told: 'not coming' }[status];
+    const next = 'place' in from && 'place' in to && from.place.key !== to.place.key ? `. Next: ${to.place.name.split(',')[0]}` : '';
+    say(status === 'boarded' ? 'ok' : 'warn', `${who} ${what}${next}`, () => {
+      // Back to exactly what each rider was before.
+      for (const was of ['booked', 'boarded', 'missed', 'told'] as const) {
+        const back = riders.filter((rider) => rider.status === was).map((rider) => rider.id);
+        if (back.length) tap({ kind: 'status', ...onShift(shift), riders: back, status: was, ...(kept(shift) ? { local: true } : {}) });
+      }
+    });
   };
 
-  const done = async () => {
-    if (!current) return;
-    const id = current.id;
-    const name = firstName(stops[id]?.full_name);
+  const start = (shift: Shift) => {
+    if (running || block) return;
+    buzz([40, 60, 40]);
     setChosen(null);
-    if (leg === 'morning') {
-      const after = riders.map((rider) => (rider.id === id ? { ...rider, attendance: 'present' as const } : rider));
-      setBusy(true);
-      await mark(id, 'present');
-      setBusy(false);
-      pingNext(id, after, dropped);
-      say('ok', `${name} picked up`, () => void mark(id, null));
-    } else {
-      const next = new Set(dropped).add(id);
-      saveDropped(next);
-      pingNext(id, riders, next);
-      say('ok', `${name} dropped off`, () => {
-        const undo = new Set(next);
-        undo.delete(id);
-        saveDropped(undo);
-      });
-    }
+    tap({ kind: 'event', ...onShift(shift), event: 'on_the_way', ...(kept(shift) ? { local: true } : {}) });
+    say('ok', 'Shift started');
+    go('run');
   };
 
-  const absent = async () => {
-    if (!current) return;
-    const id = current.id;
-    const after = riders.map((rider) => (rider.id === id ? { ...rider, attendance: 'absent' as const } : rider));
+  const arrive = async (shift: Shift, place: Place) => {
+    const riders = ridersAt(shift, place).filter((rider) => rider.status === 'booked' || rider.status === 'boarded');
+    tap({ kind: 'arrive', ...onShift(shift), riders: riders.map((rider) => rider.id), ...(kept(shift) ? { local: true } : {}) });
+    const key = `${shift.id}:${place.key}`;
+    setTold((old) => ({ ...old, [key]: 'sending' }));
+    const result = await ping(shift, riders, 'here');
+    const count = result.told ?? 0;
+    setTold((old) => ({ ...old, [key]: count }));
+    if (!count) say('warn', result.status === 0 ? 'No signal, so riders were not told. Call them if they don’t come.' : 'No message went out. Call riders who don’t come.');
+  };
+
+  const drop = (shift: Shift, riders: ShiftRider[], place: Place) => {
+    const op: Tap = { kind: 'drop', ...onShift(shift), riders: riders.map((rider) => rider.id), ...(kept(shift) ? { local: true } : {}) };
+    tap(op);
+    const after = project(shift, op);
+    tellNext(shift, after);
+    const to = currentStep(after, chosen);
+    if (!('place' in to) || to.place.key !== place.key) setChosen(null);
+    say('ok', `${riders.length === 1 ? firstName(riders[0].name) : `${riders.length} riders`} dropped at ${place.name.split(',')[0]}`, () => tap({ ...op, undo: true } as Tap));
+  };
+
+  const pass = (shift: Shift, place: Place, last: boolean) => {
+    const op: Tap = { kind: 'event', ...onShift(shift), event: 'campus', campusKey: place.key };
+    tap(op);
     setChosen(null);
-    setBusy(true);
-    await mark(id, 'absent');
-    setBusy(false);
-    pingNext(id, after, dropped);
-    say('warn', `${firstName(stops[id]?.full_name)} not coming today`, () => void mark(id, null));
+    if (shift.leg === 'evening') {
+      // Anyone still unticked was marked "not here" just before this.
+      const gone = { ...shift, riders: shift.riders.map((rider) => (rider.campusKey === place.key && rider.status === 'booked' ? { ...rider, status: 'missed' as const } : rider)) };
+      if (last) tellNext(gone, project(gone, op));
+      say('ok', last ? 'Left campus. Drop-offs next' : `Left ${place.name}`);
+    } else say('ok', `Arrived at ${place.name}`);
   };
 
-  const start = async () => {
-    setBusy(true);
-    const result = messaging ? await driverApi('/api/driver/trip-status', { leg, kind: 'on_the_way' }) : null;
-    setBusy(false);
-    setFlag('start', true);
-    if (driver) void loadEvents(driver.id);
-    if (!result) say('ok', 'Trip started');
-    else if (result.ok) {
-      const told = [
-        result.notified ? `${result.notified} on WhatsApp` : '',
-        result.pushed ? `${result.pushed} phone alert${result.pushed === 1 ? '' : 's'}` : '',
-      ].filter(Boolean);
-      say('ok', told.length ? `Trip started. Told: ${told.join(', ')}` : 'Trip started');
-    }
-    else say('warn', 'Trip started. Students were not told yet.');
+  const finish = (shift: Shift) => {
+    buzz([40, 60, 40]);
+    tap({ kind: 'event', ...onShift(shift), event: 'arrived' });
+    setChosen(null);
+    say('ok', `Shift complete: ${boardedCount(shift)} of ${ridingCount(shift)} boarded`);
+    go('shifts');
   };
 
-  const finish = async () => {
-    setBusy(true);
-    const result = messaging ? await driverApi('/api/driver/trip-status', { leg, kind: 'arrived' }) : null;
-    setBusy(false);
-    setFlag('finish', true);
-    if (driver) void loadEvents(driver.id);
-    if (result && !result.ok) say('warn', 'Trip finished on this phone. The office was not told yet.');
+  const saveCheck = (value: VanCheck) => {
+    // A new brake or tyre fault holds the van at once, before the server answers.
+    tap({ kind: 'check', check: holds ? { ...value, cleared_at: null } : value, coasterId });
+    setSheet(null);
+    buzz();
+    if (allOk(value)) say('ok', 'Van check saved');
+    else say('warn', online ? 'The office can see it now' : 'Saved. The office sees it when signal is back');
   };
 
-  /** "I'm here": starts the wait timer, saves the time, and tells the student. */
-  const sayHere = async () => {
-    if (!current || !driver) return;
-    const id = current.id;
-    const at = new Date().toISOString();
-    setTrips((rows) => rows.map((trip) => (trip.student_id === id && !trip.driver_arrived_at ? { ...trip, driver_arrived_at: at } : trip)));
-    if (arrivals) {
-      const arrival = { student_id: id, date: today, at };
-      // No signal: keep it on the phone and send it when the connection returns.
-      void sendArrival(driver.id, arrival).then((saved) => {
-        if (!saved) writeArrivals(addArrival(readArrivals(), arrival));
-      });
-    }
-    if (!messaging) {
-      setHere((value) => ({ ...value, [id]: 'none' }));
-      return;
-    }
-    setHere((value) => ({ ...value, [id]: 'sending' }));
-    const result = await driverApi('/api/driver/notify-student', { studentId: id, leg, kind: 'here' });
-    const told = Boolean(result.sent || result.pushed);
-    // Say how they were told; if they weren't, the reason goes in the notice below.
-    setHere((value) => ({ ...value, [id]: result.sent ? 'whatsapp' : result.pushed ? 'push' : 'none' }));
-    if (!result.ok || !told) say('warn', result.error ?? result.reason ?? 'Message not sent. Try Call.');
+  const removeWalkOn = async (rider: ShiftRider) => {
+    const { error: failed } = await supabase.rpc('remove_walk_on', { p_rider: rider.id });
+    if (failed) say('error', isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : 'Could not remove them. Call the office.');
+    else say('ok', `${firstName(rider.name)} removed`);
+    void refresh();
   };
 
   const reportProblem = async (problemType: ProblemType) => {
-    // Once the trip is over the students are at campus: only the office needs to know.
-    const notifyRiders = stage !== 'done';
-    const result = await driverApi('/api/driver/trip-status', { leg, kind: 'problem', problemType, notifyRiders });
+    const shift = running ?? van;
+    const notifyRiders = Boolean(running);
+    const result = await driverApi('/api/driver/trip-status', { leg: shift?.leg ?? 'morning', kind: 'problem', problemType, notifyRiders, ...(shift?.source === 'run' ? { tripId: shift.id } : {}) });
     // Accidents and breakdowns also go in the office's safety log.
     if (problemType === 'accident' || problemType === 'breakdown') {
-      const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${leg} trip).` });
+      const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${shift?.name ?? 'no shift'}).` });
       if (logError && result.ok) {
         setSheet(null);
         say('warn', notifyRiders ? 'Students told. Please call the office too.' : 'Reported. Please call the office too.');
@@ -477,227 +296,194 @@ export default function DriverDashboard() {
     else say('error', `${result.error ?? 'Not sent.'} Please call the office.`);
   };
 
-  const saveCheck = async (value: VehicleCheck) => {
-    if (!driver) return false;
-    const { error: saveError } = await supabase
-      .from('vehicle_checks')
-      .upsert({ driver_id: driver.id, coaster_id: coasterId, check_date: today, ...value }, { onConflict: 'driver_id,check_date' });
-    if (saveError) {
-      say('error', missing(saveError.message) ? 'Van check needs the latest database update.' : 'Could not save. Check signal and try again.');
-      return false;
-    }
-    setCheck(value);
-    const bad = [value.fuel_ok, value.tyres_ok, value.lights_ok, value.brakes_ok, value.mirrors_horn_ok].some((ok) => !ok);
-    say(bad ? 'warn' : 'ok', bad ? 'Office can see the problem' : 'Van checked');
-    return true;
+  const logOut = async () => {
+    if (waiting && !window.confirm(`${waiting} tap${waiting === 1 ? ' has' : 's have'} not been sent yet. They go out the next time you log in on this phone. Log out anyway?`)) return;
+    forget();
+    storageSet(ME_KEY, null);
+    await supabase.auth.signOut();
+    router.replace('/driver/login');
   };
 
-  const toggleSun = () => {
-    const next = NEXT_MODE[mode];
-    storageSet(SUN_KEY, next === 'auto' ? null : next);
-    setMode(next);
-    buzz(20);
-  };
-
-  if (loading) return <BrandLoader label="Loading your trip" />;
-  if (!driver) return null;
+  if (signInError) {
+    return (
+      <Shell sun={false}>
+        <main className="mx-auto grid w-full max-w-lg flex-1 place-content-center gap-4 px-5 text-center">
+          <h1 className="text-2xl font-bold">No connection</h1>
+          <p className="text-lg text-[var(--d-muted)]">Your shifts could not load. Check your signal.</p>
+          <button type="button" onClick={() => window.location.reload()} className="d-press min-h-16 rounded-2xl bg-[var(--d-gold)] px-8 text-lg font-extrabold text-[#06080c]">Try again</button>
+        </main>
+      </Shell>
+    );
+  }
+  if (!driver || !loaded) return <BrandLoader label="Loading your shifts" />;
 
   const sun = brightScreen(mode, new Date(clockTick));
-  const office = CONTACTS[0];
-  const firstStop = legRiders[0] ? timeOf(legRiders[0].id) : null;
-  const picked = leg === 'morning' ? riders.filter((rider) => rider.attendance === 'present').length : legRiders.filter((rider) => dropped.has(rider.id)).length;
-  const absentCount = riders.filter((rider) => rider.attendance === 'absent').length;
-  const eveningRiders = riders.filter((rider) => rider.attendance !== 'absent');
-  const eveningTime = eveningRiders[0] ? timeOf(eveningRiders[0].id, 'evening') : null;
-  const finishedEvent = [...events].reverse().find((event) => event.leg === leg && event.kind === 'arrived');
-  const finishedAt = finishedEvent?.created_at ? paddedTime(getPakistanTime(new Date(finishedEvent.created_at))) : null;
-  // Campus, then the first and last place riders get off.
-  const dropPlaces = [...new Set(eveningRiders.map((rider) => stops[rider.id]?.pickup_point?.split(',')[0]).filter((place): place is string => Boolean(place)))];
-  const returnStops = dropPlaces.length ? ['Campus', dropPlaces[0], ...(dropPlaces.length > 1 ? [dropPlaces[dropPlaces.length - 1]] : [])] : [];
-  const stageTitle = {
-    none: 'Driver',
-    start: 'Driver',
-    run: 'Stage 2: Active run',
-    arrive: leg === 'morning' ? 'Stage 3: Campus arrival' : 'Stage 3: Finish',
-    done: leg === 'morning' ? 'Stage 3: Campus arrival' : 'Stage 3: Finish',
-  }[stage];
-  const handled = legRiders.length - waiting.length;
-  const eveningDone = flags['finish:evening'] || events.some((event) => event.leg === 'evening' && event.kind === 'arrived');
+  const vehicle = van?.coasterNumber ? `Coaster ${van.coasterNumber}` : null;
+  const step = running ? currentStep(running, chosen) : null;
+  const progress = running && step && (step.phase === 'stop' || step.phase === 'drop') ? stopProgress(running, step.place) : null;
+  const walkOnShift = walkOn ? shifts.find((shift) => shift.id === walkOn.shiftId) : null;
+  const sunButton = (
+    <button
+      type="button"
+      onClick={toggleSun}
+      aria-label={MODE_LABEL[mode]}
+      title={MODE_LABEL[mode]}
+      className={`d-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[14.5px] font-bold ${mode === 'day' ? 'border-[var(--d-ink)] bg-[var(--d-gold)] text-[#06080c]' : 'border-[var(--d-line)]'}`}
+    >
+      <span aria-hidden="true">{mode === 'auto' ? 'Auto' : mode === 'day' ? 'Sun ON' : 'Dark'}</span>
+      <Icon name={sun ? 'sun' : 'moon'} size={19} className={mode === 'day' ? '' : 'text-[var(--d-gold-text)]'} />
+    </button>
+  );
+  const signal = waiting > 0 ? (
+    <StatusPill tone="warn" icon="clock">{waiting} to send</StatusPill>
+  ) : !online ? (
+    <StatusPill tone="warn" icon="alert">No signal</StatusPill>
+  ) : (
+    <StatusPill tone="good" icon="check">Offline-ready</StatusPill>
+  );
 
   return (
-    <div className="drv flex min-h-screen flex-col bg-[var(--d-bg)] text-[var(--d-ink)]" data-sun={sun || undefined}>
+    <Shell sun={sun}>
       <Toast toast={toast} onClose={closeToast} />
-      <header className="border-b-2 border-[var(--d-line)]/60 bg-[var(--d-bar)]">
-        <div className="mx-auto w-full max-w-lg px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <div className="flex items-center gap-2">
-            <span className="drv-emblem">
-              <Emblem width={46} />
-            </span>
-            <div className="min-w-0 flex-1 pl-0.5">
-              <p className="truncate text-[17px] font-extrabold uppercase leading-tight tracking-[0.01em] text-[var(--d-brand)]">Eagle Elites</p>
-              <p className="truncate text-[14px] leading-tight text-[var(--d-muted)]">{stageTitle}</p>
+      <header className="border-b-2 border-[var(--d-tab-edge)] bg-[var(--d-bar)]">
+        <div className="mx-auto w-full max-w-lg px-4 pb-3.5 pt-[max(0.9rem,env(safe-area-inset-top))]">
+          {shown === 'run' && running ? (
+            <>
+              <div className="flex items-center gap-3">
+                <p className="min-w-0 flex-1 text-[20px] font-extrabold leading-tight">
+                  {running.startsAt ? paddedTime(running.startsAt) : running.name} {running.leg === 'evening' ? 'Return' : 'Shift'} <span aria-hidden="true">·</span>{' '}
+                  <span className="whitespace-nowrap">
+                    {boardedCount(running)}/{ridingCount(running)} boarded
+                  </span>
+                </p>
+                {sunButton}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {progress && (
+                  <p className="flex min-h-11 items-center gap-2.5 rounded-full border-2 border-[var(--d-gold)]/60 bg-[var(--d-gold-soft)] px-3.5 text-[15px] font-bold text-[var(--d-gold-text)]">
+                    Stop {progress.index} of {progress.total}
+                    {progress.total <= 6 && (
+                      <span aria-hidden="true" className="flex items-center gap-1.5 max-[400px]:hidden">
+                        {Array.from({ length: progress.total }, (_, index) => (
+                          <span key={index} className={`h-2 w-2 rounded-full ${index < progress.index ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-line)]'}`} />
+                        ))}
+                      </span>
+                    )}
+                  </p>
+                )}
+                <button type="button" onClick={() => go('logs')} className="d-press d-edge ml-auto flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--d-line)] px-3 text-[15px] font-bold">
+                  <Icon name="undo" size={18} /> Undo
+                </button>
+                <button type="button" onClick={() => setSheet('problem')} className="d-press d-edge flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--d-bad-line)] bg-[var(--d-bad-soft)] px-3 text-[15px] font-bold text-[var(--d-bad-text)]">
+                  <Icon name="alert" size={18} /> Delay
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="drv-emblem shrink-0">
+                <Emblem width={50} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[17.5px] font-extrabold leading-tight">{shown === 'logs' ? `Van & Logs${vehicle ? ` · ${vehicle}` : ''}` : `${driver.full_name}${vehicle ? ` · ${vehicle}` : ''}${van?.seats ? ` (${van.seats} seats)` : ''}`}</p>
+                <p className="mt-2">{signal}</p>
+              </div>
+              {sunButton}
             </div>
-            <button
-              type="button"
-              onClick={toggleSun}
-              aria-label={MODE_LABEL[mode]}
-              title={MODE_LABEL[mode]}
-              className={`d-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[14px] font-bold ${mode === 'day' ? 'border-[var(--d-gold)] bg-[var(--d-gold)] text-[#06080c]' : 'border-[var(--d-line)]'}`}
-            >
-              <Icon name={sun ? 'sun' : 'moon'} size={18} className={mode === 'day' ? '' : 'text-[var(--d-gold-text)]'} />
-              <span aria-hidden="true">{mode === 'auto' ? 'Sun / Auto' : mode === 'day' ? 'Sun mode on' : 'Dark'}</span>
-            </button>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {vehicleNumber && (
-              <StatusPill tone="gold" icon="van">
-                <span className="sr-only">Van </span>
-                <span className="ee-mono">{vehicleNumber}</span>
-              </StatusPill>
-            )}
-            {sharing === 'on' && <StatusPill tone="good">Sharing location</StatusPill>}
-            {queued > 0 ? (
-              <StatusPill tone="warn" icon="clock">
-                {queued} tap{queued === 1 ? '' : 's'} to send
-              </StatusPill>
-            ) : !online ? (
-              <StatusPill tone="warn" icon="alert">
-                No signal
-              </StatusPill>
-            ) : (
-              sharing !== 'on' && (
-                <StatusPill tone="good" icon="gps">
-                  Offline-ready
-                </StatusPill>
-              )
-            )}
-            <a href={`tel:+${office.e164}`} aria-label="Call the office" className="d-press ml-auto flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-[var(--d-line)] px-3.5 text-[15px] font-bold">
-              <Icon name="phone" size={17} /> Office
-            </a>
-          </div>
+          )}
+          {shown === 'run' && running && (sharing === 'on' || waiting > 0 || !online) && (
+            <p className="mt-2.5 flex flex-wrap gap-2">
+              {sharing === 'on' && <StatusPill tone="good" icon="gps">Students see the van</StatusPill>}
+              {(waiting > 0 || !online) && signal}
+            </p>
+          )}
         </div>
       </header>
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-5 pt-4">
+
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5">
         {error && (
-          <p role="alert" className="mb-3 rounded-2xl bg-[rgba(248,113,113,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
-            {error}
+          <p role="alert" className="mb-4 rounded-2xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
+            {error === 'offline' ? 'No signal. This is the last list this phone has.' : 'Could not load your shifts. Call the office.'}
+          </p>
+        )}
+        {!online && (
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-[var(--d-gold-soft)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
+            <Icon name="clock" size={20} className="shrink-0" /> No signal. Keep going: your taps are saved and go out later.
           </p>
         )}
         {(sharing === 'denied' || sharing === 'unavailable') && (
-          <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.14)] px-4 py-2.5 text-base font-semibold text-[var(--d-gold-text)]">
+          <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-[var(--d-gold-soft)] px-4 py-2.5 text-base font-semibold text-[var(--d-gold-text)]">
             <Icon name="pin" size={20} className="shrink-0" />
             {sharing === 'denied' ? 'Location is off. Allow it in your phone settings so students can see the van.' : 'Finding your location…'}
           </p>
         )}
-        {(queued > 0 || !online) && (
-          <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.14)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
-            <Icon name="clock" size={20} className="shrink-0" />
-            {queued > 0 ? `${queued} tap${queued === 1 ? '' : 's'} waiting to send. They go when signal is back.` : 'No signal. Keep going: your taps are saved on this phone.'}
-          </p>
+
+        {shown === 'shifts' && (
+          <ShiftsTab date={today} shifts={shifts} check={check} block={block} onAllOk={() => saveCheck(GOOD)} onDefect={() => setSheet('defect')} onStart={start} onContinue={() => go('run')} officeTel={OFFICE.tel} />
         )}
-
-        <main className="flex flex-1 flex-col">
-          {stage === 'none' && (
-            <NoTripScreen
-              name={driver.full_name}
-              actions={[
-                { icon: 'users', label: "Tomorrow's students", onClick: () => setSheet('tomorrow') },
-                { icon: 'fuel', label: 'Add fuel or repair', onClick: () => setSheet('fuel') },
-                { icon: 'calendar', label: 'Ask for a day off', onClick: () => setSheet('leave') },
-              ]}
-            />
-          )}
-
-          {stage === 'start' && (
-            <StartScreen
-              name={driver.full_name}
-              time={getPakistanTime()}
-              leg={leg}
-              onLegChange={(value) => {
-                setLeg(value);
-                setChosen(null);
-              }}
-              riderCount={legRiders.length}
-              firstPickup={firstStop}
-              check={check}
-              checkAvailable={checkReady}
-              onSaveCheck={saveCheck}
-              onStart={() => void start()}
-              starting={busy}
-              onFuel={() => setSheet('fuel')}
-              onLeave={() => setSheet('leave')}
-              onTomorrow={() => setSheet('tomorrow')}
-              stops={legRiders.map((rider) => runStop(rider.id))}
-              morningDone={flags['finish:morning'] || events.some((event) => event.leg === 'morning' && event.kind === 'arrived')}
-            />
-          )}
-
-          {stage === 'run' && current && (
-            <RunScreen
-              leg={leg}
-              total={legRiders.length}
-              handled={handled}
-              current={runStop(current.id)}
-              upcoming={waiting
-                .filter((rider) => rider.id !== current.id)
-                .slice(0, 4)
-                .map((rider, index) => ({ ...runStop(rider.id), n: handled + index + 2 }))}
-              onChoose={setChosen}
-              onDone={() => void done()}
-              onAbsent={() => void absent()}
-              onHere={() => void sayHere()}
-              hereStatus={here[current.id] ?? null}
-              arrivedAt={trips.find((trip) => trip.student_id === current.id)?.driver_arrived_at ?? null}
+        {shown === 'run' &&
+          (running ? (
+            <RunTab
+              shift={running}
+              date={today}
+              chosen={chosen}
               waitMinutes={waitMinutes}
-              canMessage={messaging}
-              busy={busy}
-              onProblem={() => setSheet('problem')}
+              told={told}
+              actions={{
+                onArrive: (place) => void arrive(running, place),
+                onMark: (riders, status) => mark(running, riders, status),
+                onDrop: (riders, place) => drop(running, riders, place),
+                onPass: (place, last) => pass(running, place, last),
+                onFinish: () => finish(running),
+                onChoose: (key) => {
+                  setChosen(key);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                },
+                onWalkOn: (place) => setWalkOn({ shiftId: running.id, place }),
+                onPast: () => go('logs'),
+              }}
             />
-          )}
-
-          {stage === 'arrive' && (
-            <ArriveScreen leg={leg} onBoard={picked} onFinish={() => void finish()} busy={busy} onProblem={() => setSheet('problem')} />
-          )}
-
-          {stage === 'done' && (
-            <DoneScreen
-              leg={leg}
-              picked={picked}
-              absent={absentCount}
-              finishedAt={finishedAt}
-              unsent={queued}
-              nextTrip={
-                leg === 'morning' && !eveningDone && eveningRiders.length
-                  ? { riders: eveningRiders.length, starts: eveningTime, stops: returnStops, onStart: () => setLeg('evening') }
-                  : null
-              }
-              onProblem={() => setSheet('problem')}
-            />
-          )}
-        </main>
-      </div>
-
-      <footer className="border-t-2 border-[var(--d-line)]/60 bg-[var(--d-bar)] px-4 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[14px] font-medium uppercase tracking-[0.04em] text-[var(--d-muted)]">
-        {stage === 'run' ? (
-          <>
-            Active trip · Stop {handled + 1} of {legRiders.length}
-          </>
-        ) : (
-          // Not offered mid-trip, where a stray tap would cost the driver time.
-          <button
-            type="button"
-            onClick={async () => {
-              await supabase.auth.signOut();
-              router.replace('/driver/login');
-            }}
-            className="d-press inline-flex min-h-10 items-center gap-2 px-4 normal-case tracking-normal"
-          >
-            <Icon name="logout" size={18} /> Log out
-          </button>
+          ) : (
+            <section className="d-rise flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
+              <Icon name="wheel" size={54} className="text-[var(--d-muted)]" />
+              <h1 className="text-2xl font-bold">No run going</h1>
+              <p className="text-[17px] text-[var(--d-muted)]">
+                {nextShift(shifts) ? `Next: ${nextShift(shifts)!.startsAt ? paddedTime(nextShift(shifts)!.startsAt!) : nextShift(shifts)!.name}` : shifts.length ? 'All of today’s shifts are done.' : 'No shifts today.'}
+              </p>
+              <button type="button" onClick={() => go('shifts')} className="d-press d-edge mt-3 min-h-14 rounded-2xl border-2 border-[var(--d-gold)] px-7 text-[17px] font-bold text-[var(--d-gold-text)]">
+                See today’s shifts
+              </button>
+            </section>
+          ))}
+        {shown === 'logs' && (
+          <LogsTab
+            supabase={supabase}
+            driverId={driver.id}
+            today={today}
+            shifts={shifts}
+            check={check}
+            vehicle={vehicle}
+            waiting={waiting}
+            online={online}
+            syncedAt={syncedAt}
+            office={OFFICE}
+            expensesKey={expenses}
+            onSwitch={(shift, rider, status) => mark(shift, [rider], status)}
+            onRemoveWalkOn={(_shift, rider) => void removeWalkOn(rider)}
+            onWalkOn={(shift) => setWalkOn({ shiftId: shift.id, place: null })}
+            onFuel={() => setSheet('fuel')}
+            onTomorrow={() => setSheet('tomorrow')}
+            onLeave={() => setSheet('leave')}
+            onDefect={() => setSheet('defect')}
+            onLogOut={() => void logOut()}
+          />
         )}
-      </footer>
+      </main>
 
-      {sheet === 'problem' && <ProblemSheet onSend={reportProblem} onClose={closeSheet} officeOnly={stage === 'done'} />}
+      <TabBar tab={shown} onChange={go} running={Boolean(running)} />
+
+      {sheet === 'problem' && <ProblemSheet onSend={reportProblem} onClose={closeSheet} officeOnly={!running} />}
+      {sheet === 'defect' && <DefectSheet check={check} holds={holds} onSave={saveCheck} onClose={closeSheet} />}
       {sheet === 'fuel' && (
         <FuelSheet
           supabase={supabase}
@@ -706,6 +492,7 @@ export default function DriverDashboard() {
           onClose={closeSheet}
           onSaved={(text) => {
             setSheet(null);
+            setExpenses((value) => value + 1);
             say('ok', text);
           }}
         />
@@ -721,7 +508,29 @@ export default function DriverDashboard() {
           }}
         />
       )}
-      {sheet === 'tomorrow' && <TomorrowSheet supabase={supabase} onClose={closeSheet} />}
+      {sheet === 'tomorrow' && <TomorrowSheet supabase={supabase} driverId={driver.id} onClose={closeSheet} />}
+      {walkOnShift && (
+        <WalkOnSheet
+          supabase={supabase}
+          shift={walkOnShift}
+          place={walkOn?.place ?? null}
+          onClose={closeWalkOn}
+          onAdded={(name) => {
+            setWalkOn(null);
+            buzz([40, 60, 40]);
+            say('ok', `${firstName(name)} is on board. The office can see it`);
+            void refresh();
+          }}
+        />
+      )}
+    </Shell>
+  );
+}
+
+function Shell({ sun, children }: { sun: boolean; children: ReactNode }) {
+  return (
+    <div className="drv flex min-h-screen flex-col bg-[var(--d-bg)] text-[var(--d-ink)]" data-sun={sun || undefined}>
+      {children}
     </div>
   );
 }

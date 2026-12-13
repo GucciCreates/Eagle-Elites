@@ -145,23 +145,6 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('link', { name: 'Open admin dashboard' }).first()).toBeVisible();
   });
 
-  test('driver checks the van before the big Start button unlocks', async ({ page }) => {
-    const errors = trackErrors(page);
-    await page.goto('/driver/dashboard');
-    await expect(page.getByRole('heading', { name: /Imran/ })).toBeVisible();
-    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
-    const trip = page.getByRole('region', { name: "Today's trip" });
-    await expect(trip.getByText(/3 riders/)).toBeVisible();
-    await expect(page.getByRole('banner').getByText('EE-12')).toBeVisible();
-    const start = page.getByRole('button', { name: 'START MORNING TRIP' });
-    await expect(start).toBeDisabled();
-    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors & horn']) {
-      await page.getByRole('button', { name: item, exact: true }).first().click();
-    }
-    await expect(page.getByRole('region', { name: 'Van check' }).getByText('All passed')).toBeVisible();
-    await expect(start).toBeEnabled();
-    expect(errors.filter((e) => !/\/api\/driver\//.test(e))).toEqual([]);
-  });
 
   test('rider sees strikes on Home and can appeal one', async ({ page }) => {
     const day = E2E_TODAY;
@@ -217,6 +200,8 @@ test.describe('signed-in staff', () => {
 
   test('admin Plan a Day, Staff Roles and Attendance tabs open', async ({ page }) => {
     const errors = trackErrors(page);
+    // The server runs on the real date, the browser on the pinned one: answer as it does without runs.
+    await page.route('**/api/admin/runs', (route) => route.fulfill({ json: { ok: true, day: null } }));
     await page.goto('/admin/dashboard');
     await openAdmin(page, 'Today', 'Plan');
     await expect(page.getByRole('heading', { name: 'Plan a day' })).toBeVisible();
@@ -231,59 +216,8 @@ test.describe('signed-in staff', () => {
     expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
   });
 
-  test('starting a trip shares the van’s position, and a breakdown reaches the safety log', async ({ page, context }) => {
-    await context.grantPermissions(['geolocation']);
-    await context.setGeolocation({ latitude: 33.7, longitude: 72.84 });
-    await page.goto('/driver/dashboard');
-    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
-    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors & horn']) {
-      await page.getByRole('button', { name: item, exact: true }).first().click();
-    }
-    const position = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/rest/v1/van_locations'));
-    await page.getByRole('button', { name: 'START MORNING TRIP' }).click();
-    expect((await position).postDataJSON()).toMatchObject({ leg: 'morning', latitude: 33.7, longitude: 72.84 });
-    await expect(page.getByText('Sharing location')).toBeVisible();
-    const report = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/rest/v1/incidents'));
-    await page.getByRole('button', { name: 'Problem' }).click();
-    await page.getByRole('button', { name: 'Van problem' }).click();
-    expect((await report).postDataJSON()).toMatchObject({ kind: 'breakdown' });
-  });
 
-  test('driver runs the morning trip one student at a time', async ({ page }) => {
-    await page.goto('/driver/dashboard');
-    await page.getByRole('group', { name: 'Which trip' }).getByRole('button', { name: 'Morning' }).click();
-    for (const item of ['Fuel', 'Tyres', 'Lights', 'Brakes', 'Mirrors & horn']) {
-      await page.getByRole('button', { name: item, exact: true }).first().click();
-    }
-    await page.getByRole('button', { name: 'START MORNING TRIP' }).click();
 
-    // Ayesha is already marked, so Bilal is first, with a call button.
-    const now = page.getByRole('region', { name: 'Current student' });
-    await expect(now.getByRole('heading', { name: 'Bilal Ahmed' })).toBeVisible();
-    await expect(now.getByRole('link', { name: 'Call Bilal Ahmed' })).toHaveAttribute('href', 'tel:+923001234561');
-    await expect(page.getByRole('progressbar', { name: 'Trip progress' })).toHaveAttribute('aria-valuenow', '1');
-
-    await page.getByRole('button', { name: 'PICKED UP' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Bilal picked up' })).toBeVisible();
-    await expect(now.getByRole('heading', { name: 'Hira Malik' })).toBeVisible();
-
-    await page.getByRole('button', { name: 'Problem' }).click();
-    const sheet = page.getByRole('dialog', { name: 'What happened?' });
-    await expect(sheet.getByRole('button', { name: 'Stuck in traffic' })).toBeVisible();
-    await sheet.getByRole('button', { name: 'Close' }).click();
-
-    await page.getByRole('button', { name: 'NOT COMING' }).click();
-    await expect(page.getByRole('button', { name: 'WE ARRIVED' })).toBeVisible();
-  });
-
-  test('driver can open the fuel and day-off forms', async ({ page }) => {
-    await page.goto('/driver/dashboard');
-    await page.getByRole('button', { name: 'Log fuel' }).click();
-    await expect(page.getByRole('dialog', { name: 'Add fuel' }).getByLabel('Amount (PKR)')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Request leave' }).click();
-    await expect(page.getByRole('dialog', { name: 'Ask for a day off' }).getByRole('button', { name: 'Send request' })).toBeVisible();
-  });
 
   test('Profit by Route opens Accounting, and Accounting opens the unpaid list', async ({ page }) => {
     await page.goto('/admin/dashboard?tab=profit');

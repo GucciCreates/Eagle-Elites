@@ -64,6 +64,7 @@ const ProfitTab = dynamic(() => import('@/components/admin/insight-tabs').then((
 const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((mod) => mod.DemandTab), { loading: () => <SectionLoading /> });
 const SafetyTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.SafetyTab), { loading: () => <SectionLoading /> });
 const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.ExtraRidesTab), { loading: () => <SectionLoading /> });
+const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
 const StopsTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
@@ -96,7 +97,7 @@ const ADMIN_NAV_GROUPS = [
   { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers', 'leave', 'performance'] },
   { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['receipts', 'fees', 'expenses', 'profit', 'clean-month', 'pricing'] },
   // Insights, Demand and Activity are rarely needed, so they come last.
-  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'runs', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
 ] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[] }[];
 
 const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key]))) as Record<string, string>;
@@ -127,6 +128,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   'clean-month': { label: 'Clean month', title: 'Clean-month discounts', hint: 'Riders with a clean record who paid on time' },
   pricing: { label: 'Pricing', title: 'Route pricing', hint: 'The monthly fee for each route' },
   settings: { label: 'Operations', title: 'Rules & cutoffs', hint: 'Closing times, punctuality rules and WhatsApp automation' },
+  runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
   stops: { label: 'Stops', title: 'Routes & stops', hint: 'Pickup points and their place on the map' },
   holidays: { label: 'Holidays', title: 'No-service days', hint: 'Days the vans don’t run' },
@@ -655,6 +657,7 @@ export default function AdminDashboard() {
         {activeTab === 'demand' && <DemandTab />}
         {activeTab === 'safety' && <SafetyTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'extra-rides' && <ExtraRidesTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'runs' && <RunsTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'stops' && <StopsTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}

@@ -3,7 +3,7 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendToRecipients, type Recipient } from './send';
 
-function formatDate(date: string) {
+export function formatDate(date: string) {
   const parsed = new Date(`${date}T00:00:00+05:00`);
   if (Number.isNaN(parsed.getTime())) return date;
   return parsed.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });

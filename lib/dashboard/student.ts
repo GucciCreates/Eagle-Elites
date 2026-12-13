@@ -62,6 +62,9 @@ export type WeeklySchedule = {
   last_changed_at: string;
   pickup_point_id?: string | null;
   pickup_points: { name: string };
+  /** The office's run for each ride; missing before the update that adds runs. */
+  morning_run_id?: string | null;
+  evening_run_id?: string | null;
 };
 
 export type Payment = {

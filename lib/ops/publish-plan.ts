@@ -15,6 +15,16 @@ export function isMissingSchema(error: { code?: string; message?: string } | nul
 export async function loadPlanInput(service: SupabaseClient, date: string) {
   const weekStart = weekStartOf(date);
   const weekday = weekdayOf(date);
+  // Riders, vans and drivers already on runs that day are planned there, not
+  // here. Missing until the database update that adds runs: then nobody is.
+  const [onRuns, busyTrips] = await Promise.all([
+    service.from('weekly_schedules').select('student_id, day_of_week').eq('week_start', weekStart).or('morning_run_id.not.is.null,evening_run_id.not.is.null').limit(10000),
+    service.from('run_trips').select('coaster_id, driver_id').eq('run_date', date),
+  ]);
+  const dayOnly = <T extends { day_of_week: string }>(rows: T[] | null) => (rows ?? []).filter((row) => String(row.day_of_week).toLowerCase() === weekday.toLowerCase());
+  const runRiders = new Set(onRuns.error ? [] : dayOnly(onRuns.data).map((row) => row.student_id as string));
+  const busyVans = new Set(busyTrips.error ? [] : (busyTrips.data ?? []).map((trip) => trip.coaster_id as string | null));
+  const busyDrivers = new Set(busyTrips.error ? [] : (busyTrips.data ?? []).map((trip) => trip.driver_id as string | null));
   const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays, extras] = await Promise.all([
     service.from('profiles').select('id, full_name, route_id, status').eq('role', 'student').eq('status', 'active'),
     service.from('routes').select('id, name').order('name'),
@@ -35,9 +45,9 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
     holiday: holidays.data?.[0]?.reason ?? null,
     students: students.data ?? [],
     routes: routes.data ?? [],
-    scheduledIds: (schedules.data ?? [])
-      .filter((row) => String(row.day_of_week).toLowerCase() === weekday.toLowerCase())
-      .map((row) => row.student_id as string),
+    scheduledIds: dayOnly(schedules.data)
+      .map((row) => row.student_id as string)
+      .filter((id) => !runRiders.has(id)),
     // "Not riding" days and paused seats. Either table may be missing until
     // its migration is applied; then nobody is left out for that reason.
     skippedIds: [
@@ -47,8 +57,8 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
     // Extra-ride waitlist; missing until its migration is applied.
     extraIds: extras.error ? [] : (extras.data ?? []).map((row) => row.student_id as string),
     existing: existing.data ?? [],
-    coasters: coasters.data ?? [],
-    drivers: drivers.data ?? [],
+    coasters: (coasters.data ?? []).filter((coaster) => !busyVans.has(coaster.id)),
+    drivers: (drivers.data ?? []).filter((driver) => !busyDrivers.has(driver.id)),
   };
 }
 

@@ -1022,6 +1022,10 @@ select {
   --d-bar: #0d1219;
   --d-brand: #e8bb40;
   --d-bad-fill: #dc2626;
+  --d-gold-soft: rgba(232, 187, 64, 0.13);
+  --d-bad-soft: rgba(248, 113, 113, 0.12);
+  --d-call-soft: rgba(96, 165, 250, 0.12);
+  --d-tab-edge: var(--d-line);
   background: var(--d-bg);
   color: var(--d-ink);
   color-scheme: dark;
@@ -1047,6 +1051,10 @@ select {
   --d-gold-text: #7a5710;
   --d-bar: #ffffff;
   --d-brand: #06080c;
+  --d-gold-soft: rgba(211, 159, 37, 0.16);
+  --d-bad-soft: rgba(220, 38, 38, 0.08);
+  --d-call-soft: rgba(37, 99, 235, 0.07);
+  --d-tab-edge: #06080c;
   color-scheme: light;
 }
 /* The one big button on a screen. In daylight it gets a hard black edge. */
@@ -1076,118 +1084,38 @@ select {
   filter: brightness(0);
 }
 
-/* The day in three arrows: van check, morning run, return run. */
-.drv .d-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  overflow: hidden;
-  border: 2px solid var(--d-line);
-  border-radius: 999px;
-  background: var(--d-card);
-}
-.drv .d-steps li {
-  position: relative;
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 2px 0 17px;
+/* Bottom tabs: gold on top of the open one; in daylight the whole tab is gold. */
+.drv .d-tab {
   color: var(--d-muted);
-  font-size: 13.5px;
-  font-weight: 600;
-  white-space: nowrap;
 }
-.drv .d-steps li:first-child {
-  padding-left: 10px;
+.drv .d-tab[aria-current] {
+  background: var(--d-gold-soft);
+  color: var(--d-gold-text);
 }
-.drv .d-steps li:not(:last-child)::after {
+.drv .d-tab[aria-current]::before {
   content: '';
   position: absolute;
-  z-index: 1;
-  right: -15.5px;
-  top: 50%;
-  height: 31px;
-  width: 31px;
-  border: solid var(--d-line);
-  border-width: 2px 2px 0 0;
-  background: inherit;
-  transform: translateY(-50%) scaleX(0.6) rotate(45deg);
+  inset: -2px 0 auto;
+  height: 4px;
+  background: var(--d-gold);
 }
-.drv .d-steps li > * {
-  position: relative;
-  z-index: 2;
+.drv[data-sun] .d-tab {
+  color: var(--d-ink);
 }
-.drv .d-steps li {
-  background: var(--d-card);
-}
-.drv .d-steps li[data-state='done'] {
-  color: var(--d-good-text);
-}
-.drv .d-steps li[data-state='now'] {
+.drv[data-sun] .d-tab[aria-current] {
   background: var(--d-gold);
   color: #06080c;
-  font-weight: 700;
 }
-.drv .d-steps li[data-state='now']::after {
-  border-color: var(--d-gold);
+.drv[data-sun] .d-tab[aria-current]::before {
+  background: #06080c;
 }
-
-/* Return trip: campus, first and last drop-off, joined by arrows. */
-.drv .d-route {
-  display: flex;
+/* Daylight: cards and small buttons get a hard edge so they show in the sun. */
+.drv[data-sun] .d-edge {
+  border-bottom-width: 4px;
 }
-.drv .d-route li {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
-}
-.drv .d-route-dot {
-  z-index: 1;
-  height: 20px;
-  width: 20px;
-  border: 3px solid var(--d-muted);
-  border-radius: 999px;
-  background: var(--d-card);
-}
-.drv .d-route li[data-first] .d-route-dot {
-  border-color: var(--d-good);
-  background: radial-gradient(circle, var(--d-good) 0 4.5px, var(--d-card) 5px);
-}
-.drv .d-route li:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  left: calc(50% + 12px);
-  top: 9px;
-  height: 2px;
-  width: calc(100% - 34px);
-  background: var(--d-muted);
-}
-.drv .d-route li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: calc(150% - 31px);
-  top: 5.5px;
-  height: 9px;
-  width: 9px;
-  border: solid var(--d-muted);
-  border-width: 2px 2px 0 0;
-  transform: rotate(45deg);
-}
-.drv .d-route-name {
-  max-width: 100%;
-  padding: 0 4px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.drv .d-ring {
-  transition: stroke-dashoffset 1s linear;
+.drv[data-sun] .d-card {
+  border-color: #06080c;
+  border-bottom-width: 4px;
 }
 .drv button,
 .drv a {
@@ -1219,6 +1147,9 @@ select {
 }
 .drv .d-bar {
   transition: width 600ms var(--ease-out-soft);
+}
+.drv .d-shimmer {
+  animation: d-fade 900ms ease infinite alternate;
 }
 @keyframes d-pop {
   from { opacity: 0; transform: scale(0.6); }

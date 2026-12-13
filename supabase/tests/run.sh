@@ -24,6 +24,7 @@ MIGRATIONS=(
   20261211000000_appeal_evidence
   20261212000000_app_errors
   20261213000000_receipt_transaction_guard
+  20261214000000_runs
 )
 
 psql -q -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/ops_stub_schema.sql >/dev/null

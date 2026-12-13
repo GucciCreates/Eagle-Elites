@@ -1,10 +1,11 @@
 /** Wording for driver trip updates sent to riders (announcement template: title + message). */
 export type TripLeg = 'morning' | 'evening';
-export type TripKind = 'on_the_way' | 'arriving' | 'arrived' | 'problem';
+/** campus: reached one campus of a morning run, or left one gate of a return. Runs only. */
+export type TripKind = 'on_the_way' | 'arriving' | 'arrived' | 'problem' | 'campus';
 export type ProblemType = 'breakdown' | 'traffic' | 'accident' | 'other';
 
 export const TRIP_LEGS: TripLeg[] = ['morning', 'evening'];
-export const TRIP_KINDS: TripKind[] = ['on_the_way', 'arriving', 'arrived', 'problem'];
+export const TRIP_KINDS: TripKind[] = ['on_the_way', 'arriving', 'arrived', 'problem', 'campus'];
 export const PROBLEM_TYPES: ProblemType[] = ['breakdown', 'traffic', 'accident', 'other'];
 
 export const PROBLEM_LABELS: Record<ProblemType, string> = {
@@ -14,7 +15,7 @@ export const PROBLEM_LABELS: Record<ProblemType, string> = {
   other: 'Other problem',
 };
 
-export const STATUS_LABELS: Record<TripLeg, Record<Exclude<TripKind, 'problem'>, string>> = {
+export const STATUS_LABELS: Record<TripLeg, Record<Exclude<TripKind, 'problem' | 'campus'>, string>> = {
   morning: { on_the_way: 'Left for pickups', arriving: 'Arriving in 10 min', arrived: 'Reached campus' },
   evening: { on_the_way: 'Left campus', arriving: 'Arriving at campus in 10 min', arrived: 'Last drop-off done' },
 };
@@ -38,8 +39,15 @@ export function tripMessage(
   return null; // "arrived": a record for admins only.
 }
 
-export function hereMessage(vehicle: string | null) {
-  return { title: 'Your ride is here', message: `${vehicle ? `Vehicle ${vehicle}` : 'Your vehicle'} is at your pickup point now.` };
+export function hereMessage(vehicle: string | null, leg: TripLeg = 'morning') {
+  return { title: 'Your ride is here', message: `${vehicle ? `Vehicle ${vehicle}` : 'Your vehicle'} is at your ${leg === 'evening' ? 'campus gate' : 'pickup point'} now.` };
+}
+
+/** A run has started. On a return the van is still on its way to the gate. */
+export function startMessage(leg: TripLeg, vehicle: string | null) {
+  return leg === 'evening'
+    ? { title: 'Your return ride is coming', message: `${vehicle ? `Vehicle ${vehicle}` : 'Your vehicle'} is on its way to your campus gate. Please be at the gate on time.` }
+    : tripMessage('morning', 'on_the_way', vehicle)!;
 }
 
 /** Sent automatically to the next rider when the driver marks the one before. */

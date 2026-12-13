@@ -3,9 +3,13 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { Sheet } from '@/components/driver/kit';
-import { getPakistanDate } from '@/lib/date/pakistan';
-import { firstName, shortTime } from '@/lib/driver/trip-flow';
+import { CHECK_ITEMS, CheckTile, Sheet } from '@/components/driver/kit';
+import { StopPreview } from '@/components/driver/shifts-tab';
+import { fetchShifts } from '@/components/driver/use-driver-day';
+import { paddedTime } from '@/lib/dashboard/student';
+import { addDays, getPakistanDate } from '@/lib/date/pakistan';
+import { isOfflineError } from '@/lib/driver/api';
+import { firstName, OTHER_STOP, ridingCount, type Place, type Shift, type VanCheck } from '@/lib/driver/trip-flow';
 import { compressImage, uploadPath } from '@/lib/upload/compress';
 import type { ProblemType } from '@/lib/ops/trip-messages';
 import { formatPkr } from '@/lib/money';
@@ -214,12 +218,6 @@ type Leave = { id: string; start_date: string; end_date: string; status: 'pendin
 const dayLabel = (date: string) =>
   new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
-function addDays(date: string, days: number) {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 /** Ask for days off, and see earlier requests. */
 export function LeaveSheet({
   supabase,
@@ -364,36 +362,179 @@ export function LeaveSheet({
   );
 }
 
-type TomorrowStop = { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null };
-
-/** Tomorrow's riders, so the driver can plan the route the night before. */
-export function TomorrowSheet({ supabase, onClose }: { supabase: SupabaseClient; onClose: () => void }) {
-  const [rows, setRows] = useState<TomorrowStop[] | null>(null);
+/** Tomorrow's shifts, so the driver can plan the route the night before. */
+export function TomorrowSheet({ supabase, driverId, onClose }: { supabase: SupabaseClient; driverId: string; onClose: () => void }) {
+  const [shifts, setShifts] = useState<Shift[] | 'failed' | null>(null);
   const tomorrow = addDays(getPakistanDate(), 1);
 
   useEffect(() => {
-    void supabase.rpc('driver_trip_stops', { p_date: tomorrow }).then(({ data }) => setRows((data ?? []) as TomorrowStop[]));
-  }, [supabase, tomorrow]);
+    let off = false;
+    void fetchShifts(supabase, driverId, tomorrow).then((result) => !off && setShifts(result.error ? 'failed' : result.shifts));
+    return () => {
+      off = true;
+    };
+  }, [supabase, driverId, tomorrow]);
 
   return (
     <Sheet title={`Tomorrow · ${dayLabel(tomorrow)}`} onClose={onClose}>
-      {rows === null ? (
+      {shifts === null ? (
         <p className="py-8 text-center text-lg text-[var(--d-muted)]">Loading…</p>
-      ) : rows.length === 0 ? (
-        <p className="py-8 text-center text-lg text-[var(--d-muted)]">No trip planned yet. The plan is sent in the evening.</p>
+      ) : shifts === 'failed' ? (
+        <p className="py-8 text-center text-lg text-[var(--d-muted)]">Could not load tomorrow. Try again when you have signal.</p>
+      ) : shifts.length === 0 ? (
+        <p className="py-8 text-center text-lg text-[var(--d-muted)]">No shifts planned yet. The plan is sent in the evening.</p>
       ) : (
-        <ol>
-          {rows.map((row, index) => (
-            <li key={row.student_id} className="flex min-h-16 items-center gap-3 border-t border-[var(--d-line)] py-2">
-              <span className="ee-mono grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[var(--d-line)] text-base">{index + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-lg font-semibold">{firstName(row.full_name)} {row.full_name.split(' ').slice(1).join(' ')}</span>
-                <span className="block truncate text-sm text-[var(--d-muted)]">{row.pickup_point ?? 'Stop not set'}</span>
-              </span>
-              <span className="ee-mono shrink-0 text-base text-[var(--d-muted)]">{shortTime(row.morning_time) ?? ''}</span>
+        <ol className="grid gap-3">
+          {shifts.map((shift) => (
+            <li key={shift.id} className="rounded-2xl border-2 border-[var(--d-line)] px-4 pb-1 pt-3.5">
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="ee-mono text-[19px] font-semibold">{shift.startsAt ? paddedTime(shift.startsAt) : 'Time not set'}</span>
+                <span className="text-[15px] font-semibold text-[var(--d-gold-text)]">{ridingCount(shift)} riders</span>
+              </p>
+              <p className="mb-1 mt-1 text-[17px] font-bold leading-snug">{shift.name}</p>
+              <StopPreview shift={shift} />
             </li>
           ))}
         </ol>
+      )}
+    </Sheet>
+  );
+}
+
+/** What's wrong with the van. Brakes and tyres hold it until the office clears it. */
+export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck | null; holds: boolean; onSave: (check: VanCheck) => void; onClose: () => void }) {
+  const [bad, setBad] = useState<Set<string>>(() => new Set(check ? CHECK_ITEMS.filter((item) => !check[item.key]).map((item) => item.key) : []));
+  const had = check ? CHECK_ITEMS.some((item) => !check[item.key]) : false;
+  const stops = bad.has('brakes_ok') || bad.has('tyres_ok');
+  return (
+    <Sheet title="What is broken?" onClose={onClose}>
+      <p className="-mt-2 mb-4 text-base text-[var(--d-muted)]">Tap every part that is not OK.</p>
+      <div className="grid grid-cols-2 gap-2.5">
+        {CHECK_ITEMS.map((item, index) => (
+          <CheckTile
+            key={item.key}
+            icon={item.icon}
+            label={item.label}
+            mark={bad.has(item.key) ? 'bad' : undefined}
+            onClick={() =>
+              setBad((old) => {
+                const next = new Set(old);
+                if (!next.delete(item.key)) next.add(item.key);
+                return next;
+              })
+            }
+            className={index === CHECK_ITEMS.length - 1 ? 'col-span-2' : ''}
+          />
+        ))}
+      </div>
+      {stops && holds && (
+        <p role="status" className="mt-4 flex items-start gap-2.5 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
+          <Icon name="alert" size={22} className="shrink-0" /> The van can’t start a shift until the office clears it.
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={!bad.size && !had}
+        onClick={() => onSave(Object.fromEntries(CHECK_ITEMS.map((item) => [item.key, !bad.has(item.key)])) as unknown as VanCheck)}
+        className={`d-press mt-5 min-h-16 w-full rounded-2xl text-xl font-extrabold disabled:opacity-50 ${bad.size || !had ? 'bg-[var(--d-bad-fill)] text-white' : 'bg-[var(--d-good)] text-[var(--d-good-ink)]'}`}
+      >
+        {bad.size || !had ? 'Tell the office' : 'All fixed, van is OK'}
+      </button>
+    </Sheet>
+  );
+}
+
+type Found = { student_id: string; full_name: string; campus: string | null; stop_name: string | null; on_this_trip: boolean };
+
+/**
+ * A registered student who isn't on the list. Needs signal: the search runs on
+ * the server, which only shows a name, campus and stop.
+ */
+export function WalkOnSheet({ supabase, shift, place, onAdded, onClose }: { supabase: SupabaseClient; shift: Shift; place: Place | null; onAdded: (name: string) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [rows, setRows] = useState<Found[] | null>(null);
+  const [error, setError] = useState('');
+  const [chosen, setChosen] = useState<Found | null>(null);
+  const [saving, setSaving] = useState(false);
+  const word = query.trim();
+  const stops = shift.places.filter((item) => item.kind === 'stop' && item.key !== OTHER_STOP);
+
+  useEffect(() => {
+    if (word.length < 3) return;
+    let off = false;
+    const timer = window.setTimeout(() => {
+      void supabase.rpc('walk_on_search', { p_trip: shift.id, p_query: word }).then(({ data, error: failed }) => {
+        if (off) return;
+        setError(failed ? (isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : 'Search did not work. Call the office.') : '');
+        setRows(failed ? null : ((data ?? []) as Found[]));
+      });
+    }, 350);
+    return () => {
+      off = true;
+      window.clearTimeout(timer);
+    };
+  }, [shift.id, supabase, word]);
+
+  const add = async (student: Found, stopKey: string | null) => {
+    setSaving(true);
+    setError('');
+    const { error: failed } = await supabase.rpc('add_walk_on', { p_trip: shift.id, p_student: student.student_id, p_point: stopKey, p_at: new Date().toISOString() });
+    setSaving(false);
+    if (failed) setError(isOfflineError(failed.message) ? 'No signal. Not added yet: try again.' : failed.message);
+    else onAdded(student.full_name);
+  };
+  const pick = (student: Found) => {
+    // In the morning they board right here. On the way home, ask where they get off.
+    if (shift.leg === 'evening') setChosen(student);
+    else void add(student, place?.kind === 'stop' && place.key !== OTHER_STOP ? place.key : null);
+  };
+
+  return (
+    <Sheet title={chosen ? `Where does ${firstName(chosen.full_name)} get off?` : 'Add walk-on'} onClose={onClose}>
+      {chosen ? (
+        <div className="grid gap-2.5">
+          {stops.map((stop) => (
+            <button key={stop.key} type="button" disabled={saving} onClick={() => void add(chosen, stop.key)} className={`d-press flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 text-left text-lg font-bold disabled:opacity-60 ${stop.name === chosen.stop_name ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
+              <Icon name="pin" size={22} className="shrink-0 text-[var(--d-gold-text)]" />
+              <span className="min-w-0 flex-1 leading-snug">{stop.name}</span>
+              {stop.name === chosen.stop_name && <span className="shrink-0 text-[15px] text-[var(--d-gold-text)]">Their stop</span>}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <label className="block text-base font-bold">
+            Student’s name
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              autoComplete="off"
+              autoCorrect="off"
+              placeholder="First 3 letters or more"
+              className="mt-2 block min-h-16 w-full rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
+            />
+          </label>
+          <ul aria-label="Students found" className="mt-4 grid gap-2.5">
+            {word.length >= 3 &&
+              (rows ?? []).map((row) => (
+                <li key={row.student_id}>
+                  <button type="button" disabled={saving || row.on_this_trip} onClick={() => pick(row)} className="d-press flex min-h-[68px] w-full items-center gap-3 rounded-2xl border-2 border-[var(--d-line)] px-4 py-2 text-left disabled:opacity-60">
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-lg font-bold leading-tight">{row.full_name}</span>
+                      <span className="block text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</span>
+                    </span>
+                    <span className={`shrink-0 text-[16px] font-bold ${row.on_this_trip ? 'text-[var(--d-muted)]' : 'text-[var(--d-good-text)]'}`}>{row.on_this_trip ? 'On your list' : 'Board'}</span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {word.length >= 3 && rows?.length === 0 && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">No active student with that name. Only registered students can board: call the office.</p>}
+        </>
+      )}
+      {error && (
+        <p role="alert" className="mt-4 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
+          {error}
+        </p>
       )}
     </Sheet>
   );

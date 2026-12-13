@@ -18,10 +18,10 @@ CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
 CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
 CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid);
-CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text);
-CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid);
+CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text, seat_capacity int NOT NULL DEFAULT 28);
+CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid, phone text);
 CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, driver_name text, driver_contact text, route_id uuid, created_at timestamptz DEFAULT now(), seat_confirmed boolean DEFAULT false, confirmed_at timestamptz, attendance_marked_by uuid, attendance_marked_at timestamptz, UNIQUE (student_id, assignment_date));
-CREATE TABLE public.weekly_schedules (student_id uuid, week_start date, day_of_week text, pickup_point_id uuid, morning_departure time, evening_departure time,
+CREATE TABLE public.weekly_schedules (student_id uuid, week_start date, day_of_week text, pickup_point_id uuid, morning_departure time NOT NULL, evening_departure time NOT NULL,
   id uuid DEFAULT gen_random_uuid(), change_count int DEFAULT 0, last_changed_at timestamptz, UNIQUE (student_id, week_start, day_of_week));
 CREATE TABLE public.holidays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), date date, reason text);
 CREATE TABLE public.app_settings (key text PRIMARY KEY, value jsonb NOT NULL DEFAULT '{}');

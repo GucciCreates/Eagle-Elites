@@ -21,6 +21,8 @@ export type LiveTrip = {
   problem: ProblemType | null;
   /** When the latest update for this leg came in. */
   updatedAt: string | null;
+  /** Words for this stage when the usual ones don't fit (runs). */
+  text?: string;
 };
 
 const PROGRESS: Record<LiveStage, number> = { waiting: 4, left: 38, near: 72, onboard: 100, done: 100 };

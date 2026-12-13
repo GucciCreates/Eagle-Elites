@@ -14,6 +14,8 @@ import type { TimeOption } from '@/lib/time-options';
 import { daysBetween } from '@/lib/student/trip-live';
 import { skipWindow } from '@/lib/student/days-off';
 import { copyableDays } from '@/lib/student/copy-week';
+import type { Run } from '@/lib/runs/plan';
+import { hhmm, runOptions, type RunOption } from '@/lib/runs/timetable';
 
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string, undo?: () => void) => void;
@@ -33,6 +35,8 @@ const pretty = (iso: string) => {
 
 type Week = 'this' | 'next';
 type TimeLists = { arrival: TimeOption[]; departure: TimeOption[] };
+/** The office's runs, and the campus (route) this rider goes to. */
+type RunLists = { runs: Run[]; campusId: string | null };
 
 const weekStartOf = (week: Week) => (week === 'this' ? getPakistanWeekStart(0) : getNextWeekStart());
 const datesOf = (week: Week) => DAYS.map((day) => getPakistanDateForWeekday(weekStartOf(week), day));
@@ -56,6 +60,7 @@ export default function WeekTab({
   onNextWeek,
   pickupPoints,
   timeOptions,
+  runs,
   daysOff,
   holidays,
   classDays,
@@ -78,6 +83,7 @@ export default function WeekTab({
   onNextWeek: (rows: WeeklySchedule[]) => void;
   pickupPoints: PickupPoint[];
   timeOptions: TimeLists;
+  runs: RunLists;
   daysOff: DaysOff;
   holidays: Holiday[];
   classDays: string[];
@@ -101,7 +107,7 @@ export default function WeekTab({
     const now = rightNow();
     return ahead.some((date) => pickupOpen(date, now, daysOff.cutoffs) || returnOpen(date, now, daysOff.cutoffs, rowFor(thisWeek, date)?.departure_time)) ? 'this' : 'next';
   });
-  const copyWeek = useCopyWeek({ supabase, demo, studentId, thisWeek, nextWeek, onNextWeek, timeOptions, daysOff, holidays, defaultStop, say });
+  const copyWeek = useCopyWeek({ supabase, demo, studentId, thisWeek, nextWeek, onNextWeek, timeOptions, runs, daysOff, holidays, defaultStop, say });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start lg:gap-5">
@@ -118,6 +124,7 @@ export default function WeekTab({
         copyWeek={week === 'next' ? copyWeek : null}
         pickupPoints={pickupPoints}
         timeOptions={timeOptions}
+        runs={runs}
         daysOff={daysOff}
         holidays={holidays}
         focus={changeOpen}
@@ -153,6 +160,7 @@ function useCopyWeek({
   nextWeek,
   onNextWeek,
   timeOptions,
+  runs,
   daysOff,
   holidays,
   defaultStop,
@@ -165,6 +173,7 @@ function useCopyWeek({
   nextWeek: WeeklySchedule[];
   onNextWeek: (rows: WeeklySchedule[]) => void;
   timeOptions: TimeLists;
+  runs: RunLists;
   daysOff: DaysOff;
   holidays: Holiday[];
   defaultStop: string;
@@ -173,6 +182,10 @@ function useCopyWeek({
   const [copying, setCopying] = useState(false);
   const now = rightNow();
   const sameTime = (options: TimeOption[], date: string, time: string) => onWeekday(options, date).some((option) => option.time_value.slice(0, 5) === time.slice(0, 5));
+  const sameRun = (leg: 'morning' | 'evening', date: string, ride: WeeklySchedule) => {
+    const id = leg === 'morning' ? ride.morning_run_id : ride.evening_run_id;
+    return id ? runOptions(runs.runs, leg, date, ride.pickup_point_id ?? defaultStop, runs.campusId).some((option) => option.run.id === id) : null;
+  };
   const plan = thisWeek.length
     ? copyableDays({
         source: thisWeek,
@@ -181,7 +194,7 @@ function useCopyWeek({
         isHoliday: (date) => holidays.some((holiday) => holiday.date === date),
         isOff: (date) => Boolean(daysOff.pausedOn(date)) || daysOff.skips.has(date),
         isOpen: (date) => pickupOpen(date, now, daysOff.cutoffs),
-        offers: (date, pickup, dropoff) => sameTime(timeOptions.arrival, date, pickup) && sameTime(timeOptions.departure, date, dropoff),
+        offers: (date, pickup, dropoff, ride) => (sameRun('morning', date, ride) ?? sameTime(timeOptions.arrival, date, pickup)) && (sameRun('evening', date, ride) ?? sameTime(timeOptions.departure, date, dropoff)),
       })
     : null;
   const dayName = (date: string) => short(date).day;
@@ -199,8 +212,8 @@ function useCopyWeek({
             week_start: weekStartOf('next'),
             day_of_week: weekdayOf(date),
             pickup_point_id: ride.pickup_point_id ?? defaultStop,
-            morning_departure: ride.arrival_time,
-            evening_departure: ride.departure_time,
+            ...(ride.morning_run_id ? { morning_run_id: ride.morning_run_id } : { morning_departure: ride.arrival_time }),
+            ...(ride.evening_run_id ? { evening_run_id: ride.evening_run_id } : { evening_departure: ride.departure_time }),
           })
           .select('*, pickup_points(name)')
           .single();
@@ -227,7 +240,8 @@ function useCopyWeek({
 
 /* ---------------------------------------------------------------- my rides */
 
-type DayDraft = { stop: string; pickup: string; dropoff: string };
+/** Both times, and the run each one comes from ('' = a plain time from the office's list). */
+type DayDraft = { stop: string; pickup: string; dropoff: string; pickupRun: string; returnRun: string };
 
 /**
  * My rides: for each day, pick a pickup and a return time from the office's
@@ -248,6 +262,7 @@ function MyRides({
   copyWeek,
   pickupPoints,
   timeOptions,
+  runs,
   daysOff,
   holidays,
   focus,
@@ -268,6 +283,7 @@ function MyRides({
   copyWeek: CopyWeek | null;
   pickupPoints: PickupPoint[];
   timeOptions: TimeLists;
+  runs: RunLists;
   daysOff: DaysOff;
   holidays: Holiday[];
   focus: boolean;
@@ -390,6 +406,7 @@ function MyRides({
               campus={campus}
               pickupPoints={pickupPoints}
               timeOptions={timeOptions}
+              runs={runs}
               holiday={holidays.find((holiday) => holiday.date === date) ?? null}
               off={offOn(date)}
               expanded={date === openDate}
@@ -426,6 +443,7 @@ function DayRow({
   campus,
   pickupPoints,
   timeOptions,
+  runs,
   holiday,
   off,
   expanded,
@@ -448,6 +466,7 @@ function DayRow({
   campus: string | null;
   pickupPoints: PickupPoint[];
   timeOptions: TimeLists;
+  runs: RunLists;
   holiday: Holiday | null;
   /** Booked, but the rider isn't travelling: paused seat or a day marked "not riding". */
   off: 'paused' | 'skipped' | null;
@@ -462,7 +481,7 @@ function DayRow({
   say: Say;
 }) {
   const row = useRef<HTMLLIElement>(null);
-  const initial = (): DayDraft => ({ stop: saved?.pickup_point_id ?? defaultStop, pickup: saved?.arrival_time ?? '', dropoff: saved?.departure_time ?? '' });
+  const initial = (): DayDraft => ({ stop: saved?.pickup_point_id ?? defaultStop, pickup: saved?.arrival_time ?? '', dropoff: saved?.departure_time ?? '', pickupRun: saved?.morning_run_id ?? '', returnRun: saved?.evening_run_id ?? '' });
   const [draft, setDraft] = useState<DayDraft>(initial);
   const [adding, setAdding] = useState(() => autoAdd && !saved);
   const [open, setOpen] = useState(false);
@@ -481,6 +500,27 @@ function DayRow({
   const arrivals = onWeekday(timeOptions.arrival, date);
   const returns = openReturnTimes(onWeekday(timeOptions.departure, date), date, now, cutoffs);
 
+  // With runs, a ride is picked by run; a leg no run serves keeps the office's list of times.
+  const morningRuns = runOptions(runs.runs, 'morning', date, draft.stop, runs.campusId);
+  const returnRuns = runOptions(runs.runs, 'evening', date, draft.stop, runs.campusId);
+  const openReturnRuns = returnRuns.filter((option) => option.run.id === saved?.evening_run_id || returnOpen(date, now, cutoffs, null, option.time));
+  const runName = (id: string | null | undefined) => runs.runs.find((run) => run.id === id)?.name;
+  // Booked on a run that no longer goes that day or no longer serves this stop.
+  const lost = (['morning', 'evening'] as const).filter((leg) => {
+    const id = leg === 'morning' ? saved?.morning_run_id : saved?.evening_run_id;
+    return Boolean(id && runs.runs.length && !runOptions(runs.runs, leg, date, saved?.pickup_point_id ?? defaultStop, runs.campusId).some((option) => option.run.id === id));
+  });
+  const changeStop = (stop: string) => {
+    const keep = (leg: 'morning' | 'evening', run: string, time: string) => {
+      if (!run) return { run, time };
+      const same = runOptions(runs.runs, leg, date, stop, runs.campusId).find((option) => option.run.id === run);
+      return same ? { run, time: same.time } : { run: '', time: '' };
+    };
+    const pickup = keep('morning', draft.pickupRun, draft.pickup);
+    const dropoff = keep('evening', draft.returnRun, draft.dropoff);
+    set({ stop, pickup: pickup.time, pickupRun: pickup.run, dropoff: dropoff.time, returnRun: dropoff.run });
+  };
+
   // A tap on a day without a ride opens its form (once per tap, not on later changes).
   const [seenJump, setSeenJump] = useState(jump);
   if (jump !== seenJump) {
@@ -492,7 +532,7 @@ function DayRow({
   }, [jump]);
 
   const dirty = saved
-    ? draft.stop !== (saved.pickup_point_id ?? defaultStop) || draft.pickup !== saved.arrival_time || draft.dropoff !== saved.departure_time
+    ? draft.stop !== (saved.pickup_point_id ?? defaultStop) || draft.pickup !== saved.arrival_time || draft.dropoff !== saved.departure_time || draft.pickupRun !== (saved.morning_run_id ?? '') || draft.returnRun !== (saved.evening_run_id ?? '')
     : adding;
   const label = pretty(date);
   const selectClass = `${inputClass} min-h-11 rounded-xl px-3 text-[15px]`;
@@ -506,7 +546,7 @@ function DayRow({
 
   const save = async () => {
     if (!draft.stop || !draft.pickup || !draft.dropoff) {
-      setError('Choose your stop and both times.');
+      setError(morningRuns.length || returnRuns.length ? 'Choose your stop, your pickup and your return.' : 'Choose your stop and both times.');
       return;
     }
     if (saved && draft.dropoff !== saved.departure_time && !returnOpen(date, now, cutoffs, saved.departure_time, draft.dropoff)) {
@@ -515,16 +555,19 @@ function DayRow({
     }
     setSaving(true);
     setError('');
-    const fields = { pickup_point_id: draft.stop, morning_departure: draft.pickup, evening_departure: draft.dropoff };
+    // A run sets its own time; a plain time lets go of the run picked before.
+    const morning = draft.pickupRun ? { morning_run_id: draft.pickupRun } : { morning_departure: draft.pickup, ...(saved?.morning_run_id ? { morning_run_id: null } : {}) };
+    const evening = draft.returnRun ? { evening_run_id: draft.returnRun } : { evening_departure: draft.dropoff, ...(saved?.evening_run_id ? { evening_run_id: null } : {}) };
+    const fields = { pickup_point_id: draft.stop, ...morning, ...evening };
     const key = { student_id: studentId, week_start: weekStart, day_of_week: weekdayOf(date) };
     let result: { data: unknown; error: { message: string } | null } = { data: null, error: null };
     if (!demo) {
       if (saved) {
         // Send only what changed: the pickup closes the evening before, the return later.
-        const patch: Record<string, string> = {};
-        if (draft.stop !== (saved.pickup_point_id ?? defaultStop)) patch.pickup_point_id = draft.stop;
-        if (draft.pickup !== saved.arrival_time) patch.morning_departure = draft.pickup;
-        if (draft.dropoff !== saved.departure_time) patch.evening_departure = draft.dropoff;
+        const newStop = draft.stop !== (saved.pickup_point_id ?? defaultStop);
+        const newPickup = draft.pickupRun !== (saved.morning_run_id ?? '') || (!draft.pickupRun && draft.pickup !== saved.arrival_time);
+        const newReturn = draft.returnRun !== (saved.evening_run_id ?? '') || (!draft.returnRun && draft.dropoff !== saved.departure_time);
+        const patch = { ...(newStop ? { pickup_point_id: draft.stop } : {}), ...(newPickup ? morning : {}), ...(newReturn ? evening : {}) };
         result = await supabase.from('weekly_schedules').update(patch).match(key).select('*, pickup_points(name)').single();
       } else {
         result = await supabase.from('weekly_schedules').insert({ ...key, ...fields }).select('*, pickup_points(name)').single();
@@ -534,7 +577,9 @@ function DayRow({
     if (result.error) {
       const message = result.error.message;
       setError(
-        /not an available option/.test(message)
+        /does not (run that day|serve your stop|go to your campus)/.test(message)
+          ? `${message.replace(/\.$/, '')}. Please pick another run.`
+          : /not an available option/.test(message)
           ? 'That time isn’t offered on this day. Please pick another.'
           : /closed/i.test(message)
             ? 'This day has closed for changes. Message the office if it’s urgent.'
@@ -553,6 +598,8 @@ function DayRow({
           last_changed_at: new Date().toISOString(),
           pickup_point_id: draft.stop,
           pickup_points: { name: stopName },
+          morning_run_id: draft.pickupRun || null,
+          evening_run_id: draft.returnRun || null,
         };
     onSaved(row);
     setAdding(false);
@@ -617,16 +664,24 @@ function DayRow({
           </div>
           {saved && (
             <ol className={`px-4 pb-1 pt-4 ${off ? 'opacity-55' : ''}`}>
-              <TimelineStop time={saved.arrival_time} place={from} label="Morning pickup" line struck={Boolean(off)} />
-              <TimelineStop time={saved.departure_time} place={to} label="Campus return" struck={Boolean(off)} />
+              <TimelineStop time={saved.arrival_time} place={from} label={runName(saved.morning_run_id) ? `Morning pickup · ${runName(saved.morning_run_id)}` : 'Morning pickup'} line struck={Boolean(off)} />
+              <TimelineStop time={saved.departure_time} place={to} label={runName(saved.evening_run_id) ? `Campus return · ${runName(saved.evening_run_id)}` : 'Campus return'} struck={Boolean(off)} />
             </ol>
           )}
           {saved && !open && (
             <div className="px-4 pb-4 pt-1">
+              {lost.length > 0 && !off && (
+                <p role="status" className="mb-3 rounded-xl bg-[var(--st-gold-soft)] px-3.5 py-2.5 text-[13.5px] leading-5 text-[var(--st-gold-text)]">
+                  {lost.map((leg) => runName(leg === 'morning' ? saved.morning_run_id : saved.evening_run_id) ?? 'Your run').join(' and ')} changed and no longer takes you from this stop. {canChange ? 'Please pick another.' : 'The office will move you.'}
+                </p>
+              )}
               {canChange ? (
                 <button
                   type="button"
-                  onClick={() => setOpen(true)}
+                  onClick={() => {
+                    setDraft(initial());
+                    setOpen(true);
+                  }}
                   aria-label={`Change ${label}`}
                   className="st-press flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--st-line-strong)] bg-[var(--st-raised)] text-[15px] font-semibold text-[var(--st-gold-text)]"
                 >
@@ -644,7 +699,7 @@ function DayRow({
           {canPickup ? (
             <label className="col-span-2 text-xs font-semibold text-[var(--st-muted)]">
               Stop
-              <select value={draft.stop} onChange={(event) => set({ stop: event.target.value })} className={`${selectClass} mt-1`}>
+              <select value={draft.stop} onChange={(event) => changeStop(event.target.value)} className={`${selectClass} mt-1`}>
                 <option value="">Choose…</option>
                 {pickupPoints.map((point) => (
                   <option key={point.id} value={point.id}>
@@ -656,19 +711,41 @@ function DayRow({
           ) : (
             <p className="col-span-2 text-xs text-[var(--st-muted)]">Pickup has closed for this day. You can still change the return.</p>
           )}
-          {canPickup && (
+          {canPickup && morningRuns.length > 0 && (
+            <RunSelect
+              leg="morning"
+              options={morningRuns}
+              campusId={runs.campusId}
+              value={draft.pickupRun}
+              plain={saved && !saved.morning_run_id ? saved.arrival_time : null}
+              onChange={(run, time) => set({ pickupRun: run, pickup: time })}
+              className={selectClass}
+            />
+          )}
+          {canPickup && morningRuns.length === 0 && (
             <label className="text-xs font-semibold text-[var(--st-muted)]">
               Pickup
-              <TimeSelect id={`pickup-${date}`} value={draft.pickup} onChange={(value) => set({ pickup: value })} options={withCurrent(arrivals, timeOptions.arrival, saved?.arrival_time)} placeholder="Time…" className={`${selectClass} mt-1`} />
+              <TimeSelect id={`pickup-${date}`} value={draft.pickup} onChange={(value) => set({ pickup: value, pickupRun: '' })} options={withCurrent(arrivals, timeOptions.arrival, saved?.arrival_time)} placeholder="Time…" className={`${selectClass} mt-1`} />
             </label>
           )}
-          <label className={`text-xs font-semibold text-[var(--st-muted)] ${canPickup ? '' : 'col-span-2'}`}>
+          {canReturn && returnRuns.length > 0 ? (
+            <RunSelect
+              leg="evening"
+              options={openReturnRuns}
+              campusId={runs.campusId}
+              value={draft.returnRun}
+              plain={saved && !saved.evening_run_id ? saved.departure_time : null}
+              onChange={(run, time) => set({ returnRun: run, dropoff: time })}
+              className={selectClass}
+            />
+          ) : (
+          <label className={`text-xs font-semibold text-[var(--st-muted)] ${canPickup && morningRuns.length === 0 ? '' : 'col-span-2'}`}>
             Return
             {canReturn ? (
               <TimeSelect
                 id={`return-${date}`}
                 value={draft.dropoff}
-                onChange={(value) => set({ dropoff: value })}
+                onChange={(value) => set({ dropoff: value, returnRun: '' })}
                 options={withCurrent(returns, timeOptions.departure, saved?.departure_time)}
                 placeholder="Time…"
                 className={`${selectClass} mt-1`}
@@ -677,6 +754,7 @@ function DayRow({
               <span className="mt-1 block text-sm tabular-nums text-zinc-200">{formatTime(draft.dropoff)} (closed)</span>
             )}
           </label>
+          )}
           {error && (
             <div className="col-span-2">
               <Notice tone="error">{error}</Notice>
@@ -691,6 +769,39 @@ function DayRow({
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * One ride's runs, with this rider's own time on each. Morning runs also say
+ * when they reach the campus, to match the day's first class.
+ */
+function RunSelect({ leg, options, campusId, value, plain, onChange, className }: { leg: 'morning' | 'evening'; options: RunOption[]; campusId: string | null; value: string; /** A time booked before runs: it stays until the rider picks a run. */ plain: string | null; onChange: (run: string, time: string) => void; className: string }) {
+  const morning = leg === 'morning';
+  const chosen = options.find((option) => option.run.id === value);
+  const reaches = (option: RunOption) => (morning ? hhmm(option.run.stops.find((stop) => stop.kind === 'campus' && stop.placeId === campusId)?.time) : null);
+  return (
+    <label className="col-span-2 text-xs font-semibold text-[var(--st-muted)]">
+      {morning ? 'Pickup' : 'Return'}
+      <select
+        value={chosen ? value : !value && plain ? 'plain' : ''}
+        onChange={(event) => {
+          const option = options.find((item) => item.run.id === event.target.value);
+          onChange(option?.run.id ?? '', option?.time ?? (event.target.value === 'plain' ? (plain ?? '') : ''));
+        }}
+        className={`${className} mt-1`}
+      >
+        <option value="">{options.length ? 'Choose a run…' : 'All runs have closed'}</option>
+        {plain && <option value="plain">{formatTime(plain)} · your time now</option>}
+        {options.map((option) => (
+          <option key={option.run.id} value={option.run.id}>
+            {formatTime(option.time)} · {reaches(option) ? `campus ${formatTime(reaches(option)!)} · ` : ''}
+            {option.run.name}
+          </option>
+        ))}
+      </select>
+      {chosen && <span className="mt-1.5 block font-medium">{morning ? `Be at your stop by ${formatTime(chosen.time)}.${reaches(chosen) ? ` Reaches your campus about ${formatTime(reaches(chosen)!)}.` : ''}` : `Be at the campus gate by ${formatTime(chosen.time)}.`}</span>}
+    </label>
   );
 }
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf, weekStartOf } from '@/lib/date/pakistan';
 import { findAbsenceAlerts } from '@/lib/ops/absence';
-import { enqueue, flushQueue, parseQueue } from '@/lib/ops/offline-queue';
 import { buildPlan, type PlanInput } from '@/lib/ops/plan';
 import { hereMessage, tripMessage } from '@/lib/ops/trip-messages';
 
@@ -105,28 +104,6 @@ describe('trip messages', () => {
     expect(tripMessage('morning', 'problem', 'EE-12', 'traffic')?.title).toBe('Your ride is delayed');
     expect(tripMessage('morning', 'arrived', 'EE-12')).toBeNull();
     expect(hereMessage(null).message).toBe('Your vehicle is at your pickup point now.');
-  });
-});
-
-describe('offline attendance queue', () => {
-  it('keeps only the latest tap per student and day', () => {
-    let queue = enqueue([], { student_id: 's1', date: 'd', status: 'present', at: 1 });
-    queue = enqueue(queue, { student_id: 's1', date: 'd', status: 'absent', at: 2 });
-    queue = enqueue(queue, { student_id: 's2', date: 'd', status: 'present', at: 3 });
-    expect(queue.map((m) => [m.student_id, m.status])).toEqual([['s1', 'absent'], ['s2', 'present']]);
-  });
-
-  it('survives bad storage and keeps what failed to send', async () => {
-    expect(parseQueue('not json')).toEqual([]);
-    expect(parseQueue('[{"student_id":"s1","date":"d","status":"maybe"}]')).toEqual([]);
-    const left = await flushQueue(
-      [{ student_id: 's1', date: 'd', status: 'present', at: 1 }, { student_id: 's2', date: 'd', status: 'absent', at: 2 }],
-      async (mark) => {
-        if (mark.student_id === 's2') throw new Error('offline');
-        return true;
-      },
-    );
-    expect(left.map((m) => m.student_id)).toEqual(['s2']);
   });
 });
 

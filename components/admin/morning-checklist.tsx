@@ -20,7 +20,7 @@ type Problem = {
   resolved_at: string | null;
   riders_notified: number;
 };
-type VanCheck = { all_ok: boolean; driver_id: string; coaster_id: string | null; notes: string | null; fuel_ok: boolean; tyres_ok: boolean; lights_ok: boolean; brakes_ok: boolean; mirrors_horn_ok: boolean };
+type VanCheck = { all_ok: boolean; driver_id: string; coaster_id: string | null; notes: string | null; fuel_ok: boolean; tyres_ok: boolean; lights_ok: boolean; brakes_ok: boolean; mirrors_horn_ok: boolean; cleared_at?: string | null };
 
 const CHECK_LABELS: [keyof VanCheck, string][] = [
   ['fuel_ok', 'Fuel'],
@@ -30,6 +30,13 @@ const CHECK_LABELS: [keyof VanCheck, string][] = [
   ['mirrors_horn_ok', 'Mirrors & horn'],
 ];
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Karachi' });
+
+/** Today's van checks. `cleared_at` is missing until the runs database update. */
+async function todayChecks(supabase: SupabaseClient, today: string) {
+  const columns = 'driver_id, coaster_id, notes, all_ok, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok';
+  const first = await supabase.from('vehicle_checks').select(`${columns}, cleared_at`).eq('check_date', today);
+  return first.error ? supabase.from('vehicle_checks').select(columns).eq('check_date', today) : first;
+}
 
 /** What to look at before the first van leaves. */
 export default function MorningChecklist({
@@ -62,12 +69,13 @@ export default function MorningChecklist({
   const [opsReady, setOpsReady] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
+  const [clearError, setClearError] = useState('');
 
   const load = useCallback(async () => {
     const [tripRes, problemRes, checkRes, tomorrowRes, settings] = await Promise.all([
       todayTrips(supabase, today),
       todayProblems(supabase, today),
-      supabase.from('vehicle_checks').select('driver_id, coaster_id, notes, all_ok, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok').eq('check_date', today),
+      todayChecks(supabase, today),
       supabase.from('daily_assignments').select('id', { count: 'exact', head: true }).eq('assignment_date', addDays(today, 1)),
       fetchOperationsSettings(supabase),
     ]);
@@ -75,7 +83,7 @@ export default function MorningChecklist({
     if (tripRes.data) setTrips(tripRes.data as ChecklistInput['todayTrips']);
     setOpsReady(!problemRes.error && !checkRes.error);
     if (problemRes.data) setProblems(problemRes.data as Problem[]);
-    if (checkRes.data) setChecks(checkRes.data as VanCheck[]);
+    if (checkRes.data) setChecks(checkRes.data as unknown as VanCheck[]);
     if (!tomorrowRes.error) setTomorrow({ riders: tomorrowRes.count ?? 0, auto: settings?.auto_plan ?? false });
     setLoaded(true);
   }, [supabase, today]);
@@ -90,7 +98,9 @@ export default function MorningChecklist({
   }, [load]);
 
   const holidayToday = holidays.find((holiday) => holiday.date === today)?.reason ?? null;
-  const failedChecks = checks.filter((check) => !check.all_ok);
+  const failedChecks = checks.filter((check) => !check.all_ok && !check.cleared_at);
+  /** Bad brakes or tyres: the driver can't start until someone clears the van. */
+  const isHeld = (check: VanCheck) => check.cleared_at === null && !(check.brakes_ok && check.tyres_ok);
   const vansToday = new Set(trips.flatMap((trip) => (trip.coaster_id ? [trip.coaster_id] : [])));
   const vansChecked = [...vansToday].filter((id) => checks.some((check) => check.coaster_id === id)).length;
   const holidayTomorrow = holidays.find((holiday) => holiday.date === addDays(today, 1))?.reason ?? null;
@@ -129,6 +139,18 @@ export default function MorningChecklist({
     if (error) return;
     setProblems((current) => current.map((problem) => (problem.id === id ? { ...problem, resolved_at: resolvedAt } : problem)));
     onHandled?.(id);
+  };
+
+  const clearVan = async (driverId: string) => {
+    setResolving(driverId);
+    setClearError('');
+    const { data, error } = await supabase.from('vehicle_checks').update({ cleared_at: new Date().toISOString() }).eq('driver_id', driverId).eq('check_date', today).select('driver_id');
+    setResolving(null);
+    if (error || !data?.length) {
+      setClearError('Could not clear the van. Check your connection, or ask the owner for access.');
+      return;
+    }
+    setChecks((current) => current.map((check) => (check.driver_id === driverId ? { ...check, cleared_at: new Date().toISOString() } : check)));
   };
 
   return (
@@ -218,16 +240,32 @@ export default function MorningChecklist({
             );
           })}
           {failedChecks.map((check) => (
-            <div key={check.driver_id} className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3">
-              <p className="text-sm font-medium text-amber-100">
-                Vehicle check · {vehicleName(check.coaster_id)} · {driverName(check.driver_id)}
-              </p>
-              <p className="text-xs text-zinc-400">
-                {CHECK_LABELS.filter(([key]) => !check[key]).map(([, label]) => label).join(', ')}
-                {check.notes ? ` · ${check.notes}` : ''}
-              </p>
+            <div key={check.driver_id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${isHeld(check) ? 'border-red-500/20 bg-red-500/[0.05]' : 'border-amber-400/20 bg-amber-400/[0.05]'}`}>
+              <div className="min-w-0">
+                <p className={`text-sm font-medium ${isHeld(check) ? 'text-red-100' : 'text-amber-100'}`}>
+                  {isHeld(check) ? 'Van on hold' : 'Vehicle check'} · {vehicleName(check.coaster_id)} · {driverName(check.driver_id)}
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {CHECK_LABELS.filter(([key]) => !check[key]).map(([, label]) => label).join(', ')}
+                  {check.notes ? ` · ${check.notes}` : ''}
+                  {isHeld(check) ? ' · The driver can’t start until you clear it.' : ''}
+                </p>
+              </div>
+              {isHeld(check) && (
+                <div className="flex flex-wrap gap-2">
+                  {driverPhone(check.driver_id) && (
+                    <a href={`tel:${driverPhone(check.driver_id)}`} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                      <Icon name="phone" size={15} /> Call
+                    </a>
+                  )}
+                  <button type="button" disabled={resolving === check.driver_id} aria-busy={resolving === check.driver_id} onClick={() => void clearVan(check.driver_id)} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                    Fixed, clear the van
+                  </button>
+                </div>
+              )}
             </div>
           ))}
+          {clearError && <p role="alert" className="text-xs text-red-200">{clearError}</p>}
         </div>
       )}
     </section>

@@ -33,16 +33,16 @@ const DEMO_DRIVER: DriverInfo = {
 };
 
 /** Home › "Your driver": the office's checks and riders' rating. */
-export function DriverCard({ supabase, demo, date }: { supabase: SupabaseClient; demo: boolean; date: string }) {
+export function DriverCard({ supabase, demo, date, tripId }: { supabase: SupabaseClient; demo: boolean; date: string; /** This ride's own van trip, with runs; null while it has none. */ tripId?: string | null }) {
   const [info, setInfo] = useState<DriverInfo | null>(demo ? DEMO_DRIVER : null);
 
   useEffect(() => {
-    if (demo) return;
-    void supabase.rpc('my_driver', { p_date: date }).then(({ data, error }) => {
+    if (demo || tripId === null) return;
+    void (tripId ? supabase.rpc('my_run_driver', { p_trip: tripId }) : supabase.rpc('my_driver', { p_date: date })).then(({ data, error }) => {
       const row = !error && Array.isArray(data) ? (data[0] as DriverInfo | undefined) : undefined;
       setInfo(row ?? null);
     });
-  }, [date, demo, supabase]);
+  }, [date, demo, supabase, tripId]);
 
   if (!info) return null;
   const year = Number(date.slice(0, 4));

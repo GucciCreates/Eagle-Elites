@@ -338,7 +338,7 @@ fails "a time the office doesn't offer is refused" "$(as $S8 "update weekly_sche
 fails "a time not offered on that weekday is refused" "$(as $S8 "update weekly_schedules set evening_departure = '16:30' where student_id = '$S8' and week_start = '$TWS' and day_of_week = '$TDAY'")"
 fails "today's pickup can't be changed (closed last night)" "$(as $S8 "update weekly_schedules set morning_departure = '09:00' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'")"
 $P -c "insert into profiles (id, full_name, status) values ('50000000-0000-0000-0000-000000000019', 'Student Nine', 'active')" >/dev/null
-OUT=$(as 50000000-0000-0000-0000-000000000019 "insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure) values ('50000000-0000-0000-0000-000000000019', '$WEEKSTART', '$WEEKDAY', '07:30')")
+OUT=$(as 50000000-0000-0000-0000-000000000019 "insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_departure) values ('50000000-0000-0000-0000-000000000019', '$WEEKSTART', '$WEEKDAY', '07:30', '15:00')")
 check "a ride for today can't be added (pickup closed last night)" "yes" "$([[ "$OUT" == *"Pickup for this day closed"* ]] && echo yes || echo "$OUT")"
 check "today's return can change before its cutoff" "UPDATE 1" "$(as $S8 "update weekly_schedules set evening_departure = '19:30' where student_id = '$S8' and week_start = '$WEEKSTART' and day_of_week = '$WEEKDAY'" | tail -1)"
 setcut 23:59 00:00 23:59
@@ -357,7 +357,7 @@ $P -c "insert into profiles (id, full_name, status) values ('$SX', 'Student Appe
   insert into holidays (date, reason) values ('2025-03-03', 'Test holiday');
   insert into ride_skips (student_id, skip_date) values ('$SX', '2025-03-04');
   insert into seat_pauses (student_id, start_date, end_date) values ('$SX', '2025-03-05', '2025-03-06');
-  insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure) values ('$SX', '2025-03-10', 'Monday', '07:30'), ('$SX', '2025-03-10', 'Tuesday', '07:30');
+  insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_departure) values ('$SX', '2025-03-10', 'Monday', '07:30', '15:00'), ('$SX', '2025-03-10', 'Tuesday', '07:30', '15:00');
   insert into daily_assignments (student_id, assignment_date, driver_arrived_at) values ('$SX', '2025-03-10', '2025-03-10 07:45+05'), ('$SX', '2025-03-11', '2025-03-11 07:33+05');
   insert into student_strikes (student_id, strike_date, kind, points, auto) values
     ('$SX', '2025-03-03', 'no_show', 1, true), ('$SX', '2025-03-04', 'no_show', 1, true), ('$SX', '2025-03-05', 'late_cancel', 0.5, true),
@@ -423,5 +423,222 @@ OUT=$(as $S3 "insert into fee_receipts (student_id, fee_month, amount_pkr, trans
 check "nor can the same rider for another month" "yes" "$([[ "$OUT" == *"already on another receipt"* ]] && echo yes || echo "$OUT")"
 $P -c "update fee_receipts set status = 'rejected' where transaction_id = 'QQ5000'" >/dev/null
 check "an ID from a rejected receipt can be used again" "INSERT 0 1" "$(as $S2 "insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id) values ('$S2', '$PREV', 9500, 'QQ 5000')" | tail -1)"
+
+echo "--- Runs: the timetable (20261214000000_runs)"
+# An earlier check re-applied an older update; put the newest rules back.
+psql -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261214000000_runs.sql >/dev/null 2>&1
+$P -c "delete from holidays where date between '$TODAY' and '$TODAY'::date + 1; delete from van_locations; delete from trip_events where trip_date = '$TODAY'" >/dev/null
+sid() { echo "5a000000-0000-0000-0000-0000000000$1"; }
+RA=70000000-0000-0000-0000-0000000000a1; RB=70000000-0000-0000-0000-0000000000a2
+PA=90000000-0000-0000-0000-0000000000a1; PB=90000000-0000-0000-0000-0000000000a2; PC=90000000-0000-0000-0000-0000000000a3
+M1=a1000000-0000-0000-0000-000000000001; M2=a1000000-0000-0000-0000-000000000002; E1=a1000000-0000-0000-0000-000000000003; E2=a1000000-0000-0000-0000-000000000004
+CS=c0000000-0000-0000-0000-0000000000a1; CB=c0000000-0000-0000-0000-0000000000a2
+$P -c "insert into routes (id, name) values ('$RA', 'NUST'), ('$RB', 'FAST');
+  insert into pickup_points (id, name) values ('$PA', 'G-10'), ('$PB', 'G-11'), ('$PC', 'F-10');
+  insert into coasters (id, coaster_number, seat_capacity) values ('$CS', 'EE-SMALL', 2), ('$CB', 'EE-BIG', 10);
+  insert into profiles (id, full_name, status, route_id, pickup_point_id, phone) values
+    ('$(sid 01)', 'Run Ayesha', 'active', '$RA', '$PA', '0311'), ('$(sid 02)', 'Run Bilal', 'active', '$RA', '$PB', '0312'),
+    ('$(sid 03)', 'Run Chand', 'active', '$RB', '$PB', '0313'), ('$(sid 04)', 'Run Dania', 'active', '$RA', '$PA', '0314'),
+    ('$(sid 05)', 'Run Ejaz', 'active', '$RA', '$PC', '0315'), ('$(sid 06)', 'Run Farah', 'pending', '$RA', '$PA', '0316');" >/dev/null
+check "office makes a run" "INSERT 0 1" "$(as $A2 "insert into runs (id, name, leg) values ('$M1', 'Morning 1', 'morning')" | tail -1)"
+fails "accounts staff can't" "$(as $A3 "insert into runs (name, leg) values ('X', 'morning')")"
+fails "students can't" "$(as $(sid 01) "insert into runs (name, leg) values ('X', 'morning')")"
+fails "a morning stop needs a time" "$(as $A2 "insert into run_stops (run_id, kind, pickup_point_id) values ('$M1', 'stop', '$PA')")"
+$P -c "insert into runs (id, name, leg) values ('$M2', 'Morning 2', 'morning'), ('$E1', 'Return 1', 'evening'), ('$E2', 'Return 2', 'evening');
+  insert into run_stops (run_id, kind, pickup_point_id, route_id, position, stop_time) values
+    ('$M1', 'stop', '$PA', null, 1, '07:10'), ('$M1', 'stop', '$PB', null, 2, '07:18'), ('$M1', 'stop', '$PC', null, 3, '07:26'), ('$M1', 'campus', null, '$RA', 4, null), ('$M1', 'campus', null, '$RB', 5, null),
+    ('$M2', 'stop', '$PA', null, 1, '09:30'), ('$M2', 'stop', '$PB', null, 2, '09:38'), ('$M2', 'campus', null, '$RA', 3, null),
+    ('$E1', 'campus', null, '$RA', 1, '15:30'), ('$E1', 'campus', null, '$RB', 2, '15:40'), ('$E1', 'stop', '$PB', null, 3, null), ('$E1', 'stop', '$PA', null, 4, null), ('$E1', 'stop', '$PC', null, 5, null),
+    ('$E2', 'campus', null, '$RA', 1, '17:20'), ('$E2', 'stop', '$PA', null, 2, null), ('$E2', 'stop', '$PB', null, 3, null);" >/dev/null
+fails "a gate on a return needs a time" "$($P -c "update run_stops set stop_time = null where run_id = '$E1' and route_id = '$RA'" 2>&1)"
+fails "a morning run can't become a return" "$($P -c "update runs set leg = 'evening' where id = '$M1'" 2>&1)"
+check "students read the timetable" "4" "$(as $(sid 01) "select count(*) from runs" | tail -1)"
+fails "signed-out visitors don't" "$($P -c "set role anon; select count(*) from runs" 2>&1)"
+
+echo "--- Runs: picking one"
+setcut 23:59 23:59 23:59
+pick() { as "$(sid "$1")" "insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_run_id) values ('$(sid "$1")', '$TWS', '$TDAY', $2, $3)"; }
+sched() { $P -c "select morning_departure || '|' || evening_departure from weekly_schedules where student_id = '$(sid "$1")' and week_start = '$TWS' and day_of_week = '$TDAY'"; }
+check "a student picks runs for tomorrow" "INSERT 0 1" "$(pick 01 "'$M1'" "'$E1'" | tail -1)"
+check "and gets their own stop's time, and their gate's" "07:10:00|15:30:00" "$(sched 01)"
+pick 02 "'$M1'" "'$E1'" >/dev/null; pick 03 "'$M1'" "'$E1'" >/dev/null
+$P -c "insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_departure) values ('$(sid 04)', '$TWS', '$TDAY', '$M1', '15:00')" >/dev/null
+check "a run one way and a plain time the other way" "07:10:00|15:00:00" "$(sched 04)"
+check "another stop and campus on the same run get theirs" "07:18:00|15:40:00" "$(sched 03)"
+fails "a run that doesn't serve your stop is refused" "$(pick 05 "'$M2'" null)"
+fails "a run that doesn't go to your campus is refused" "$(as $(sid 03) "update weekly_schedules set morning_run_id = '$M2' where student_id = '$(sid 03)'")"
+fails "a return can't be picked as a morning" "$(pick 05 "'$E1'" null)"
+as $(sid 01) "update weekly_schedules set morning_departure = '03:00' where student_id = '$(sid 01)'" >/dev/null
+check "a time the office doesn't offer still can't be typed in" "07:10:00|15:30:00" "$(sched 01)"
+$P -c "update run_stops set stop_time = '07:20' where run_id = '$M1' and pickup_point_id = '$PB'" >/dev/null
+check "the office moves a stop's time: coming days follow" "07:20:00" "$($P -c "select morning_departure from weekly_schedules where student_id = '$(sid 02)' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+check "and the run stays picked" "$M1" "$($P -c "select morning_run_id from weekly_schedules where student_id = '$(sid 02)' and week_start = '$TWS' and day_of_week = '$TDAY'")"
+
+echo "--- Runs: publishing a day"
+NONE='[]'
+pub() { local places=${3:-$NONE}; as "$1" "select publish_runs('$TOMORROW', '$2'::jsonb, '$places'::jsonb)" | grep -vE '^(SET|CONTEXT)' | tail -1; }
+trip() { printf '{"run_id":"%s","coaster_id":"%s","driver_id":"%s"}' "$1" "$2" "$3"; }
+day() { $P -c "select coalesce(string_agg(p.full_name || ':' || coalesce(c.coaster_number, 'waiting') || ':' || r.status, ' ' order by p.full_name), '') from run_riders r join profiles p on p.id = r.student_id left join run_trips t on t.id = r.trip_id left join coasters c on c.id = t.coaster_id where r.run_date = '$1' and r.leg = '$2'"; }
+V1=$(trip $M1 $CS $D1); V2=$(trip $M1 $CB $D2); V3=$(trip $E1 $CB $D1)
+FORCE=$(printf '[{"student_id":"%s","run_id":"%s","coaster_id":"%s"}]' "$(sid 03)" $M1 $CS)
+fails "accounts staff can't publish" "$(pub $A3 "[$V1]")"
+fails "students can't publish" "$(pub $(sid 01) "[$V1]")"
+check "more riders than seats: the rest wait for a van" '{"trips": 1, "riders": 2, "skipped": 0, "waiting": 5}' "$(pub $A2 "[$V1]")"
+check "the first two have seats, the others wait" "Run Ayesha:EE-SMALL:booked Run Bilal:EE-SMALL:booked Run Chand:waiting:booked Run Dania:waiting:booked" "$(day "$TOMORROW" morning)"
+fails "forcing more riders than seats is refused, and nothing changes" "$(pub $A2 "[$V1]" "$FORCE")"
+check "a second, bigger van takes everyone waiting" '{"trips": 3, "riders": 7, "skipped": 0, "waiting": 0}' "$(pub $A2 "[$V1,$V2,$V3]")"
+check "the old day list follows the morning van" "$D1|$CS|f|" "$($P -c "select driver_id, coaster_id, seat_confirmed, attendance_status from daily_assignments where student_id = '$(sid 01)' and assignment_date = '$TOMORROW'")"
+check "publishing again changes nothing" '{"trips": 3, "riders": 7, "skipped": 0, "waiting": 0}' "$(pub $A2 "[$V1]")"
+
+echo "--- Runs: the office saves one, and takes a van off"
+save() { as "$1" "select save_run($2, '$3', 'morning', '{1,2,3,4,5,6,7}', true, '$4'::jsonb)" | grep -vE '^(SET|CONTEXT|PL/pgSQL|SQL statement)' | head -1; }
+TWO=$(printf '[{"kind":"stop","place":"%s","time":"10:00"},{"kind":"stop","place":"%s","time":"10:08"},{"kind":"campus","place":"%s","time":null}]' $PA $PB $RA)
+SWAP=$(printf '[{"kind":"stop","place":"%s","time":"10:01"},{"kind":"stop","place":"%s","time":"10:09"},{"kind":"campus","place":"%s","time":null}]' $PB $PC $RA)
+fails "accounts staff can't save a run" "$(save $A3 null 'Morning 9' "$TWO")"
+fails "students can't" "$(save $(sid 01) null 'Morning 9' "$TWO")"
+M9=$(save $A2 null 'Morning 9' "$TWO")
+check "a new run is saved with its stops in order" "2|1|10:00" "$($P -c "select count(*) filter (where kind = 'stop'), count(*) filter (where kind = 'campus'), to_char(min(stop_time), 'HH24:MI') from run_stops where run_id = '$M9'")"
+save $A2 "'$M9'" 'Morning 9' "$SWAP" >/dev/null
+check "a stop can be dropped, added and moved" "$PB,$PC" "$($P -c "select string_agg(pickup_point_id::text, ',' order by position) from run_stops where run_id = '$M9' and kind = 'stop'")"
+fails "a stop without a time: refused" "$(save $A2 "'$M9'" 'Broken' "$(printf '[{"kind":"stop","place":"%s","time":null}]' $PA)")"
+check "and the run stays as it was" "Morning 9|3" "$($P -c "select name, (select count(*) from run_stops where run_id = '$M9') from runs where id = '$M9'")"
+$P -c "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_departure) select '$(sid 05)', '$TWS', 'Sunday', '$PB', '$M9', '15:00'" >/dev/null
+BEFORE=$($P -c "select morning_departure from weekly_schedules where student_id = '$(sid 05)' and day_of_week = 'Sunday'")
+$P -c "delete from runs where id = '$M9'" >/dev/null
+check "a deleted run leaves its time behind, so the office can suggest another" "$BEFORE|" "$($P -c "select morning_departure, morning_run_id from weekly_schedules where student_id = '$(sid 05)' and day_of_week = 'Sunday'")"
+$P -c "delete from weekly_schedules where student_id = '$(sid 05)'" >/dev/null
+DROP=$($P -c "select jsonb_agg(id) from run_trips where run_id = '$M1' and run_date = '$TOMORROW' and coaster_id = '$CS'")
+check "a van comes off: its riders move to the other van" '{"trips": 2, "riders": 7, "skipped": 0, "waiting": 0}' "$(as $A2 "select publish_runs('$TOMORROW', '[]', '[]', '$DROP'::jsonb)" | grep -vE '^(SET|CONTEXT)' | tail -1)"
+check "and back on when it's added again" '{"trips": 3, "riders": 7, "skipped": 0, "waiting": 0}' "$(pub $A2 "[$V1]" "$(printf '[{"student_id":"%s","run_id":"%s","coaster_id":"%s"},{"student_id":"%s","run_id":"%s","coaster_id":"%s"}]' "$(sid 01)" $M1 $CS "$(sid 02)" $M1 $CS)")"
+check "the nightly job (service role) may publish" '{"trips": 3, "riders": 7, "skipped": 0, "waiting": 0}' "$($P -c "set request.jwt.claims = '{\"role\": \"service_role\"}'; set role service_role; select publish_runs('$TOMORROW', '[$V1]')" 2>&1 | grep -v '^SET' | tail -1)"
+
+echo "--- Runs: changes after publishing"
+# Open until the last minute, so these pass in the evening too.
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"23:59\"}' where key = 'operations'" >/dev/null
+check "confirming on today's student screen reaches both rides" "2" "$(as $(sid 01) "update daily_assignments set seat_confirmed = true where student_id = '$(sid 01)' and assignment_date = '$TOMORROW'" >/dev/null; $P -c "select count(*) from run_riders where student_id = '$(sid 01)' and seat_confirmed and confirmed_at is not null")"
+as $(sid 02) "insert into ride_skips (student_id, skip_date) values ('$(sid 02)', '$TOMORROW')" >/dev/null
+check "not riding: the driver still sees them, crossed out" "skipped|skipped" "$($P -c "select string_agg(status, '|') from run_riders where student_id = '$(sid 02)'")"
+check "and the old day list drops them" "0" "$($P -c "select count(*) from daily_assignments where student_id = '$(sid 02)' and assignment_date = '$TOMORROW'")"
+as $(sid 02) "delete from ride_skips where student_id = '$(sid 02)'" >/dev/null
+check "changed their mind: back in the same van" "EE-SMALL|booked" "$($P -c "select c.coaster_number, r.status from run_riders r join run_trips t on t.id = r.trip_id join coasters c on c.id = t.coaster_id where r.student_id = '$(sid 02)' and r.leg = 'morning'")"
+as $(sid 01) "update weekly_schedules set evening_run_id = '$E2' where student_id = '$(sid 01)' and week_start = '$TWS' and day_of_week = '$TDAY'" >/dev/null
+check "a return moved to a run with no van yet: waiting, to confirm again" "Return 2||f|17:20:00" "$($P -c "select n.name, r.trip_id, r.seat_confirmed, r.stop_time from run_riders r join runs n on n.id = r.run_id where r.student_id = '$(sid 01)' and r.leg = 'evening'")"
+check "students see only their own rides" "2" "$(as $(sid 01) "select count(*) from run_riders" | tail -1)"
+as $(sid 01) "update run_riders set status = 'boarded', trip_id = null, stop_time = '01:00' where student_id = '$(sid 01)'" >/dev/null
+check "and can't mark themselves on board" "booked|booked" "$($P -c "select string_agg(status, '|') from run_riders where student_id = '$(sid 01)'")"
+
+$P -c "update app_settings set value = value || '{\"skip_cutoff\": \"21:00\"}' where key = 'operations'" >/dev/null
+echo "--- Runs: the driver's day"
+$P -c "update weekly_schedules set morning_run_id = null, evening_run_id = null where student_id::text like '5a000000%'" >/dev/null
+check "dropping a run takes the rider off the list" "0" "$($P -c "select count(*) from run_riders")"
+$P -c "delete from run_trips;
+  insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_run_id) select id, '$WEEKSTART', '$WEEKDAY', '$M1', '$E1' from profiles where id in ('$(sid 01)', '$(sid 02)', '$(sid 03)')
+    on conflict (student_id, week_start, day_of_week) do update set morning_run_id = excluded.morning_run_id, evening_run_id = excluded.evening_run_id;
+  insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_departure) values ('$(sid 04)', '$WEEKSTART', '$WEEKDAY', '$M2', '15:00');
+  select publish_runs('$TODAY', '[{\"run_id\":\"$M1\",\"coaster_id\":\"$CB\",\"driver_id\":\"$D1\"},{\"run_id\":\"$M2\",\"coaster_id\":\"$CB\",\"driver_id\":\"$D1\"},{\"run_id\":\"$E1\",\"coaster_id\":\"$CB\",\"driver_id\":\"$D1\"}]')" >/dev/null
+T1=$($P -c "select id from run_trips where run_id = '$M1' and run_date = '$TODAY'"); T2=$($P -c "select id from run_trips where run_id = '$M2' and run_date = '$TODAY'"); T3=$($P -c "select id from run_trips where run_id = '$E1' and run_date = '$TODAY'")
+check "three runs in time order, with stops and riders" "Morning 1:5:3 Morning 2:3:1 Return 1:5:3" "$(as $D1 "select string_agg((t->>'name') || ':' || jsonb_array_length(t->'stops') || ':' || jsonb_array_length(t->'riders'), ' ' order by n) from jsonb_array_elements(driver_day('$TODAY')) with ordinality x(t, n)" | tail -1)"
+check "a stop with nobody is still on the route" "F-10" "$(as $D1 "select s->>'name' from jsonb_array_elements(driver_day('$TODAY')->0->'stops') s where s->>'kind' = 'stop' and not exists (select 1 from jsonb_array_elements(driver_day('$TODAY')->0->'riders') r where r->>'pickup_point_id' = s->>'pickup_point_id')" | tail -1)"
+check "another driver sees none of it" "[]" "$(as $D2 "select driver_day('$TODAY')" | tail -1)"
+check "nor does a student" "[]" "$(as $(sid 01) "select driver_day('$TODAY')" | tail -1)"
+tick() { as "$1" "update run_riders set $4 where student_id = '$(sid "$2")' and run_date = '$TODAY' and leg = '$3'" | tail -1; }
+day1() { $P -c "select coalesce(attendance_status, 'none') || '|' || coalesce(late_cancel_reason, '') from daily_assignments where student_id = '$(sid "$1")' and assignment_date = '$TODAY'"; }
+check "another driver can't tick" "UPDATE 0" "$(tick $D2 01 morning "status = 'boarded'")"
+check "driver boards a rider" "UPDATE 1" "$(tick $D1 01 morning "status = 'boarded'")"
+check "and the old day list says present" "present|" "$(day1 01)"
+tick $D1 01 morning "stop_time = '01:00', seat_confirmed = true, trip_id = '$T3'" >/dev/null
+check "the driver can't change anything else" "07:10:00|f|$T1" "$($P -c "select stop_time, seat_confirmed, trip_id from run_riders where student_id = '$(sid 01)' and leg = 'morning' and run_date = '$TODAY'")"
+tick $D1 02 morning "status = 'missed'" >/dev/null
+check "missed the morning: absent that day" "absent|" "$(day1 02)"
+check "but still on the return list" "booked" "$($P -c "select status from run_riders where student_id = '$(sid 02)' and leg = 'evening' and run_date = '$TODAY'")"
+tick $D1 02 evening "status = 'boarded'" >/dev/null
+check "boarding the return doesn't change the morning" "absent|" "$(day1 02)"
+tick $D1 02 morning "status = 'booked'" >/dev/null
+check "undo" "none|" "$(day1 02)"
+tick $D1 03 morning "status = 'told', told_reason = 'Phoned: ill'" >/dev/null
+check "told the driver: recorded with the reason" "absent|Phoned: ill" "$(day1 03)"
+tick $D1 01 evening "status = 'missed'" >/dev/null
+check "missing the gate home is no absence" "present|" "$(day1 01)"
+fails "can't drop off someone who never got on" "$(as $D1 "update run_riders set dropped_at = now() where student_id = '$(sid 03)' and leg = 'evening'")"
+check "dropped off on the way home" "UPDATE 1" "$(tick $D1 02 evening "dropped_at = now()")"
+$P -c "set session_replication_role = replica; update run_riders set run_date = '$TODAY'::date - 2 where student_id = '$(sid 04)'" >/dev/null
+fails "older trips are closed" "$(as $D1 "update run_riders set status = 'boarded' where student_id = '$(sid 04)'")"
+$P -c "set session_replication_role = replica; update run_riders set run_date = '$TODAY' where student_id = '$(sid 04)'" >/dev/null
+
+echo "--- Runs: walk-ons"
+find() { as "$1" "select coalesce(string_agg(full_name || ':' || campus || ':' || stop_name, ' '), 'none') from walk_on_search('$T1', '$2')" | tail -1; }
+check "driver finds an active student by name" "Run Ejaz:NUST:F-10" "$(find $D1 ejaz)"
+check "not with two letters" "none" "$(find $D1 ej)"
+check "not someone who isn't active" "none" "$(find $D1 farah)"
+check "not on another driver's trip" "none" "$(find $D2 ejaz)"
+check "students can't search" "none" "$(find $(sid 01) ejaz)"
+walk() { as "$1" "select add_walk_on('$2', '$(sid "$3")')"; }
+check "they board at once" "boarded|t|F-10|07:26:00" "$(walk $D1 "$T1" 05 >/dev/null; $P -c "select status, walk_on, stop_name, stop_time from run_riders where student_id = '$(sid 05)'")"
+check "and the office sees them on the day's list" "present|" "$(day1 05)"
+fails "not twice" "$(walk $D1 "$T1" 05)"
+fails "not on another driver's van" "$(walk $D2 "$T1" 04)"
+fails "not a student who isn't active" "$(walk $D1 "$T1" 06)"
+walk $D1 "$T1" 04 >/dev/null
+check "a student from run 2 can board run 1" "$T1" "$($P -c "select trip_id from run_riders where student_id = '$(sid 04)'")"
+as $D1 "select remove_walk_on((select id from run_riders where student_id = '$(sid 04)'))" >/dev/null
+check "undo puts them back on run 2" "$T2|booked|f" "$($P -c "select trip_id, status, walk_on from run_riders where student_id = '$(sid 04)'")"
+as $D1 "select remove_walk_on((select id from run_riders where student_id = '$(sid 05)'))" >/dev/null
+check "undo of a stranger to the run removes them everywhere" "0|0" "$($P -c "select (select count(*) from run_riders where student_id = '$(sid 05)'), (select count(*) from daily_assignments where student_id = '$(sid 05)' and assignment_date = '$TODAY')")"
+$P -c "update coasters set seat_capacity = 2 where id = '$CB'" >/dev/null
+$P -c "update run_riders set status = 'boarded' where trip_id = '$T1' and status = 'booked'" >/dev/null
+fails "a full van takes no more" "$(walk $D1 "$T1" 05)"
+$P -c "update coasters set seat_capacity = 10 where id = '$CB'" >/dev/null
+
+echo "--- Runs: each run has its own start, finish and map"
+rev() { $P -c "insert into trip_events (driver_id, trip_date, leg, kind, trip_id, route_id, created_at) values ('$D1', '$TODAY', '$2', '$3', '$1', $4, now() + interval '$5 seconds')" >/dev/null; }
+loc() { as $D1 "insert into van_locations (driver_id, leg, latitude, longitude) values ('$D1', 'morning', 33.6, 73.0) on conflict (driver_id) do update set latitude = excluded.latitude"; }
+fails "no location before any run starts" "$(loc)"
+rev "$T1" morning on_the_way null 1
+check "run 1 started" "t|f" "$($P -c "select started_at is not null, finished_at is not null from run_trips where id = '$T1'")"
+loc >/dev/null
+check "run 1's rider sees the van" "1" "$(as $(sid 01) "select count(*) from van_locations" | tail -1)"
+check "run 2's rider doesn't" "0" "$(as $(sid 04) "select count(*) from van_locations" | tail -1)"
+check "nor someone who said they're not coming" "0" "$(as $(sid 03) "select count(*) from van_locations" | tail -1)"
+rev "$T1" morning campus "'$RA'" 2
+check "reaching the first campus doesn't end the run" "t" "$($P -c "select finished_at is null from run_trips where id = '$T1'")"
+rev "$T1" morning arrived null 3
+check "run 1 finished: its location is gone" "0" "$($P -c "select count(*) from van_locations")"
+check "run 2's rider isn't told that their van arrived" "0" "$(as $(sid 04) "select count(*) from trip_events" | tail -1)"
+check "run 1's rider is" "3" "$(as $(sid 01) "select count(*) from trip_events where leg = 'morning'" | tail -1)"
+fails "no location between runs" "$(loc)"
+rev "$T2" morning on_the_way null 4; loc >/dev/null
+check "run 2 starts: its rider sees the van, run 1's doesn't" "1|0" "$(as $(sid 04) "select count(*) from van_locations" | tail -1)|$(as $(sid 01) "select count(*) from van_locations" | tail -1)"
+rev "$T1" morning arrived null 5
+check "a late 'arrived' for run 1 leaves run 2 on the map" "1" "$($P -c "select count(*) from van_locations")"
+
+check "each ride has its own driver card" "$($P -c "select split_part(full_name, ' ', 1) from drivers where id = '$D1'")|0" "$(as $(sid 01) "select first_name from my_run_driver('$T1')" | tail -1)|$(as $(sid 04) "select count(*) from my_run_driver('$T1')" | tail -1)"
+fails "a van that has left can't be taken off its run" "$(as $A2 "select publish_runs('$TODAY', '[]', '[]', '[\"$T1\"]')")"
+
+echo "--- Runs: van check"
+$P -c "delete from vehicle_checks" >/dev/null
+block() { as $D1 "select coalesce(trip_start_block('$T3'), 'ok')" | tail -1; }
+vcheck() { as $D1 "insert into vehicle_checks (driver_id, coaster_id, check_date, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok) values ('$D1', '$CB', '$TODAY', true, true, $2, $1, true) on conflict (driver_id, check_date) do update set brakes_ok = excluded.brakes_ok, lights_ok = excluded.lights_ok" | tail -1; }
+check "no check yet" "no_check" "$(block)"
+vcheck true false >/dev/null; check "a smaller fault doesn't hold the van" "ok" "$(block)"
+vcheck false true >/dev/null; check "bad brakes do" "held" "$(block)"
+vcheck true true >/dev/null; check "the driver can't tick it away" "held" "$(block)"
+as $D1 "update vehicle_checks set cleared_at = now() where driver_id = '$D1'" >/dev/null; check "or clear it" "held" "$(block)"
+as $A2 "update vehicle_checks set cleared_at = now(), cleared_note = 'Pads changed' where driver_id = '$D1'" >/dev/null
+check "the office clears it, with a name" "ok|$A2" "$(block)|$($P -c "select cleared_by from vehicle_checks")"
+
+echo "--- Runs: holidays, then undo of the whole update"
+$P -c "update weekly_schedules set morning_run_id = '$M1' where student_id = '$(sid 01)' and week_start = '$TWS' and day_of_week = '$TDAY'; select publish_runs('$TOMORROW', '[$V1]')" >/dev/null
+check "tomorrow has a run" "1|1" "$($P -c "select (select count(*) from run_trips where run_date = '$TOMORROW'), (select count(*) from run_riders where run_date = '$TOMORROW')")"
+as $A2 "insert into holidays (date, reason) values ('$TOMORROW', 'Closed')" >/dev/null
+check "a holiday clears it" "0|0" "$($P -c "select (select count(*) from run_trips where run_date = '$TOMORROW'), (select count(*) from run_riders where run_date = '$TOMORROW')")"
+sqlfile() { psql -d ops -q -v ON_ERROR_STOP=1 -f "$1" 2>&1 | grep ERROR; }
+check "the update can run twice" "" "$(sqlfile supabase/migrations/20261214000000_runs.sql)"
+check "rides survive the second run" "t" "$($P -c "select count(*) > 0 from run_riders")"
+KEEP=$($P -c "select count(*) from daily_assignments")
+check "the undo works" "" "$(sqlfile supabase/rollback/20261214000000_runs_rollback.sql)"
+check "and keeps every day record" "$KEEP" "$($P -c "select count(*) from daily_assignments")"
+check "the old driver flow still ticks" "UPDATE 1" "$(as $D1 "update daily_assignments set attendance_status = 'present' where student_id = '$S1' and assignment_date = '$TODAY'" | tail -1)"
+check "and the update can be applied again" "" "$(sqlfile supabase/migrations/20261214000000_runs.sql)"
+setcut 21:00 10:00 13:20
 
 echo; echo "$pass passed, $fail failed"

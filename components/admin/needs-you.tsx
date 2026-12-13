@@ -11,8 +11,8 @@ import { monthPayments, pendingReceiptCount, todayProblems } from '@/lib/admin/t
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
-type Counts = { receipts: number; appeals: number; leave: number; risk: number; pauses: number; incidents: number; extras: number; fees: number; overdue: number };
-const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0 };
+type Counts = { receipts: number; appeals: number; leave: number; risk: number; pauses: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number };
+const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0 };
 /** Last counts on this device, shown at once next time so the page doesn't jump while fresh ones load. */
 const CACHE_KEY = 'ee-admin-needs-you';
 function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
@@ -137,7 +137,9 @@ export default function NeedsYou({
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
       canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
       todayProblems(supabase, today),
-    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue, reported]) => {
+      // Days already published where a run had no seat left (needs the runs update).
+      supabase.from('run_riders').select('id', { count: 'exact', head: true }).gte('run_date', today).eq('status', 'booked').is('trip_id', null),
+    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue, reported, noVan]) => {
       setProblems(((reported.data ?? []) as DriverProblem[]).filter((row) => !row.resolved_at));
       const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
@@ -150,7 +152,7 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => rollingPoints(list, today) >= 5).length;
-      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue };
+      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan) };
       setCounts(fresh);
       setLoaded(true);
       try {
@@ -191,6 +193,7 @@ export default function NeedsYou({
   const items: Item[] = [
     { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad', action: 'Open log' },
     { key: 'problems', tab: 'overview', icon: 'alert', count: problems.length, one: 'driver delay alert', many: 'driver delay alerts', tone: 'bad', action: ridersTold ? 'See report' : 'Notify riders', detail: problemDetail },
+    { key: 'noVan', tab: 'plan', icon: 'bus', count: counts.noVan, one: 'ride without a van', many: 'rides without a van', tone: 'bad', action: 'Plan vans' },
     { key: 'receipts', tab: 'receipts', icon: 'receipt', count: counts.receipts, one: 'payment receipt to check', many: 'payment receipts to check', tone: 'warn', action: 'Review queue' },
     { key: 'apps', tab: 'applications', icon: 'users', count: applications, one: 'new application', many: 'new applications', tone: 'info', action: 'Approve' },
     { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info', action: 'Reply' },

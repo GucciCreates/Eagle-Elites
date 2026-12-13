@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Point } from '@/lib/live-van';
 import { extendTrail } from '@/lib/student/trail-map';
@@ -47,10 +47,11 @@ export function useVanLive({
   stopId: string | null;
   active: boolean;
 }): VanLive {
-  const [van, setVan] = useState<VanRow | null>(demo ? DEMO_VAN : null);
+  const [van, setVan] = useState<(VanRow & { driverId?: string }) | null>(demo ? DEMO_VAN : null);
   const [stop, setStop] = useState<Point | null>(demo ? DEMO_STOP : null);
   const [trail, setTrail] = useState<Point[]>(demo ? DEMO_TRAIL : []);
   const [now, setNow] = useState(() => Date.now());
+  const trailOf = useRef<string | null>(null);
 
   useEffect(() => {
     if (demo || !stopId || !active) return;
@@ -76,8 +77,10 @@ export function useVanLive({
         .then(({ data, error }) => {
           if (cancelled) return;
           const row = error || !data ? null : { ...(data as VanRow), latitude: Number(data.latitude), longitude: Number(data.longitude) };
-          setVan(row);
-          if (row) setTrail((trail) => extendTrail(trail, { lat: row.latitude, lng: row.longitude }));
+          setVan(row && { ...row, driverId });
+          const sameVan = trailOf.current === driverId;
+          if (row) setTrail((trail) => extendTrail(sameVan ? trail : [], { lat: row.latitude, lng: row.longitude }));
+          trailOf.current = driverId;
           setNow(Date.now());
         });
     load();
@@ -88,6 +91,8 @@ export function useVanLive({
     };
   }, [active, demo, driverId, supabase]);
 
-  const point = active && van ? { lat: van.latitude, lng: van.longitude } : null;
-  return { van: active ? van : null, point, stop, trail: active ? trail : [], now };
+  // The return can be another van: never show the morning's for it.
+  const mine = active && (demo || van?.driverId === driverId) ? van : null;
+  const point = mine ? { lat: mine.latitude, lng: mine.longitude } : null;
+  return { van: mine, point, stop, trail: mine ? trail : [], now };
 }

@@ -31,6 +31,7 @@ import {
   type Strike,
 } from "@/lib/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
+import { useRunRides } from "@/components/student/use-run-rides";
 import { useVanLive } from "@/components/student/use-van-live";
 import {
   AgreementCard,
@@ -55,7 +56,10 @@ import {
   type PaymentSettings,
 } from "@/lib/settings/payment";
 import type { TripLeg } from "@/lib/ops/trip-messages";
+import type { Run } from "@/lib/runs/plan";
+import { fetchRuns } from "@/lib/runs/timetable";
 import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
+import { activeRide, rateableRide, runLive } from "@/lib/student/run-rides";
 import {
   activeLeg,
   initials,
@@ -244,6 +248,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     arrival: TimeOption[];
     departure: TimeOption[];
   }>({ arrival: [], departure: [] });
+  /** The office's timetable; empty until it makes runs, then times come from them. */
+  const [runs, setRuns] = useState<Run[]>([]);
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [receiptsReady, setReceiptsReady] = useState(true);
@@ -281,6 +287,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const toastId = useRef(0);
 
   const daysOff = useDaysOff(supabase, profile?.id ?? null, demo);
+  // Rides on the office's runs; with none, the older daily list below is used.
+  const runDay = useRunRides({
+    supabase,
+    studentId: demo ? null : (profile?.id ?? null),
+    today,
+  });
+  // A ride called off in time is gone from the day, as on the older list.
+  const runRides = runDay.rides.filter((item) => item.status !== "skipped");
+  const onRuns = runRides.length > 0;
+  const runRide = activeRide(runRides, runDay.events, now);
 
   const say = useCallback(
     (tone: StudentToast["tone"], text: string, undo?: () => void) => {
@@ -399,6 +415,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         settings,
         strikesRes,
         readsRes,
+        timetable,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", uid).single(),
         supabase
@@ -461,6 +478,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .select("seen_at")
           .eq("user_id", uid)
           .maybeSingle(),
+        fetchRuns(supabase),
       ]);
 
       const me = profileRes.data as Profile | null;
@@ -490,6 +508,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       if (ratingsRes.error) setRatingsReady(false);
       else setRated((ratingsRes.data ?? []).map((row) => row.leg as TripLeg));
       setPaymentSettings(settings);
+      setRuns(timetable.runs);
       if (!strikesRes.error)
         setStrikes(
           (strikesRes.data ?? []).map((row) => ({
@@ -530,7 +549,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const assignmentId = assignment?.id ?? null;
   const tripRunning = isVanMoving(events);
   useEffect(() => {
-    if (demo || !driverId || !assignmentId) return;
+    if (demo || !driverId || !assignmentId || onRuns) return;
     const load = () => {
       if (document.hidden) return;
       void supabase
@@ -563,11 +582,27 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [assignmentId, demo, driverId, supabase, today, tripRunning]);
+  }, [assignmentId, demo, driverId, onRuns, supabase, today, tripRunning]);
 
   /* ---------------------------------------------------------------- actions */
 
   const confirmSeat = async () => {
+    if (runRide) {
+      setConfirming(true);
+      const { error } = await supabase
+        .from("run_riders")
+        .update({ seat_confirmed: true })
+        .eq("id", runRide.id);
+      if (!error) await runDay.reload();
+      setConfirming(false);
+      if (error) say("error", "Could not confirm. Try again.");
+      else
+        say(
+          "ok",
+          `Seat confirmed. See you at the ${runRide.leg === "morning" ? "stop" : "gate"}!`,
+        );
+      return;
+    }
     if (!assignment) return;
     setConfirming(true);
     const { error } = demo
@@ -692,8 +727,10 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
   // One van-position feed for the trip card's mini map and "Where's my van",
   // polled only while either leg is on the road.
-  const vanMoving =
-    Boolean(assignment) &&
+  const runNow = runRide ? runLive(runRide, runDay.events) : null;
+  const vanMoving = runNow
+    ? Boolean(runRide?.trip?.started) && runNow.stage !== "done"
+    : Boolean(assignment) &&
     (demo ||
       (["morning", "evening"] as const).some((tripLeg) => {
         const stage = liveTrip({
@@ -706,8 +743,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const vanLive = useVanLive({
     supabase,
     demo,
-    driverId: assignment?.driver_id ?? null,
+    driverId: runRide
+      ? (runRide.trip?.driverId ?? null)
+      : (assignment?.driver_id ?? null),
     stopId:
+      runRide?.stopId ??
       thisWeek.find((row) => row.day_of_week === weekdayOf(today))
         ?.pickup_point_id ?? null,
     active: vanMoving,
@@ -742,7 +782,33 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const unread = countUnread(notifications, seenAt);
   const isSunday = weekdayOf(today) === "Sunday";
 
-  const ride: TodayRide | null = assignment
+  const rideOn = (leg: TripLeg) => runRides.find((item) => item.leg === leg);
+  // The other way can have another van: the ticket names it once it differs.
+  const otherRide = runRide && runRides.find((item) => item.leg !== runRide.leg);
+  const returnVan =
+    runRide?.leg === "morning" &&
+    otherRide?.trip?.vehicle &&
+    otherRide.trip.vehicle !== runRide.trip?.vehicle
+      ? otherRide.trip.vehicle
+      : null;
+  const clock = (time: string | null | undefined) =>
+    time ? formatTime(time) : null;
+  const ride: TodayRide | null = runRide
+    ? {
+        pickup: clock(rideOn("morning")?.time ?? todayRow?.arrival_time),
+        dropoff: clock(rideOn("evening")?.time ?? todayRow?.departure_time),
+        stop: runRide.stop ?? todayRow?.pickup_points?.name ?? null,
+        vehicle: runRide.trip?.vehicle ?? null,
+        driverName: runRide.trip?.driverName ?? null,
+        driverPhone: runRide.trip?.driverPhone ?? null,
+        seatConfirmed: runRide.confirmed,
+        marked: runRide.status !== "booked",
+        pickupAt: rideOn("morning")?.time ?? null,
+        arrivedAt: runRide.leg === "morning" ? runRide.arrivedAt : null,
+        noVanYet: !runRide.trip,
+        returnVan,
+      }
+    : assignment
     ? {
         pickup: todayRow ? formatTime(todayRow.arrival_time) : null,
         dropoff: todayRow?.departure_time
@@ -760,7 +826,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     : null;
 
   const leg = activeLeg(events, now, Boolean(todayRow?.departure_time));
-  const live = assignment
+  const live = runNow
+    ? runNow
+    : assignment
     ? liveTrip({
         events,
         leg,
@@ -769,9 +837,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     : null;
 
   // "Can't make it today?" until the van reaches the student (mornings only).
-  const canCancelToday = Boolean(
-    assignment && !assignment.attendance_status && now < "12:00",
-  );
+  const canCancelToday = runRide
+    ? rideOn("morning")?.status === "booked" && now < "12:00"
+    : Boolean(
+        assignment && !assignment.attendance_status && now < "12:00",
+      );
 
   const holidayToday = holidayOn(today);
   // Tomorrow has no ride yet and picking times for it is still open.
@@ -901,7 +971,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         : null;
 
   const rateLeg =
-    ratingsReady && assignment
+    ratingsReady && onRuns
+      ? // The database takes ratings for a day the rider didn't miss.
+        rideOn("morning")?.status === "missed" ||
+        rideOn("morning")?.status === "told"
+        ? null
+        : rateableRide(runRides, runDay.events, rated)
+      : ratingsReady && assignment
       ? rateableLeg({
           events,
           now,
@@ -1111,7 +1187,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 side={
                   <>
                     {ride && (
-                      <DriverCard supabase={supabase} demo={demo} date={today} />
+                      <DriverCard
+                        key={runRide?.trip?.id ?? "day"}
+                        supabase={supabase}
+                        demo={demo}
+                        date={today}
+                        tripId={runRide ? (runRide.trip?.id ?? null) : undefined}
+                      />
                     )}
                     <SafetyCard supabase={supabase} demo={demo} say={say} />
                   </>
@@ -1152,6 +1234,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onNextWeek={setNextWeek}
                 pickupPoints={pickupPoints}
                 timeOptions={timeOptions}
+                runs={{ runs, campusId: profile.route_id ?? null }}
                 daysOff={daysOff}
                 holidays={holidays}
                 classDays={classDays}
@@ -1238,6 +1321,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 setCantOpen(false);
                 if (date === today && assignment)
                   setAssignment({ ...assignment, attendance_status: "absent" });
+                if (onRuns) void runDay.reload();
                 say(
                   "warn",
                   `${date === today ? "Today" : "Tomorrow"}: not riding. ${free ? "Free emergency cancel used." : "½ strike added."}`,

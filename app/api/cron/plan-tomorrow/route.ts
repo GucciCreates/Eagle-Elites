@@ -3,6 +3,7 @@ import { addDays, getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendDailySummary, sendStrikeNotices, sendWeeklyDigest } from '@/lib/ops/nightly';
 import { planDay } from '@/lib/ops/publish-plan';
+import { publishRunDay } from '@/lib/runs/day';
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
@@ -26,14 +27,16 @@ export async function GET(request: Request) {
 
   const today = getPakistanDate();
   const date = addDays(today, 1);
-  let planResult: { inserted: number; unplaced: number; holiday: string | null; whatsapp: unknown } | null = null;
+  let planResult: { inserted: number; unplaced: number; holiday: string | null; whatsapp: unknown; runs?: unknown } | null = null;
   let planFailed = false;
   if (autoPlan) {
     try {
+      // Runs first: their vans and riders are then left out of the older plan.
+      const runs = await publishRunDay(service, date);
       const { plan, inserted, whatsapp } = await planDay(service, date, { dryRun: false });
-      const unplaced = plan.routes.reduce((sum, route) => sum + route.unplaced.length, 0);
-      planResult = { inserted, unplaced, holiday: plan.holiday, whatsapp };
-      console.info(`[cron] plan ${date}: ${inserted} trips added, ${unplaced} unplaced${plan.holiday ? `, holiday: ${plan.holiday}` : ''}`);
+      const unplaced = plan.routes.reduce((sum, route) => sum + route.unplaced.length, 0) + (runs?.stuck ?? 0);
+      planResult = { inserted, unplaced, holiday: plan.holiday, whatsapp, ...(runs ? { runs } : {}) };
+      console.info(`[cron] plan ${date}: ${inserted} trips added, ${runs?.trips ?? 0} run vans, ${unplaced} unplaced${plan.holiday ? `, holiday: ${plan.holiday}` : ''}`);
     } catch (error) {
       planFailed = true;
       console.error('[cron] plan failed', error instanceof Error ? error.message : error);

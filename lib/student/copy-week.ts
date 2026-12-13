@@ -23,7 +23,7 @@ export function copyableDays<T extends Ride>({
   isHoliday: (date: string) => boolean;
   isOff: (date: string) => boolean;
   isOpen: (date: string) => boolean;
-  offers: (date: string, pickup: string, dropoff: string) => boolean;
+  offers: (date: string, pickup: string, dropoff: string, ride: T) => boolean;
 }) {
   const copy: { date: string; ride: T }[] = [];
   const notOffered: string[] = [];
@@ -32,7 +32,7 @@ export function copyableDays<T extends Ride>({
     const ride = source.find((row) => row.day_of_week === day);
     if (!ride || target.some((row) => row.day_of_week === day)) continue;
     if (isHoliday(date) || isOff(date) || !isOpen(date)) continue;
-    if (!offers(date, ride.arrival_time, ride.departure_time)) {
+    if (!offers(date, ride.arrival_time, ride.departure_time, ride)) {
       notOffered.push(date);
       continue;
     }

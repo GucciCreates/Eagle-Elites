@@ -24,11 +24,11 @@ About 15 minutes. All the riders, drivers and numbers are made up.
 
 ### 2. The trip, live (driver and student side by side, 5 min)
 
-1. Driver: tap **Morning**, whatever the time is. Tick the five van checks, then **START MORNING TRIP**. Allow location if asked.
+1. Driver: on **Today’s Shifts**, tap **VAN IS OK**, then the gold **START … SHIFT** button on the morning pickup, whatever the time is. Allow location if asked.
 2. Student: within about 30 seconds it says **Van is on the way**, with the distance and a small map.
-3. Driver: tap **I'm here**, then **PICKED UP** for Ayesha, the first stop.
-4. Driver: tap **I'm here** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
-5. Driver: tap **PICKED UP**. The student now sees **You are on board**.
+3. Driver: tap **Arrived at stop**, then **Board** for Ayesha, the first stop.
+4. Driver: tap **Arrived at stop** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
+5. Driver: tap **Board**. The student now sees **You are on board**.
 6. Pick up the last two, then **WE ARRIVED**. The student is asked to rate the ride. Only the office sees ratings.
 
 Say: "Nobody has to phone the driver to ask where the van is."
@@ -60,6 +60,7 @@ Say: "Nobody has to phone the driver to ask where the van is."
 - **When is the fee due?** The website says by the 10th. The dashboards count it late after the 2nd. Pick one; the office date is in **Setup › Operations**.
 - How much is the clean-month discount? It's blank for now.
 - The real stops and pickup times for each campus.
+- **The daily runs:** how many morning and return runs, which campuses share one, and the time at each stop. These go in **Setup › Runs** once the database update is in.
 - Who should have an office login, and who is Owner, Operations or Accounts?
 
 ## After the call

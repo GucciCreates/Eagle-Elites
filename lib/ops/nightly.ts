@@ -100,8 +100,15 @@ export async function sendDailySummary(
   const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
   if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
 
-  const { data: trips } = await service.from('daily_assignments').select('coaster_id').eq('assignment_date', tomorrow).limit(5000);
-  const vans = new Set((trips ?? []).map((trip) => trip.coaster_id).filter(Boolean)).size;
+  // Both lists: a rider with only a return run isn't on the daily one. The
+  // run tables are missing until their database update; then only the daily one counts.
+  const [{ data: trips }, runRiders, runTrips] = await Promise.all([
+    service.from('daily_assignments').select('student_id, coaster_id').eq('assignment_date', tomorrow).limit(5000),
+    service.from('run_riders').select('student_id').eq('run_date', tomorrow).not('trip_id', 'is', null).in('status', ['booked', 'boarded']).limit(10000),
+    service.from('run_trips').select('coaster_id').eq('run_date', tomorrow),
+  ]);
+  const riders = new Set([...(trips ?? []), ...(runRiders.error ? [] : (runRiders.data ?? []))].map((row) => row.student_id)).size;
+  const vans = new Set([...(trips ?? []), ...(runTrips.error ? [] : (runTrips.data ?? []))].map((trip) => trip.coaster_id).filter(Boolean)).size;
 
   const [attendance, errors, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
     service
@@ -124,7 +131,7 @@ export async function sendDailySummary(
     date: tomorrow,
     planned,
     holiday,
-    riders: trips?.length ?? 0,
+    riders,
     vans,
     unplaced,
     noShowsToday: noShows,
