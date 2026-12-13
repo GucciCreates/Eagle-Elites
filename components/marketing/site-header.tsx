@@ -72,7 +72,7 @@ export default function SiteHeader() {
         }`}
       >
         <Link href="/" onClick={close} className="flex min-h-11 items-center gap-2.5 rounded-xl pr-2">
-          <Emblem width={38} />
+          <Emblem width={42} />
           <span className="whitespace-nowrap text-[17px] font-bold tracking-tight text-yellow-300">{BRAND.name}</span>
         </Link>
 

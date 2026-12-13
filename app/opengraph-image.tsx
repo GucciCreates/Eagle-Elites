@@ -11,7 +11,7 @@ const CHIPS = ['Door-to-campus vans', 'Driver named before every trip', 'SECP re
 
 export default async function Image() {
   // The same logo file the site header uses, so the share card never goes stale.
-  const logo = await readFile(join(process.cwd(), 'public/brand/logo.svg'), 'base64');
+  const logo = await readFile(join(process.cwd(), 'public/brand/logo.png'), 'base64');
   return new ImageResponse(
     (
       <div
@@ -27,8 +27,8 @@ export default async function Image() {
             'radial-gradient(circle at 12% 12%, rgba(250,204,21,0.28), transparent 42%), radial-gradient(circle at 90% 85%, rgba(56,189,248,0.16), transparent 40%), #070b10',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <img src={`data:image/svg+xml;base64,${logo}`} width={72} height={72} alt="" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+          <img src={`data:image/png;base64,${logo}`} width={112} height={112} alt="" />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ fontSize: 34, fontWeight: 800 }}>Eagle Elites</div>
             <div style={{ fontSize: 18, letterSpacing: 4, color: '#a1a1aa' }}>STUDENT & STAFF TRANSPORT</div>

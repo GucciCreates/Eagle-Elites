@@ -3,16 +3,16 @@
 
 export const BRAND = {
   name: 'Eagle Elites',
-  legalName: 'Eagles Elite Transport Service (SMC) Pvt Ltd',
+  legalName: 'Eagles Elite Transport Service & Tour Planners (SMC) Pvt Ltd',
   tagline: 'Student & staff transport',
   registration: 'SECP Registered · License No. 023072',
   email: 'eagleselitepk@gmail.com',
   address: 'Office 01, GT Road, Barrier No. 03, Wah Cantt, Pakistan',
   cities: ['Islamabad', 'Rawalpindi', 'Wah Cantt'],
-  /** Replace public/brand/logo.svg (and app/icon.svg) with the official logo. */
-  logoSrc: '/brand/logo.svg',
-  /** The mark without its tile, for the apps' headers. Replace it with the logo. */
-  emblemSrc: '/brand/emblem.svg',
+  /** The official seal: a white circle on a transparent square, 512 px. */
+  logoSrc: '/brand/logo.png',
+  /** The same seal at 192 px, for headers and other small places. */
+  emblemSrc: '/brand/emblem.png',
 } as const;
 
 export const CONTACTS = [

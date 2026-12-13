@@ -90,9 +90,7 @@ export function AdminSidebar({
   return (
     <aside aria-label="Admin sections" className="ee-admin-side sticky top-0 hidden h-screen flex-col border-r border-zinc-800 lg:flex">
       <div className="flex items-center gap-3 px-5 py-5">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-zinc-800 bg-zinc-900">
-          <Emblem width={28} />
-        </span>
+        <Emblem width={42} />
         <span className="leading-tight">
           <span className="block text-[15px] font-semibold text-white">Eagle Elites</span>
           <span className="block text-xs text-zinc-400">Operations</span>
@@ -177,7 +175,7 @@ export function AdminTopBar({ onSearch, theme, onToggleTheme, onLogout }: { onSe
   const icon = 'grid h-10 w-10 place-items-center rounded-lg border border-zinc-700 bg-zinc-950/60 text-zinc-400 hover:text-white';
   return (
     <div className="ee-admin-side sticky top-0 z-40 flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5 lg:hidden">
-      <Emblem width={32} />
+      <Emblem width={38} />
       <p className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[15px] font-semibold text-white">Eagle Elites</span>
         <span className="block text-[11px] text-zinc-400">Operations</span>

@@ -1031,7 +1031,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         {/* Desktop sidebar */}
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-[var(--st-line)] px-4 py-6 lg:flex">
           <div className="mb-6 px-2">
-            <Logo size={36} subtitle="Student" />
+            <Logo size={42} subtitle="Student" />
           </div>
           <nav aria-label="Sections" className="grid gap-1">
             {TABS.map((item) => (
@@ -1060,7 +1060,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
             <div className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:py-5">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span className="shrink-0 lg:hidden">
-                  <Emblem width={34} />
+                  <Emblem width={38} />
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium leading-tight text-[var(--st-gold)]">

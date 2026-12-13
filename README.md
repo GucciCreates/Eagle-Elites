@@ -53,7 +53,7 @@ WhatsApp credentials are optional for core portal use. The fee reminders and not
 
 The public homepage (`app/page.tsx`, `components/marketing/`) shows live route fares, seats left, pickup areas and institutions from Supabase. It refreshes about once a minute and falls back to built-in lists if the database can't be reached. Visitors can sign up with Google or email, and signed-in visitors are offered a link to their dashboard.
 
-- **Logo:** replace `public/brand/logo.svg` (used across the site) and `app/icon.svg` (browser tab icon) with the official logo. Keep the same file names. To use a PNG instead, change `logoSrc` in `lib/brand.ts`.
+- **Logo:** the official seal, as a white circle on a transparent square. `public/brand/logo.png` (512 px) and `emblem.png` (192 px) are used across the site; `app/icon.png`, `app/favicon.ico`, `app/apple-icon.png` and `public/icons/` are the tab, home-screen and notification icons. To change the logo, replace all of them under the same names.
 - **Contacts, legal name, address:** edit `lib/brand.ts`; the landing page, login screens and search-engine data all read from it.
 - **Fees shown in the fare calculator** come from `lib/onboarding/pricing.ts`. Keep it in step with `public.onboarding_amount_due()` in the database.
 - **Google sign-in** must be enabled in Supabase; see [docs/GOOGLE_OAUTH_SETUP.md](docs/GOOGLE_OAUTH_SETUP.md).

@@ -355,7 +355,7 @@ export default function AccountingDashboard() {
             >
               <Icon name="arrow-left" size={17} />
             </button>
-            <Logo size={38} subtitle="Accounting" />
+            <Logo size={42} subtitle="Accounting" />
           </div>
 
           {/* Period toggle */}

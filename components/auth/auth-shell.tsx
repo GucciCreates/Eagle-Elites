@@ -112,7 +112,7 @@ function SidePanel({ variant, ride }: { variant: PanelVariant; ride?: PickedRide
       <div aria-hidden="true" className="ee-street-grid absolute inset-0 -z-10" />
       <div aria-hidden="true" className="absolute -left-24 -top-24 -z-10 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgba(232,187,64,0.3),transparent_68%)]" />
       <Link href="/" aria-label="Eagle Elites home" className="flex w-fit items-center gap-3 rounded-lg">
-        <Emblem width={46} />
+        <Emblem width={54} />
         <span className="text-xl font-extrabold tracking-tight text-white">{BRAND.name}</span>
       </Link>
       <h2 className="mt-8 max-w-md text-balance text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-[2.75rem]">{panel.heading}</h2>
@@ -153,7 +153,7 @@ export default function AuthShell({ eyebrow, title, subtitle, children, footer, 
         <SidePanel variant={panel} ride={ride} />
         <div className="flex flex-col px-5 py-5 sm:px-8 lg:py-2">
           <Link href="/" aria-label="Eagle Elites home" className="flex w-fit items-center gap-2.5 rounded-lg lg:hidden">
-            <Emblem width={36} />
+            <Emblem width={40} />
             <span className="text-[17px] font-bold tracking-tight text-yellow-200">{BRAND.name}</span>
           </Link>
           <main className="ee-enter mx-auto flex w-full max-w-[26.5rem] flex-1 flex-col justify-center py-8">

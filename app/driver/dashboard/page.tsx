@@ -381,9 +381,7 @@ export default function DriverDashboard() {
             </>
           ) : (
             <div className="flex items-center gap-3">
-              <span className="drv-emblem shrink-0">
-                <Emblem width={50} />
-              </span>
+              <Emblem width={50} />
               <div className="min-w-0 flex-1">
                 <p className="text-[17.5px] font-extrabold leading-tight">{shown === 'logs' ? `Van & Logs${vehicle ? ` · ${vehicle}` : ''}` : `${driver.full_name}${vehicle ? ` · ${vehicle}` : ''}${van?.seats ? ` (${van.seats} seats)` : ''}`}</p>
                 <p className="mt-2">{signal}</p>

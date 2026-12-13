@@ -1,3 +1,4 @@
+import { Emblem } from '@/components/brand/logo';
 import { BRAND } from '@/lib/brand';
 
 /** Full-screen branded loading state with a skeleton preview of the page. */
@@ -10,10 +11,11 @@ export default function BrandLoader({ label = 'Loading' }: { label?: string }) {
     >
       <div className="ee-enter w-full max-w-md">
         <div className="flex items-center gap-4">
-          <span className="relative">
-            <span aria-hidden="true" className="ee-glow absolute -inset-3 rounded-3xl bg-yellow-400/20 blur-xl" />
-            {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
-            <img src={BRAND.logoSrc} alt="" width={52} height={52} className="relative h-13 w-13 rounded-2xl" />
+          <span className="relative shrink-0 rounded-full">
+            <span aria-hidden="true" className="ee-glow absolute -inset-3 rounded-full bg-yellow-400/20 blur-xl" />
+            <span className="relative block">
+              <Emblem width={56} />
+            </span>
           </span>
           <div>
             <p className="font-semibold tracking-tight">{label}…</p>

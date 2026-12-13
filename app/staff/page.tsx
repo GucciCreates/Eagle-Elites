@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import Icon from '@/components/ui/icons';
+import { Emblem } from '@/components/brand/logo';
 import { BRAND } from '@/lib/brand';
 
 export const metadata: Metadata = {
@@ -19,8 +20,7 @@ export default function StaffPage() {
     <main className="flex min-h-[80vh] items-center justify-center bg-[#070b10] px-5 py-16 text-white">
       <section className="w-full max-w-md">
         <Link href="/" className="inline-flex items-center gap-2.5 rounded-full">
-          {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file */}
-          <img src={BRAND.logoSrc} alt="" width={36} height={36} className="h-9 w-9 rounded-[14px]" />
+          <Emblem width={40} />
           <span className="text-[15px] font-bold">{BRAND.name}</span>
         </Link>
         <h1 className="ee-display mt-8 text-[2rem]">Staff sign-in</h1>

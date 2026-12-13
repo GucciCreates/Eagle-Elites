@@ -75,8 +75,8 @@ function IdCard({ profile, routeName, stopName, reference }: { profile: Profile;
   ];
   return (
     <section aria-label="My details" className="st-card st-id st-rise relative overflow-hidden p-5">
-      {/* eslint-disable-next-line @next/next/no-img-element -- SVG brand file, no optimisation needed */}
-      <img src={BRAND.emblemSrc} alt="" className="pointer-events-none absolute -bottom-6 -right-10 w-64 opacity-[0.07]" />
+      {/* eslint-disable-next-line @next/next/no-img-element -- already sized brand file */}
+      <img src={BRAND.logoSrc} alt="" width={240} height={240} className="pointer-events-none absolute -bottom-8 -right-12 h-60 w-60 rounded-full opacity-[0.09] grayscale" />
       <span aria-hidden="true" className="st-id-corner" />
       <div className="relative flex items-center gap-4">
         <span className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-full border-[2.5px] border-[var(--st-gold)] bg-[#1d2129] text-[25px] font-bold text-[var(--st-gold)]">{initials(profile.full_name)}</span>

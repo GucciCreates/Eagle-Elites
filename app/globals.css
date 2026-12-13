@@ -1077,12 +1077,6 @@ select {
 .drv[data-sun] .d-big-plain {
   border-bottom-width: 6px;
 }
-.drv .drv-emblem {
-  display: inline-flex;
-}
-.drv[data-sun] .drv-emblem img {
-  filter: brightness(0);
-}
 
 /* Bottom tabs: gold on top of the open one; in daylight the whole tab is gold. */
 .drv .d-tab {

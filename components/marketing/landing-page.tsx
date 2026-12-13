@@ -5,7 +5,7 @@ import { CampusCards, Eyebrow, FinalCta, JoinAndParents, SectionHeading, TrustSt
 import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import TransitHero from '@/components/marketing/transit-hero';
-import { BRAND, CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
+import { BRAND, CONTACTS, WHATSAPP_GENERAL, siteUrl } from '@/lib/brand';
 import { formatPkr, EXPECTED_REVIEW_HOURS, RESERVATION_FEE, AC_SURCHARGE } from '@/lib/onboarding/pricing';
 import { fareSummary } from '@/lib/public/fare-summary';
 import type { LandingData } from '@/lib/public/landing-data';
@@ -80,6 +80,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
         '@type': 'LocalBusiness',
         name: BRAND.name,
         legalName: BRAND.legalName,
+        logo: `${siteUrl()}${BRAND.logoSrc}`,
         description: 'Daily student and staff transport to universities across Islamabad, Rawalpindi and Wah Cantt.',
         email: BRAND.email,
         telephone: `+${CONTACTS[0].e164}`,
