@@ -1,7 +1,6 @@
 'use client';
 
 import Icon from '@/components/ui/icons';
-import { vansLikelyRunning } from '@/lib/ops/checklist';
 import type { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,12 +10,12 @@ import type { StaffRole, Student, Route, Coaster, Driver, Holiday, Application, 
 
 /** Holds about the space a panel takes, so the page doesn't jump when it arrives. */
 const Reserve = ({ height }: { height: string }) => (
-  <div role="status" aria-label="Loading" className={`${height} animate-pulse rounded-3xl border border-zinc-800 bg-zinc-900/50`} />
+  <div role="status" aria-label="Loading" className={`${height} animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900/50`} />
 );
 // "Needs you" is first on screen, so it ships with the page; the rest load after.
 const MorningChecklist = dynamic(() => import('@/components/admin/morning-checklist'), { loading: () => <Reserve height="h-64" /> });
-const LiveVanBoard = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveVanBoard), { loading: () => <Reserve height="h-[26rem] lg:h-64" /> });
-const MoneyStrip = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.MoneyStrip), { loading: () => <Reserve height="h-40 lg:h-28" /> });
+const LiveFleet = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.LiveFleet), { loading: () => <Reserve height="h-[26rem]" /> });
+const RouteMoney = dynamic(() => import('@/components/admin/today-board').then((mod) => mod.RouteMoney), { loading: () => <Reserve height="h-64" /> });
 
 /**
  * Admin › Today: what needs the office, the live vans, the morning checklist,
@@ -33,8 +32,8 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
   }, [settle]);
   // The cards share requests while Today is open; coming back opens it with fresh numbers.
   useEffect(() => () => clearSharedRequests(), []);
-  // Decided once when Today opens, so sections don't swap places while you read.
-  const [vansRunning] = useState(() => vansLikelyRunning());
+  /** Driver problems marked handled in the checklist, so "Needs you" drops them too. */
+  const [handled, setHandled] = useState<string[]>([]);
   const studentsWithoutSelection = Math.max(0, activeStudentCount - selectedDepartureIds.length);
   const upcomingHoliday = holidays.find((holiday) => holiday.date >= today);
 
@@ -56,7 +55,7 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
   const unassignedActiveStudents = students.filter((student) => student.status === 'active' && !student.route_id).length;
 
   const holidayBanner = upcomingHoliday && (
-    <div className="flex items-center gap-3 rounded-3xl border border-yellow-400/20 bg-yellow-400/[0.08] p-4 text-sm text-yellow-100">
+    <div className="flex items-center gap-3 rounded-2xl border border-yellow-400/20 bg-yellow-400/[0.08] p-4 text-sm text-yellow-100">
       <Icon name="calendar" size={18} className="shrink-0 text-yellow-300" />
       <span>
         {upcomingHoliday.date === today ? 'No service today' : 'Next no-service day'}: <span className="font-semibold">{upcomingHoliday.reason}</span>
@@ -69,37 +68,19 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
       </span>
     </div>
   );
-  const needsYou = (
-    <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} onReady={settle} />
-  );
-  const vans = <LiveVanBoard supabase={supabase} onOpenTab={changeTab} />;
-  const checklist = <MorningChecklist supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} />;
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {holidayBanner}
-      {/* While vans are on the road the live board and drivers' reports come
-          first; the rest of the day, what's waiting on the office does. */}
-      {vansRunning ? (
-        <>
-          {vans}
-          {checklist}
-          {needsYou}
-        </>
-      ) : (
-        needsYou
-      )}
-      <div className={`space-y-6 ${settled ? '' : 'invisible'}`} aria-busy={!settled}>
-      {!vansRunning && (
-        <>
-          {vans}
-          {checklist}
-        </>
-      )}
-      {staffRole !== 'operations' && <MoneyStrip supabase={supabase} onOpenTab={changeTab} />}
+      <NeedsYou supabase={supabase} applications={applications.length} unreadMessages={unreadMessages} drivers={drivers} coasters={coasters} canSeeMoney={staffRole !== 'operations'} canDecideLeave={staffRole !== 'accounts'} onOpenTab={changeTab} onReady={settle} handledProblems={handled} />
+      <div className={`space-y-4 ${settled ? '' : 'invisible'}`} aria-busy={!settled}>
+      <LiveFleet supabase={supabase} routes={routes} students={students} onOpenTab={changeTab} />
+      <div className={`grid items-start gap-4 ${staffRole !== 'operations' ? 'lg:grid-cols-2' : ''}`}>
+        <MorningChecklist supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} applications={applications} holidays={holidays} onOpenTab={changeTab} onHandled={(id) => setHandled((list) => [...list, id])} />
+        {staffRole !== 'operations' && <RouteMoney supabase={supabase} students={students} routes={routes} onOpenTab={changeTab} />}
+      </div>
 
       {/* Today's plan in one line: the counts that aren't in "Needs you" or the checklist. */}
-      <section aria-label="Today's plan" className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-4 sm:px-5">
+      <section aria-label="Today's plan" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-4 sm:px-5">
         <p className="text-sm text-zinc-300">
           <span className="font-semibold text-white">{todayAssignments.length}</span> riders on a van today
           {departuresPosted && (
@@ -116,11 +97,10 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900/80">
+      <section className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80">
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-zinc-800 px-5 py-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-yellow-300">Route health</p>
-            <h2 className="mt-1 text-xl font-semibold text-white">Route overview</h2>
+            <h2 className="text-[15px] font-semibold text-white">Route overview</h2>
             <p className="mt-1 text-sm text-zinc-400">Student totals, fee follow-up, and today&apos;s vehicle load in one view.</p>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">

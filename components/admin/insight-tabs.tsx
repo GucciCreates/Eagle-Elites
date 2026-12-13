@@ -94,7 +94,7 @@ export function ProfitTab() {
       </Panel>
       <Link
         href="/admin/accounting"
-        className="flex items-center justify-between gap-4 rounded-3xl border border-zinc-800 bg-zinc-900/75 p-5 transition hover:border-zinc-600"
+        className="flex items-center justify-between gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/75 p-5 transition hover:border-zinc-600"
       >
         <span className="min-w-0">
           <span className="block font-semibold text-white">Accounting</span>

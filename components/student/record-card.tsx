@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
-import { CardHead } from '@/components/student/ui';
+import { Glyph } from '@/components/student/ui';
 import { AppealSheet, friendly, RulesSheet, shortDate } from '@/components/student/punctuality';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { reportCard, type ReportCard } from '@/lib/insights';
@@ -49,13 +49,18 @@ const TONE = {
 /** "3 rides · 0 missed · 1 skipped" */
 const summary = (card: ReportCard) => `${card.rides} ${card.rides === 1 ? 'ride' : 'rides'} · ${card.missed} missed · ${card.skipped} skipped`;
 
-const R = 34;
-const C = 2 * Math.PI * R;
+/** The card itself: emerald while things are clean, warmer as strikes add up. */
+const SURFACE = {
+  good: 'border-emerald-400/25 [background:linear-gradient(90deg,rgba(74,222,128,0.14),rgba(74,222,128,0.07)),var(--st-card)]',
+  info: 'border-sky-300/25 [background:linear-gradient(90deg,rgba(56,189,248,0.12),rgba(56,189,248,0.05)),var(--st-card)]',
+  warn: 'border-yellow-300/30 [background:linear-gradient(90deg,rgba(232,187,64,0.13),rgba(232,187,64,0.05)),var(--st-card)]',
+  bad: 'border-red-300/30 [background:linear-gradient(90deg,rgba(248,113,113,0.14),rgba(248,113,113,0.06)),var(--st-card)]',
+} as const;
 
 /**
- * Home › "My record": clean rides in a row, this month at a glance and any
- * strikes that still count. The strike list, appeals and last month open
- * under "Details", so the whole record lives in one card.
+ * Home › "My record": a slim badge with clean rides in a row and this month,
+ * plus any strikes that still count. The strike list, appeals and last month
+ * open under "Details", so the whole record lives in one card.
  */
 export default function RecordCard({
   supabase,
@@ -142,60 +147,41 @@ export default function RecordCard({
   const name = monthLabel(today).split(' ')[0];
   const lost = (data?.monthPoints ?? 0) >= CLEAN_MONTH_MAX_STRIKES;
 
+  // Share of this month's rides the rider actually took (days skipped in time don't count).
+  const turns = rides ? rides.thisMonth.rides + rides.thisMonth.missed : 0;
+  const caught = turns ? Math.round((rides!.thisMonth.rides / turns) * 100) : null;
+  const tone = points > 0 ? step.tone : lost ? 'warn' : 'good';
+
   return (
-    <section ref={section} tabIndex={-1} aria-labelledby="record-title" aria-busy={!data} className={`st-card st-rise-4 scroll-mt-24 p-5 outline-none sm:p-6 ${className}`}>
-      <CardHead
-        id="record-title"
-        title="My record"
-        hint="Only you and the office see this"
-        action={
-          <button type="button" onClick={() => setRulesOpen(true)} className="st-press min-h-10 rounded-full border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
-            Rules
-          </button>
-        }
-      />
+    <section ref={section} tabIndex={-1} aria-labelledby="record-title" aria-busy={!data} className={`st-rise-3 scroll-mt-24 rounded-[18px] border px-4 py-4 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] outline-none ${SURFACE[tone]} ${className}`}>
+      <h2 id="record-title" className="sr-only">My record</h2>
       {!data ? (
-        <p className="min-h-[84px] text-sm text-[var(--st-muted)]">Loading…</p>
+        <p className="min-h-[46px] text-sm text-[var(--st-muted)]">Loading your record…</p>
       ) : (
         <>
-          {rides && (
-            <div className="flex items-center gap-5">
-              <div className="relative h-[84px] w-[84px] shrink-0">
-                <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90" role="img" aria-label={`${name}: day ${month.day} of ${month.days}, ${lost ? 'not clean' : 'clean so far'}`}>
-                  <circle cx="42" cy="42" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
-                  <circle
-                    cx="42"
-                    cy="42"
-                    r={R}
-                    fill="none"
-                    stroke={lost ? '#fca5a5' : 'var(--st-gold)'}
-                    strokeWidth="8"
-                    strokeLinecap="round"
-                    strokeDasharray={C}
-                    strokeDashoffset={C * (1 - month.fraction)}
-                    className="st-ring"
-                  />
-                </svg>
-                <div aria-hidden="true" className="absolute inset-0 grid place-content-center text-center leading-none">
-                  <span className="text-xl font-extrabold tabular-nums">{month.left}</span>
-                  <span className="mt-1 text-[10px] font-semibold text-[var(--st-muted)]">{month.left === 1 ? 'day left' : 'days left'}</span>
-                </div>
-              </div>
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-[40px] font-extrabold leading-none tracking-[-0.03em] text-[var(--st-gold-text)]">{rides.streak}</span>
-                  <span className="text-[15px] font-semibold text-zinc-200">{rides.streak === 1 ? 'clean ride' : 'clean rides'} in a row</span>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {rides ? (
+                <p className="text-[16px] font-semibold leading-snug">
+                  <span className="ee-mono">{rides.streak}</span> {rides.streak === 1 ? 'clean ride' : 'clean rides'} in a row
                 </p>
-                <p className="mt-2 text-sm text-zinc-300">{lost ? `${name} isn't clean this time. A fresh start on the 1st.` : `${name} is clean so far.`}</p>
-                <p className="mt-0.5 text-sm text-[var(--st-muted)]">{summary(rides.thisMonth)}</p>
-              </div>
+              ) : (
+                <p className="text-[16px] font-semibold">Your record</p>
+              )}
+              {rides && <p className="mt-0.5 text-[13.5px] text-zinc-300">{rides.streak === 0 && !lost ? 'Be at your stop on time to start a streak.' : `${lost ? `${name} not clean` : 'Clean month'} · ${rides.thisMonth.rides} ${rides.thisMonth.rides === 1 ? 'ride' : 'rides'} so far`}</p>}
             </div>
-          )}
-          {rides?.streak === 0 && !lost && <p className="mt-3 text-sm text-zinc-300">Be at your stop on time and your streak starts with the next ride.</p>}
+            {caught !== null && (
+              <span className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-current/35 px-3 text-[14px] font-semibold ${TONE[tone].split(' ').pop()}`} title="This month's rides you took">
+                <Icon name="check" size={14} strokeWidth={2.6} />
+                <span className="ee-mono">{caught}%</span>
+                <span className="sr-only">of this month&apos;s rides taken</span>
+              </span>
+            )}
+          </div>
 
           {/* Strikes take space only once there are some. */}
           {data.strikes && points > 0 && (
-            <div className={`mt-4 rounded-2xl border p-4 ${TONE[step.tone]}`}>
+            <div className={`mt-3 rounded-xl border p-3.5 ${TONE[step.tone]}`}>
               <p className="text-[15px] font-bold">
                 {formatPoints(points)} strike{points <= 1 ? '' : 's'} in the last 30 days
               </p>
@@ -206,13 +192,27 @@ export default function RecordCard({
           )}
 
           {open && (
-            <div id="record-details" className="mt-4 border-t border-[var(--st-line)] pt-4">
-              {rides && (
-                <p className="text-sm text-[var(--st-muted)]">
-                  <span className="font-semibold text-zinc-200">Last month:</span> {summary(rides.lastMonth)}
-                  {data.strikes && ` · ${formatPoints(rides.lastMonth.strikes)} ${rides.lastMonth.strikes === 1 ? 'strike' : 'strikes'}`}
-                </p>
-              )}
+            <div id="record-details" className="mt-4 border-t border-white/10 pt-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 text-sm text-zinc-300">
+                  <p>{lost ? `${name} isn't clean this time. A fresh start on the 1st.` : `${name} is clean so far. ${month.left} ${month.left === 1 ? 'day' : 'days'} left.`}</p>
+                  {rides && (
+                    <p className="mt-1">
+                      <span className="font-semibold text-zinc-100">This month:</span> {summary(rides.thisMonth)}
+                    </p>
+                  )}
+                  {rides && (
+                    <p className="mt-1">
+                      <span className="font-semibold text-zinc-100">Last month:</span> {summary(rides.lastMonth)}
+                      {data.strikes && ` · ${formatPoints(rides.lastMonth.strikes)} ${rides.lastMonth.strikes === 1 ? 'strike' : 'strikes'}`}
+                    </p>
+                  )}
+                  <p className="mt-1 text-xs text-[var(--st-muted)]">Only you and the office see this.</p>
+                </div>
+                <button type="button" onClick={() => setRulesOpen(true)} className="st-press min-h-10 shrink-0 rounded-full border border-white/20 px-3 text-sm font-semibold">
+                  Rules
+                </button>
+              </div>
               {outlook.nextClear && (
                 <div className="mt-3 rounded-2xl border border-[var(--st-line)] p-4">
                   <p className="text-[15px] font-semibold">How to clear them</p>
@@ -290,9 +290,10 @@ export default function RecordCard({
             aria-expanded={open}
             aria-controls={open ? 'record-details' : undefined}
             onClick={() => setOpen((value) => !value)}
-            className="st-press mt-4 flex min-h-11 w-full items-center justify-center rounded-2xl border border-[var(--st-line-strong)] text-sm font-semibold"
+            className="st-press mt-2 -mb-2 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-zinc-200"
           >
             {open ? 'Hide details' : strikes.some(canAppeal) ? 'See strikes and appeal' : 'See details'}
+            <Glyph name="chevron" size={15} className={`transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
           </button>
         </>
       )}

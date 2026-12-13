@@ -137,6 +137,9 @@ export function formatTime(t: string) {
   return `${normalizedHour}:${String(minute).padStart(2, '0')} ${suffix}`;
 }
 
+/** "7:15 AM" as "07:15 AM", so stacked times line up. */
+export const paddedTime = (time: string) => formatTime(time).replace(/^(\d):/, '0$1:');
+
 export function formatDate(d: string) {
   const dateOnly = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
   const date = dateOnly

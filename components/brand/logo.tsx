@@ -36,3 +36,9 @@ export default function Logo({
     </span>
   );
 }
+
+/** The mark on its own (no tile, no wordmark), for the apps' headers. */
+export function Emblem({ width = 32 }: { width?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element -- SVG brand file, no optimisation needed
+  return <img src={BRAND.emblemSrc} alt="" width={width} height={(width * 2) / 3} className="shrink-0" style={{ width, height: (width * 2) / 3 }} />;
+}

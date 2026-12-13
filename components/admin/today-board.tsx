@@ -2,15 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import Icon from '@/components/ui/icons';
+import FleetMap, { type MapVan } from '@/components/admin/fleet-map';
 import { getPakistanDate } from '@/lib/date/pakistan';
-import { osmLink } from '@/lib/live-van';
+import { freshness, osmLink } from '@/lib/live-van';
+import { campusOf, type Campus } from '@/lib/map/places';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
 import { monthPayments, todayTrips } from '@/lib/admin/today-data';
 import { Pill, pkr, timeOf } from './kit';
-import { card } from './ui';
+import { panel } from './ui';
 
 type Trip = {
+  student_id: string;
+  route_id: string | null;
   coaster_id: string | null;
   driver_id: string | null;
   driver_name: string | null;
@@ -45,12 +48,27 @@ export function vanStatus(events: Event[]): VanStatus {
   return { tone: 'warn', label: 'Not started', at: null };
 }
 
-/** Today › every van in one glance, refreshed every minute. */
-export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient; onOpenTab: (tab: string) => void }) {
+type Spot = { lat: number; lng: number; at: string };
+type Van = {
+  key: string;
+  number: string;
+  driver: string | null;
+  driverId: string | null;
+  route: string | null;
+  campus: Campus | null;
+  riders: number;
+  onBoard: number;
+  status: VanStatus;
+  /** Where it is: its driver's phone, or the campus once they tapped "We arrived". */
+  spot: (Spot & { source: 'phone' | 'campus'; stale: boolean }) | null;
+};
+
+/** Today's vans with their trip status and place, refreshed every minute. */
+function useVansToday(supabase: SupabaseClient, routes: { id: string; name: string }[], students: { id: string; institution: string | null; route_id: string | null }[]) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
-  const [spots, setSpots] = useState<Record<string, { lat: number; lng: number; at: string }>>({});
-  const [loaded, setLoaded] = useState(false);
+  const [spots, setSpots] = useState<Record<string, Spot>>({});
+  const [loadedAt, setLoadedAt] = useState(0);
 
   useEffect(() => {
     const today = getPakistanDate();
@@ -58,7 +76,8 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
       void Promise.all([
         todayTrips(supabase, today),
         supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('trip_date', today).limit(5000),
-        supabase.from('van_locations').select('driver_id, latitude, longitude, updated_at').eq('trip_date', today).gte('updated_at', new Date(Date.now() - 10 * 60_000).toISOString()),
+        // Running trips only: the database clears a van's position when it arrives.
+        supabase.from('van_locations').select('driver_id, latitude, longitude, updated_at').eq('trip_date', today),
       ]).then(([tripRes, eventRes, spotRes]) => {
         setSpots(
           spotRes.error
@@ -72,7 +91,7 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
         );
         setTrips((tripRes.data ?? []) as unknown as Trip[]);
         setEvents(eventRes.error ? [] : ((eventRes.data ?? []) as Event[]));
-        setLoaded(true);
+        setLoadedAt(Date.now());
       });
     load();
     const timer = window.setInterval(load, 60_000);
@@ -80,119 +99,269 @@ export function LiveVanBoard({ supabase, onOpenTab }: { supabase: SupabaseClient
   }, [supabase]);
 
   const vans = useMemo(() => {
-    const byVan = new Map<string, { key: string; number: string; driver: string | null; driverId: string | null; riders: number; onBoard: number; absent: number }>();
+    const routeName = new Map(routes.map((route) => [route.id, route.name]));
+    const byId = new Map(students.map((student) => [student.id, student]));
+    const byVan = new Map<string, Omit<Van, 'status' | 'spot'>>();
     for (const trip of trips) {
       const key = trip.coaster_id ?? `driver:${trip.driver_id ?? 'none'}`;
-      const entry = byVan.get(key) ?? { key, number: one(trip.coasters)?.coaster_number ?? 'No van', driver: trip.driver_name, driverId: trip.driver_id, riders: 0, onBoard: 0, absent: 0 };
-      entry.riders += 1;
+      const entry = byVan.get(key) ?? { key, number: one(trip.coasters)?.coaster_number ?? 'No van', driver: null, driverId: null, route: null, campus: null, riders: 0, onBoard: 0 };
+      const student = byId.get(trip.student_id);
+      if (trip.attendance_status !== 'absent') entry.riders += 1;
       if (trip.attendance_status === 'present') entry.onBoard += 1;
-      if (trip.attendance_status === 'absent') entry.absent += 1;
       entry.driver ??= trip.driver_name;
       entry.driverId ??= trip.driver_id;
+      entry.route ??= routeName.get(trip.route_id ?? student?.route_id ?? '') ?? null;
+      entry.campus ??= campusOf(student?.institution) ?? campusOf(entry.route);
       byVan.set(key, entry);
     }
-    const rank = { bad: 0, warn: 1, info: 2, muted: 3, good: 4 } as const;
+    const rank = { bad: 0, info: 1, warn: 2, muted: 3, good: 4 } as const;
     return [...byVan.values()]
-      .map((van) => ({ ...van, status: vanStatus(events.filter((event) => event.driver_id === van.driverId)) }))
+      .map((van): Van => {
+        const status = vanStatus(events.filter((event) => event.driver_id === van.driverId));
+        const live = van.driverId ? spots[van.driverId] : undefined;
+        const arrived = status.label === 'Reached campus' && van.campus && status.at;
+        return {
+          ...van,
+          status,
+          spot: live
+            ? { ...live, source: 'phone', stale: freshness(live.at, loadedAt).seconds > 600 }
+            : arrived
+              ? { lat: van.campus!.lat, lng: van.campus!.lng, at: status.at!, source: 'campus', stale: false }
+              : null,
+        };
+      })
       .sort((a, b) => rank[a.status.tone] - rank[b.status.tone] || a.number.localeCompare(b.number));
-  }, [events, trips]);
+  }, [events, loadedAt, routes, spots, students, trips]);
+
+  return { vans, loadedAt };
+}
+
+/** "NUST H-12" when the van has reached campus, otherwise its usual status words. */
+const statusText = (van: Van) => (van.status.label === 'Reached campus' && van.campus ? `Reached ${van.campus.label.split(' ')[0]}` : van.status.label);
+const placeText = (van: Van, now: number) => {
+  if (!van.spot) return van.status.tone === 'warn' ? 'Not on the map until the driver starts' : 'No position yet';
+  if (van.spot.source === 'campus') return `At ${van.campus!.label} since ${timeOf(van.spot.at)}`;
+  return `${van.spot.stale ? 'Last seen' : 'Position'} ${freshness(van.spot.at, now).label}`;
+};
+
+/** Today › the live map beside a board of every van, the most urgent first. */
+export function LiveFleet({
+  supabase,
+  routes,
+  students,
+  onOpenTab,
+}: {
+  supabase: SupabaseClient;
+  routes: { id: string; name: string }[];
+  students: { id: string; institution: string | null; route_id: string | null }[];
+  onOpenTab: (tab: string) => void;
+}) {
+  const { vans, loadedAt } = useVansToday(supabase, routes, students);
+  const [selected, setSelected] = useState<string | null>(null);
+  const picked = vans.find((van) => van.key === selected) ?? null;
+  const onMap = useMemo(
+    () => vans.flatMap((van): MapVan[] => (van.spot ? [{ key: van.key, number: van.number, tone: van.spot.stale ? 'muted' : van.status.tone, point: van.spot, says: statusText(van) }] : [])),
+    [vans],
+  );
 
   return (
-    <section className={card} aria-labelledby="van-board-title">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Live</p>
-          <h2 id="van-board-title" className="mt-1 text-xl font-semibold text-white">
-            Vans today
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+      <section aria-labelledby="fleet-map-title" className={`${panel} flex flex-col overflow-hidden`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-3.5">
+          <h2 id="fleet-map-title" className="text-[15px] font-semibold text-white">
+            Live fleet map <span className="text-zinc-400">— Islamabad / Rawalpindi / Wah Cantt</span>
           </h2>
+          {loadedAt > 0 && vans.length > 0 && (
+            <p className="text-xs text-zinc-400">
+              {onMap.length} of {vans.length} on the map
+            </p>
+          )}
         </div>
-        <button type="button" onClick={() => onOpenTab('attendance')} className="min-h-10 rounded-xl border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500">
-          Attendance
-        </button>
-      </div>
-      {!loaded ? (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {[0, 1].map((index) => (
-            <span key={index} className="h-20 animate-pulse rounded-xl bg-zinc-800/60" />
-          ))}
+        <div className="relative min-h-80 flex-1">
+          <FleetMap vans={onMap} selected={selected} onSelect={setSelected} />
+          <div className="pointer-events-none absolute bottom-3 left-3 right-16">
+            {picked ? (
+              <p className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-300">
+                <span className="ee-mono font-semibold text-white">{picked.number}</span>
+                {picked.driver && <span>{picked.driver}</span>}
+                <span className="text-zinc-400">{placeText(picked, loadedAt)}</span>
+                {picked.spot?.source === 'phone' && (
+                  <a href={osmLink(picked.spot)} target="_blank" rel="noopener noreferrer" className="font-medium text-sky-300 underline-offset-2 hover:underline">
+                    Street map
+                  </a>
+                )}
+              </p>
+            ) : (
+              loadedAt > 0 &&
+              onMap.length === 0 && (
+                <p className="inline-block rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-300">No van is on the road. They appear here when a driver starts a trip.</p>
+              )
+            )}
+          </div>
         </div>
-      ) : vans.length === 0 ? (
-        <p className="mt-3 text-sm text-zinc-400">No vans planned for today.</p>
-      ) : (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {vans.map((van) => (
-            <li key={van.key} className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
-              <div className="flex items-center gap-3">
-                <span className="ee-mono grid h-10 min-w-12 shrink-0 place-items-center rounded-lg border border-zinc-700 px-2 text-sm font-semibold text-white">{van.number}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-white">{van.driver ?? 'No driver'}</p>
-                  <p className="text-xs text-zinc-400">
-                    {van.onBoard}/{van.riders - van.absent} picked up{van.absent ? ` · ${van.absent} absent` : ''}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <Pill tone={van.status.tone}>{van.status.label}</Pill>
-                <span className="flex items-center gap-3">
-                  {van.driverId && spots[van.driverId] && (
-                    <a href={osmLink(spots[van.driverId])} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-sky-300 hover:text-sky-200">
-                      <Icon name="pin" size={13} /> Map
-                    </a>
-                  )}
-                  {van.status.at && <span className="ee-mono text-xs text-zinc-500">{timeOf(van.status.at)}</span>}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+      </section>
+
+      <section aria-labelledby="van-board-title" className={`${panel} flex flex-col`}>
+        <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-3.5">
+          <div>
+            <h2 id="van-board-title" className="text-[15px] font-semibold text-white">
+              Live van status board
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-400">Today&apos;s vans, problems first</p>
+          </div>
+          <button type="button" onClick={() => onOpenTab('attendance')} className="min-h-8 shrink-0 rounded-md border border-zinc-700 px-2.5 text-xs font-medium text-zinc-300 hover:border-zinc-500 hover:text-white">
+            Attendance
+          </button>
+        </div>
+        {loadedAt === 0 ? (
+          <div className="grid gap-2.5 p-4 pt-2">
+            {[0, 1, 2].map((index) => (
+              <span key={index} className="h-[68px] animate-pulse rounded-xl bg-zinc-800/60" />
+            ))}
+          </div>
+        ) : vans.length === 0 ? (
+          <p className="px-4 pb-5 pt-2 text-sm text-zinc-400">No vans planned for today.</p>
+        ) : (
+          <ul className="grid gap-2.5 overflow-y-auto p-4 pt-2 xl:max-h-[22rem]">
+            {vans.map((van) => (
+              <li key={van.key}>
+                <button
+                  type="button"
+                  aria-pressed={selected === van.key}
+                  disabled={!van.spot}
+                  title={placeText(van, loadedAt)}
+                  onClick={() => setSelected((current) => (current === van.key ? null : van.key))}
+                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition enabled:hover:border-zinc-500 ${selected === van.key ? 'border-yellow-400/60 bg-yellow-400/[0.06]' : 'border-zinc-800 bg-zinc-950/60'}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="ee-mono rounded bg-zinc-800 px-1.5 py-0.5 text-xs font-semibold text-white">{van.number}</span>
+                      <Pill tone={van.status.tone}>{statusText(van)}</Pill>
+                    </span>
+                    <span className="mt-1.5 block truncate text-xs text-zinc-400">
+                      {van.route ?? 'No route'}
+                      {van.driver ? ` · ${van.driver}` : ''}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right text-xs">
+                    <span className="block text-zinc-200">
+                      <span className="ee-mono font-semibold">
+                        {van.onBoard}/{van.riders}
+                      </span>{' '}
+                      onboard
+                    </span>
+                    {van.status.at && <span className="ee-mono mt-1 block text-[11px] text-zinc-500">{timeOf(van.status.at)}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
-/** Today › this month's money in one row (owner and accounts only). */
-export function MoneyStrip({ supabase, onOpenTab }: { supabase: SupabaseClient; onOpenTab: (tab: string) => void }) {
-  const [numbers, setNumbers] = useState<{ collected: number; unpaid: number; spent: number } | null>(null);
+const compact = (amount: number) => (amount >= 1_000_000 ? `PKR ${(amount / 1_000_000).toFixed(2)}M` : amount >= 1_000 ? `PKR ${Math.round(amount / 1_000)}k` : pkr(amount));
+
+/** Today › this month's fees, campus by campus (owner and accounts only). */
+export function RouteMoney({
+  supabase,
+  students,
+  routes,
+  onOpenTab,
+}: {
+  supabase: SupabaseClient;
+  students: { id: string; institution: string | null; route_id: string | null; status?: string }[];
+  routes: { id: string; price: number }[];
+  onOpenTab: (tab: string) => void;
+}) {
+  const [money, setMoney] = useState<{ paid: Map<string, number>; spent: number } | null>(null);
 
   useEffect(() => {
-    const today = getPakistanDate();
-    const month = `${today.slice(0, 7)}-01`;
-    void Promise.all([
-      monthPayments(supabase, month),
-      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').neq('fee_status', 'paid'),
-      supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000),
-    ]).then(([paid, unpaid, spent]) => {
-      setNumbers({
-        collected: (paid.data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
-        unpaid: unpaid.error ? 0 : (unpaid.count ?? 0),
-        spent: (spent.data ?? []).reduce((sum, row) => sum + Number(row.amount_pkr ?? 0), 0),
-      });
+    const month = `${getPakistanDate().slice(0, 7)}-01`;
+    void Promise.all([monthPayments(supabase, month), supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000)]).then(([paid, spent]) => {
+      const byStudent = new Map<string, number>();
+      for (const row of paid.data ?? []) byStudent.set(row.student_id, (byStudent.get(row.student_id) ?? 0) + Number(row.amount ?? 0));
+      setMoney({ paid: byStudent, spent: (spent.data ?? []).reduce((sum, row) => sum + Number(row.amount_pkr ?? 0), 0) });
     });
   }, [supabase]);
 
-  // Receipts to check are counted in "Needs you", not repeated here.
-  const items = [
-    { key: 'collected', label: 'Collected this month', value: numbers ? pkr(numbers.collected) : '…', tab: 'fees', tone: numbers?.collected ? 'text-emerald-300' : 'text-white' },
-    { key: 'unpaid', label: 'Students unpaid', value: numbers ? String(numbers.unpaid) : '…', tab: 'fees', tone: numbers?.unpaid ? 'text-red-300' : 'text-white' },
-    { key: 'spent', label: 'Van costs this month', value: numbers ? pkr(numbers.spent) : '…', tab: 'expenses', tone: 'text-white' },
-  ];
+  const summary = useMemo(() => {
+    const price = new Map(routes.map((route) => [route.id, Number(route.price) || 0]));
+    const paid = money?.paid ?? new Map<string, number>();
+    const riders = students.filter((student) => student.status === 'active');
+    const byCampus = new Map<string, { label: string; collected: number; due: number }>();
+    let paidRiders = 0;
+    for (const rider of riders) {
+      const campus = campusOf(rider.institution)?.label ?? rider.institution ?? 'Campus not set';
+      const entry = byCampus.get(campus) ?? { label: campus, collected: 0, due: 0 };
+      const amount = paid.get(rider.id) ?? 0;
+      if (amount > 0) paidRiders += 1;
+      else entry.due += price.get(rider.route_id ?? '') ?? 0;
+      entry.collected += amount;
+      byCampus.set(campus, entry);
+    }
+    const campuses = [...byCampus.values()].sort((a, b) => b.collected + b.due - (a.collected + a.due));
+    return {
+      campuses: campuses.slice(0, 5),
+      more: Math.max(0, campuses.length - 5),
+      biggest: Math.max(1, ...campuses.map((campus) => campus.collected + campus.due)),
+      collected: [...paid.values()].reduce((sum, amount) => sum + amount, 0),
+      paidShare: riders.length ? Math.round((paidRiders / riders.length) * 100) : 0,
+      unpaid: riders.length - paidRiders,
+    };
+  }, [money, routes, students]);
 
   return (
-    <section aria-label="Money this month" className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-      {items.map((item) => (
-        <button
-          key={item.key}
-          type="button"
-          onClick={() => onOpenTab(item.tab)}
-          className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 text-left transition first:col-span-2 hover:border-zinc-600 lg:first:col-span-1"
-        >
-          <p className="flex items-center gap-1.5 text-xs text-zinc-400">
-            <Icon name="wallet" size={13} />
-            {item.label}
-          </p>
-          <p className={`ee-mono mt-1 text-xl font-semibold ${item.tone}`}>{item.value}</p>
+    <section aria-labelledby="route-money-title" className={`${panel} p-4`}>
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="route-money-title" className="text-[15px] font-semibold text-white">
+          Route health &amp; monthly money
+        </h2>
+        <button type="button" onClick={() => onOpenTab('fees')} className="-mt-1 min-h-8 shrink-0 rounded-md px-2 text-xs font-medium text-yellow-300 hover:bg-white/[0.04]">
+          Fee ledger →
         </button>
-      ))}
+      </div>
+      {!money ? (
+        <div className="mt-3 h-36 animate-pulse rounded-xl bg-zinc-800/60" />
+      ) : (
+        <>
+          <p className="ee-mono mt-2 text-base font-semibold text-white">
+            {compact(summary.collected)} collected · {summary.paidShare}% paid
+          </p>
+          <ul className="mt-3 grid gap-2">
+            {summary.campuses.map((campus) => (
+              <li key={campus.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)_5.25rem] items-center gap-3 text-xs">
+                <span className="truncate text-zinc-400" title={campus.label}>
+                  {campus.label}
+                </span>
+                <span className="flex h-1.5 overflow-hidden rounded-full bg-zinc-800" role="img" aria-label={`${pkr(campus.collected)} collected, ${pkr(campus.due)} still due`}>
+                  <span className="bg-emerald-500" style={{ width: `${(campus.collected / summary.biggest) * 100}%` }} />
+                  <span className="bg-yellow-400" style={{ width: `${(campus.due / summary.biggest) * 100}%` }} />
+                </span>
+                <span className="ee-mono text-right text-zinc-200">{compact(campus.collected)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" /> Collected
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-yellow-400" /> Still due
+            </span>
+            <span className="ml-auto flex flex-wrap gap-x-4 gap-y-1">
+              <span>
+                <span className="ee-mono font-semibold text-zinc-200">{summary.unpaid}</span> unpaid
+              </span>
+              <button type="button" onClick={() => onOpenTab('expenses')} className="hover:text-white">
+                Van costs <span className="ee-mono font-semibold text-zinc-200">{compact(money.spent)}</span>
+              </button>
+            </span>
+          </div>
+        </>
+      )}
     </section>
   );
 }

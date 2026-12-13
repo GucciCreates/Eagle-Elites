@@ -202,7 +202,7 @@ export default function ApplicationsTab({
     });
 
   return (
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-white">Applications</h2>
@@ -304,7 +304,7 @@ export default function ApplicationsTab({
             return (
               <article
                 key={app.id}
-                className="rounded-3xl border border-zinc-800 bg-zinc-950/70 p-4"
+                className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"
               >
                 <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
                   <label className="flex items-start gap-3">

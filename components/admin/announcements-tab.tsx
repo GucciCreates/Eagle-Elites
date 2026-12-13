@@ -86,7 +86,7 @@ export default function AnnouncementsTab({ notifications, notificationTotal, dep
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Send Announcement
         </h2>
@@ -148,7 +148,7 @@ export default function AnnouncementsTab({ notifications, notificationTotal, dep
         </div>
       </div>
 
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Previous Announcements
         </h2>

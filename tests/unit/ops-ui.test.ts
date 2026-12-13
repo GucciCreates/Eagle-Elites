@@ -1,7 +1,7 @@
 import { vanStatus } from '@/components/admin/today-board';
 import { searchAll } from '@/components/admin/global-search';
 import { describe, expect, it } from 'vitest';
-import { buildChecklist, vansLikelyRunning, type ChecklistInput } from '@/lib/ops/checklist';
+import { buildChecklist, type ChecklistInput } from '@/lib/ops/checklist';
 import { formatClock, parseOperationsSettings } from '@/lib/settings/operations';
 import { skipWindow } from '@/lib/student/days-off';
 
@@ -82,13 +82,6 @@ describe('morning checklist', () => {
     const items = buildChecklist({ ...base, holidayToday: 'Eid' });
     expect(items[0].tone).toBe('urgent');
     expect(items.some((item) => item.key === 'no-trip' || item.key === 'unconfirmed')).toBe(false);
-  });
-
-  it('knows when vans are usually on the road, in Pakistan time', () => {
-    expect(vansLikelyRunning(new Date('2026-12-12T02:30:00Z'))).toBe(true); // 7:30 am
-    expect(vansLikelyRunning(new Date('2026-12-12T05:30:00Z'))).toBe(false); // 10:30 am
-    expect(vansLikelyRunning(new Date('2026-12-12T11:00:00Z'))).toBe(true); // 4:00 pm
-    expect(vansLikelyRunning(new Date('2026-12-12T16:00:00Z'))).toBe(false); // 9:00 pm
   });
 
   it('is empty when all is well', () => {

@@ -1,0 +1,330 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import Icon from '@/components/ui/icons';
+import { vanStatus } from '@/components/admin/today-board';
+import { monthLabel, Pill, pkr, PrivatePhoto } from '@/components/admin/kit';
+import type { Route, Student } from '@/components/admin/dashboard-types';
+import { addDays, getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
+import { paddedTime } from '@/lib/dashboard/student';
+import { normalizePkPhone } from '@/lib/phone';
+import { formatPoints, rollingPoints, type Strike } from '@/lib/punctuality';
+import { rideStreak, type RideDay } from '@/lib/student/streak';
+
+const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const one = <T,>(value: T | T[] | null | undefined) => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null));
+
+type Van = { coaster_number: string; vehicle_type: string | null };
+type Trip = { driver_id: string | null; driver_name: string | null; coasters: Van | Van[] | null };
+type Day = { day_of_week: string; morning_departure: string | null; evening_departure: string | null; pickup_points: { name: string } | { name: string }[] | null };
+type Receipt = { fee_month: string; amount_pkr: number; transaction_id: string | null; proof_path: string | null; status: 'pending' | 'accepted' | 'rejected' };
+type Extra = {
+  trip: Trip | null;
+  events: Parameters<typeof vanStatus>[0];
+  week: Day[];
+  receipt: Receipt | null;
+  payment: { fee_month: string; amount: number } | null;
+  points: number;
+  streak: number;
+};
+
+/** Everything the office asks about one rider, in one request each. */
+async function loadRider(supabase: SupabaseClient, id: string): Promise<Extra> {
+  const today = getPakistanDate();
+  const [trip, week, receipt, payment, strikes, rides] = await Promise.all([
+    supabase.from('daily_assignments').select('driver_id, driver_name, coasters(coaster_number, vehicle_type)').eq('student_id', id).eq('assignment_date', today).maybeSingle(),
+    supabase.from('weekly_schedules').select('day_of_week, morning_departure, evening_departure, pickup_points(name)').eq('student_id', id).eq('week_start', getPakistanWeekStart()),
+    supabase.from('fee_receipts').select('fee_month, amount_pkr, transaction_id, proof_path, status').eq('student_id', id).order('created_at', { ascending: false }).limit(1),
+    supabase.from('fee_payments').select('fee_month, amount').eq('student_id', id).order('fee_month', { ascending: false }).limit(1),
+    supabase.from('student_strikes').select('strike_date, points, status').eq('student_id', id).gte('strike_date', addDays(today, -120)),
+    supabase.from('daily_assignments').select('assignment_date, attendance_status').eq('student_id', id).gte('assignment_date', addDays(today, -120)).lte('assignment_date', today).limit(200),
+  ]);
+  const ride = (trip.data ?? null) as unknown as Trip | null;
+  const events = ride?.driver_id ? await supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('driver_id', ride.driver_id).eq('trip_date', today) : null;
+  const strikeRows = ((strikes.data ?? []) as Pick<Strike, 'strike_date' | 'points' | 'status'>[]).map((row) => ({ ...row, points: Number(row.points) }));
+  const rideDays = ((rides.data ?? []) as { assignment_date: string; attendance_status: RideDay['status'] }[]).map((row) => ({ date: row.assignment_date, status: row.attendance_status }));
+  return {
+    trip: ride,
+    events: (events?.data ?? []) as Extra['events'],
+    week: (week.data ?? []) as unknown as Day[],
+    receipt: ((receipt.data ?? [])[0] as Receipt | undefined) ?? null,
+    payment: ((payment.data ?? [])[0] as Extra['payment'] | undefined) ?? null,
+    points: rollingPoints(strikeRows, today),
+    streak: rideStreak(rideDays, strikeRows, today),
+  };
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h3 className="mb-1.5 text-xs text-zinc-400">{title}</h3>
+      {children}
+    </div>
+  );
+}
+const box = 'rounded-xl border border-zinc-800 bg-zinc-950/60 p-3';
+
+/** Some sign-ups never gave a name; show their email instead of a blank. */
+export const riderName = (rider: Pick<Student, 'full_name' | 'email'>) => rider.full_name?.trim() || rider.email || 'No name';
+
+/** First letters of a name, on a colour. */
+export function RiderAvatar({ name, big = false }: { name: string; big?: boolean }) {
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
+  return (
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-[#0f9f78] font-semibold text-[#fff] ${big ? 'h-11 w-11 text-base' : 'h-8 w-8 text-xs'}`}>
+      {initials || '?'}
+    </span>
+  );
+}
+
+/**
+ * One rider's whole record. Docked beside the list on computers; slides up
+ * from the bottom on phones. "Edit assignment" swaps in the edit form.
+ */
+export default function RiderCard({
+  supabase,
+  rider,
+  department,
+  canSeeMoney,
+  onClose,
+  onSave,
+  routes,
+  startEditing,
+}: {
+  supabase: SupabaseClient;
+  rider: Student;
+  department: string | null;
+  canSeeMoney: boolean;
+  onClose: () => void;
+  /** Saves the changes; false keeps the form open. */
+  onSave: (changes: Pick<Student, 'institution' | 'route_id' | 'fee_status'>) => Promise<boolean>;
+  routes: Route[];
+  startEditing: boolean;
+}) {
+  const [extra, setExtra] = useState<Extra | null>(null);
+  const [editing, setEditing] = useState(startEditing);
+  const [form, setForm] = useState({ institution: rider.institution, route_id: rider.route_id, fee_status: rider.fee_status });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadRider(supabase, rider.id).then((value) => {
+      if (!cancelled) setExtra(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rider.id, supabase]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const name = riderName(rider);
+  const phone = normalizePkPhone(rider.phone);
+  const van = one(extra?.trip?.coasters);
+  const status = extra?.trip ? vanStatus(extra.events) : null;
+  const today = extra?.week.find((day) => day.day_of_week === new Date(`${getPakistanDate()}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }));
+  const stop = one(today?.pickup_points)?.name ?? rider.pickup_area;
+  const shortClock = (time: string | null) => (time ? paddedTime(time) : '—');
+  const days = WEEK.filter((day) => day !== 'Saturday' || extra?.week.some((row) => row.day_of_week === day));
+  const receipt = extra?.receipt ?? null;
+  const field = 'w-full min-h-11 rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-sm text-white';
+
+  return (
+    <>
+      <button type="button" aria-label="Close rider record" onClick={onClose} className="fixed inset-0 z-[45] bg-black/60 xl:hidden" />
+      <section
+        aria-labelledby="rider-card-title"
+        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[88dvh] flex-col rounded-t-2xl border border-zinc-800 bg-zinc-900 xl:sticky xl:inset-auto xl:top-4 xl:z-auto xl:max-h-[calc(100dvh-2rem)] xl:rounded-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+          <h2 id="rider-card-title" className="text-[15px] font-semibold text-white">
+            {editing ? 'Edit assignment' : 'Rider record'}
+          </h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="-mr-1.5 grid h-9 w-9 place-items-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          <div className="flex items-center gap-3 border-b border-zinc-800 pb-4">
+            <RiderAvatar name={name} big />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold text-white">{name}</p>
+              <p className="truncate text-xs text-zinc-400">{[rider.institution, department, rider.cnic_last4 && `#${rider.cnic_last4}`].filter(Boolean).join(' · ') || rider.email}</p>
+            </div>
+            <Pill tone={rider.status === 'active' ? 'good' : rider.status === 'pending' ? 'warn' : 'muted'}>{rider.status === 'active' ? 'Active rider' : (rider.status ?? 'Unknown')}</Pill>
+          </div>
+
+          {editing ? (
+            <form
+              id="rider-form"
+              className="space-y-3.5"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setSaving(true);
+                const saved = await onSave(form);
+                setSaving(false);
+                if (saved) setEditing(false);
+              }}
+            >
+              <label className="block text-xs text-zinc-400">
+                Destination
+                <input value={form.institution ?? ''} onChange={(event) => setForm({ ...form, institution: event.target.value })} placeholder="e.g. Bahria University, PIMS Hospital" className={`mt-1.5 ${field}`} />
+              </label>
+              <label className="block text-xs text-zinc-400">
+                Route
+                <select value={form.route_id ?? ''} onChange={(event) => setForm({ ...form, route_id: event.target.value || null })} className={`mt-1.5 ${field}`}>
+                  <option value="">No route assigned</option>
+                  {routes.map((route) => (
+                    <option key={route.id} value={route.id}>
+                      {route.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-xs text-zinc-400">
+                Fee status
+                <select value={form.fee_status} onChange={(event) => setForm({ ...form, fee_status: event.target.value })} className={`mt-1.5 ${field}`}>
+                  <option value="unpaid">Unpaid</option>
+                  <option value="paid">Paid</option>
+                </select>
+              </label>
+            </form>
+          ) : !extra ? (
+            <div className="grid gap-3" role="status" aria-label="Loading rider record">
+              {[0, 1, 2].map((index) => (
+                <span key={index} className="h-20 animate-pulse rounded-xl bg-zinc-800/60" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <Section title="Van today">
+                <div className={box}>
+                  {extra.trip ? (
+                    <>
+                      <p className="flex items-center justify-between gap-3 text-sm font-medium text-white">
+                        <span>
+                          <span className="ee-mono">{van?.coaster_number ?? 'Van not set'}</span>
+                          {van?.vehicle_type && <span className="text-zinc-400"> · {van.vehicle_type}</span>}
+                        </span>
+                        {status && <Pill tone={status.tone === 'warn' ? 'muted' : status.tone}>{status.label}</Pill>}
+                      </p>
+                      <p className="mt-1.5 text-xs text-zinc-400">
+                        Driver: {extra.trip.driver_name ?? 'not set'}
+                        {stop && ` · Stop: ${stop}`}
+                        {today?.morning_departure && ` (${shortClock(today.morning_departure)})`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-zinc-400">No trip today{stop ? ` · Stop: ${stop}` : ''}</p>
+                  )}
+                </div>
+              </Section>
+
+              <Section title="This week">
+                <ul className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+                  {days.map((name) => {
+                    const row = extra.week.find((day) => day.day_of_week === name);
+                    const rides = row && (row.morning_departure || row.evening_departure);
+                    return (
+                      <li key={name} className={`rounded-lg border px-0.5 py-2 text-center ${rides ? 'border-zinc-700 bg-zinc-800' : 'border-dashed border-zinc-800'}`}>
+                        <span className="block text-xs font-semibold text-white" aria-label={name}>
+                          {name[0]}
+                        </span>
+                        {rides ? (
+                          <span className="ee-mono mt-1 block text-[10px] leading-[1.45] text-zinc-400">
+                            {shortClock(row.morning_departure)}
+                            <br />
+                            {shortClock(row.evening_departure)}
+                          </span>
+                        ) : (
+                          <span className="mt-1 block text-[10px] leading-[2.9] text-zinc-500">Off</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+
+              {canSeeMoney && (
+                <Section title="Latest fee">
+                  <div className={`${box} flex items-center gap-3`}>
+                    {receipt?.proof_path && <PrivatePhoto supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${name}’s receipt`} />}
+                    <div className="min-w-0 flex-1">
+                      {receipt || extra.payment ? (
+                        <>
+                          <p className="text-sm font-medium text-white">
+                            {monthLabel(receipt?.fee_month ?? extra.payment!.fee_month)} · <span className="ee-mono">{pkr(Number(receipt?.amount_pkr ?? extra.payment!.amount))}</span>
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-zinc-400">{receipt?.transaction_id ? `TXN ${receipt.transaction_id}` : 'Recorded by the office'}</p>
+                        </>
+                      ) : (
+                        <p className="text-sm text-zinc-400">No payment on record</p>
+                      )}
+                    </div>
+                    {receipt ? (
+                      <Pill tone={receipt.status === 'accepted' ? 'good' : receipt.status === 'pending' ? 'warn' : 'bad'}>{receipt.status === 'accepted' ? 'Verified ✓' : receipt.status === 'pending' ? 'Checking' : 'Rejected'}</Pill>
+                    ) : (
+                      extra.payment && <Pill tone="good">Paid ✓</Pill>
+                    )}
+                  </div>
+                </Section>
+              )}
+
+              <Section title="Punctuality">
+                <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${extra.points === 0 ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : extra.points >= 3 ? 'border-red-400/30 bg-red-500/10 text-red-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
+                  <Icon name={extra.points === 0 ? 'check' : 'flag'} size={15} />
+                  {extra.streak > 0 && `${extra.streak} clean ride${extra.streak === 1 ? '' : 's'} in a row · `}
+                  {extra.points === 0 ? '0 strikes' : `${formatPoints(extra.points)} strike${extra.points <= 1 ? '' : 's'}`}
+                </span>
+              </Section>
+            </>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 border-t border-zinc-800 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {editing ? (
+            <>
+              <button type="submit" form="rider-form" disabled={saving} className="min-h-11 rounded-lg bg-yellow-400 px-3 text-sm font-semibold text-black disabled:opacity-60">
+                {saving ? 'Saving…' : 'Save changes'}
+              </button>
+              <button type="button" onClick={() => setEditing(false)} className="min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500">
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              {phone ? (
+                <a
+                  href={`https://wa.me/${phone}?text=${encodeURIComponent(`Hello ${name}, this is Eagle Elites transport.`)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-yellow-400 px-3 text-sm font-semibold text-black"
+                >
+                  <Icon name="whatsapp" size={18} /> WhatsApp rider
+                </a>
+              ) : (
+                <span className="grid min-h-11 place-items-center rounded-lg border border-dashed border-zinc-700 px-3 text-sm text-zinc-400">No phone number</span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setForm({ institution: rider.institution, route_id: rider.route_id, fee_status: rider.fee_status });
+                  setEditing(true);
+                }}
+                className="min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500"
+              >
+                Edit assignment
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}

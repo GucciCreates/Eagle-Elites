@@ -468,7 +468,8 @@ select {
 
 /* Page / tab content entering. Re-mount with a `key` to replay. */
 .ee-enter {
-  animation: ee-fade-up 420ms var(--ease-out-soft) both;
+  /* Not "both": a finished animation that still holds a transform would trap sheets and dialogs inside the page. */
+  animation: ee-fade-up 420ms var(--ease-out-soft) backwards;
 }
 
 /* Children enter one after another. */
@@ -624,15 +625,14 @@ select {
   }
 }
 
-/* Keep admin surfaces aligned with the student portal's restrained dark palette. */
+/* Admin surfaces: near-black canvas, one card colour, one hairline. */
 .admin-shell[data-admin-theme='dark'] {
-  background: #080b10 !important;
-  color: #f5f7fb !important;
+  background: #06080c;
+  color: #f5f7fb;
 }
 
-.admin-shell[data-admin-theme='dark'] > nav {
-  background: rgba(11, 15, 20, 0.9) !important;
-  border-color: rgba(255, 255, 255, 0.07) !important;
+.admin-shell .ee-admin-side {
+  background: #0a0d13;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950'],
@@ -640,24 +640,89 @@ select {
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/70'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/60'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/50'] {
-  background-color: #0b1016 !important;
+  background-color: #11161e !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/80'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/75'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/70'] {
-  background-color: #10151d !important;
+  background-color: #0d1219 !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800'] {
-  background-color: #171d26 !important;
+  background-color: #1a212c !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='border-zinc-800'],
-.admin-shell[data-admin-theme='dark'] [class~='border-zinc-700'] {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+.admin-shell[data-admin-theme='dark'] [class*='divide-zinc-800'] > :not(:last-child) {
+  border-color: #222a36 !important;
 }
+
+.admin-shell[data-admin-theme='dark'] [class~='border-zinc-700'] {
+  border-color: #2d3644 !important;
+}
+
+/* A row that scrolls sideways without showing a bar. */
+.ee-no-bar {
+  scrollbar-width: none;
+}
+.ee-no-bar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The office's own map (components/admin/fleet-map.tsx). */
+.ee-fleet-map {
+  --fm-ground: #0f151c;
+  --fm-hills: #11211e;
+  --fm-lake: #0a1a26;
+  --fm-grid: #1a222d;
+  --fm-road: #27303d;
+  --fm-main: #38424f;
+  --fm-text: #7d8896;
+  --fm-city: #b6bfca;
+  --fm-campus: #8f99a6;
+  --fm-ink: #e5e9ef;
+  --fm-tag: #161d27;
+  background: var(--fm-ground);
+}
+.admin-shell[data-admin-theme='light'] .ee-fleet-map {
+  --fm-ground: #eef1f5;
+  --fm-hills: #dcebdf;
+  --fm-lake: #cfe3f0;
+  --fm-grid: #e0e5ec;
+  --fm-road: #d0d7e0;
+  --fm-main: #b9c3cf;
+  --fm-text: #7b8794;
+  --fm-city: #4a5666;
+  --fm-campus: #6b7786;
+  --fm-ink: #202939;
+  --fm-tag: #ffffff;
+}
+.fm-hills { fill: var(--fm-hills); }
+.fm-lake { fill: var(--fm-lake); }
+.fm-grid, .fm-road, .fm-road-main { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.fm-grid { stroke: var(--fm-grid); stroke-width: 1; }
+.fm-road { stroke: var(--fm-road); stroke-width: 1.8; }
+.fm-road-main { stroke: var(--fm-main); stroke-width: 3; }
+.fm-road-name, .fm-area, .fm-city, .fm-campus-name { font-size: 10.5px; fill: var(--fm-text); paint-order: stroke; stroke: var(--fm-ground); stroke-width: 3px; }
+.fm-city { fill: var(--fm-city); font-size: 12.5px; font-weight: 500; }
+.fm-campus { fill: var(--fm-campus); stroke: var(--fm-ground); stroke-width: 2; }
+.fm-campus-name { fill: var(--fm-city); font-size: 11px; }
+.fm-van { --fm-tone: #a3acb8; color: var(--fm-tone); cursor: pointer; }
+.fm-van[data-tone='good'] { --fm-tone: #34d399; }
+.fm-van[data-tone='warn'] { --fm-tone: #e8bb40; }
+.fm-van[data-tone='bad'] { --fm-tone: #f87171; }
+.fm-van[data-tone='info'] { --fm-tone: #38bdf8; }
+.admin-shell[data-admin-theme='light'] .fm-van[data-tone='good'] { --fm-tone: #0e9f6e; }
+.admin-shell[data-admin-theme='light'] .fm-van[data-tone='warn'] { --fm-tone: #a67c00; }
+.admin-shell[data-admin-theme='light'] .fm-van[data-tone='bad'] { --fm-tone: #dc2626; }
+.admin-shell[data-admin-theme='light'] .fm-van[data-tone='info'] { --fm-tone: #0284c7; }
+.fm-glow { fill: var(--fm-tone); opacity: 0.2; }
+.fm-dot { fill: var(--fm-tone); stroke: var(--fm-ground); stroke-width: 1.5; }
+.fm-tag { fill: color-mix(in srgb, var(--fm-tone) 18%, var(--fm-tag)); stroke: color-mix(in srgb, var(--fm-tone) 55%, transparent); }
+.fm-van[data-on] .fm-tag { stroke: var(--fm-tone); stroke-width: 1.8; }
+.fm-tag-text { font-family: var(--font-plex-mono, ui-monospace), monospace; font-size: 11px; font-weight: 600; fill: var(--fm-ink); }
 
 /* Admin-only light palette. Dark remains the saved default. */
 .admin-shell[data-admin-theme='light'] {
@@ -672,14 +737,8 @@ select {
   color-scheme: light;
 }
 
-.admin-shell[data-admin-theme='light'] nav {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-color: var(--admin-stroke) !important;
-}
-
-.admin-shell[data-admin-theme='light'] nav[aria-label='Admin workspaces'],
-.admin-shell[data-admin-theme='light'] nav[aria-label$=' sections'] {
-  background: transparent !important;
+.admin-shell[data-admin-theme='light'] .ee-admin-side {
+  background: var(--admin-surface);
 }
 
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-950'],
@@ -974,6 +1033,9 @@ select {
   --d-wa-line: #22c55e;
   --d-gold: #e8bb40;
   --d-gold-text: #f1cf6c;
+  --d-bar: #0d1219;
+  --d-brand: #e8bb40;
+  --d-bad-fill: #dc2626;
   background: var(--d-bg);
   color: var(--d-ink);
   color-scheme: dark;
@@ -996,8 +1058,150 @@ select {
   --d-wa-text: #166534;
   --d-wa-line: #16a34a;
   --d-gold: #d39f25;
-  --d-gold-text: #866115;
+  --d-gold-text: #7a5710;
+  --d-bar: #ffffff;
+  --d-brand: #06080c;
   color-scheme: light;
+}
+/* The one big button on a screen. In daylight it gets a hard black edge. */
+.drv .d-big:not(:disabled) {
+  box-shadow: 0 14px 34px rgba(232, 187, 64, 0.2);
+}
+.drv .d-big-good:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(74, 222, 128, 0.2);
+}
+.drv[data-sun] .d-big:not(:disabled) {
+  border: 3px solid #06080c;
+  border-bottom-width: 6px;
+  box-shadow: none;
+}
+.drv[data-sun] .d-big-good:not(:disabled) {
+  border: 3px solid #14532d;
+  border-bottom-width: 6px;
+  box-shadow: none;
+}
+.drv[data-sun] .d-big-plain {
+  border-bottom-width: 6px;
+}
+.drv .drv-emblem {
+  display: inline-flex;
+}
+.drv[data-sun] .drv-emblem img {
+  filter: brightness(0);
+}
+
+/* The day in three arrows: van check, morning run, return run. */
+.drv .d-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  border: 2px solid var(--d-line);
+  border-radius: 999px;
+  background: var(--d-card);
+}
+.drv .d-steps li {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 2px 0 17px;
+  color: var(--d-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.drv .d-steps li:first-child {
+  padding-left: 10px;
+}
+.drv .d-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: -15.5px;
+  top: 50%;
+  height: 31px;
+  width: 31px;
+  border: solid var(--d-line);
+  border-width: 2px 2px 0 0;
+  background: inherit;
+  transform: translateY(-50%) scaleX(0.6) rotate(45deg);
+}
+.drv .d-steps li > * {
+  position: relative;
+  z-index: 2;
+}
+.drv .d-steps li {
+  background: var(--d-card);
+}
+.drv .d-steps li[data-state='done'] {
+  color: var(--d-good-text);
+}
+.drv .d-steps li[data-state='now'] {
+  background: var(--d-gold);
+  color: #06080c;
+  font-weight: 700;
+}
+.drv .d-steps li[data-state='now']::after {
+  border-color: var(--d-gold);
+}
+
+/* Return trip: campus, first and last drop-off, joined by arrows. */
+.drv .d-route {
+  display: flex;
+}
+.drv .d-route li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.drv .d-route-dot {
+  z-index: 1;
+  height: 20px;
+  width: 20px;
+  border: 3px solid var(--d-muted);
+  border-radius: 999px;
+  background: var(--d-card);
+}
+.drv .d-route li[data-first] .d-route-dot {
+  border-color: var(--d-good);
+  background: radial-gradient(circle, var(--d-good) 0 4.5px, var(--d-card) 5px);
+}
+.drv .d-route li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: calc(50% + 12px);
+  top: 9px;
+  height: 2px;
+  width: calc(100% - 34px);
+  background: var(--d-muted);
+}
+.drv .d-route li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(150% - 31px);
+  top: 5.5px;
+  height: 9px;
+  width: 9px;
+  border: solid var(--d-muted);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.drv .d-route-name {
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.drv .d-ring {
+  transition: stroke-dashoffset 1s linear;
 }
 .drv button,
 .drv a {
@@ -1030,13 +1234,6 @@ select {
 .drv .d-bar {
   transition: width 600ms var(--ease-out-soft);
 }
-.drv .d-blink {
-  animation: d-blink 1.4s ease-in-out infinite;
-}
-@keyframes d-blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
 @keyframes d-pop {
   from { opacity: 0; transform: scale(0.6); }
   to { opacity: 1; transform: none; }
@@ -1058,5 +1255,19 @@ select {
   50% { box-shadow: 0 0 0 12px rgba(232, 187, 64, 0); }
 }
 
-/* The shared logo's wordmark is white; follow the driver theme instead. */
-.drv-logo .text-white { color: var(--d-ink); }
+/* The receipt shown beside the queue. Phones open it as a sheet, so nothing is marked there. */
+@media (min-width: 80rem) {
+  .admin-shell[data-admin-theme] .ee-picked {
+    border-color: #e8bb40 !important;
+    background-color: rgba(232, 187, 64, 0.1) !important;
+  }
+}
+
+/* Admin light theme: pale notice text, empty bar tracks and quiet pills that vanish on white. */
+.admin-shell[data-admin-theme='light'] :is([class~='text-red-100'], [class~='text-red-50']) { color: #b42318; }
+.admin-shell[data-admin-theme='light'] :is([class~='text-amber-100'], [class~='text-amber-50']) { color: #8a6300; }
+.admin-shell[data-admin-theme='light'] :is([class~='text-emerald-100'], [class~='text-emerald-50']) { color: #067647; }
+.admin-shell[data-admin-theme='light'] :is([class~='text-sky-100'], [class~='text-sky-50']) { color: #026aa2; }
+.admin-shell[data-admin-theme='light'] .rounded-full[class~='bg-zinc-800'] { background-color: #e6eaf0; }
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/60'] { background-color: #eef1f5; }
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/40'] { background-color: #fff; }

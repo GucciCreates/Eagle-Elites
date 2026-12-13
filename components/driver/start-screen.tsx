@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { Tile } from '@/components/driver/kit';
+import { CheckTile } from '@/components/driver/kit';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 
 export type VehicleCheck = {
@@ -20,7 +20,7 @@ export const CHECK_ITEMS: { key: CheckKey; label: string; icon: IconName }[] = [
   { key: 'tyres_ok', label: 'Tyres', icon: 'tyre' },
   { key: 'lights_ok', label: 'Lights', icon: 'bulb' },
   { key: 'brakes_ok', label: 'Brakes', icon: 'brake' },
-  { key: 'mirrors_horn_ok', label: 'Mirrors, horn', icon: 'mirror' },
+  { key: 'mirrors_horn_ok', label: 'Mirrors & horn', icon: 'mirror' },
 ];
 
 type Mark = 'ok' | 'bad';
@@ -37,7 +37,6 @@ export default function StartScreen({
   time,
   leg,
   onLegChange,
-  vehicleNumber,
   riderCount,
   firstPickup,
   check,
@@ -55,7 +54,6 @@ export default function StartScreen({
   time: string;
   leg: TripLeg;
   onLegChange: (leg: TripLeg) => void;
-  vehicleNumber: string | null;
   riderCount: number;
   firstPickup: string | null;
   check: VehicleCheck | null;
@@ -109,127 +107,125 @@ export default function StartScreen({
   const vanChecked = !checkAvailable || Boolean(check);
   const day: { label: string; state: 'done' | 'now' | 'next' }[] = [
     { label: 'Van check', state: vanChecked ? 'done' : 'now' },
-    { label: 'Morning', state: morningDone || leg === 'evening' ? 'done' : vanChecked ? 'now' : 'next' },
-    { label: 'Return', state: leg === 'evening' && vanChecked ? 'now' : 'next' },
+    { label: 'Morning run', state: morningDone ? 'done' : leg === 'morning' && vanChecked ? 'now' : 'next' },
+    { label: 'Return run', state: leg === 'evening' && vanChecked ? 'now' : 'next' },
   ];
+  const firstPlace = stops[0]?.place?.split(',')[0] ?? null;
+  // What each tile shows: the saved check, or the taps so far.
+  const markOf = (key: CheckKey): Mark | undefined => (needsCheck ? marks[key] : check ? (check[key] ? 'ok' : 'bad') : undefined);
 
   return (
     <div className="d-rise flex flex-1 flex-col gap-5">
       <div>
-        <p className="text-lg text-[var(--d-muted)]">{greeting(time)}</p>
-        <h1 className="text-[34px] font-extrabold leading-tight tracking-tight">{name}</h1>
+        <h1 className="text-[28px] font-extrabold leading-tight tracking-tight">
+          {greeting(time)}, {name}
+        </h1>
+        <p className="mt-0.5 text-[17px] text-[var(--d-muted)]">{ready ? `Ready for the ${leg === 'morning' ? 'morning' : 'return'} run` : 'Stage 1: Pre-trip inspection'}</p>
       </div>
 
-      <ol aria-label="Your day" className="grid grid-cols-3 gap-1.5">
-        {day.map((step) => (
-          <li key={step.label} aria-current={step.state === 'now' ? 'step' : undefined} className="grid gap-1.5">
-            <span
-              className={`h-1.5 rounded-full ${step.state === 'done' ? 'bg-[var(--d-good)]' : step.state === 'now' ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-line)]'}`}
-            />
-            <span className={`flex items-center gap-1 text-sm font-bold ${step.state === 'next' ? 'text-[var(--d-muted)]' : ''}`}>
-              {step.state === 'done' && <Icon name="check" size={14} strokeWidth={3} className="text-[var(--d-good-text)]" />}
+      <ol aria-label="Your day" className="d-steps">
+        {day.map((step, index) => (
+          <li key={step.label} aria-current={step.state === 'now' ? 'step' : undefined} data-state={step.state}>
+            {step.state === 'done' && <Icon name="check" size={15} strokeWidth={3} className="shrink-0" />}
+            <span className="truncate">
+              {step.state !== 'done' && `${index + 1}. `}
               {step.label}
             </span>
           </li>
         ))}
       </ol>
 
-      <section aria-label="Today's trip" className="flex items-center gap-4 rounded-3xl border-2 border-[var(--d-line)] bg-[var(--d-card)] p-5">
-        <div className="min-w-0 flex-1">
-          <div role="group" aria-label="Which trip" className="inline-flex rounded-xl bg-[var(--d-raised)] p-1">
-            {(['morning', 'evening'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={leg === value}
-                onClick={() => onLegChange(value)}
-                className={`d-press min-h-10 rounded-lg px-3 text-sm font-bold ${leg === value ? 'bg-[var(--d-gold)] text-[#06080c]' : 'text-[var(--d-muted)]'}`}
-              >
-                {value === 'morning' ? 'Morning' : 'Return'}
-              </button>
-            ))}
-          </div>
-          <p className="mt-3 text-2xl font-bold">
-            {riderCount} student{riderCount === 1 ? '' : 's'}
-          </p>
-          {firstPickup && <p className="mt-0.5 text-base text-[var(--d-muted)]">{leg === 'morning' ? `First pickup ${firstPickup}` : `Leave campus ${firstPickup}`}</p>}
-          {stops.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={showStops}
-              onClick={() => setShowStops((open) => !open)}
-              className="d-press mt-3 inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[var(--d-gold-text)]/35 px-4 text-base font-bold text-[var(--d-gold-text)]"
-            >
-              <Icon name="pin" size={18} />
-              {showStops ? 'Hide stops' : `See the ${stops.length} stop${stops.length === 1 ? '' : 's'}`}
-            </button>
-          )}
-        </div>
-        {vehicleNumber && (
-          <span className="ee-mono shrink-0 rounded-xl border-2 border-[var(--d-ink)] px-3 py-2 text-center text-lg font-semibold leading-tight">
-            {vehicleNumber}
+      <section aria-label="Today's trip" className="rounded-2xl border-2 border-[var(--d-gold)] bg-[var(--d-card)] p-4">
+        <p className="text-[17px] leading-snug text-[var(--d-muted)]">
+          <span className="font-bold text-[var(--d-ink)]">
+            {riderCount} rider{riderCount === 1 ? '' : 's'}
           </span>
+          {firstPickup && (
+            <>
+              {' · '}
+              {leg === 'morning' ? 'First pickup' : 'Leave campus'} <span className="font-bold text-[var(--d-ink)]">{firstPickup}</span>
+              {leg === 'morning' && firstPlace && <span> ({firstPlace})</span>}
+            </>
+          )}
+        </p>
+        <div role="group" aria-label="Which trip" className="mt-3 grid grid-cols-2 rounded-full border-2 border-[var(--d-line)] bg-[var(--d-bg)] p-[3px]">
+          {(['morning', 'evening'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={leg === value}
+              onClick={() => onLegChange(value)}
+              className={`d-press min-h-12 rounded-full text-[17px] font-bold ${leg === value ? 'bg-[var(--d-gold)] text-[#06080c]' : 'text-[var(--d-muted)]'}`}
+            >
+              {value === 'morning' ? 'Morning' : 'Return'}
+            </button>
+          ))}
+        </div>
+        {stops.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={showStops}
+            onClick={() => setShowStops((open) => !open)}
+            className="d-press -mb-2 mt-1.5 flex min-h-12 w-full items-center justify-center gap-2 text-base font-bold text-[var(--d-gold-text)]"
+          >
+            <Icon name="pin" size={18} />
+            {showStops ? 'Hide stops' : `See the ${stops.length} stop${stops.length === 1 ? '' : 's'}`}
+          </button>
+        )}
+        {showStops && stops.length > 0 && (
+          <ol aria-label="Stops in order" className="d-rise mt-2 divide-y-2 divide-[var(--d-line)] border-t-2 border-[var(--d-line)]">
+            {stops.map((stop, index) => (
+              <li key={stop.id} className="flex min-h-14 items-center gap-3 py-2.5">
+                <span className="ee-mono grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--d-raised)] text-base font-semibold">{index + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-lg font-bold">{stop.name}</span>
+                  {stop.place && <span className="block truncate text-base text-[var(--d-muted)]">{stop.place}</span>}
+                </span>
+                {stop.time && <span className="ee-mono shrink-0 text-base font-semibold">{stop.time}</span>}
+              </li>
+            ))}
+          </ol>
         )}
       </section>
 
-      {showStops && stops.length > 0 && (
-        <ol aria-label="Stops in order" className="d-rise -mt-2 divide-y-2 divide-[var(--d-line)] rounded-3xl border-2 border-[var(--d-line)] bg-[var(--d-card)] px-4">
-          {stops.map((stop, index) => (
-            <li key={stop.id} className="flex min-h-14 items-center gap-3 py-2.5">
-              <span className="ee-mono grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--d-raised)] text-base font-semibold">{index + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-lg font-bold">{stop.name}</span>
-                {stop.place && <span className="block truncate text-base text-[var(--d-muted)]">{stop.place}</span>}
-              </span>
-              {stop.time && <span className="ee-mono shrink-0 text-base font-semibold">{stop.time}</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-
-      {needsCheck ? (
-        <section aria-labelledby="van-check-title">
-          <div className="mb-3 flex items-end justify-between gap-3">
-            <h2 id="van-check-title" className="text-xl font-bold">
-              {reporting ? 'Tap what is NOT OK' : 'Check your van'}
-            </h2>
-            <span className="text-base font-semibold text-[var(--d-muted)]">{saving ? 'Saving…' : reporting ? '' : `${decided} of ${CHECK_ITEMS.length}`}</span>
-          </div>
-          {!reporting && (
-            <div
-              role="progressbar"
-              aria-label="Van check progress"
-              aria-valuemin={0}
-              aria-valuemax={CHECK_ITEMS.length}
-              aria-valuenow={decided}
-              className="mb-3 grid grid-cols-5 gap-1.5"
+      {checkAvailable && (
+        <section aria-label="Van check">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-[13.5px] font-bold uppercase leading-snug min-[420px]:text-[15px] text-[var(--d-gold-text)]">{needsCheck && reporting ? 'Tap what is NOT OK' : '5-point vehicle safety check'}</h2>
+            <p
+              role="status"
+              className={`shrink-0 rounded-full px-3 py-1 text-[13px] font-bold uppercase ${
+                problems.length && !needsCheck ? 'bg-[rgba(248,113,113,0.16)] text-[var(--d-bad-text)]' : !needsCheck ? 'bg-[var(--d-good-soft)] text-[var(--d-good-text)]' : 'bg-[var(--d-raised)] text-[var(--d-muted)]'
+              }`}
             >
-              {CHECK_ITEMS.map((item) => (
-                <span key={item.key} className={`h-2 rounded-full transition-colors ${marks[item.key] === 'ok' ? 'bg-[var(--d-good)]' : 'bg-[var(--d-line)]'}`} />
-              ))}
-            </div>
-          )}
+              {saving ? 'Saving…' : needsCheck ? (reporting ? 'Reporting' : `${decided} of ${CHECK_ITEMS.length}`) : problems.length ? 'Office told' : 'All passed'}
+            </p>
+          </div>
           <div className="grid grid-cols-2 gap-2.5">
             {CHECK_ITEMS.map((item, index) => (
-              <div key={item.key} className={index === CHECK_ITEMS.length - 1 ? 'col-span-2' : undefined}>
-                <Tile
-                  icon={item.icon}
-                  label={item.label}
-                  on={Boolean(marks[item.key])}
-                  tone={marks[item.key] === 'bad' ? 'bad' : 'good'}
-                  disabled={saving}
-                  onClick={() => tap(item.key)}
-                />
-              </div>
+              <CheckTile
+                key={item.key}
+                icon={item.icon}
+                label={item.label}
+                mark={markOf(item.key)}
+                disabled={saving}
+                locked={!needsCheck}
+                onClick={() => tap(item.key)}
+                className={index === CHECK_ITEMS.length - 1 ? 'col-span-2' : ''}
+              />
             ))}
           </div>
-          {reporting ? (
+          {!needsCheck ? (
+            <button type="button" onClick={() => setEditing(true)} className="d-press mt-1 min-h-11 w-full text-base font-semibold text-[var(--d-muted)]">
+              Change the check
+            </button>
+          ) : reporting ? (
             <div className="mt-3 grid gap-2">
               <button
                 type="button"
                 disabled={saving || !CHECK_ITEMS.some((item) => marks[item.key] === 'bad')}
                 onClick={() => void save(marks)}
-                className="d-press min-h-16 rounded-2xl bg-[var(--d-bad-line)] text-lg font-bold text-white disabled:opacity-50"
+                className="d-press min-h-16 rounded-2xl bg-[var(--d-bad-fill)] text-lg font-bold text-white disabled:opacity-50"
               >
                 Tell the office
               </button>
@@ -238,44 +234,31 @@ export default function StartScreen({
               </button>
             </div>
           ) : (
-            <button type="button" onClick={() => { setReporting(true); setMarks({}); }} className="d-press mt-3 flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-bad-line)] text-lg font-bold text-[var(--d-bad-text)]">
-              <Icon name="alert" size={22} /> Something is not OK
+            <button type="button" onClick={() => { setReporting(true); setMarks({}); }} className="d-press mt-2.5 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-bad-line)] text-[17px] font-bold text-[var(--d-bad-text)]">
+              <Icon name="alert" size={21} /> Something is not OK
             </button>
           )}
         </section>
-      ) : checkAvailable && check ? (
-        <section
-          aria-label="Van check"
-          className={`flex items-center gap-3 rounded-2xl border-2 p-4 ${problems.length ? 'border-[var(--d-bad-line)] bg-[rgba(248,113,113,0.1)]' : 'border-[var(--d-good)] bg-[var(--d-good-soft)]'}`}
-        >
-          <Icon name={problems.length ? 'alert' : 'check'} size={26} strokeWidth={2.4} className={problems.length ? 'text-[var(--d-bad-text)]' : 'text-[var(--d-good-text)]'} />
-          <p className="min-w-0 flex-1 text-lg font-bold">
-            {problems.length ? `Office told: ${problems.map((item) => item.label).join(', ')}` : 'Van checked'}
-          </p>
-          <button type="button" onClick={() => setEditing(true)} className="d-press min-h-11 rounded-xl px-3 text-base font-semibold text-[var(--d-muted)]">
-            Change
-          </button>
-        </section>
-      ) : null}
+      )}
 
-      <div className="mt-auto grid gap-3 pt-2">
-        <p className="text-center text-base text-[var(--d-muted)]">
-          {ready ? 'Students are told when you start' : left === CHECK_ITEMS.length ? `Tap all ${left} to check the van` : `Check ${left} more item${left === 1 ? '' : 's'}`}
-        </p>
+      <div className="mt-auto grid gap-3 pt-1">
+        {!ready && (
+          <p className="text-center text-base text-[var(--d-muted)]">{left === CHECK_ITEMS.length ? `Tap all ${left} to check the van` : `Check ${left} more item${left === 1 ? '' : 's'}`}</p>
+        )}
         <button
           type="button"
           onClick={onStart}
           disabled={!ready || starting}
           aria-busy={starting}
-          className="d-press flex min-h-[84px] items-center justify-center gap-3 rounded-3xl bg-[var(--d-gold)] text-[26px] font-extrabold tracking-wide text-[#06080c] shadow-[0_14px_34px_rgba(232,187,64,0.25)] disabled:bg-[var(--d-line)] disabled:text-[var(--d-muted)] disabled:shadow-none"
+          className="d-press d-big flex min-h-[88px] items-center justify-center gap-3 rounded-2xl bg-[var(--d-gold)] px-3 text-[23px] font-extrabold tracking-wide text-[#06080c] disabled:bg-[var(--d-line)] disabled:text-[var(--d-muted)]"
         >
-          <Icon name="play" size={28} fill="currentColor" strokeWidth={0} />
-          {starting ? 'STARTING…' : 'START TRIP'}
+          {starting ? 'STARTING…' : `START ${leg === 'morning' ? 'MORNING' : 'RETURN'} TRIP`}
+          {!starting && <Icon name="arrow-right" size={28} strokeWidth={2.4} />}
         </button>
-        <div className="grid grid-cols-3 gap-2">
-          <SmallAction icon="fuel" label="Fuel" onClick={onFuel} />
-          <SmallAction icon="calendar" label="Day off" onClick={onLeave} />
-          <SmallAction icon="users" label="Tomorrow" onClick={onTomorrow} />
+        <div className="grid grid-cols-3 gap-2.5">
+          <SmallAction icon="fuel" label="Log fuel" onClick={onFuel} />
+          <SmallAction icon="calendar" label="Request leave" onClick={onLeave} />
+          <SmallAction icon="list" label="Tomorrow’s list" onClick={onTomorrow} />
         </div>
       </div>
     </div>
@@ -284,8 +267,8 @@ export default function StartScreen({
 
 function SmallAction({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="d-press flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-[var(--d-line)] text-sm font-bold">
-      <Icon name={icon} size={22} />
+    <button type="button" onClick={onClick} className="d-press flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-card)] px-1 text-[14px] font-semibold leading-tight">
+      <Icon name={icon} size={25} className="text-[var(--d-muted)]" />
       {label}
     </button>
   );

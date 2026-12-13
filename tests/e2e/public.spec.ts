@@ -89,7 +89,7 @@ test.describe('public site', () => {
   test('demo rider can mark a day as not riding', async ({ page }) => {
     await page.goto('/demo');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    const days = page.getByRole('region', { name: /Days you won.t ride/ });
+    const days = page.getByRole('region', { name: 'Taking days off?' });
     await expect(days).toBeVisible();
     const first = days.getByRole('list', { name: 'Next two weeks' }).getByRole('button').nth(1);
     await first.click();
@@ -125,12 +125,12 @@ test.describe('public site', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
-    await expect(page.getByRole('heading', { name: 'Hi, Ayesha' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Good morning, Ayesha' })).toBeVisible();
     await expect(page.getByRole('button', { name: /fee is late/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
     await page.getByRole('button', { name: /fee is late/ }).click();
     await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
-    await page.getByRole('button', { name: 'Send payment receipt' }).click();
+    await page.getByRole('button', { name: 'Upload payment receipt' }).click();
     await expect(page.getByLabel('Transaction ID')).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -152,7 +152,7 @@ test.describe('public site', () => {
     await page.goto('/demo');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
     await expect(page.getByRole('heading', { name: 'Need an extra day?' })).toBeVisible();
-    expect(await page.locator('main h2').allTextContents()).toEqual(['My rides', "Days you won't ride", 'Away for longer?', 'Class days', 'Need an extra day?']);
+    expect(await page.locator('main h2').allTextContents()).toEqual(['My rides', 'Taking days off?', 'Class days', 'Need an extra day?']);
   });
 
   test('demo Me tab keeps to settings and asks why someone is leaving', async ({ page }) => {
@@ -197,8 +197,8 @@ test.describe('public site', () => {
   test('demo rider can pause their seat', async ({ page }) => {
     await page.goto('/demo');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    const pause = page.getByRole('region', { name: 'Away for longer?' });
-    await pause.getByRole('button', { name: 'Pause my seat' }).click();
+    const pause = page.getByRole('region', { name: 'Taking days off?' });
+    await pause.getByRole('button', { name: /Pause seat for exams/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Pause my seat' });
     await expect(sheet.getByText(/7 days · back on/)).toBeVisible();
     await sheet.getByRole('button', { name: 'Pause my seat' }).click();

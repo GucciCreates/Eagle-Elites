@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
+import LiveRouteCard from '@/components/student/live-route-card';
+import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Sheet, Switch } from '@/components/student/ui';
 import SwipeConfirm from '@/components/student/swipe-confirm';
 import type { VanLive } from '@/components/student/use-van-live';
-import { distanceKm, etaMinutes, freshness } from '@/lib/live-van';
-import { projectTrail } from '@/lib/student/trail-map';
-import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
-import { RIDE_ISSUES, STAGE_TEXT, clockMinutes, clockText, initials, pakistanMinutes, pickupCountdown, stopWait, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
+import { campusOf } from '@/lib/map/places';
+import type { TripLeg } from '@/lib/ops/trip-messages';
+import { normalizePkPhone } from '@/lib/phone';
+import { RIDE_ISSUES, clockMinutes, clockText, initials, pakistanMinutes, pickupCountdown, stopWait, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
 
 export type Banner = { tone: 'gold' | 'red' | 'blue'; icon: IconName; text: string; action: string; onAction: () => void };
 
@@ -39,8 +40,10 @@ export type TripNote = {
 };
 
 export type Tomorrow = {
-  /** e.g. "Pickup 7:15 AM", "Holiday: Quaid-e-Azam Day", "Seat paused". */
-  text: string;
+  /** "Tue", or "Tue 7:15 AM" with a ride planned. */
+  when: string;
+  /** Why there's no ride ("Seat paused", "No service", "No ride planned"); null with one. */
+  text: string | null;
   /** Riding switch state; null when it can't be changed. */
   skip: { skipped: boolean; locked: boolean } | null;
   /** Set when tomorrow has no ride and one can still be added. */
@@ -61,10 +64,9 @@ const telHref = (phone: string) => {
 };
 
 export default function HomeTab({
-  name,
-  dateLabel,
   banner,
   ride,
+  campus,
   live,
   van = null,
   tripNote,
@@ -86,10 +88,10 @@ export default function HomeTab({
   side,
   record,
 }: {
-  name: string;
-  dateLabel: string;
   banner: Banner | null;
   ride: TodayRide | null;
+  /** The rider's campus ("NUST H-12"), for the return side of the ticket. */
+  campus: string | null;
   live: LiveTrip | null;
   /** The van's shared position while the trip runs (mini map, minutes away). */
   van?: VanLive | null;
@@ -113,11 +115,11 @@ export default function HomeTab({
   /** Opens My week for pausing several days. */
   onPlanDays: () => void;
   waitMinutes: number;
-  /** Cards under today's ride (live van, ride rules). */
+  /** Cards under today's ride (ride rules). */
   belowTrip?: ReactNode;
   /** Cards in the side column (driver, safety). */
   side?: ReactNode;
-  /** The record card: last on phones, under today's ride on a wide screen. */
+  /** The punctuality streak, under tomorrow's ride. */
   record?: ReactNode;
 }) {
   const [skipOpen, setSkipOpen] = useState(false);
@@ -135,46 +137,19 @@ export default function HomeTab({
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-5">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className="st-rise flex items-end justify-between gap-3 lg:hidden">
-          <div className="min-w-0">
-            <p className="text-sm text-[var(--st-muted)]">{dateLabel}</p>
-            <h1 className="truncate text-[28px] font-extrabold tracking-tight">Hi, {name}</h1>
-          </div>
-        </div>
-        <div className="st-rise hidden lg:block">
-          <p className="text-sm text-[var(--st-muted)]">{dateLabel}</p>
-          <h1 className="text-3xl font-extrabold tracking-tight">Hi, {name}</h1>
-        </div>
-
-        {banner && (
-          <button
-            type="button"
-            onClick={banner.onAction}
-            className={`st-rise st-press flex min-h-14 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left ${BANNER_TONE[banner.tone]}`}
-          >
-            <Icon name={banner.icon} size={20} className="shrink-0" />
-            <span className="min-w-0 flex-1 text-[15px] font-semibold">{banner.text}</span>
-            <span className="flex shrink-0 items-center gap-1 text-sm font-bold">
-              {banner.action}
-              <Glyph name="chevron" size={16} />
-            </span>
-          </button>
-        )}
-
         {ride ? (
-          <TripCard ride={ride} live={live} van={van} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
+          <TodayCards ride={ride} campus={campus} live={live} van={van} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
         ) : tripNote ? (
           <section
             aria-label="Today's ride"
-            className={`st-rise-2 flex flex-col items-start gap-2 p-6 ${
-              tripNote.tone === 'paused'
-                ? 'rounded-[28px] border border-sky-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(56,189,248,0.14),transparent_55%),var(--st-card)]'
-                : 'st-card'
+            className={`st-card st-rise relative flex flex-col items-start gap-2 overflow-hidden p-6 ${
+              tripNote.tone === 'paused' ? '!border-sky-300/25 ![background:radial-gradient(ellipse_at_100%_0%,rgba(56,189,248,0.14),transparent_55%),var(--st-card)]' : ''
             }`}
           >
-            <span className={`grid h-11 w-11 place-items-center rounded-2xl ${tripNote.tone === 'paused' ? 'bg-[var(--st-info-soft)] text-[var(--st-info-text)]' : 'bg-[var(--st-raised)] text-[var(--st-muted)]'}`}>
+            <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${tripNote.tone === 'paused' ? 'bg-sky-300' : 'bg-[var(--st-gold)]'}`} />
+            <span className={`grid h-11 w-11 place-items-center rounded-xl ${tripNote.tone === 'paused' ? 'bg-[var(--st-info-soft)] text-[var(--st-info-text)]' : 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]'}`}>
               <Icon name={tripNote.icon ?? 'calendar'} size={22} />
             </span>
             <h2 className="mt-1 text-xl font-bold">{tripNote.title}</h2>
@@ -190,7 +165,7 @@ export default function HomeTab({
                     <GhostButton onClick={tripNote.action.onClick}>{tripNote.action.label}</GhostButton>
                   ))}
                 {tripNote.secondary?.href ? (
-                  <a href={tripNote.secondary.href} className="st-press inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-5 text-[15px] font-semibold">
+                  <a href={tripNote.secondary.href} className="st-press inline-flex min-h-12 items-center gap-2 rounded-xl border border-[var(--st-line-strong)] px-5 text-[15px] font-semibold">
                     <Icon name="phone" size={17} /> {tripNote.secondary.label}
                   </a>
                 ) : (
@@ -201,14 +176,69 @@ export default function HomeTab({
           </section>
         ) : null}
 
+        {banner && (
+          <button
+            type="button"
+            onClick={banner.onAction}
+            className={`st-rise-2 st-press flex min-h-14 w-full items-center gap-3 rounded-[18px] border px-4 py-3 text-left ${BANNER_TONE[banner.tone]}`}
+          >
+            <Icon name={banner.icon} size={20} className="shrink-0" />
+            <span className="min-w-0 flex-1 text-[15px] font-semibold">{banner.text}</span>
+            <span className="flex shrink-0 items-center gap-1 text-sm font-bold">
+              {banner.action}
+              <Glyph name="chevron" size={16} />
+            </span>
+          </button>
+        )}
+
         {belowTrip}
+        {slots}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        <section aria-label="Coming up" className="st-card st-rise-2 px-4">
+          <div className="flex min-h-[76px] items-center justify-between gap-3 py-3.5">
+            <div className="min-w-0">
+              <p className="text-[16px] font-semibold">Tomorrow · {tomorrow.when}</p>
+              <p className="mt-0.5 text-[13.5px] text-[var(--st-muted)]">
+                {tomorrow.skip ? `${tomorrow.skip.locked ? 'Closed at' : 'Cutoff'} ${cutoffLabel}` : (tomorrow.text ?? 'Pickup')}
+              </p>
+            </div>
+            {tomorrow.skip ? (
+              <div className="flex shrink-0 items-center gap-3">
+                <span aria-hidden="true" className={`text-[15px] font-semibold ${tomorrowSkipped ? 'text-[var(--st-muted)]' : ''}`}>
+                  {tomorrowSkipped ? 'Not riding' : 'Riding'}
+                </span>
+                <Switch
+                  label="Riding tomorrow"
+                  checked={!tomorrowSkipped}
+                  // After the cutoff, stopping goes through "Can't make it" (it can cost a strike).
+                  disabled={tomorrow.skip.locked && (tomorrowSkipped || !onCantMakeIt)}
+                  onChange={() => (tomorrow.skip?.locked ? onCantMakeIt?.() : onToggleTomorrow())}
+                />
+              </div>
+            ) : (
+              tomorrow.onPlan && (
+                <button type="button" onClick={tomorrow.onPlan} aria-label="Add tomorrow’s ride" className="st-press min-h-11 shrink-0 rounded-xl border border-yellow-300/40 px-4 text-sm font-semibold text-[var(--st-gold-text)]">
+                  Add ride
+                </button>
+              )
+            )}
+          </div>
+          {nextHoliday && (
+            <p className="flex items-center gap-2 border-t border-[var(--st-line)] py-3 text-[13.5px] text-[var(--st-muted)]">
+              <Icon name="snow" size={15} className="shrink-0" />
+              <span className="min-w-0">
+                No service {nextHoliday.date}: <span className="text-zinc-200">{nextHoliday.reason}</span>
+              </span>
+            </p>
+          )}
+        </section>
+
+        {record}
 
         <div className="st-rise-3 grid grid-cols-2 gap-3">
-          {tomorrowSkipped ? (
-            <QuickAction icon="calendar" label="Riding tomorrow? Undo" hint="You skipped tomorrow" active onClick={onToggleTomorrow} />
-          ) : (
-            <QuickAction icon="calendar" label="Skip a ride" hint="Today, tomorrow or more" onClick={() => setSkipOpen(true)} />
-          )}
+          <QuickAction icon="calendar" label="Skip a ride" hint="Today, tomorrow or more" onClick={() => setSkipOpen(true)} />
           <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} hint={canChangeTime ? 'Pickup or return' : 'Once your route is set'} onClick={onChangeTime} />
         </div>
 
@@ -223,7 +253,7 @@ export default function HomeTab({
                       setSkipOpen(false);
                       choice.onClick();
                     }}
-                    className="st-press flex min-h-16 w-full items-center gap-3 rounded-2xl border border-[var(--st-line-strong)] px-4 text-left hover:border-yellow-300/30"
+                    className="st-press flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--st-line-strong)] px-4 text-left hover:border-yellow-300/30"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold">{choice.label}</span>
@@ -237,63 +267,24 @@ export default function HomeTab({
           </Sheet>
         )}
 
-        {slots}
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:row-span-2">
-        <section aria-label="Coming up" className="st-card st-rise-3 divide-y divide-[var(--st-line)] px-5">
-          {ride && (
-            <Row icon="route" label="Return today" value={ride.dropoff ?? 'Not set'} />
-          )}
-          <Row icon="calendar" label="Tomorrow" value={tomorrow.text} action={tomorrow.onPlan ? { label: 'Add', onClick: tomorrow.onPlan } : undefined} />
-          {nextHoliday && <Row icon="snow" label={`No service · ${nextHoliday.date}`} value={nextHoliday.reason} />}
-        </section>
-
         {rating && <RateRide key={rating.leg} leg={rating.leg} onSubmit={rating.onSubmit} />}
         {side}
       </div>
-      {record}
     </div>
   );
 }
 
-function Row({ icon, label, value, action }: { icon: IconName; label: string; value: string; action?: { label: string; onClick: () => void } }) {
+function QuickAction({ icon, label, onClick, disabled, hint }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; hint?: string }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 py-3">
-      <Icon name={icon} size={18} className="shrink-0 text-[var(--st-muted)]" />
-      <span className="min-w-0 flex-1 text-[15px] leading-snug text-zinc-300">{label}</span>
-      <span className="max-w-[55%] text-right text-[15px] font-semibold">{value}</span>
-      {action && (
-        <button type="button" onClick={action.onClick} aria-label={`${action.label} ${label.toLowerCase()}’s ride`} className="st-press -my-1 min-h-10 shrink-0 rounded-xl border border-yellow-300/35 px-3 text-sm font-semibold text-[var(--st-gold-text)]">
-          {action.label}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function QuickAction({ icon, label, onClick, active, disabled, hint }: { icon: IconName; label: string; onClick: () => void; active?: boolean; disabled?: boolean; hint?: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-pressed={active ?? undefined}
-      className={`st-press flex min-h-[76px] flex-col items-start justify-center gap-1.5 rounded-[20px] border px-4 py-3 text-left disabled:opacity-45 ${
-        active ? 'border-red-300/40 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]' : 'border-[var(--st-line-strong)] bg-[var(--st-card)] hover:border-yellow-300/30'
-      }`}
-    >
-      <Icon name={icon} size={20} className={active ? '' : 'text-[var(--st-gold)]'} />
-      <span className="text-[15px] font-semibold leading-tight">{label}</span>
+    <button type="button" onClick={onClick} disabled={disabled} className="st-card st-press flex min-h-[76px] flex-col items-start justify-center gap-1 px-4 py-3 text-left hover:border-yellow-300/30 disabled:opacity-45">
+      <span className="flex items-center gap-2 text-[15px] font-semibold leading-tight">
+        <Icon name={icon} size={17} className="shrink-0 text-[var(--st-gold)]" />
+        {label}
+      </span>
       {hint && <span className="text-xs text-[var(--st-muted)]">{hint}</span>}
     </button>
   );
 }
-
-const STEPS: Record<TripLeg, string[]> = {
-  morning: ['Left', 'On the way', 'Near', 'Picked up'],
-  evening: ['Campus', 'On the way', '', 'Home'],
-};
 
 /** Re-renders every second while a wait timer runs, else every 20 seconds. */
 function useClock(fast: boolean) {
@@ -305,7 +296,11 @@ function useClock(fast: boolean) {
   return now;
 }
 
-function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: { ride: TodayRide; live: LiveTrip | null; van: VanLive | null; onConfirmSeat: () => void; confirming: boolean; waitMinutes: number }) {
+/** "7:15 AM" as "07:15 AM", so both ticket times line up. */
+const ticketTime = (time: string | null) => (time ? time.replace(/^(\d):/, '0$1:') : '—');
+
+/** Today's ride: where the van is, then the ticket with both times, the van and the seat. */
+function TodayCards({ ride, campus, live, van, onConfirmSeat, confirming, waitMinutes }: { ride: TodayRide; campus: string | null; live: LiveTrip | null; van: VanLive | null; onConfirmSeat: () => void; confirming: boolean; waitMinutes: number }) {
   const leg = live?.leg ?? 'morning';
   const stage = live?.stage ?? 'waiting';
   const nowMs = useClock(Boolean(ride.arrivedAt) && leg === 'morning' && stage !== 'onboard' && stage !== 'done');
@@ -318,14 +313,6 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
     nowMs,
     waitMinutes,
   });
-  const moving = stage === 'left' || stage === 'near';
-  const time = leg === 'morning' ? ride.pickup : ride.dropoff;
-  // Minutes until the van reaches the stop, from its live position (morning pickups).
-  const eta =
-    leg === 'morning' && moving && van?.point && van.stop ? etaMinutes(distanceKm(van.point, van.stop), van.van?.speed_kmh) : null;
-  const statusText = live?.problem ? `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` : STAGE_TEXT[leg][stage];
-  // Asked until the ride itself answers it.
-  const askSeat = !ride.seatConfirmed && !ride.marked && stage !== 'onboard' && stage !== 'done' && (leg === 'morning' || stage === 'waiting');
   const atStop = leg === 'morning' && stage !== 'onboard' && stage !== 'done' && Boolean(ride.arrivedAt);
 
   // One buzz when the van reaches the stop while the app is open.
@@ -338,95 +325,82 @@ function TripCard({ ride, live, van, onConfirmSeat, confirming, waitMinutes }: {
     }
   }, [atStop]);
 
-  if (atStop) return <VanAtStop ride={ride} nowMs={nowMs} waitMinutes={waitMinutes} />;
-
+  const moving = stage === 'left' || stage === 'near';
   return (
-    <section
-      aria-label="Today's ride"
-      className="st-rise-2 relative overflow-hidden rounded-[28px] border border-yellow-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(232,187,64,0.16),transparent_55%),var(--st-card)] p-5 sm:p-6"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p role="status" className={`flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.1em] ${live?.problem ? 'text-[var(--st-bad-text)]' : stage === 'waiting' ? 'text-[var(--st-muted)]' : 'text-[var(--st-good-text)]'}`}>
-          <span className={`h-2 w-2 rounded-full ${live?.problem ? 'bg-red-300' : stage === 'waiting' ? 'bg-zinc-500' : 'bg-emerald-300'} ${moving || live?.problem ? 'st-live' : ''}`} />
-          {statusText}
-        </p>
-        <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-zinc-300">{leg === 'morning' ? 'Morning' : 'Return'}</span>
-      </div>
-
-      {moving && van?.point && <TrailMap van={van} eta={eta} />}
-
-      {eta !== null ? (
-        <p className="mt-4 flex items-baseline gap-2" aria-live="polite">
-          <span className="text-[64px] font-extrabold leading-[0.9] tracking-[-0.04em]">{eta}</span>
-          <span className="text-[22px] font-semibold text-zinc-300">min away</span>
-        </p>
-      ) : (
-        <p className="ee-mono mt-4 text-[44px] font-semibold leading-none tracking-tight sm:text-5xl">{time ?? '—'}</p>
+    <>
+      {atStop && <VanAtStop ride={ride} nowMs={nowMs} waitMinutes={waitMinutes} />}
+      {/* With the van at the stop, the map stays only if there's a position to show. */}
+      {(!atStop || (moving && van?.point)) && (
+        <LiveRouteCard live={live} van={van} vehicle={ride.vehicle} stopName={ride.stop} campus={campusOf(campus)} atStop={atStop} countdown={countdown} />
       )}
-      <p className="mt-2 flex items-center gap-2 text-[15px] text-zinc-200">
-        <Icon name="pin" size={17} className="shrink-0 text-[var(--st-gold)]" />
-        <span className="min-w-0 truncate">
-          {leg === 'morning' ? 'Pickup' : 'Drop-off'}
-          {eta !== null && time ? ` ${time}` : ''} · {ride.stop ?? 'Stop not set'}
-        </span>
-      </p>
-      {countdown && (
-        <p
-          aria-live="polite"
-          className={`mt-3 inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[15px] font-bold ${
-            countdown.tone === 'bad'
-              ? 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]'
-              : countdown.tone === 'gold'
-                ? 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]'
-                : 'bg-white/[0.06] text-zinc-200'
-          }`}
-        >
-          <Icon name="clock" size={16} className={countdown.urgent ? 'st-live' : ''} />
-          <span className="ee-mono">{countdown.text}</span>
-        </p>
-      )}
+      {!atStop && <Ticket ride={ride} campus={campus} leg={leg} stage={stage} onConfirmSeat={onConfirmSeat} confirming={confirming} />}
+    </>
+  );
+}
 
-      <div className="mt-6" aria-hidden="true">
-        <div className="relative h-2 rounded-full bg-white/[0.08]">
-          <div className="st-fill absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-yellow-300/60 to-[var(--st-gold)]" style={{ width: `${live?.progress ?? 4}%` }} />
-          <span
-            className={`st-van absolute top-1/2 grid h-9 w-9 place-items-center rounded-full bg-[var(--st-gold)] text-[#06080c] shadow-[0_6px_18px_rgba(232,187,64,0.45)] ${moving ? 'st-van-bob' : ''}`}
-            style={{ left: `${Math.min(Math.max(live?.progress ?? 4, 5), 95)}%`, transform: 'translate(-50%, -50%)' }}
-          >
-            <Icon name="van" size={18} />
-          </span>
-        </div>
-        <div className="mt-3 grid grid-cols-4 text-[11px] font-medium text-[var(--st-muted)]">
-          {STEPS[leg].map((step, index) => (
-            <span key={index} className={index === 0 ? 'text-left' : index === 3 ? 'text-right' : 'text-center'}>
-              {step}
-            </span>
-          ))}
-        </div>
+const circleButton = 'st-press grid h-12 w-12 place-items-center rounded-full border border-[var(--st-line-strong)] bg-[var(--st-raised)] text-zinc-200 hover:border-yellow-300/40';
+
+/** Today's ride as a boarding pass: pickup and return, the van and driver, and the seat. */
+function Ticket({ ride, campus, leg, stage, onConfirmSeat, confirming }: { ride: TodayRide; campus: string | null; leg: TripLeg; stage: LiveTrip['stage']; onConfirmSeat: () => void; confirming: boolean }) {
+  // Asked until the ride itself answers it.
+  const askSeat = !ride.seatConfirmed && !ride.marked && stage !== 'onboard' && stage !== 'done' && (leg === 'morning' || stage === 'waiting');
+  const whatsapp = normalizePkPhone(ride.driverPhone);
+  const driver = ride.driverName ?? 'Driver';
+  const side = (label: string, time: string | null, place: string, next: boolean, end: boolean) => (
+    <div className={`min-w-0 ${end ? 'text-right' : ''}`}>
+      <p className="text-[13px] font-medium uppercase tracking-[0.04em] text-[var(--st-muted)]">{label}</p>
+      <p className={`ee-mono mt-1 whitespace-nowrap text-[25px] font-semibold leading-tight tracking-tight sm:text-[28px] ${next ? 'text-[var(--st-gold-text)]' : 'text-white'}`}>{ticketTime(time)}</p>
+      <p className="mt-1 truncate text-[13.5px] text-zinc-300">{place}</p>
+    </div>
+  );
+  return (
+    <section aria-label="Today's ride" className="st-card st-ticket st-rise-2 relative">
+      <span aria-hidden="true" className="pointer-events-none absolute -inset-px overflow-hidden rounded-[18px]">
+        <span className="absolute inset-y-0 left-0 w-[5px] bg-[var(--st-gold)]" />
+      </span>
+      <div className="grid grid-cols-2 gap-4 px-5 pb-5 pt-5">
+        {side('Pickup', ride.pickup, ride.stop ?? 'Stop not set', leg === 'morning', false)}
+        {side('Return', ride.dropoff, campus ? `From ${campus}` : 'From campus', leg === 'evening', true)}
       </div>
-
-      <div className="mt-5 flex items-center gap-3 rounded-2xl bg-black/25 p-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--st-raised)] text-sm font-bold">{initials(ride.driverName ?? 'Driver')}</span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold">
-            {ride.driverName ?? 'Driver'}
-            {ride.vehicle ? ` · Van ${ride.vehicle}` : ''}
-          </p>
-          <p className="text-[13px] text-[var(--st-muted)]">Your driver today</p>
+      <div aria-hidden="true" className="st-perforation" />
+      <div className="px-5 pb-5 pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="ee-mono inline-flex min-h-8 items-center rounded-lg border border-yellow-300/40 bg-[var(--st-gold-soft)] px-2.5 text-[15px] font-semibold text-[var(--st-gold-text)]">{ride.vehicle ?? 'Van to be set'}</span>
+            <p className="mt-2 flex items-center gap-2 text-[15px] text-zinc-200">
+              <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-zinc-400">
+                <Icon name="user" size={12} />
+              </span>
+              <span className="truncate">{driver}</span>
+            </p>
+          </div>
+          {ride.driverPhone && (
+            <div className="flex shrink-0 gap-3">
+              <a href={telHref(ride.driverPhone)} aria-label={`Call ${driver}`} className={circleButton}>
+                <Icon name="phone" size={20} />
+              </a>
+              {whatsapp && (
+                <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noopener noreferrer" aria-label={`Message ${driver} on WhatsApp`} className={circleButton}>
+                  <Icon name="whatsapp" size={21} />
+                </a>
+              )}
+            </div>
+          )}
         </div>
-        {ride.driverPhone && (
-          <a href={telHref(ride.driverPhone)} className="st-press flex min-h-11 items-center gap-2 rounded-xl bg-[var(--st-good-soft)] px-4 text-sm font-bold text-[var(--st-good-text)]">
-            <Icon name="phone" size={17} /> Call
-          </a>
+
+        {askSeat ? (
+          <div className="mt-5">
+            <SwipeConfirm label={leg === 'morning' ? 'Swipe to confirm morning seat' : 'Swipe to confirm return seat'} busyLabel={confirming ? 'Confirming…' : 'Seat confirmed'} busy={confirming} onConfirm={onConfirmSeat} />
+          </div>
+        ) : (
+          ride.seatConfirmed &&
+          stage !== 'done' && (
+            <p className="mt-5 flex min-h-12 items-center justify-center gap-2 rounded-full border border-emerald-400/40 bg-[var(--st-good-soft)] text-[15px] font-semibold text-[var(--st-good-text)]">
+              <Icon name="check" size={18} strokeWidth={2.4} /> Seat confirmed
+            </p>
+          )
         )}
       </div>
-
-      {askSeat && (
-        <div className="mt-3 flex flex-col gap-2.5 rounded-2xl border border-yellow-300/20 bg-[var(--st-gold-soft)] p-3">
-          <p className="px-1 text-[15px] font-semibold text-[var(--st-gold-text)]">Will you ride today?</p>
-          <SwipeConfirm label="Swipe to confirm seat" busyLabel={confirming ? 'Confirming…' : 'Seat confirmed'} busy={confirming} onConfirm={onConfirmSeat} />
-        </div>
-      )}
     </section>
   );
 }
@@ -439,7 +413,7 @@ function VanAtStop({ ride, nowMs, waitMinutes }: { ride: TodayRide; nowMs: numbe
   const wait = stopWait(ride.arrivedAt, nowMs, waitMinutes);
   const over = !wait || wait.left === 0;
   return (
-    <section aria-label="Your van is at the stop" className="st-rise-2 st-arrived relative overflow-hidden rounded-[28px] bg-[var(--st-gold)] p-5 text-[#06080c] sm:p-6">
+    <section aria-label="Your van is at the stop" className="st-rise-2 st-arrived relative overflow-hidden rounded-[18px] bg-[var(--st-gold)] p-5 text-[#06080c] sm:p-6">
       <p role="status" className="flex items-center gap-2 text-[13px] font-extrabold uppercase tracking-[0.1em]">
         <span className="st-live h-2 w-2 rounded-full bg-[#06080c]" />
         Van is here
@@ -561,53 +535,5 @@ function RateRide({ leg, onSubmit }: { leg: TripLeg; onSubmit: (stars: number, i
         </div>
       )}
     </section>
-  );
-}
-
-const MAP_W = 320;
-const MAP_H = 128;
-
-/**
- * A sketch of the trip, not a street map: the van's trail since you opened the
- * app, where it is now and your stop, to scale and north up. The full street
- * map is in "Where's my van" below.
- */
-function TrailMap({ van, eta }: { van: VanLive; eta: number | null }) {
-  const drawn = projectTrail({ trail: van.trail, van: van.point, stop: van.stop, width: MAP_W, height: MAP_H, pad: 20 });
-  if (!drawn?.van) return null;
-  const fresh = van.van ? freshness(van.van.updated_at, van.now) : null;
-  const trail = drawn.trail.map((p) => `${p.x},${p.y}`).join(' ');
-  const label = eta !== null ? `Map sketch: the van is about ${eta} minutes from your stop` : 'Map sketch: where the van is now';
-
-  return (
-    <div className="relative mt-4 overflow-hidden rounded-2xl border border-[var(--st-line)] bg-[#0b0e13]">
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} role="img" aria-label={label} className="block h-32 w-full">
-        <defs>
-          <pattern id="trail-grid" width="16" height="16" patternUnits="userSpaceOnUse">
-            <path d="M16 0H0V16" fill="none" stroke="rgba(255,255,255,0.045)" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width={MAP_W} height={MAP_H} fill="url(#trail-grid)" />
-        {drawn.stop && (
-          <line x1={drawn.van.x} y1={drawn.van.y} x2={drawn.stop.x} y2={drawn.stop.y} stroke="#e8bb40" strokeOpacity="0.4" strokeWidth="3" strokeDasharray="2 7" strokeLinecap="round" />
-        )}
-        {drawn.trail.length > 1 && <polyline points={trail} fill="none" stroke="#e8bb40" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />}
-        {drawn.stop && (
-          <g>
-            <circle cx={drawn.stop.x} cy={drawn.stop.y} r="9" fill="#06080c" stroke="#e8bb40" strokeWidth="3" />
-            <text x={Math.min(Math.max(drawn.stop.x, 30), MAP_W - 30)} y={drawn.stop.y < 32 ? drawn.stop.y + 24 : drawn.stop.y - 15} textAnchor="middle" fill="#f1cf6c" fontSize="11" fontWeight="700">
-              Your stop
-            </text>
-          </g>
-        )}
-        <circle className="st-live" cx={drawn.van.x} cy={drawn.van.y} r="15" fill="#e8bb40" fillOpacity="0.2" />
-        <circle cx={drawn.van.x} cy={drawn.van.y} r="7.5" fill="#e8bb40" stroke="#06080c" strokeWidth="3" />
-      </svg>
-      {fresh && (
-        <span className={`absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold ${fresh.stale ? 'text-[var(--st-bad-text)]' : 'text-zinc-300'}`}>
-          {fresh.stale ? `Last seen ${fresh.label}` : `Live · ${fresh.label}`}
-        </span>
-      )}
-    </div>
   );
 }

@@ -173,7 +173,7 @@ export default function DeparturesTab({ students, departureSelections, departure
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
+      <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
@@ -199,7 +199,7 @@ export default function DeparturesTab({ students, departureSelections, departure
           </div>
         )}
       </section>
-      <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
@@ -234,7 +234,7 @@ export default function DeparturesTab({ students, departureSelections, departure
         )}
       </section>
 
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-3 text-xl font-semibold text-white">
           Departure Groups
         </h2>
@@ -290,7 +290,7 @@ export default function DeparturesTab({ students, departureSelections, departure
         )}
       </div>
 
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <h2 className="text-xl font-semibold text-white">
@@ -442,7 +442,7 @@ export default function DeparturesTab({ students, departureSelections, departure
       </div>
 
       {selectedGroupId && (
-        <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
           <h2 className="mb-4 text-xl font-semibold text-white">
             Posted Slots
           </h2>

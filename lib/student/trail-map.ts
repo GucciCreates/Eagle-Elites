@@ -6,14 +6,15 @@ export type XY = { x: number; y: number };
 const MIN_SPAN_DEG = 0.004;
 
 /**
- * Fits the van's recent trail, the van and the rider's stop into a box of
- * `width` × `height` (north up), keeping distances true in both directions.
- * Returns null when there's nothing to draw.
+ * Fits the van's recent trail, the van, the rider's stop and (when given) the
+ * campus into a box of `width` × `height` (north up), keeping distances true
+ * in both directions. Returns null when there's nothing to draw.
  */
 export function projectTrail({
   trail,
   van,
   stop,
+  campus = null,
   width,
   height,
   pad = 18,
@@ -21,11 +22,12 @@ export function projectTrail({
   trail: Point[];
   van: Point | null;
   stop: Point | null;
+  campus?: Point | null;
   width: number;
   height: number;
   pad?: number;
-}): { trail: XY[]; van: XY | null; stop: XY | null } | null {
-  const all = [...trail, ...(van ? [van] : []), ...(stop ? [stop] : [])];
+}): { trail: XY[]; van: XY | null; stop: XY | null; campus: XY | null } | null {
+  const all = [...trail, ...(van ? [van] : []), ...(stop ? [stop] : []), ...(campus ? [campus] : [])];
   if (all.length === 0) return null;
 
   // Longitude degrees shrink with latitude; scale them so the map isn't squashed.
@@ -54,7 +56,7 @@ export function projectTrail({
     y: Math.round((offsetY + (maxY - p.lat) * scale) * 10) / 10,
   });
 
-  return { trail: trail.map(at), van: van ? at(van) : null, stop: stop ? at(stop) : null };
+  return { trail: trail.map(at), van: van ? at(van) : null, stop: stop ? at(stop) : null, campus: campus ? at(campus) : null };
 }
 
 /** Adds a position to the trail if it moved (~15 m), keeping the last `max`. */

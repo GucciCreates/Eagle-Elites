@@ -8,6 +8,7 @@ import { addDays } from '@/lib/date/pakistan';
 import { formatDate, type Payment } from '@/lib/dashboard/student';
 import type { PaymentSettings } from '@/lib/settings/payment';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
+import { monthProgress } from '@/lib/student/streak';
 import { monthLabel, monthStart } from '@/lib/student/trip-live';
 import { CLEAN_MONTH_MAX_STRIKES, formatPoints } from '@/lib/punctuality';
 import { formatPkr } from '@/lib/money';
@@ -46,6 +47,7 @@ export default function PayTab({
   payments,
   onReceipt,
   say,
+  feeDueDay,
   cleanMonth = null,
 }: {
   supabase: SupabaseClient;
@@ -61,6 +63,8 @@ export default function PayTab({
   payments: Payment[];
   onReceipt: (receipt: FeeReceipt) => void;
   say: Say;
+  /** Day of the month fees are due by (Setup › Operations). */
+  feeDueDay: number;
   /** This month's counted strikes and the clean-month rules; null to hide. */
   cleanMonth?: { points: number; dueDay: number; discount: number | null } | null;
 }) {
@@ -68,41 +72,36 @@ export default function PayTab({
   const live = receipts.find((receipt) => receipt.fee_month === thisMonth && receipt.status !== 'rejected');
   const [showForm, setShowForm] = useState(false);
 
+  const late = Number(today.slice(8, 10)) > feeDueDay;
   const status = paid
-    ? { title: 'Fees paid', text: 'You are all set for this month.', tone: 'good' as const }
+    ? { pill: 'Fees paid', text: 'You are all set for this month.', tone: 'good' as const }
     : live?.status === 'pending'
-      ? { title: 'Receipt sent', text: 'We are checking it. You will see it here once confirmed.', tone: 'gold' as const }
-      : { title: `${monthLabel(thisMonth).split(' ')[0]} fee due`, text: 'Pay by bank transfer, then send us the receipt.', tone: 'red' as const };
+      ? { pill: 'Checking', text: 'Receipt sent. You will see it here once confirmed.', tone: 'gold' as const }
+      : late
+        ? { pill: `Late · Was due by ${ordinal(feeDueDay)}`, text: 'Pay by bank transfer, then send us the receipt.', tone: 'red' as const }
+        : { pill: `Fee due · Due by ${ordinal(feeDueDay)}`, text: null, tone: 'gold' as const };
 
   const rows = [
     { label: 'Bank', value: settings.bank_name },
-    { label: 'Account title', value: settings.account_title },
-    ...(settings.account_number ? [{ label: 'Account no.', value: settings.account_number, copy: true }] : []),
-    { label: 'IBAN', value: settings.iban, copy: true },
-    ...(reference ? [{ label: 'Your reference', value: reference, copy: true }] : []),
-  ];
+    { label: 'Title', value: settings.account_title },
+    ...(settings.account_number ? [{ label: 'Account no.', value: settings.account_number, mono: true }] : []),
+    { label: 'IBAN', value: settings.iban, mono: true },
+    ...(reference ? [{ label: 'Student ref', value: reference, mono: true, gold: true }] : []),
+  ] as { label: string; value: string; mono?: boolean; gold?: boolean }[];
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
-      <h1 className="sr-only">Pay</h1>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <section
-          aria-label="Fee status"
-          className={`st-rise relative overflow-hidden rounded-[28px] border p-5 sm:p-6 ${
-            status.tone === 'good'
-              ? 'border-emerald-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(74,222,128,0.14),transparent_55%),var(--st-card)]'
-              : status.tone === 'gold'
-                ? 'border-yellow-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(232,187,64,0.16),transparent_55%),var(--st-card)]'
-                : 'border-red-300/20 bg-[radial-gradient(ellipse_at_100%_0%,rgba(248,113,113,0.14),transparent_55%),var(--st-card)]'
-          }`}
-        >
-          <p className="text-sm font-semibold text-[var(--st-muted)]">{monthLabel(thisMonth)}</p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight">{status.title}</h2>
-          {monthlyFee != null && <p className="ee-mono mt-3 text-4xl font-semibold">{pkr(monthlyFee)}</p>}
-          <p className="mt-2 text-[15px] text-zinc-300">{status.text}</p>
+        <section aria-label="Fee status" className={`st-card st-rise relative overflow-hidden p-5 ${WALLET[status.tone]}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="ee-mono text-[14px] uppercase tracking-tight text-[var(--st-muted)]">{monthLabel(thisMonth)}</p>
+            <p className={`inline-flex min-h-8 items-center rounded-full border px-3 text-[13.5px] font-medium ${WALLET_PILL[status.tone]}`}>{status.pill}</p>
+          </div>
+          <p className="mt-3 text-[34px] font-extrabold leading-tight tracking-tight">{monthlyFee != null ? pkr(monthlyFee) : 'Fee not set yet'}</p>
+          {status.text && <p className="mt-1 text-[14.5px] text-zinc-300">{status.text}</p>}
           {!paid && !live && receiptsReady && !showForm && (
             <PrimaryButton className="mt-5" onClick={() => setShowForm(true)}>
-              <Glyph name="upload" size={18} /> Send payment receipt
+              <Glyph name="upload" size={19} /> Upload payment receipt
             </PrimaryButton>
           )}
         </section>
@@ -127,31 +126,35 @@ export default function PayTab({
         )}
 
         {!paid && (
-          <section aria-labelledby="how-title" className="st-card st-rise-2 p-5 sm:p-6">
-            <CardHead id="how-title" title="How to pay" hint="Bank app, Raast, Easypaisa or JazzCash: transfer to this account." />
-            <dl className="divide-y divide-[var(--st-line)]">
+          <section aria-labelledby="how-title" className="st-card st-rise-2 px-4 pb-4 pt-[18px]">
+            <h2 id="how-title" className="text-[16px] font-semibold">Bank transfer details</h2>
+            <p className="mt-0.5 text-[13.5px] text-[var(--st-muted)]">Bank app, Raast, Easypaisa or JazzCash.</p>
+            <dl className="mt-1 divide-y divide-[var(--st-line)]">
               {rows.map((row) => (
-                <div key={row.label} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0.5 py-2.5">
-                  <dt className="w-full shrink-0 text-sm text-[var(--st-muted)] sm:w-28">{row.label}</dt>
-                  <dd className={`min-w-0 flex-1 text-[15px] ${row.label === 'IBAN' || row.label === 'Account no.' || row.label === 'Your reference' ? 'ee-mono break-all text-sm tracking-tight sm:text-[15px]' : 'font-semibold'}`}>{row.value}</dd>
-                  {'copy' in row && row.copy && <CopyChip value={row.value} label={row.label} />}
+                <div key={row.label} className="flex min-h-[72px] items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <dt className="text-[13.5px] text-[var(--st-muted)]">{row.label}</dt>
+                    <dd className={`mt-0.5 ${row.mono ? `ee-mono break-words text-[14.5px] tracking-tight sm:text-[15.5px] ${row.gold ? 'text-[var(--st-gold)]' : ''}` : 'text-[15.5px] font-semibold'}`}>{row.value}</dd>
+                  </div>
+                  <CopyChip value={row.value} label={row.label} spaced={!row.mono} />
                 </div>
               ))}
             </dl>
-            {reference && <p className="mt-3 text-xs leading-5 text-[var(--st-muted)]">Put your reference in the transfer note so we can match it quickly.</p>}
+            {reference && <p className="mt-1 text-[13px] leading-5 text-[var(--st-muted)]">Put your student ref in the transfer note so we can match it quickly.</p>}
           </section>
         )}
       </div>
 
-      <section aria-labelledby="history-title" className="st-card st-rise-3 p-5 sm:p-6">
-        <CardHead id="history-title" title="History" />
+      <section aria-labelledby="history-title" className="st-rise-3">
+        <h2 id="history-title" className="mb-3 px-1 text-[15px] font-medium text-[var(--st-muted)] lg:mt-1">Recent receipts</h2>
+        <div className="st-card px-4 py-1">
         {receipts.length === 0 && payments.length === 0 ? (
           <p className="py-6 text-center text-sm text-[var(--st-muted)]">Your payments will show here.</p>
         ) : (
           <ul className="divide-y divide-[var(--st-line)]">
             {receipts.map((receipt) => (
               <li key={receipt.id} className="flex min-h-16 items-center gap-3 py-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--st-raised)] text-[var(--st-muted)]">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#262e3b] text-zinc-200">
                   <Icon name="receipt" size={18} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -165,14 +168,14 @@ export default function PayTab({
                   {(() => {
                     // The office can mark a month paid before it reviews the receipt; don't show "Checking" next to "Fees paid".
                     const shown = STATUS[paid && receipt.fee_month === thisMonth && receipt.status === 'pending' ? 'accepted' : receipt.status];
-                    return <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${shown.tone}`}>{shown.text}</span>;
+                    return <span className={`mt-1 inline-block rounded-full border border-current/30 px-2.5 py-0.5 text-[12.5px] font-semibold ${shown.tone}`}>{shown.text}</span>;
                   })()}
                 </div>
               </li>
             ))}
             {payments.map((payment) => (
               <li key={payment.id} className="flex min-h-16 items-center gap-3 py-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--st-raised)] text-[var(--st-muted)]">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#262e3b] text-zinc-200">
                   <Icon name="wallet" size={18} />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -181,7 +184,7 @@ export default function PayTab({
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="ee-mono text-sm">{pkr(payment.amount)}</p>
-                  <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${payment.status === 'paid' ? STATUS.accepted.tone : STATUS.rejected.tone}`}>
+                  <span className={`mt-1 inline-block rounded-full border border-current/30 px-2.5 py-0.5 text-[12.5px] font-semibold ${payment.status === 'paid' ? STATUS.accepted.tone : STATUS.rejected.tone}`}>
                     {payment.status === 'paid' ? 'Paid' : 'Unpaid'}
                   </span>
                 </div>
@@ -189,12 +192,25 @@ export default function PayTab({
             ))}
           </ul>
         )}
+        </div>
       </section>
     </div>
   );
 }
 
-function CopyChip({ value, label }: { value: string; label: string }) {
+const WALLET = {
+  good: '!border-emerald-400/25 ![background:radial-gradient(ellipse_at_100%_0%,rgba(74,222,128,0.18),transparent_55%),var(--st-card)]',
+  gold: '![background:radial-gradient(ellipse_at_92%_0%,rgba(232,187,64,0.26),transparent_52%),var(--st-card)]',
+  red: '!border-red-300/25 ![background:radial-gradient(ellipse_at_92%_0%,rgba(248,113,113,0.2),transparent_52%),var(--st-card)]',
+} as const;
+const WALLET_PILL = {
+  good: 'border-emerald-400/50 bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  gold: 'border-yellow-300/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  red: 'border-red-300/40 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
+} as const;
+
+/** `spaced` keeps the spaces in a name; account numbers are copied without them. */
+function CopyChip({ value, label, spaced = false }: { value: string; label: string; spaced?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -202,16 +218,16 @@ function CopyChip({ value, label }: { value: string; label: string }) {
       aria-label={`Copy ${label}`}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(value.replace(/\s+/g, ''));
+          await navigator.clipboard.writeText(spaced ? value : value.replace(/\s+/g, ''));
           setCopied(true);
           window.setTimeout(() => setCopied(false), 1600);
         } catch {
           /* clipboard blocked */
         }
       }}
-      className={`st-press flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold ${copied ? 'border-emerald-300/30 text-[var(--st-good-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'}`}
+      className={`st-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border bg-[var(--st-raised)] px-3.5 text-[14.5px] font-medium ${copied ? 'border-emerald-300/40 text-[var(--st-good-text)]' : 'border-[var(--st-line-strong)] text-zinc-100'}`}
     >
-      {copied ? <Icon name="check" size={14} /> : <Glyph name="copy" size={14} />}
+      {copied ? <Icon name="check" size={16} /> : <Glyph name="copy" size={16} />}
       {copied ? 'Copied' : 'Copy'}
     </button>
   );
@@ -288,7 +304,7 @@ function ReceiptForm({
 
   return (
     <section aria-labelledby="receipt-title" className="st-card st-rise p-5 sm:p-6">
-      <CardHead id="receipt-title" title="Send payment receipt" action={<button type="button" onClick={onCancel} aria-label="Close" className="st-press grid h-10 w-10 place-items-center rounded-full bg-[var(--st-raised)]"><Glyph name="close" size={16} /></button>} />
+      <CardHead id="receipt-title" title="Upload payment receipt" action={<button type="button" onClick={onCancel} aria-label="Close" className="st-press grid h-10 w-10 place-items-center rounded-full bg-[var(--st-raised)]"><Glyph name="close" size={16} /></button>} />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <div role="group" aria-label="Month" className="flex flex-wrap gap-2">
           {months.map((value) => (
@@ -341,54 +357,44 @@ const ordinal = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : 
 
 /** Progress towards this month's clean-month reward: under 3 strikes and the fee paid by the due day. */
 function CleanMonthCard({ today, paid, points, dueDay, discount }: { today: string; paid: boolean; points: number; dueDay: number; discount: number | null }) {
-  const month = monthLabel(monthStart(today)).split(' ')[0];
+  const month = monthProgress(today);
   const strikesLost = points >= CLEAN_MONTH_MAX_STRIKES;
-  const feeLate = !paid && Number(today.slice(8, 10)) > dueDay;
+  const feeLate = !paid && month.day > dueDay;
   const lost = strikesLost || feeLate;
-  const left = Math.max(0, CLEAN_MONTH_MAX_STRIKES - points);
-  const reward = discount ? `Save ${pkr(discount)} on next month's fee` : 'Clean-month reward';
+  const reward = discount ? `${pkr(discount)} off next month’s fee` : 'Clean-month reward';
   const text = strikesLost
     ? `${CLEAN_MONTH_MAX_STRIKES} strikes this month, so no reward this time. A fresh start on the 1st.`
     : feeLate
       ? `The fee wasn't paid by the ${ordinal(dueDay)}, so no reward this time. A fresh start next month.`
-      : `${reward}. Keep under ${CLEAN_MONTH_MAX_STRIKES} strikes${paid ? '' : ` and pay by the ${ordinal(dueDay)}`}.`;
+      : `${reward} if you stay under ${CLEAN_MONTH_MAX_STRIKES} strikes${paid ? '' : ` and pay by the ${ordinal(dueDay)}`}.`;
+  const dot = lost ? 'bg-red-400' : points > 0 ? 'bg-[var(--st-gold)]' : 'bg-[var(--st-good)]';
 
   return (
-    <section aria-labelledby="clean-title" className="st-card st-rise-2 p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="clean-title" className="text-[17px] font-bold">
-          Clean month
+    <section aria-labelledby="clean-title" className="st-card st-rise-2 p-4 pb-[18px]">
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
+        <h2 id="clean-title" className="text-[16px] font-semibold">
+          Clean month perk
+          <span className="font-medium text-[var(--st-muted)]">
+            {' '}
+            · {formatPoints(points)}/{CLEAN_MONTH_MAX_STRIKES} strikes
+          </span>
         </h2>
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-bold ${
-            lost ? 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]' : points > 0 ? 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]'
-          }`}
-        >
-          {lost ? 'Missed' : 'On track'}
-        </span>
       </div>
-      <p className="mt-1 text-[15px] font-semibold">
-        {month}: {formatPoints(points)} strike{points > 0 && points <= 1 ? '' : 's'}
-        {!lost && ` · ${formatPoints(left)} to spare`}
-      </p>
       <div
         role="meter"
-        aria-label={`Strikes this month: ${formatPoints(points)} of ${CLEAN_MONTH_MAX_STRIKES}`}
+        aria-label={lost ? 'Clean month missed' : `Clean month: ${month.left} ${month.left === 1 ? 'day' : 'days'} to go`}
         aria-valuemin={0}
-        aria-valuemax={CLEAN_MONTH_MAX_STRIKES}
-        aria-valuenow={Math.min(points, CLEAN_MONTH_MAX_STRIKES)}
-        className="mt-3 grid grid-cols-3 gap-1.5"
+        aria-valuemax={month.days}
+        aria-valuenow={month.day}
+        className="mt-3.5 h-2.5 overflow-hidden rounded-full bg-white/[0.1]"
       >
-        {Array.from({ length: CLEAN_MONTH_MAX_STRIKES }, (_, index) => {
-          const fill = Math.min(Math.max(points - index, 0), 1);
-          return (
-            <span key={index} className="relative h-2.5 overflow-hidden rounded-full bg-white/[0.08]">
-              <span className={`absolute inset-y-0 left-0 rounded-full ${lost ? 'bg-red-300' : 'bg-[var(--st-gold)]'}`} style={{ width: `${fill * 100}%` }} />
-            </span>
-          );
-        })}
+        <span className={`block h-full rounded-full ${dot} ${lost ? 'opacity-50' : ''}`} style={{ width: `${Math.round(month.fraction * 100)}%` }} />
       </div>
-      <p className="mt-3 text-sm leading-6 text-[var(--st-muted)]">{text}</p>
+      <p className="mt-3 flex items-start gap-2 text-[13.5px] leading-5 text-[var(--st-muted)]">
+        <Icon name={lost ? 'flag' : 'gift'} size={17} className={`mt-px shrink-0 ${lost ? 'text-[var(--st-bad-text)]' : 'text-[var(--st-good)]'}`} />
+        {text}
+      </p>
     </section>
   );
 }

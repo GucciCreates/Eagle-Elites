@@ -71,7 +71,7 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
 
   return (
     <div className="space-y-6">
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-2 text-2xl font-semibold text-white">
           Route Pricing
         </h2>
@@ -160,7 +160,7 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
         )}
       </div>
 
-      <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Add New Route
         </h2>

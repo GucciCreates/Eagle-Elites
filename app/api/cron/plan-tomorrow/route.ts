@@ -41,7 +41,7 @@ export async function GET(request: Request) {
   }
 
   // These run even when auto-plan is off: strike notes go to students only,
-  // the summary to the owner's own number (Setup › Settings).
+  // the summary to the owner's own number (Setup › Operations).
   const strikes = await sendStrikeNotices(service, today).catch((error) => {
     console.error('[cron] strike notices failed', error instanceof Error ? error.message : error);
     return { error: 'failed' };

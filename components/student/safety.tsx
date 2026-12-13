@@ -1,141 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import { CardHead, GhostButton, inputClass, PrimaryButton, Sheet } from '@/components/student/ui';
 import { CONTACTS } from '@/lib/brand';
-import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, type Point } from '@/lib/live-van';
-import type { VanLive } from '@/components/student/use-van-live';
+import type { Point } from '@/lib/live-van';
 import { RIDE_AGREEMENT_VERSION, rideRules, type AgreementSettings } from '@/lib/ride-agreement';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
-
-const WALK_KEY = 'ee:walk-minutes';
-const readWalk = () => {
-  try {
-    const value = Number(localStorage.getItem(WALK_KEY));
-    return Number.isInteger(value) && value >= 0 && value <= 30 ? value : 5;
-  } catch {
-    return 5;
-  }
-};
-
-const TONE = {
-  bad: 'border-red-300/30 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
-  gold: 'border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
-  muted: 'border-[var(--st-line)] bg-[var(--st-raised)] text-zinc-200',
-} as const;
-
-/**
- * Home › "Where's my van": the van on a map, how far it is from the stop and
- * when to leave. Only while the driver's trip is running and sharing.
- */
-export function LiveVanCard({
-  live,
-  morning,
-}: {
-  live: VanLive;
-  /** Distance and "leave now" only make sense before the morning pickup. */
-  morning: boolean;
-}) {
-  const { van, stop, now } = live;
-  const [walk, setWalk] = useState(5);
-  const [notify, setNotify] = useState(false);
-  const alerted = useRef(false);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setWalk(readWalk());
-      setNotify(typeof Notification !== 'undefined' && Notification.permission === 'granted');
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const point = live.point;
-  const eta = point && stop && morning ? etaMinutes(distanceKm(point, stop), van?.speed_kmh) : null;
-  const advice = eta !== null ? leaveAdvice(eta, walk) : null;
-  const fresh = van ? freshness(van.updated_at, now) : null;
-
-  useEffect(() => {
-    if (!advice?.alert || alerted.current) return;
-    alerted.current = true;
-    try {
-      navigator.vibrate?.([200, 100, 200]);
-      if (notify) new Notification('Leave now for your stop', { body: advice.text, tag: 'ee-leave-now' });
-    } catch {
-      /* not supported */
-    }
-  }, [advice, notify]);
-
-  if (!point) return null;
-
-  const changeWalk = (value: number) => {
-    setWalk(value);
-    try {
-      localStorage.setItem(WALK_KEY, String(value));
-    } catch {
-      /* storage blocked */
-    }
-  };
-
-  return (
-    <section aria-labelledby="van-title" className="st-card st-rise-2 overflow-hidden">
-      <div className="p-5 pb-3">
-        <CardHead
-          id="van-title"
-          title="Where’s my van"
-          hint={fresh ? (fresh.stale ? `Last seen ${fresh.label}. The driver may have no signal.` : `Updated ${fresh.label}`) : undefined}
-          action={
-            <a href={osmLink(point)} target="_blank" rel="noopener noreferrer" className="st-press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
-              <Icon name="pin" size={15} /> Open map
-            </a>
-          }
-        />
-        {advice && (
-          <div role="status" className={`flex items-center gap-3 rounded-2xl border px-4 py-3 ${TONE[advice.tone]}`}>
-            <Icon name={advice.alert ? 'flag' : 'clock'} size={20} className="shrink-0" />
-            <p className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold">{advice.title}</span>
-              <span className="block text-sm opacity-90">{advice.text}</span>
-            </p>
-          </div>
-        )}
-        {morning && !stop && <p className="text-sm text-[var(--st-muted)]">Your stop isn’t on the map yet, so we can’t tell how far the van is. The office is adding stops.</p>}
-      </div>
-      <iframe
-        title="Map showing your van"
-        src={osmEmbed(point, stop)}
-        loading="lazy"
-        className="block h-56 w-full border-0 bg-[var(--st-raised)]"
-        referrerPolicy="no-referrer"
-      />
-      {morning && stop && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3 text-sm text-[var(--st-muted)]">
-          <label className="flex items-center gap-2">
-            Walk to my stop
-            <select value={walk} onChange={(event) => changeWalk(Number(event.target.value))} className="min-h-9 rounded-xl border border-[var(--st-line-strong)] bg-[var(--st-raised)] px-2 text-zinc-100">
-              {[0, 2, 5, 8, 10, 15, 20].map((value) => (
-                <option key={value} value={value}>
-                  {value} min
-                </option>
-              ))}
-            </select>
-          </label>
-          {typeof Notification !== 'undefined' && !notify && (
-            <button
-              type="button"
-              onClick={async () => setNotify((await Notification.requestPermission()) === 'granted')}
-              className="st-press font-semibold text-[var(--st-gold-text)] underline underline-offset-4"
-            >
-              Alert me when to leave
-            </button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
 
 type DriverInfo = {
   first_name: string;

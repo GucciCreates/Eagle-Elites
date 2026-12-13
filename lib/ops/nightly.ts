@@ -90,7 +90,7 @@ const countOf = async (query: PromiseLike<{ count: number | null; error: unknown
   return error ? 0 : (count ?? 0);
 };
 
-/** The owner's nightly WhatsApp, when turned on in Setup › Settings. */
+/** The owner's nightly WhatsApp, when turned on in Setup › Operations. */
 export async function sendDailySummary(
   service: SupabaseClient,
   { today, tomorrow, planned, holiday, unplaced }: { today: string; tomorrow: string; planned: boolean; holiday: string | null; unplaced: number },

@@ -1,7 +1,6 @@
 'use client';
 
 import BrandLoader from '@/components/ui/brand-loader';
-import Logo from '@/components/brand/logo';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -11,11 +10,11 @@ import dynamic from 'next/dynamic';
 import SectionLoading from '@/components/section-loading';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
 import { useToaster } from '@/components/ui/toast';
-import { normalizePkPhone } from '@/lib/phone';
 import { formatPkr } from '@/lib/money';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import { monthLabel, Pill, shortDate } from '@/components/admin/kit';
+import { AdminBottomBar, AdminHeader, AdminSidebar, AdminTopBar, SectionTabs } from '@/components/admin/shell';
 import {
   SLOT_HISTORY_DAYS,
   fetchAdminStudents,
@@ -47,12 +46,6 @@ import type {
 
 // Tabs that live in their own files download only when an admin opens them.
 const PaymentSettingsTab = dynamic(() => import('@/components/admin/payment-settings-tab'), { loading: () => <SectionLoading /> });
-/** Phones: keeps the open page's tab in view in the scrolling row. */
-const showTab = (tab: HTMLButtonElement | null) => {
-  const row = tab?.parentElement;
-  if (tab && row) row.scrollTo({ left: tab.offsetLeft - row.offsetLeft - (row.clientWidth - tab.offsetWidth) / 2 });
-};
-
 const TimeOptionsTab = dynamic(() => import('@/components/admin/time-options-tab'), { loading: () => <SectionLoading /> });
 const WhatsAppTab = dynamic(() => import('@/components/admin/whatsapp-tab'), { loading: () => <SectionLoading /> });
 const ApplicationsTab = dynamic(() => import('@/components/admin/applications-tab'), { loading: () => <SectionLoading /> });
@@ -96,23 +89,62 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
   accounts: ['staff'],
 };
 
-/**
- * The five admin sections. Phones get them as a bottom bar (with `short`
- * labels), desktops as a sidebar. `more` tabs are rarely needed: the sidebar
- * folds them under "More"; on phones they sit at the end of Setup.
- */
+/** The five admin sections: a sidebar on computers, a bottom bar on phones (with `short` labels). */
 const ADMIN_NAV_GROUPS = [
-  { key: 'today', label: 'Today', short: 'Today', icon: 'home', tabs: ['overview', 'plan', 'assignments', 'attendance', 'departures', 'extra-rides', 'schedule'], more: [] },
-  { key: 'riders', label: 'Riders', short: 'Riders', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety'], more: [] },
-  { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'van', tabs: ['drivers', 'vehicles', 'leave', 'performance'], more: [] },
-  { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['fees', 'receipts', 'expenses', 'profit', 'clean-month', 'pricing'], more: [] },
-  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'holidays', 'stops', 'announcements', 'whatsapp', 'staff'], more: ['insights', 'demand', 'activity'] },
-] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[]; more: readonly string[] }[];
+  { key: 'today', label: 'Today', short: 'Today', icon: 'calendar', tabs: ['overview', 'plan', 'assignments', 'departures', 'attendance', 'extra-rides', 'schedule'] },
+  { key: 'riders', label: 'Riders', short: 'Riders', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety'] },
+  { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers', 'leave', 'performance'] },
+  { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['receipts', 'fees', 'expenses', 'profit', 'clean-month', 'pricing'] },
+  // Insights, Demand and Activity are rarely needed, so they come last.
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
+] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[] }[];
 
-const ADMIN_TAB_GROUP = Object.fromEntries(
-  ADMIN_NAV_GROUPS.flatMap((group) => [...group.tabs, ...group.more].map((tab) => [tab, group.key])),
-) as Record<string, string>;
-const MORE_TABS: readonly string[] = ADMIN_NAV_GROUPS.flatMap((group) => group.more);
+const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key]))) as Record<string, string>;
+
+/** Each page: its name in the menus, and the header's title and line under it. */
+const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }> = {
+  overview: { label: 'Overview', title: 'Live fleet command center', hint: 'What needs the office, and where every van is right now' },
+  plan: { label: 'Plan', title: 'Trip planner', hint: 'Build tomorrow’s trips from weekly schedules, then publish them' },
+  assignments: { label: 'Assignments', title: 'Van assignments', hint: 'Who rides in which van, and who drives it' },
+  departures: { label: 'Departures', title: 'Departure times', hint: 'The times riders can pick, and who has picked one' },
+  attendance: { label: 'Attendance', title: 'Trip attendance', hint: 'Who boarded, as recorded by the drivers' },
+  'extra-rides': { label: 'Extra rides', title: 'Extra ride requests', hint: 'Riders asking for a seat on another day' },
+  schedule: { label: 'Weekly schedule', title: 'Week at a glance', hint: 'Riders expected on each route, day by day' },
+  students: { label: 'Students', title: 'Students directory', hint: '' },
+  applications: { label: 'Applications', title: 'New applications', hint: 'Check the details and the payment, then approve' },
+  signups: { label: 'Unfinished signups', title: 'Unfinished sign-ups', hint: 'People who started joining but haven’t finished' },
+  messages: { label: 'Messages', title: 'Help inbox', hint: 'Questions and problems sent by riders' },
+  punctuality: { label: 'Punctuality', title: 'Strikes and appeals', hint: 'No-shows, late cancels and riders asking for a second look' },
+  safety: { label: 'Safety', title: 'Safety log', hint: 'SOS calls, accidents, breakdowns and driver checks' },
+  vehicles: { label: 'Fleet', title: 'Fleet matrix & assignments', hint: 'Seats, drivers, routes and whether each van is ready' },
+  drivers: { label: 'Drivers', title: 'Driver accounts', hint: 'Driver logins, phone numbers and usual vans' },
+  leave: { label: 'Leave', title: 'Leave requests', hint: 'Days off drivers have asked for' },
+  performance: { label: 'Performance', title: 'Driver ratings', hint: 'On-time trips, rider ratings and fuel, driver by driver' },
+  receipts: { label: 'Receipts', title: 'Receipt verification & analytics', hint: 'Check fee receipts, match transactions and see the margins' },
+  fees: { label: 'Fees', title: 'Fee ledger', hint: 'Who has paid this month, and who hasn’t' },
+  expenses: { label: 'Expenses', title: 'Van costs', hint: 'Fuel, repairs and everything else the vans cost' },
+  profit: { label: 'Profit', title: 'Route margins', hint: 'What each route earns after its costs' },
+  'clean-month': { label: 'Clean month', title: 'Clean-month discounts', hint: 'Riders with a clean record who paid on time' },
+  pricing: { label: 'Pricing', title: 'Route pricing', hint: 'The monthly fee for each route' },
+  settings: { label: 'Operations', title: 'Rules & cutoffs', hint: 'Closing times, punctuality rules and WhatsApp automation' },
+  times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
+  stops: { label: 'Stops', title: 'Routes & stops', hint: 'Pickup points and their place on the map' },
+  holidays: { label: 'Holidays', title: 'No-service days', hint: 'Days the vans don’t run' },
+  announcements: { label: 'Announcements', title: 'Announcements', hint: 'Notices sent to riders’ dashboards and WhatsApp' },
+  whatsapp: { label: 'WhatsApp', title: 'WhatsApp messages', hint: 'Connection, templates and delivery' },
+  staff: { label: 'Staff', title: 'Staff & roles', hint: 'What each office account can see and change' },
+  insights: { label: 'Insights', title: 'Insights', hint: 'Late fees, usage and trends' },
+  demand: { label: 'Demand', title: 'Demand', hint: 'Areas people ask for, and why riders leave' },
+  activity: { label: 'Activity log', title: 'Activity log', hint: 'Recent actions by the office' },
+};
+
+const ROLE_NAMES: Record<StaffRole, string> = { owner: 'Owner', operations: 'Operations', accounts: 'Accounts' };
+
+/** "owner@…" → "Owner": something to show when the account has no name. */
+const nameFromEmail = (email: string | undefined) => {
+  const local = (email ?? '').split('@')[0].split(/[._+-]+/).filter(Boolean).slice(0, 2).join(' ');
+  return local ? local.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase()) : 'Admin';
+};
 
 export default function AdminDashboard() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -129,6 +161,10 @@ export default function AdminDashboard() {
   const [isTabPending, startTabTransition] = useTransition();
   const [adminReady, setAdminReady] = useState(false);
   const [staffRole, setStaffRole] = useState<StaffRole>('owner');
+  const [staffName, setStaffName] = useState('Admin');
+  const [searching, setSearching] = useState(false);
+  const [vanQuery, setVanQuery] = useState('');
+  const [addingVan, setAddingVan] = useState(false);
   const [departureStatusError, setDepartureStatusError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const attendanceTabOpen = activeTab === 'attendance';
@@ -246,6 +282,8 @@ export default function AdminDashboard() {
       }
       const role = (admin.data as { staff_role?: string }).staff_role;
       if (role === 'operations' || role === 'accounts') setStaffRole(role);
+      const fullName = session.user.user_metadata?.full_name;
+      setStaffName(typeof fullName === 'string' && fullName.trim() ? fullName.trim() : nameFromEmail(session.user.email));
       setAdminReady(true);
 
       const [
@@ -509,212 +547,87 @@ export default function AdminDashboard() {
   const today = assignDate || '';
   const activeStudentCount = students.filter((student) => student.status === 'active').length;
 
-  const allTabs = [
-    { key: 'overview', icon: 'home' as IconName, title: 'Today' },
-    { key: 'punctuality', icon: 'flag' as IconName, title: 'Punctuality' },
-    { key: 'performance', icon: 'star' as IconName, title: 'Driver Ratings' },
-    { key: 'demand', icon: 'pin' as IconName, title: 'Demand' },
-    { key: 'safety', icon: 'shield' as IconName, title: 'Safety' },
-    { key: 'extra-rides', icon: 'seat' as IconName, title: 'Extra Rides' },
-    { key: 'stops', icon: 'pin' as IconName, title: 'Stops on the Map' },
-    { key: 'leave', icon: 'calendar' as IconName, title: 'Driver Leave' },
-    { key: 'receipts', icon: 'receipt' as IconName, title: 'Receipts' },
-    { key: 'expenses', icon: 'fuel' as IconName, title: 'Expenses' },
-    { key: 'profit', icon: 'chart' as IconName, title: 'Profit by Route' },
-    { key: 'clean-month', icon: 'gift' as IconName, title: 'Clean Month' },
-    { key: 'plan', icon: 'calendar' as IconName, title: 'Plan a Day' },
-    { key: 'staff', icon: 'shield' as IconName, title: 'Staff Roles' },
-    { key: 'schedule', icon: 'calendar' as IconName, title: 'Weekly Schedule' },
-    { key: 'students', icon: 'users' as IconName, title: 'Students' },
-    {
-      key: 'applications',
-      icon: 'clipboard' as IconName,
-      title: 'Applications',
-    },
-    { key: 'signups', icon: 'mail' as IconName, title: 'Unfinished Sign-ups' },
-    { key: 'assignments', icon: 'van' as IconName, title: 'Daily Assignments' },
-    { key: 'drivers', icon: 'user' as IconName, title: 'Driver Accounts' },
-    { key: 'departures', icon: 'bus' as IconName, title: 'Departures' },
-    { key: 'attendance', icon: 'check' as IconName, title: 'Attendance' },
-    { key: 'fees', icon: 'wallet' as IconName, title: 'Fees' },
-    {
-      key: 'messages',
-      icon: 'chat' as IconName,
-      title: 'Messages',
-    },
-    { key: 'announcements', icon: 'megaphone' as IconName, title: 'Announcements' },
-    { key: 'holidays', icon: 'calendar' as IconName, title: 'Holidays' },
-    { key: 'vehicles', icon: 'bus' as IconName, title: 'Vehicles' },
-    { key: 'pricing', icon: 'receipt' as IconName, title: 'Pricing' },
-    { key: 'times', icon: 'clock' as IconName, title: 'Times' },
-    { key: 'whatsapp', icon: 'chat' as IconName, title: 'WhatsApp' },
-    { key: 'settings', icon: 'settings' as IconName, title: 'Settings' },
-    { key: 'insights', icon: 'chart' as IconName, title: 'Insights' },
-    { key: 'activity', icon: 'receipt' as IconName, title: 'Activity Log' },
-  ];
-  const tabs = allTabs.filter((tab) => !HIDDEN_TABS[staffRole].includes(tab.key) && (tab.key !== 'staff' || staffRole === 'owner'));
-
-  const tabBadge = (key: string) => ({
-    overview: students.length,
-    schedule: weeklyAssignments.length,
-    applications: applications.length,
+  const vanOf = new Map(todayAssignments.flatMap((row): [string, string][] => (row.coasters ? [[row.student_id, row.coasters.coaster_number]] : [])));
+  const canOpen = (key: string) => !HIDDEN_TABS[staffRole].includes(key) && (key !== 'staff' || staffRole === 'owner');
+  const inService = coasters.filter((van) => van.maintenance_status !== 'retired');
+  const vansActive = inService.filter((van) => van.maintenance_status !== 'maintenance').length;
+  /** Shown beside a page's name. Red ones are waiting on the office. */
+  const tabCount: Record<string, number> = {
     students: students.length,
-    assignments: todayAssignments.length,
-    fees: unpaidCount,
+    applications: applications.length,
     messages: unreadMessages,
-    announcements: notificationTotal,
-    departures: Math.max(0, students.filter((student) => student.status === 'active').length - selectedDepartureIds.length),
+    fees: unpaidCount,
+    vehicles: inService.length,
     drivers: drivers.filter((driver) => driver.active).length,
-    attendance: attendanceRows.filter((row) => row.attendance_status === null).length,
-    activity: activityEntries.length,
-    holidays: holidays.length,
-    vehicles: coasters.length,
-    pricing: routes.length,
-    times: departureGroups.length,
-    whatsapp: students.filter((student) => Boolean(normalizePkPhone(student.phone))).length,
-    settings: 1,
-  }[key] ?? 0);
-  const navGroupAttention = (groupKey: string) => ({
-    today: 0,
-    riders: applications.length + unreadMessages,
-    fleet: 0,
-    money: staffRole === 'operations' ? 0 : unpaidCount,
-    setup: 0,
-  }[groupKey] ?? 0);
-  const pick = (keys: readonly string[]) => keys.flatMap((key) => tabs.filter((tab) => tab.key === key));
-  /** The tabs this staff member sees in a section, in the section's own order (phones: "more" ones last). */
-  const tabsOf = (groupKey: string, withMore = true) => {
-    const group = ADMIN_NAV_GROUPS.find((item) => item.key === groupKey);
-    return group ? pick(withMore ? [...group.tabs, ...group.more] : group.tabs) : [];
   };
-  const moreTabs = pick(MORE_TABS);
-  const firstTabOf = (groupKey: string) => tabsOf(groupKey)[0]?.key ?? 'overview';
+  const URGENT = ['applications', 'messages', 'fees'];
+  const attention: Record<string, number> = { riders: applications.length + unreadMessages, money: staffRole === 'operations' ? 0 : unpaidCount };
+  const navGroups = ADMIN_NAV_GROUPS.map((group) => ({
+    key: group.key,
+    label: group.label,
+    short: group.short,
+    icon: group.icon as IconName,
+    attention: attention[group.key] ?? 0,
+    tabs: group.tabs.filter(canOpen).map((key) => ({ key, label: ADMIN_PAGES[key].label, count: tabCount[key], urgent: URGENT.includes(key) })),
+  }));
+  const navGroup = navGroups.find((group) => group.key === activeNavGroup) ?? navGroups[0];
+  const pageInfo = ADMIN_PAGES[activeTab] ?? ADMIN_PAGES.overview;
+  const pageHint = activeTab === 'students' ? `${students.length} registered student${students.length === 1 ? '' : 's'} · ${unpaidCount} unpaid` : pageInfo.hint;
+
+  const toggleTheme = () =>
+    setTheme((current) => {
+      const next = current === 'dark' ? 'light' : 'dark';
+      window.localStorage.setItem('eagle-admin-theme', next);
+      return next;
+    });
+  const logout = async () => {
+    await supabase.auth.signOut();
+    try {
+      localStorage.removeItem('ee-admin-needs-you');
+    } catch {
+      // Storage blocked: nothing was saved.
+    }
+    router.push('/admin/login');
+  };
 
   if (loading) {
     return <BrandLoader label="Loading admin panel" />;
   }
 
   return (
-    <div className="admin-shell min-h-screen bg-[#080b10] text-white" data-admin-theme={theme}>
-      <nav className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#0b0f14]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[90rem] items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <Logo size={38} subtitle="Admin portal" />
-            <h1 className="sr-only">Eagle Elites admin portal</h1>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <GlobalSearch supabase={supabase} students={students} drivers={drivers} vans={coasters} onOpenTab={changeTab} />
-            <button
-              type="button"
-              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-              onClick={() => setTheme((current) => { const next = current === 'dark' ? 'light' : 'dark'; window.localStorage.setItem('eagle-admin-theme', next); return next; })}
-              className="flex h-9 items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-3 text-xs font-medium text-zinc-300 transition hover:bg-zinc-700 hover:text-white"
-            >
-              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={16} />
-              <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+    <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-admin-theme={theme}>
+      <GlobalSearch supabase={supabase} students={students} drivers={drivers} vans={coasters} onOpenTab={changeTab} open={searching} onOpenChange={setSearching} />
+      <AdminSidebar
+        groups={navGroups}
+        activeGroup={activeNavGroup}
+        activeTab={activeTab}
+        onOpenTab={changeTab}
+        onSearch={() => setSearching(true)}
+        name={staffName}
+        role={ROLE_NAMES[staffRole]}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onLogout={() => void logout()}
+      />
+      <div className="min-w-0">
+        <AdminTopBar onSearch={() => setSearching(true)} theme={theme} onToggleTheme={toggleTheme} onLogout={() => void logout()} />
+        <AdminHeader section={navGroup.label} title={pageInfo.title} hint={pageHint} vans={{ active: vansActive, total: inService.length }}>
+          {activeTab === 'vehicles' && (
+            <button type="button" onClick={() => setAddingVan(true)} className="order-last flex min-h-10 sm:order-none items-center gap-1.5 rounded-lg bg-yellow-400 px-4 text-[13px] font-semibold text-black">
+              <Icon name="plus" size={16} /> Add vehicle
             </button>
-            <button
-              onClick={async () => {
-                await supabase.auth.signOut();
-                try {
-                  localStorage.removeItem('ee-admin-needs-you');
-                } catch {
-                  // Storage blocked: nothing was saved.
-                }
-                router.push('/admin/login');
-              }}
-              aria-label="Log out"
-              className="flex h-9 items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-3 text-xs font-medium text-zinc-300 transition hover:bg-zinc-700 hover:text-white"
-            >
-              <Icon name="logout" size={16} />
-              <span className="hidden sm:inline">Log out</span>
-            </button>
-          </div>
-        </div>
-      </nav>
-
-      <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-6 sm:px-6 lg:grid lg:pb-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:px-8">
-        <aside aria-label="Admin sections" className="hidden lg:block">
-          <div className="sticky top-24 max-h-[calc(100vh-7rem)] space-y-5 overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-900/70 p-3">
-            {ADMIN_NAV_GROUPS.map((group) => {
-              const attention = navGroupAttention(group.key);
-              return (
-                <div key={group.key}>
-                  <p className="flex items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    <span className="flex items-center gap-1.5">
-                      <Icon name={group.icon} size={13} />
-                      {group.label}
-                    </span>
-                    {attention > 0 && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold tracking-normal text-white">{attention > 99 ? '99+' : attention}</span>}
-                  </p>
-                  <ul className="space-y-0.5">
-                    {tabsOf(group.key, false).map((tab) => {
-                      const active = activeTab === tab.key;
-                      const badge = tabBadge(tab.key);
-                      const urgent = ['applications', 'fees', 'messages'].includes(tab.key) && badge > 0;
-                      return (
-                        <li key={tab.key}>
-                          <button
-                            type="button"
-                            aria-current={active ? 'page' : undefined}
-                            onClick={() => changeTab(tab.key)}
-                            className={`group relative flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm transition ${active ? 'bg-yellow-400/[0.12] font-semibold text-yellow-100' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
-                          >
-                            {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-yellow-400" />}
-                            <Icon name={tab.icon} size={17} className={active ? 'text-yellow-300' : 'text-zinc-500 group-hover:text-zinc-300'} />
-                            <span className="flex-1 truncate">{tab.title}</span>
-                            {urgent && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{badge > 99 ? '99+' : badge}</span>}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              );
-            })}
-            {moreTabs.length > 0 && (
-              // Rarely needed reports, folded away; open while one of them is showing.
-              <details open={MORE_TABS.includes(activeTab)} className="group/more">
-                <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 rounded-xl px-3 text-sm text-zinc-400 transition hover:bg-white/[0.04] hover:text-white [&::-webkit-details-marker]:hidden">
-                  <Icon name="plus" size={15} className="text-zinc-500 transition group-open/more:rotate-45" />
-                  More
-                </summary>
-                <ul className="mt-0.5 space-y-0.5">
-                  {moreTabs.map((tab) => {
-                    const active = activeTab === tab.key;
-                    return (
-                      <li key={tab.key}>
-                        <button
-                          type="button"
-                          aria-current={active ? 'page' : undefined}
-                          onClick={() => changeTab(tab.key)}
-                          className={`flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm transition ${active ? 'bg-yellow-400/[0.12] font-semibold text-yellow-100' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
-                        >
-                          <Icon name={tab.icon} size={17} className={active ? 'text-yellow-300' : 'text-zinc-500'} />
-                          <span className="flex-1 truncate">{tab.title}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            )}
-          </div>
-        </aside>
-
-        <div className="min-w-0">
-        <div className="-mx-4 mb-5 px-4 lg:hidden">
-          {/* The bottom bar already names the section; just its pages here. */}
-          <nav aria-label={`${activeNavGroup} sections`} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-            {tabsOf(activeNavGroup).map((tab) => (
-              <button key={tab.key} ref={activeTab === tab.key ? showTab : undefined} type="button" aria-current={activeTab === tab.key ? 'page' : undefined} onClick={() => changeTab(tab.key)} className={`flex min-h-10 shrink-0 items-center rounded-xl border px-3 text-xs font-medium transition ${activeTab === tab.key ? 'border-yellow-400/40 bg-yellow-400/[0.12] text-yellow-100' : 'border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-white'}`}>
-                <Icon name={tab.icon} size={15} className="mr-1.5" />{tab.title}
-                {['applications', 'fees', 'messages'].includes(tab.key) && tabBadge(tab.key) > 0 && <span aria-label={`${tabBadge(tab.key)} waiting`} className="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{tabBadge(tab.key) > 99 ? '99+' : tabBadge(tab.key)}</span>}
-              </button>
-            ))}
-          </nav>
-        </div>
+          )}
+        </AdminHeader>
+        <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-4 sm:px-6 lg:pb-8">
+        <SectionTabs group={navGroup} activeTab={activeTab} onOpenTab={changeTab} phoneOnly={navGroup.key === 'today'}>
+          {activeTab === 'vehicles' && (
+            <label className="relative hidden pb-2 md:block">
+              <span className="sr-only">Filter vans</span>
+              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-[18px] -translate-y-1/2 text-zinc-500" />
+              <input type="search" value={vanQuery} onChange={(event) => setVanQuery(event.target.value)} placeholder="Filter by status, route…" className="h-9 w-56 rounded-lg border border-zinc-700 bg-zinc-950 pl-9 pr-2 text-[13px] text-white outline-none focus:border-yellow-400" />
+            </label>
+          )}
+        </SectionTabs>
 
         {isTabPending && <SectionLoading />}
 
@@ -722,10 +635,12 @@ export default function AdminDashboard() {
         {activeTab === 'times' && <TimeOptionsTab groups={departureGroups} />}
         {activeTab === 'whatsapp' && <WhatsAppTab />}
         {activeTab === 'settings' && (
-          <div className="space-y-6">
-            <OperationsSettingsCard canEdit={staffRole !== 'accounts'} canEditDiscount={staffRole === 'owner'} />
-            {staffRole === 'owner' && <DailySummaryCard />}
-            {staffRole !== 'operations' && <PaymentSettingsTab />}
+          <div className="space-y-4">
+            <OperationsSettingsCard canEdit={staffRole !== 'accounts'} canEditDiscount={staffRole === 'owner'} onOpenTab={changeTab} />
+            <div className="grid items-start gap-4 xl:grid-cols-2">
+              {staffRole !== 'operations' && <PaymentSettingsTab />}
+              {staffRole === 'owner' && <DailySummaryCard />}
+            </div>
           </div>
         )}
         {activeTab === 'punctuality' && <PunctualityTab canEdit={staffRole !== 'accounts'} />}
@@ -748,7 +663,7 @@ export default function AdminDashboard() {
         {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} departuresPosted={departureSlots.some((slot) => slot.slot_date === today)} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
         {activeTab === 'schedule' && (
-          <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Operations · Monday to Sunday</p><h2 className="mt-1 text-xl font-semibold text-white">Weekly travel schedule</h2><p className="mt-1 text-sm text-zinc-400">Daily headcounts by route, with scheduled vehicles and drivers.</p></div>
               <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-yellow-400">Manage assignments →</button>
@@ -800,7 +715,7 @@ export default function AdminDashboard() {
           </section>
         )}
 
-        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} setFeePayments={setFeePayments} feeReportMonth={feeReportMonth} logAdminActivity={logAdminActivity} />}
+        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} setFeePayments={setFeePayments} feeReportMonth={feeReportMonth} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
 
         {activeTab === 'applications' && (
           <ApplicationsTab
@@ -818,7 +733,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'drivers' && (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>
               <div className="mt-4 space-y-3">
@@ -831,7 +746,7 @@ export default function AdminDashboard() {
                 <p className="text-xs text-zinc-500">The invitation link lets the driver set a password securely. No password is stored or shared here.</p>
               </div>
             </section>
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="mb-4 text-xl font-semibold text-white">Driver accounts ({drivers.length})</h2>
               {drivers.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No driver accounts yet. Create an account to assign trips and enable driver attendance.</p> : <div className="space-y-2">{drivers.map((driver) => { const trips = attendanceMonthRows.filter((row) => row.driver_id === driver.id && row.attendance_status !== null).length; const vehicle = coasters.find((item) => item.id === driver.usual_vehicle_id); return <div key={driver.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><div><p className="font-medium text-white">{driver.full_name}</p><p className="text-xs text-zinc-400">{driver.email}{driver.phone ? ` · ${driver.phone}` : ''}{driver.cnic ? ` · CNIC ${driver.cnic}` : ''}</p><p className="mt-1 text-xs text-zinc-500">Usual vehicle: {vehicle?.coaster_number ?? 'Not set'} · {trips} completed trip{trips === 1 ? '' : 's'} this month</p></div><div className="flex items-center gap-2"><Pill tone={driver.active ? 'good' : 'muted'}>{driver.active ? 'Active' : 'Inactive'}</Pill><button type="button" aria-label={`${driver.active ? 'Deactivate' : 'Activate'} ${driver.full_name}`} onClick={() => void handleToggleDriver(driver)} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800">{driver.active ? 'Deactivate' : 'Activate'}</button></div></div>; })}</div>}
             </section>
@@ -845,7 +760,7 @@ export default function AdminDashboard() {
         {activeTab === 'attendance' && (
           <div className="space-y-6">
             <AbsenceAlerts supabase={supabase} students={students} />
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Driver-reported trip record</p><h2 className="mt-1 text-xl font-semibold text-white">Trip attendance</h2><p className="mt-1 text-sm text-zinc-400">Record who boarded for each student assigned to the selected date.</p></div>
                 <label className="text-xs text-zinc-400">Trip date<input aria-label="Trip date" type="date" value={attendanceDate} onChange={(event) => { setAttendanceDate(event.target.value); setAttendanceMonth(event.target.value.slice(0, 7)); }} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label>
@@ -854,7 +769,7 @@ export default function AdminDashboard() {
               {attendanceRows.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No students have been assigned to a trip on this date.</p> : <div className="mt-4 space-y-2">{attendanceRows.map((row) => { const student = students.find((item) => item.id === row.student_id); return <div key={row.student_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><div><p className="font-medium text-white">{student?.full_name ?? 'Student record unavailable'}</p><p className="text-xs text-zinc-500">{student?.routes?.name ?? 'Route not assigned'} · {student?.institution ?? 'Institution not set'} · {row.driver_name ?? 'Driver not assigned'}</p></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${row.attendance_status === 'present' ? 'bg-emerald-500/15 text-emerald-200' : row.attendance_status === 'absent' ? 'bg-red-500/15 text-red-200' : 'bg-zinc-800 text-zinc-400'}`}>{row.attendance_status === 'present' ? 'Present' : row.attendance_status === 'absent' ? 'Absent' : 'Awaiting driver'}</span></div>; })}</div>}
             </section>
 
-            <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Monthly attendance report</h2><p className="mt-1 text-sm text-zinc-400">Trip attendance totals for each student.</p></div><label className="text-xs text-zinc-400">Month<input aria-label="Report month" type="month" value={attendanceMonth} onChange={(event) => setAttendanceMonth(event.target.value)} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label></div>
               <ul className="divide-y divide-zinc-800 sm:hidden">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <li key={student.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{present + absent} / {records.length} trips recorded</p></div><p className="shrink-0 text-sm"><span className="text-emerald-300">{present} present</span><span className="text-zinc-600"> · </span><span className="text-red-300">{absent} absent</span></p></li>; })}</ul>
               <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[36rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Trips recorded</th><th className="pb-2">Present</th><th className="pb-2">Absent</th></tr></thead><tbody className="divide-y divide-zinc-800">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <tr key={student.id}><td className="py-2.5"><p className="font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{student.cnic_last4 || student.email}</p></td><td className="py-2.5 text-zinc-300">{present + absent} / {records.length}</td><td className="py-2.5 text-emerald-300">{present}</td><td className="py-2.5 text-red-300">{absent}</td></tr>; })}</tbody></table></div>
@@ -878,17 +793,17 @@ export default function AdminDashboard() {
                 return Math.max(0, Math.floor((Date.now() - new Date(`${due}T00:00:00`).getTime()) / 86400000));
               };
               return <>
-                <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
                   <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Monthly collection</p><h2 className="mt-1 text-xl font-semibold text-white">Fee collection dashboard</h2><p className="mt-1 text-sm text-zinc-400">Expected fees are calculated from active route assignments.</p></div><label className="text-xs text-zinc-400">Month<input type="month" value={feeReportMonth} onChange={(event) => setFeeReportMonth(event.target.value)} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label></div>
                   <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Expected</p><p className="mt-1 text-2xl font-bold text-white">{formatPkr(expected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Collected this month</p><p className={`mt-1 text-2xl font-bold ${collected ? 'text-emerald-300' : 'text-white'}`}>{formatPkr(collected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Unpaid</p><p className="mt-1 text-2xl font-bold text-amber-200">{unpaid.length} students</p></div></div>
                   <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={downloadMonthlyInvoice} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950">Export monthly invoice CSV</button><button type="button" onClick={() => void handleFeeReminders(unpaid.map((student) => student.id))} disabled={!unpaid.length} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-200 disabled:opacity-40">WhatsApp unpaid students</button></div>
                   {feeReportMonth !== getPakistanDate().slice(0, 7) && <p className="mt-3 text-xs text-zinc-500">Historical months are read-only. Payment updates are recorded in the current month.</p>}
                 </section>
-                <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Unpaid students ({unpaid.length})</h2><p className="text-sm text-zinc-400">Days overdue are counted from the due date, or the first of the selected month.</p></div><input aria-label="Search unpaid students" value={feeSearch} onChange={(event) => setFeeSearch(event.target.value)} placeholder="Search unpaid students" className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-600" /></div>
                   <div className="space-y-3">{visibleUnpaid.map((student) => <article key={student.id} className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium text-white">{student.full_name}</p><p className="text-xs text-zinc-400">{student.institution ?? 'University not set'} · {student.routes?.name ?? 'No route'} · PKR {(routes.find((route) => route.id === student.route_id)?.price ?? 0).toLocaleString()}</p><p className={`mt-1 text-xs ${overdueDays(student) > 0 ? 'text-red-300' : 'text-amber-200'}`}>{overdueDays(student)} days overdue</p></div><div className="flex gap-2"><button type="button" onClick={() => void handleFeeReminders([student.id])} className="rounded-lg border border-emerald-700/60 px-3 py-2 text-xs font-semibold text-emerald-200">WhatsApp reminder</button><button type="button" disabled={savingFeeStudent === student.id || feeReportMonth !== getPakistanDate().slice(0, 7)} onClick={() => void handleMarkStudentPaid(student.id)} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-40">{savingFeeStudent === student.id ? 'Saving…' : 'Mark paid'}</button></div></div>{student.payment_proof_url && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-yellow-300">View payment proof</summary><div className="mt-3 max-w-xl"><ProofViewer value={student.payment_proof_url} label={`${student.full_name} payment proof`} /></div></details>}</article>)}{visibleUnpaid.length === 0 && <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No unpaid students match this search.</p>}</div>
                 </section>
-                <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5"><h2 className="mb-3 text-xl font-semibold text-white">Payment history by student</h2><ul className="divide-y divide-zinc-800 sm:hidden">{feePayments.slice(0, 100).map((payment) => <li key={payment.student_id + payment.fee_month} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</p><p className="text-xs text-zinc-500">{monthLabel(payment.fee_month)} · recorded {shortDate(getPakistanDate(new Date(payment.recorded_at)))}</p></div><p className="shrink-0 text-sm text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</p></li>)}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Fee month</th><th className="pb-2">Amount</th><th className="pb-2">Recorded</th></tr></thead><tbody className="divide-y divide-zinc-800">{feePayments.slice(0, 100).map((payment) => <tr key={payment.student_id + payment.fee_month}><td className="py-2.5 text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</td><td className="py-2.5 text-zinc-300">{monthLabel(payment.fee_month)}</td><td className="py-2.5 text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</td><td className="py-2.5 text-zinc-400">{shortDate(getPakistanDate(new Date(payment.recorded_at)))}</td></tr>)}</tbody></table></div>{feePayments.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No monthly payment history yet.</p>}</section>
+                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5"><h2 className="mb-3 text-xl font-semibold text-white">Payment history by student</h2><ul className="divide-y divide-zinc-800 sm:hidden">{feePayments.slice(0, 100).map((payment) => <li key={payment.student_id + payment.fee_month} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</p><p className="text-xs text-zinc-500">{monthLabel(payment.fee_month)} · recorded {shortDate(getPakistanDate(new Date(payment.recorded_at)))}</p></div><p className="shrink-0 text-sm text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</p></li>)}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Fee month</th><th className="pb-2">Amount</th><th className="pb-2">Recorded</th></tr></thead><tbody className="divide-y divide-zinc-800">{feePayments.slice(0, 100).map((payment) => <tr key={payment.student_id + payment.fee_month}><td className="py-2.5 text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</td><td className="py-2.5 text-zinc-300">{monthLabel(payment.fee_month)}</td><td className="py-2.5 text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</td><td className="py-2.5 text-zinc-400">{shortDate(getPakistanDate(new Date(payment.recorded_at)))}</td></tr>)}</tbody></table></div>{feePayments.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No monthly payment history yet.</p>}</section>
               </>;
             })()}
           </div>
@@ -898,7 +813,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'insights' && <InsightsTab canSeeMoney={staffRole !== 'operations'} />}
         {activeTab === 'activity' && (
-          <section className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Admin activity</h2><p className="text-sm text-zinc-400">Recent actions recorded for the admin team.</p></div><button type="button" onClick={async () => { const { data } = await supabase.from('admin_activity_log').select('id, action, details, created_at').order('created_at', { ascending: false }).limit(100); if (data) setActivityEntries(data as ActivityEntry[]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300">Refresh</button></div>
             {activityEntries.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">Activity will appear here as admins manage applications, fees, messages, and departure slots.</p> : <ol className="space-y-2">{activityEntries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><span className="text-sm text-zinc-200">{entry.action}{entry.details.count ? ` · ${entry.details.count} students` : ''}{entry.details.student_name ? ` · ${entry.details.student_name}` : ''}{entry.details.title ? ` · ${entry.details.title}` : ''}{entry.details.group ? ` · ${entry.details.group}` : ''}</span><span className="ml-auto flex flex-col items-end gap-1"><span className="text-[10px] text-zinc-500">{String(entry.details.admin ?? 'Admin')}</span><time className="text-xs text-zinc-500">{new Date(entry.created_at).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>}
           </section>
@@ -908,38 +823,13 @@ export default function AdminDashboard() {
 
         {activeTab === 'holidays' && <HolidaysTab holidays={holidays} setHolidays={setHolidays} />}
 
-        {activeTab === 'vehicles' && <VehiclesTab routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} />}
+        {activeTab === 'vehicles' && <VehiclesTab routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} drivers={drivers} query={vanQuery} adding={addingVan} onAdding={setAddingVan} />}
 
         {activeTab === 'pricing' && <PricingTab routes={routes} setRoutes={setRoutes} />}
         </div>
-        </div>
-      </main>
-
-      <nav aria-label="Admin sections" className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#0b0f14]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
-          {ADMIN_NAV_GROUPS.map((group) => {
-            const selected = activeNavGroup === group.key;
-            const attention = navGroupAttention(group.key);
-            return (
-              <li key={group.key}>
-                <button
-                  type="button"
-                  aria-current={selected ? 'page' : undefined}
-                  onClick={() => changeTab(firstTabOf(group.key))}
-                  className={`relative flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${selected ? 'text-yellow-300' : 'text-zinc-500 hover:text-zinc-200'}`}
-                >
-                  {selected && <span aria-hidden="true" className="ee-pop absolute top-0 h-0.5 w-8 rounded-full bg-yellow-400" />}
-                  <span className="relative">
-                    <Icon name={group.icon} size={22} />
-                    {attention > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[9px] font-bold leading-4 text-white">{attention > 99 ? '99+' : attention}</span>}
-                  </span>
-                  {group.short}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+        </main>
+      </div>
+      <AdminBottomBar groups={navGroups} activeGroup={activeNavGroup} onOpenTab={changeTab} />
     </div>
   );
 }

@@ -58,7 +58,7 @@ export default function PlanTab({ canPublish, onPublished }: { canPublish: boole
         {autoPlan !== null && (
           <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-300">
             <Icon name="clock" size={14} />
-            {autoPlan ? 'Tomorrow is published automatically at about 9:30 PM.' : 'Automatic publishing is off (Settings).'}
+            {autoPlan ? 'Tomorrow is published automatically at about 9:30 PM.' : 'Automatic publishing is off (Setup › Operations).'}
           </p>
         )}
 

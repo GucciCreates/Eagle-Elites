@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
-import { getPakistanDate } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate } from '@/lib/date/pakistan';
+import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { buildChecklist, type ChecklistInput } from '@/lib/ops/checklist';
 import { PROBLEM_LABELS, type ProblemType, type TripLeg } from '@/lib/ops/trip-messages';
-import { card } from './ui';
-import { todayTrips } from '@/lib/admin/today-data';
+import { panel } from './ui';
+import { todayProblems, todayTrips } from '@/lib/admin/today-data';
 
 type Problem = {
   id: string;
@@ -19,9 +20,9 @@ type Problem = {
   resolved_at: string | null;
   riders_notified: number;
 };
-type FailedCheck = { driver_id: string; coaster_id: string | null; notes: string | null; fuel_ok: boolean; tyres_ok: boolean; lights_ok: boolean; brakes_ok: boolean; mirrors_horn_ok: boolean };
+type VanCheck = { all_ok: boolean; driver_id: string; coaster_id: string | null; notes: string | null; fuel_ok: boolean; tyres_ok: boolean; lights_ok: boolean; brakes_ok: boolean; mirrors_horn_ok: boolean };
 
-const CHECK_LABELS: [keyof FailedCheck, string][] = [
+const CHECK_LABELS: [keyof VanCheck, string][] = [
   ['fuel_ok', 'Fuel'],
   ['tyres_ok', 'Tyres'],
   ['lights_ok', 'Lights'],
@@ -40,6 +41,7 @@ export default function MorningChecklist({
   applications,
   holidays,
   onOpenTab,
+  onHandled,
 }: {
   supabase: SupabaseClient;
   students: ChecklistInput['students'];
@@ -49,27 +51,32 @@ export default function MorningChecklist({
   applications: ChecklistInput['applications'];
   holidays: { date: string; reason: string }[];
   onOpenTab: (tab: string) => void;
+  onHandled?: (problemId: string) => void;
 }) {
   const [today] = useState(() => getPakistanDate());
   const [nowMs, setNowMs] = useState(0);
   const [trips, setTrips] = useState<ChecklistInput['todayTrips']>([]);
   const [problems, setProblems] = useState<Problem[]>([]);
-  const [failedChecks, setFailedChecks] = useState<FailedCheck[]>([]);
+  const [checks, setChecks] = useState<VanCheck[]>([]);
+  const [tomorrow, setTomorrow] = useState<{ riders: number; auto: boolean } | null>(null);
   const [opsReady, setOpsReady] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [tripRes, problemRes, checkRes] = await Promise.all([
+    const [tripRes, problemRes, checkRes, tomorrowRes, settings] = await Promise.all([
       todayTrips(supabase, today),
-      supabase.from('trip_events').select('id, driver_id, leg, problem_type, note, created_at, resolved_at, riders_notified').eq('trip_date', today).eq('kind', 'problem').order('created_at', { ascending: false }),
-      supabase.from('vehicle_checks').select('driver_id, coaster_id, notes, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok').eq('check_date', today).eq('all_ok', false),
+      todayProblems(supabase, today),
+      supabase.from('vehicle_checks').select('driver_id, coaster_id, notes, all_ok, fuel_ok, tyres_ok, lights_ok, brakes_ok, mirrors_horn_ok').eq('check_date', today),
+      supabase.from('daily_assignments').select('id', { count: 'exact', head: true }).eq('assignment_date', addDays(today, 1)),
+      fetchOperationsSettings(supabase),
     ]);
     setNowMs(Date.now());
     if (tripRes.data) setTrips(tripRes.data as ChecklistInput['todayTrips']);
     setOpsReady(!problemRes.error && !checkRes.error);
     if (problemRes.data) setProblems(problemRes.data as Problem[]);
-    if (checkRes.data) setFailedChecks(checkRes.data as FailedCheck[]);
+    if (checkRes.data) setChecks(checkRes.data as VanCheck[]);
+    if (!tomorrowRes.error) setTomorrow({ riders: tomorrowRes.count ?? 0, auto: settings?.auto_plan ?? false });
     setLoaded(true);
   }, [supabase, today]);
 
@@ -83,6 +90,26 @@ export default function MorningChecklist({
   }, [load]);
 
   const holidayToday = holidays.find((holiday) => holiday.date === today)?.reason ?? null;
+  const failedChecks = checks.filter((check) => !check.all_ok);
+  const vansToday = new Set(trips.flatMap((trip) => (trip.coaster_id ? [trip.coaster_id] : [])));
+  const vansChecked = [...vansToday].filter((id) => checks.some((check) => check.coaster_id === id)).length;
+  const holidayTomorrow = holidays.find((holiday) => holiday.date === addDays(today, 1))?.reason ?? null;
+  // The three things that make a morning ready; what's wrong is listed under them.
+  const ready: { key: string; ok: boolean; text: string; side?: string; tab: string }[] = [
+    ...(vansToday.size ? [{ key: 'checked', ok: vansChecked === vansToday.size, text: `${vansChecked}/${vansToday.size} vans checked`, side: `${Math.round((vansChecked / vansToday.size) * 100)}%`, tab: 'safety' }] : []),
+    { key: 'riders', ok: trips.length > 0 || Boolean(holidayToday), text: `${trips.length} rider${trips.length === 1 ? '' : 's'} assigned today`, tab: 'assignments' },
+    ...(tomorrow
+      ? [
+          {
+            key: 'tomorrow',
+            ok: tomorrow.riders > 0 || tomorrow.auto || Boolean(holidayTomorrow),
+            text: holidayTomorrow ? `No service tomorrow: ${holidayTomorrow}` : tomorrow.riders > 0 ? 'Tomorrow’s plan ready' : tomorrow.auto ? 'Tomorrow’s plan publishes itself at about 9:30 PM' : 'Tomorrow’s plan isn’t published yet',
+            side: tomorrow.riders > 0 ? `${tomorrow.riders} riders` : undefined,
+            tab: 'plan',
+          },
+        ]
+      : []),
+  ];
   const items = loaded
     ? buildChecklist({ today, holidayToday, students, routes, todayTrips: trips, coasters, drivers, applications, problems, failedChecks: failedChecks.length, nowMs })
     : [];
@@ -99,44 +126,58 @@ export default function MorningChecklist({
     const resolvedAt = new Date().toISOString();
     const { error } = await supabase.from('trip_events').update({ resolved_at: resolvedAt, resolved_by: user?.id ?? null }).eq('id', id);
     setResolving(null);
-    if (!error) setProblems((current) => current.map((problem) => (problem.id === id ? { ...problem, resolved_at: resolvedAt } : problem)));
+    if (error) return;
+    setProblems((current) => current.map((problem) => (problem.id === id ? { ...problem, resolved_at: resolvedAt } : problem)));
+    onHandled?.(id);
   };
 
   return (
-    <section aria-labelledby="checklist-title" className={card}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Before the first van leaves</p>
-          <h2 id="checklist-title" className="mt-1 text-xl font-semibold text-white">Morning checklist</h2>
-        </div>
+    <section aria-labelledby="checklist-title" className={`${panel} p-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="checklist-title" className="text-[15px] font-semibold text-white">Morning readiness checklist</h2>
         {holidayToday && <span className="rounded-full bg-sky-400/10 px-3 py-1 text-xs font-semibold text-sky-200">No service today: {holidayToday}</span>}
       </div>
 
       {!loaded ? (
-        <p className="mt-4 text-sm text-zinc-500">Checking today…</p>
-      ) : items.length === 0 ? (
-        <p className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.05] px-4 py-3 text-sm text-emerald-100">
-          <Icon name="check" size={18} /> All clear for today.
-        </p>
+        <p className="mt-3 text-sm text-zinc-500">Checking today…</p>
       ) : (
-        <ul className="mt-4 space-y-2">
-          {items.map((item) => (
-            <li key={item.key}>
-              <button
-                type="button"
-                onClick={() => (item.key === 'problems' ? document.getElementById('driver-problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : onOpenTab(item.tab))}
-                className="flex w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3 text-left transition hover:border-zinc-700"
-              >
-                <span className={`flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-sm font-bold ${item.tone === 'urgent' ? 'bg-red-500/15 text-red-200' : 'bg-amber-400/10 text-amber-200'}`}>{item.count}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-zinc-100">{item.label}</span>
-                  {item.detail && <span className="block truncate text-xs text-zinc-500">{item.detail}</span>}
-                </span>
-                <Icon name="arrow-right" size={16} className="text-zinc-500" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="mt-1 divide-y divide-zinc-800">
+            {ready.map((line) => (
+              <li key={line.key}>
+                <button type="button" onClick={() => onOpenTab(line.tab)} className="flex min-h-11 w-full items-center gap-2.5 text-left text-[13.5px] text-zinc-200 hover:text-white">
+                  <Icon name={line.ok ? 'check' : 'clock'} size={17} strokeWidth={2.2} className={`shrink-0 ${line.ok ? 'text-emerald-300' : 'text-amber-200'}`} />
+                  <span className="min-w-0 flex-1">{line.text}</span>
+                  {line.side && <span className={`ee-mono text-[13px] ${line.ok ? 'text-emerald-300' : 'text-amber-200'}`}>{line.side}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {items.length === 0 ? (
+            <p className="mt-2 flex items-center gap-2 border-t border-zinc-800 pt-3 text-[13px] text-emerald-200">
+              <Icon name="check" size={16} /> Nothing else to sort out today.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {items.map((item) => (
+                <li key={item.key}>
+                  <button
+                    type="button"
+                    onClick={() => (item.key === 'problems' ? document.getElementById('driver-problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : onOpenTab(item.tab))}
+                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-left transition hover:border-zinc-600"
+                  >
+                    <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold ${item.tone === 'urgent' ? 'bg-red-500/15 text-red-200' : 'bg-amber-400/10 text-amber-200'}`}>{item.count}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] text-zinc-100">{item.label}</span>
+                      {item.detail && <span className="block truncate text-xs text-zinc-500">{item.detail}</span>}
+                    </span>
+                    <Icon name="arrow-right" size={15} className="shrink-0 text-zinc-500" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       {!opsReady && loaded && (
@@ -158,7 +199,12 @@ export default function MorningChecklist({
                     {problem.note ? `${problem.note} · ` : ''}{problem.riders_notified > 0 ? `${problem.riders_notified} riders told.` : 'Riders not told.'}
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {problem.riders_notified === 0 && (
+                    <button type="button" onClick={() => onOpenTab('announcements')} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                      Notify riders
+                    </button>
+                  )}
                   {phone && (
                     <a href={`tel:${phone}`} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
                       <Icon name="phone" size={15} /> Call

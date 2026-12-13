@@ -472,7 +472,7 @@ export default function AccountingDashboard() {
               ].map((kpi) => (
                 <div
                   key={kpi.label}
-                  className="ee-lift rounded-3xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5"
+                  className="ee-lift rounded-2xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5"
                 >
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-500">{kpi.label}</p>

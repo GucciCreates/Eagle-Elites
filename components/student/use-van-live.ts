@@ -19,14 +19,15 @@ export type VanLive = {
   now: number;
 };
 
+// The demo's van, two sectors from G-11 Markaz on its way to NUST.
 const DEMO_TRAIL: Point[] = [
-  { lat: 33.6629, lng: 73.0218 },
-  { lat: 33.6652, lng: 73.0247 },
-  { lat: 33.6671, lng: 73.0283 },
-  { lat: 33.6702, lng: 73.0322 },
+  { lat: 33.6852, lng: 73.0215 },
+  { lat: 33.6818, lng: 73.0188 },
+  { lat: 33.6789, lng: 73.0117 },
+  { lat: 33.6752, lng: 73.0092 },
 ];
-const DEMO_VAN: VanRow = { latitude: 33.6702, longitude: 73.0322, speed_kmh: 28, updated_at: new Date().toISOString() };
-const DEMO_STOP: Point = { lat: 33.6844, lng: 73.0479 };
+const DEMO_VAN: VanRow = { latitude: 33.6752, longitude: 73.0092, speed_kmh: 28, updated_at: new Date().toISOString() };
+const DEMO_STOP: Point = { lat: 33.669, lng: 72.998 };
 
 /**
  * Today's van position for the rider, polled every 15 seconds while `active`

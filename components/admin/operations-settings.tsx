@@ -1,16 +1,127 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import Icon from '@/components/ui/icons';
+import { paddedTime } from '@/lib/dashboard/student';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
+import { cutoffSteps } from '@/lib/settings/cutoff-steps';
 import { normalizePkPhone } from '@/lib/phone';
-import { card, input, label } from './ui';
+import { Pill, Switch } from './kit';
+import { card, input, label, panel } from './ui';
 import { useToaster } from '@/components/ui/toast';
 
-/** Skip cutoff, nightly auto-publish and trip WhatsApp toggles. */
-export default function OperationsSettingsCard({ canEdit, canEditDiscount = false }: { canEdit: boolean; canEditDiscount?: boolean }) {
+/** The day's cutoffs in order. Evenly spaced, because the evening ones are minutes apart. */
+function CutoffTimeline({ form }: { form: OperationsSettings }) {
+  const steps = cutoffSteps(form);
+  return (
+    <ol aria-label="Cutoffs through the day" className="relative mt-6 flex">
+      <span aria-hidden="true" className="absolute inset-x-0 top-[7px] h-1.5 rounded-full bg-zinc-800" />
+      {steps.map((step, index) => {
+        const gold = step.kind !== 'return';
+        const joined = steps[index + 1]?.kind !== undefined && (steps[index + 1].kind !== 'return') === gold;
+        return (
+          <li key={step.kind + step.time} className="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center">
+            {joined && <span aria-hidden="true" className={`absolute left-1/2 top-[9px] h-0.5 w-full ${gold ? 'bg-yellow-400' : 'bg-sky-400'}`} />}
+            <span aria-hidden="true" className={`relative h-5 w-5 rounded-full border-2 border-yellow-400 ${gold ? 'bg-yellow-400' : 'bg-sky-400'} ${step.kind === 'publish' ? 'shadow-[0_0_0_4px_rgba(232,187,64,0.25)]' : 'shadow-[inset_0_0_0_2px_#0d1219]'}`} />
+            <span className="ee-mono mt-2 whitespace-nowrap text-[12px] font-semibold text-white sm:text-[13px]">{paddedTime(step.time)}</span>
+            <span className="mt-0.5 text-[11px] leading-tight text-zinc-400 sm:text-xs">{step.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+type WhatsAppState = { whatsapp: boolean; serviceRole: boolean; cronSecret: boolean };
+
+/** Whether WhatsApp really sends, and how the last month's messages went. */
+function WhatsAppCard({ form, canEdit, onToggle, onOpen }: { form: OperationsSettings; canEdit: boolean; onToggle: (on: boolean) => void; onOpen: () => void }) {
+  const [supabase] = useState(() => createClient());
+  const [status, setStatus] = useState<WhatsAppState | null | 'unknown'>(null);
+  const [sent, setSent] = useState<{ ok: number; all: number } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => fetch('/api/whatsapp/status', { headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } }))
+      .then(async (res) => {
+        if (!cancelled) setStatus(res.ok ? ((await res.json()) as WhatsAppState) : 'unknown');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('unknown');
+      });
+    void supabase
+      .from('whatsapp_messages')
+      .select('status')
+      .in('status', ['sent', 'failed'])
+      .order('created_at', { ascending: false })
+      .limit(500)
+      .then(({ data, error }) => {
+        if (!cancelled && !error && data?.length) setSent({ ok: data.filter((row) => row.status === 'sent').length, all: data.length });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
+  const on = status !== null && status !== 'unknown' ? status : null;
+  const connected = Boolean(on?.whatsapp && on.serviceRole);
+  const row = 'flex min-h-14 items-center justify-between gap-4 border-t border-zinc-800 py-2.5 text-sm text-zinc-200';
+  return (
+    <section aria-labelledby="wa-card-title" className={`${panel} p-4 sm:p-5`}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#25c063] text-[#fff]">
+          <Icon name="whatsapp" size={22} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 id="wa-card-title" className="text-[15px] font-semibold text-white">
+            WhatsApp Cloud API
+          </h3>
+          <p className="text-xs text-zinc-400">The connection that sends riders their messages</p>
+        </div>
+        <Pill tone={connected ? 'good' : status === null || status === 'unknown' ? 'muted' : 'warn'}>{status === null ? 'Checking…' : status === 'unknown' ? 'Can’t check' : connected ? 'Connected' : 'Not connected'}</Pill>
+      </div>
+      <div className="mt-3.5">
+        {sent && (
+          <div className={row}>
+            <span>Delivered, last {sent.all} messages</span>
+            <span className="flex items-center gap-3">
+              <span aria-hidden="true" className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-zinc-800 sm:block">
+                <span className="block h-full rounded-full bg-emerald-500" style={{ width: `${(sent.ok / sent.all) * 100}%` }} />
+              </span>
+              <span className="ee-mono font-semibold text-emerald-300">{Math.round((sent.ok / sent.all) * 100)}%</span>
+            </span>
+          </div>
+        )}
+        <div className={row}>
+          <span>
+            Driver trip updates
+            <span className="block text-xs text-zinc-400">“On the way”, “I’m here” and delays. Each message is paid.</span>
+          </span>
+          <Switch on={form.trip_whatsapp} disabled={!canEdit} label="WhatsApp riders when the driver updates a trip" onChange={onToggle} />
+        </div>
+        <div className={row}>
+          <span>
+            Nightly jobs
+            <span className="block text-xs text-zinc-400">Tomorrow’s plan, seat reminders and fee reminders</span>
+          </span>
+          {on ? <Pill tone={on.cronSecret ? 'good' : 'warn'}>{on.cronSecret ? 'Running' : 'Not set up'}</Pill> : <span className="text-zinc-400">—</span>}
+        </div>
+        <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-center justify-between border-t border-zinc-800 pt-2 text-[13px] font-medium text-yellow-300">
+          {connected || !on ? 'Message log and test message' : 'See what is missing'} <span aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Setup › Operations: the day's cutoffs, the nightly plan, punctuality rules and WhatsApp. */
+export default function OperationsSettingsCard({ canEdit, canEditDiscount = false, onOpenTab }: { canEdit: boolean; canEditDiscount?: boolean; onOpenTab: (tab: string) => void }) {
   const [supabase] = useState(() => createClient());
   const [form, setForm] = useState<OperationsSettings>(DEFAULT_OPERATIONS_SETTINGS);
+  const [saved, setSaved] = useState<OperationsSettings>(DEFAULT_OPERATIONS_SETTINGS);
   const [available, setAvailable] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -21,99 +132,144 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
     void fetchOperationsSettings(supabase).then((settings) => {
       if (settings) {
         setForm(settings);
+        setSaved(settings);
         setDiscountText(settings.clean_month_discount_pkr ? String(settings.clean_month_discount_pkr) : '');
-      }
-      else setAvailable(false);
+      } else setAvailable(false);
       setLoading(false);
     });
   }, [supabase]);
 
+  const value = useMemo((): OperationsSettings => {
+    const discount = Number(discountText);
+    return { ...form, clean_month_discount_pkr: discountText && discount >= 1 && discount <= 100000 ? Math.round(discount) : null };
+  }, [discountText, form]);
+  const changed = JSON.stringify(value) !== JSON.stringify(saved);
+
   const save = async () => {
     setSaving(true);
-    const discount = Number(discountText);
-    const value: OperationsSettings = { ...form, clean_month_discount_pkr: discountText && discount >= 1 && discount <= 100000 ? Math.round(discount) : null };
     const { error } = await supabase.from('app_settings').upsert({ key: 'operations', value, updated_at: new Date().toISOString() }, { onConflict: 'key' });
     setSaving(false);
-    if (error) say('error', 'Could not save. Try again.');
-    else say('ok', 'Operations settings saved.');
+    if (error) return say('error', 'Could not save. Try again.');
+    setSaved(value);
+    say('ok', 'Operations settings saved.');
   };
 
-  const toggle = (key: 'auto_plan' | 'trip_whatsapp', title: string, hint: string) => (
-    <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-      <input type="checkbox" checked={form[key]} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.checked }))} className="mt-0.5 h-5 w-5 accent-yellow-400" />
-      <span>
-        <span className="block text-sm font-medium text-white">{title}</span>
+  const control = 'ee-mono min-h-10 rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 text-[13px] text-white outline-none focus:border-yellow-400 disabled:opacity-60';
+  const clock = (key: 'skip_cutoff' | 'pickup_cutoff' | 'return_cutoff' | 'late_return_cutoff' | 'late_return_from', name: string, hint: string) => (
+    <label className="flex min-h-14 items-center justify-between gap-4 border-t border-zinc-800 px-3.5 py-2">
+      <span className="min-w-0 text-sm text-zinc-200">
+        {name}
         <span className="block text-xs text-zinc-400">{hint}</span>
       </span>
+      <input type="time" required aria-label={name} value={form[key]} disabled={!canEdit} onChange={(event) => event.target.value && setForm((current) => ({ ...current, [key]: event.target.value.slice(0, 5) }))} className={`${control} shrink-0`} />
     </label>
   );
+  const rule = (name: string, hint: string, field: ReactNode) => (
+    <label className="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5">
+      <span className="min-w-0 text-sm text-zinc-200">
+        {name}
+        <span className="block text-xs text-zinc-400">{hint}</span>
+      </span>
+      {field}
+    </label>
+  );
+  const nth = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`;
 
-  const clock = (key: 'pickup_cutoff' | 'return_cutoff' | 'late_return_cutoff' | 'late_return_from', text: string) => (
-    <label className="block">
-      <span className={label}>{text}</span>
-      <input type="time" required value={form[key]} disabled={!canEdit} onChange={(event) => event.target.value && setForm((current) => ({ ...current, [key]: event.target.value.slice(0, 5) }))} className={input} />
-    </label>
-  );
+  if (loading)
+    return (
+      <div role="status" aria-label="Loading settings" className="grid gap-4 xl:grid-cols-2">
+        <span className="h-80 animate-pulse rounded-2xl bg-zinc-800/50" />
+        <span className="h-80 animate-pulse rounded-2xl bg-zinc-800/50" />
+      </div>
+    );
+  if (!available) return <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">These settings appear once the admin-operations database update is applied.</p>;
 
   return (
-    <section className={card} aria-labelledby="ops-settings-title">
-      <h2 id="ops-settings-title" className="text-xl font-semibold text-white">Daily operations</h2>
-      <p className="mt-1 text-sm text-zinc-400">How tomorrow gets planned and what riders hear from drivers.</p>
-      {loading ? (
-        <p className="mt-4 text-sm text-zinc-500">Loading…</p>
-      ) : !available ? (
-        <p className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">These settings appear once the admin-operations database update is applied.</p>
-      ) : (
-        <div className="mt-5 space-y-3">
-          <label className="block max-w-xs">
-            <span className={label}>&ldquo;Not riding&rdquo; closes for tomorrow at (Pakistan time)</span>
-            <input type="time" value={form.skip_cutoff} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, skip_cutoff: event.target.value }))} className={input} />
-          </label>
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <p className="text-sm font-medium text-white">When students can pick their times</p>
-            <p className="mt-0.5 text-xs text-zinc-400">Students choose a pickup and a return time for each day they ride, and can change them as often as they like until these times (Pakistan time). No times, no seat.</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {clock('pickup_cutoff', 'Tomorrow’s pickup closes today at')}
-              {clock('return_cutoff', 'Today’s return closes at')}
-              {clock('late_return_from', 'Later returns: from')}
-              {clock('late_return_cutoff', '…which close at')}
+    <>
+      <div className="grid items-start gap-x-4 gap-y-6 xl:grid-cols-2">
+        <section aria-labelledby="ops-settings-title" className="space-y-4">
+          <h2 id="ops-settings-title" className="text-base font-semibold text-white">
+            Daily cutoffs and tomorrow&rsquo;s plan
+          </h2>
+          <div className={`${panel} p-4 sm:p-5`}>
+            <h3 className="text-[15px] font-semibold text-white">Cutoff timeline</h3>
+            <p className="mt-0.5 text-[13px] text-zinc-400">What closes when, in order, Pakistan time</p>
+            <CutoffTimeline form={form} />
+            <div className="mt-6 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950/40">
+              <h3 className="bg-zinc-800/60 px-3.5 py-2.5 text-[13px] font-semibold text-white">Daily cutoff times</h3>
+              {clock('skip_cutoff', '“Not riding” for tomorrow', 'Riders can cancel tomorrow until this time')}
+              {clock('pickup_cutoff', 'Tomorrow’s pickup time', 'Riders can pick or change it until this time')}
+              {clock('return_cutoff', 'Early returns today', `Returns before ${formatClock(form.late_return_from)} close at this time`)}
+              {clock('late_return_cutoff', 'Later returns today', `Returns from ${formatClock(form.late_return_from)} close at this time`)}
+              {clock('late_return_from', 'Later returns start from', 'Returns at or after this time count as “later”')}
             </div>
-            <p className="mt-2 text-xs text-zinc-500">
-              Example: returns before {formatClock(form.late_return_from)} close at {formatClock(form.return_cutoff)}; returns from {formatClock(form.late_return_from)} stay open until {formatClock(form.late_return_cutoff)}.
-            </p>
-            {form.late_return_cutoff < form.return_cutoff && <p className="mt-1 text-xs text-amber-200">Later returns close before the early ones. Check the times.</p>}
+            {form.late_return_cutoff < form.return_cutoff && <p className="mt-2 text-xs text-amber-200">Later returns close before the early ones. Check the times.</p>}
           </div>
-          {toggle('auto_plan', 'Publish tomorrow’s trips automatically', 'Runs each evening at about 9:30 PM. Trips you set by hand are kept.')}
-          {toggle('trip_whatsapp', 'WhatsApp riders when the driver updates a trip', '“On the way”, “arriving” and delay messages. Each message is a paid WhatsApp conversation.')}
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-            <p className="text-sm font-medium text-white">Punctuality and fees</p>
-            <p className="mt-0.5 text-xs text-zinc-400">Used for strikes and the clean-month list.</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <label className="block">
-                <span className={label}>Van waits after &ldquo;I&rsquo;m here&rdquo; (minutes)</span>
-                <input type="number" min={1} max={15} value={form.wait_minutes} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, wait_minutes: Math.min(15, Math.max(1, Math.round(Number(event.target.value) || 1))) }))} className={input} />
-              </label>
-              <label className="block">
-                <span className={label}>Fee is on time if paid by day</span>
-                <input type="number" min={1} max={28} value={form.fee_due_day} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_due_day: Math.min(28, Math.max(1, Math.round(Number(event.target.value) || 1))) }))} className={input} />
-              </label>
-              <label className="block">
-                <span className={label}>Clean-month discount (PKR)</span>
-                <input inputMode="numeric" value={discountText} disabled={!canEdit || !canEditDiscount} placeholder="Not decided yet" onChange={(event) => setDiscountText(event.target.value.replace(/\D/g, '').slice(0, 6))} className={input} />
-              </label>
+          <div className={`rounded-2xl border p-4 sm:p-5 ${form.auto_plan ? 'border-yellow-400/60 bg-yellow-400/[0.1]' : 'border-zinc-800 bg-zinc-900/80'}`}>
+            <h3 className="text-[15px] font-semibold text-white">Send out tomorrow&rsquo;s plan</h3>
+            <div className="mt-3 flex items-start gap-3">
+              <Switch on={form.auto_plan} disabled={!canEdit} label="Publish tomorrow’s trips automatically" onChange={(on) => setForm((current) => ({ ...current, auto_plan: on }))} />
+              <p className="text-sm text-zinc-200">
+                Publish tomorrow&rsquo;s trips automatically at about 9:30 PM
+                <span className="mt-0.5 block text-xs text-zinc-400">Every rider gets a van and driver. Trips you set by hand are kept.</span>
+              </p>
             </div>
-            <p className="mt-2 text-xs text-zinc-500">Leave the discount blank until it&rsquo;s decided. Only the owner can set it. It isn&rsquo;t taken off fees automatically.</p>
           </div>
-          {canEdit ? (
-            <button type="button" onClick={() => void save()} disabled={saving} aria-busy={saving} data-loading={saving ? 'true' : undefined} className="ee-btn ee-btn-primary">
-              Save
-            </button>
-          ) : (
-            <p className="text-xs text-zinc-500">Only owners and operations staff can change these.</p>
-          )}
+        </section>
+
+        <section aria-labelledby="rules-title" className="space-y-4">
+          <h2 id="rules-title" className="text-base font-semibold text-white">
+            Punctuality rules and WhatsApp
+          </h2>
+          <div className={`${panel} p-4 sm:p-5`}>
+            <h3 className="text-[15px] font-semibold text-white">Punctuality and fees</h3>
+            <div className="mt-3.5 space-y-2.5">
+              {rule(
+                'Van waits at a stop',
+                'Counted from the driver’s “I’m here”',
+                <select aria-label="Van waits at a stop" value={form.wait_minutes} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, wait_minutes: Number(event.target.value) }))} className={`${control} shrink-0`}>
+                  {Array.from({ length: 15 }, (_, index) => index + 1).map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {minutes} min
+                    </option>
+                  ))}
+                </select>,
+              )}
+              {rule(
+                'Monthly fee due day',
+                'Paid by this day counts as on time',
+                <select aria-label="Monthly fee due day" value={form.fee_due_day} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_due_day: Number(event.target.value) }))} className={`${control} shrink-0`}>
+                  {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                    <option key={day} value={day}>
+                      {nth(day)} of month
+                    </option>
+                  ))}
+                </select>,
+              )}
+              {rule(
+                'Clean-month discount',
+                canEditDiscount ? 'Under 3 strikes and the fee on time. Taken off by hand.' : 'Only the owner can set this',
+                <span className="flex shrink-0 items-center gap-2 text-[13px] text-zinc-400">
+                  PKR
+                  <input aria-label="Clean-month discount in rupees" inputMode="numeric" value={discountText} disabled={!canEdit || !canEditDiscount} placeholder="Not set" onChange={(event) => setDiscountText(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${control} w-24 text-right text-yellow-200`} />
+                </span>,
+              )}
+            </div>
+          </div>
+          <WhatsAppCard form={form} canEdit={canEdit} onToggle={(on) => setForm((current) => ({ ...current, trip_whatsapp: on }))} onOpen={() => onOpenTab('whatsapp')} />
+        </section>
+      </div>
+      {canEdit ? (
+        <div className={`${changed ? 'sticky bottom-20 z-30 lg:bottom-4' : ''} flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 ${changed ? 'border-yellow-400/60 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.45)]' : 'border-zinc-800 bg-zinc-900/80'}`}>
+          <p className="text-[13px] text-zinc-300">{changed ? 'You have changes that aren’t saved yet.' : 'Everything above is saved.'}</p>
+          <button type="button" onClick={() => void save()} disabled={saving || !changed} aria-busy={saving} className="min-h-11 shrink-0 rounded-lg bg-yellow-400 px-5 text-sm font-semibold text-black disabled:opacity-40">
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
         </div>
+      ) : (
+        <p className="text-xs text-zinc-400">Only owners and operations staff can change these.</p>
       )}
-    </section>
+    </>
   );
 }
 

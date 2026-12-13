@@ -1,12 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import Icon from '@/components/ui/icons';
+import { CostBreakdown, MonthTiles, useMonthMoney } from './month-money';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import { countedPoints, formatPoints, isCleanMonth, type Strike } from '@/lib/punctuality';
-import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, useAdminId } from './kit';
-import { ghostBtn, input, label } from './ui';
+import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, timeOf, useAdminId } from './kit';
+import { ghostBtn, input, label, panel } from './ui';
 import { useToaster } from '@/components/ui/toast';
 import { passesAll, receiptChecks, type ReceiptCheck } from '@/lib/admin/receipts';
 import { failText } from '@/lib/offline';
@@ -46,6 +49,10 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   const [rows, setRows] = useState<Receipt[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
   const [view, setView] = useState<'pending' | 'done'>('pending');
+  /** The receipt someone opened; computers show the first one until then. */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const money = useMonthMoney(supabase, thisMonth(), version);
   const [busy, setBusy] = useState<string | null>(null);
   const say = useToaster();
 
@@ -97,6 +104,8 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       paidText = ` ${monthLabel(receipt.fee_month)} is not this month: record it in Accounting if needed.`;
     }
     setBusy(null);
+    setVersion((value) => value + 1);
+    setOpenId(null);
     setRows((list) =>
       list.map((row) =>
         row.id === receipt.id
@@ -140,143 +149,249 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   const pending = rows.filter((row) => row.status === 'pending').sort((a, b) => Number(clean(b)) - Number(clean(a)));
   const cleanPending = pending.filter(clean);
   const shown = view === 'pending' ? pending : rows.filter((row) => row.status !== 'pending');
+  const selected = shown.find((row) => row.id === openId) ?? shown[0] ?? null;
+  const closeReceipt = () => setOpenId(null);
 
   return (
-    <Panel
-      id="receipts-title"
-      eyebrow="From the student app"
-      title="Payment receipts"
-      hint="Check the amount and transaction ID against the bank app before accepting."
-      action={<Segmented label="Receipts" value={view} onChange={setView} options={[{ key: 'pending', label: 'To check', count: pending.length }, { key: 'done', label: 'Checked' }]} />}
-    >
-      {ready === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
-      ) : shown.length === 0 ? (
-        <Empty>{view === 'pending' ? 'No receipts to check.' : 'Nothing checked yet.'}</Empty>
-      ) : (
-        <>
-          {view === 'pending' && cleanPending.length > 0 && (
-            <div className="mb-4 rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-zinc-200">
-                  <span className="font-semibold text-white">{cleanPending.length}</span> {cleanPending.length === 1 ? 'receipt passes' : 'receipts pass'} every check.
-                </p>
-                {!batchOpen && (
-                  <button type="button" onClick={() => setBatchOpen(true)} className="min-h-11 rounded-xl bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-200">
-                    Accept {cleanPending.length === 1 ? 'it' : `all ${cleanPending.length}`}…
-                  </button>
-                )}
-              </div>
-              {batchOpen && (
-                <div className="mt-3 border-t border-emerald-400/15 pt-3">
-                  <p className="text-sm text-zinc-300">Find each of these in the bank app first. The checks can&apos;t see the bank.</p>
-                  <ul className="mt-2 grid gap-1 text-sm">
-                    {cleanPending.map((receipt) => (
-                      <li key={receipt.id} className="flex justify-between gap-3">
-                        <span className="truncate text-zinc-300">{receipt.profiles?.full_name ?? 'Student'}</span>
-                        <span className="ee-mono shrink-0 text-white">
-                          {receipt.transaction_id} · {pkr(receipt.amount_pkr)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" disabled={batching} onClick={() => void acceptClean(cleanPending)} className="min-h-11 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-emerald-950 disabled:opacity-50">
-                      {batching ? 'Accepting…' : `All found in the bank: accept ${cleanPending.length}`}
-                    </button>
-                    <button type="button" disabled={batching} onClick={() => setBatchOpen(false)} className={ghostBtn}>
-                      Cancel
-                    </button>
+    <div className="space-y-4">
+      <MonthTiles money={money} month={thisMonth()} pending={{ count: pending.length, amount: pending.reduce((sum, row) => sum + row.amount_pkr, 0) }} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <section aria-labelledby="receipts-title" className={`${panel} p-4`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="receipts-title" className="text-[15px] font-semibold text-white">
+              {view === 'pending' ? `Pending student transfers (${pending.length})` : 'Checked receipts'}
+            </h2>
+            <Segmented label="Receipts" value={view} onChange={(next) => { setView(next); setOpenId(null); }} options={[{ key: 'pending', label: 'To check' }, { key: 'done', label: 'Checked' }]} />
+          </div>
+          <div className="mt-4">
+            {ready === null ? (
+              <p className="text-sm text-zinc-400">Loading…</p>
+            ) : shown.length === 0 ? (
+              <Empty>{view === 'pending' ? 'No receipts to check.' : 'Nothing checked yet.'}</Empty>
+            ) : (
+              <>
+                {view === 'pending' && cleanPending.length > 1 && (
+                  <div className="mb-3 rounded-xl border border-emerald-400/25 bg-emerald-500/[0.06] p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-sm text-zinc-200">
+                        <span className="font-semibold text-white">{cleanPending.length}</span> receipts pass every check.
+                      </p>
+                      {!batchOpen && (
+                        <button type="button" onClick={() => setBatchOpen(true)} className="min-h-10 rounded-lg bg-emerald-500/15 px-3.5 text-[13px] font-semibold text-emerald-200">
+                          Accept all {cleanPending.length}…
+                        </button>
+                      )}
+                    </div>
+                    {batchOpen && (
+                      <div className="mt-3 border-t border-emerald-400/15 pt-3">
+                        <p className="text-sm text-zinc-300">Find each of these in the bank app first. The checks can&apos;t see the bank.</p>
+                        <ul className="mt-2 grid gap-1 text-sm">
+                          {cleanPending.map((receipt) => (
+                            <li key={receipt.id} className="flex justify-between gap-3">
+                              <span className="truncate text-zinc-300">{receipt.profiles?.full_name ?? 'Student'}</span>
+                              <span className="ee-mono shrink-0 text-white">
+                                {receipt.transaction_id} · {pkr(receipt.amount_pkr)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button type="button" disabled={batching} onClick={() => void acceptClean(cleanPending)} className="min-h-11 rounded-lg bg-emerald-500 px-4 text-sm font-semibold text-emerald-950 disabled:opacity-50">
+                            {batching ? 'Accepting…' : `All found in the bank: accept ${cleanPending.length}`}
+                          </button>
+                          <button type="button" disabled={batching} onClick={() => setBatchOpen(false)} className={ghostBtn}>
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+                <ul className="grid gap-2.5">
+                  {shown.map((receipt) => (
+                    <ReceiptRow key={receipt.id} receipt={receipt} checks={checksFor.get(receipt.id) ?? []} on={selected?.id === receipt.id} onOpen={() => setOpenId(receipt.id)} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </section>
+
+        <div className="space-y-4 xl:sticky xl:top-4">
+          {selected && (
+            <ReceiptPreview
+              key={selected.id}
+              supabase={supabase}
+              receipt={selected}
+              checks={checksFor.get(selected.id) ?? []}
+              busy={busy === selected.id || batching}
+              open={openId !== null}
+              onClose={closeReceipt}
+              onReview={(status, note) => void review(selected, status, note)}
+            />
           )}
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {shown.map((receipt) => (
-              <ReceiptItem
-                key={receipt.id}
-                receipt={receipt}
-                checks={receipt.status === 'pending' ? (checksFor.get(receipt.id) ?? []) : []}
-                busy={busy === receipt.id || batching}
-                onReview={(status, note) => void review(receipt, status, note)}
-              />
-            ))}
-          </ul>
-        </>
-      )}
-    </Panel>
+          <CostBreakdown money={money} month={thisMonth()} />
+        </div>
+      </div>
+    </div>
   );
 }
 
-function ReceiptItem({
-  receipt,
-  checks,
-  busy,
-  onReview,
-}: {
-  receipt: Receipt;
-  checks: ReceiptCheck[];
-  busy: boolean;
-  onReview: (status: 'accepted' | 'rejected', note: string) => void;
-}) {
-  const [supabase] = useState(() => createClient());
-  const [note, setNote] = useState('');
-  const price = receipt.profiles?.routes?.price ?? null;
-  const mismatch = price !== null && price > 0 && receipt.amount_pkr !== price;
+const CHECK_BADGE: Record<ReceiptCheck['key'], [pass: string | null, fail: string]> = {
+  amount: ['Amount match ✓', 'Amount differs'],
+  unique: ['Unique TXN ✓', 'TXN used before'],
+  month: [null, 'Other month'],
+  photo: [null, 'No screenshot'],
+  unpaid: [null, 'Already paid'],
+};
+const sentAt = (iso: string) => `${shortDate(iso)}, ${timeOf(iso)}`;
+
+/** One receipt in the queue. Choosing it opens the screenshot and the checks. */
+function ReceiptRow({ receipt, checks, on, onOpen }: { receipt: Receipt; checks: ReceiptCheck[]; on: boolean; onOpen: () => void }) {
+  const badge = 'rounded-md border px-2 py-0.5 text-xs';
   return (
-    <li className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-      <div className="flex gap-3">
-        <PrivatePhoto supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${receipt.profiles?.full_name ?? 'Student'} receipt`} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <p className="truncate font-medium text-white">{receipt.profiles?.full_name ?? 'Student'}</p>
-            {receipt.status !== 'pending' && <Pill tone={receipt.status === 'accepted' ? 'good' : 'bad'}>{receipt.status === 'accepted' ? 'Accepted' : 'Rejected'}</Pill>}
-          </div>
-          <p className="text-xs text-zinc-400">
-            {monthLabel(receipt.fee_month)} · sent {shortDate(receipt.created_at)}
-            {receipt.profiles?.routes?.name ? ` · ${receipt.profiles.routes.name}` : ''}
-          </p>
-          <p className="ee-mono mt-1 text-lg font-semibold text-white">{pkr(receipt.amount_pkr)}</p>
-          <p className="text-xs text-zinc-300">
-            Transaction <span className="ee-mono">{receipt.transaction_id}</span>
-            {receipt.profiles?.payment_reference && (
-              <>
-                {' · '}Their reference <span className="ee-mono text-yellow-200">{receipt.profiles.payment_reference}</span>
-              </>
-            )}
-          </p>
-          {mismatch && checks.length === 0 && <p className="mt-1 text-xs text-amber-200">Route fee is {pkr(price ?? 0)}.</p>}
-          {checks.length > 0 && (
-            <ul aria-label="Checks" className="mt-2 grid gap-0.5 text-xs">
-              {checks.map((check) => (
-                <li key={check.key} className={check.ok ? 'text-zinc-400' : 'font-semibold text-amber-200'}>
-                  <span aria-hidden="true">{check.ok ? '✓ ' : '✗ '}</span>
-                  {check.text}
-                </li>
-              ))}
-            </ul>
+    <li>
+      <button type="button" aria-pressed={on} onClick={onOpen} className={`block w-full rounded-xl border p-3.5 text-left transition border-zinc-800 bg-zinc-950/60 ${on ? 'ee-picked' : 'hover:border-zinc-600'}`}>
+        <span className="flex items-start justify-between gap-3">
+          <span className="min-w-0 text-[15px] font-semibold text-white">
+            <span className="break-words">{receipt.profiles?.full_name ?? 'Student'}</span> · <span className="ee-mono whitespace-nowrap">{pkr(receipt.amount_pkr)}</span>
+          </span>
+          {receipt.status !== 'pending' ? (
+            <Pill tone={receipt.status === 'accepted' ? 'good' : 'bad'}>{receipt.status === 'accepted' ? 'Accepted' : 'Rejected'}</Pill>
+          ) : (
+            on && <span className="hidden shrink-0 rounded-md border border-yellow-400/40 bg-yellow-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-300 xl:block">SELECTED</span>
           )}
-          {receipt.review_note && <p className="mt-1 text-xs text-zinc-400">Note: {receipt.review_note}</p>}
+        </span>
+        <span className="mt-1 block text-xs text-zinc-400">
+          TXN <span className="ee-mono">{receipt.transaction_id}</span> · {sentAt(receipt.created_at)}
+        </span>
+        {receipt.status === 'pending' && (
+          <span className="mt-2.5 flex flex-wrap gap-1.5">
+            {checks.map((check) => {
+              const [pass, fail] = CHECK_BADGE[check.key];
+              if (check.ok) return pass && <span key={check.key} className={`${badge} border-emerald-400/30 bg-emerald-500/10 text-emerald-200`}>{pass}</span>;
+              return (
+                <span key={check.key} className={`${badge} border-amber-400/40 bg-amber-400/10 text-amber-200`}>
+                  {fail}
+                </span>
+              );
+            })}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+}
+
+/**
+ * The screenshot beside what the app could check, and the decision. Beside the
+ * queue on computers; slides up from the bottom on phones once one is opened.
+ */
+function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onReview }: { supabase: SupabaseClient; receipt: Receipt; checks: ReceiptCheck[]; busy: boolean; open: boolean; onClose: () => void; onReview: (status: 'accepted' | 'rejected', note: string) => void }) {
+  const [note, setNote] = useState('');
+  const [needsNote, setNeedsNote] = useState(false);
+  const name = receipt.profiles?.full_name ?? 'Student';
+  const price = receipt.profiles?.routes?.price ?? null;
+  const pending = receipt.status === 'pending';
+  const reference = receipt.profiles?.payment_reference;
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, open]);
+
+  return (
+    <>
+      {open && <button type="button" aria-label="Close receipt" onClick={onClose} className="fixed inset-0 z-[45] bg-black/60 xl:hidden" />}
+      <section
+        aria-labelledby="preview-title"
+        className={`${open ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] rounded-b-none' : 'hidden'} flex-col rounded-2xl border border-zinc-800 bg-zinc-900 xl:static xl:z-auto xl:flex xl:max-h-none xl:rounded-2xl`}
+      >
+        <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
+          <h2 id="preview-title" className="text-[15px] font-semibold text-white">
+            Receipt preview <span className="font-normal text-zinc-400">— {name}</span>
+          </h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="-mr-1.5 grid h-9 w-9 place-items-center rounded-lg text-zinc-400 hover:text-white xl:hidden">
+            <Icon name="close" size={18} />
+          </button>
         </div>
-      </div>
-      {receipt.status === 'pending' && (
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <label className="sr-only" htmlFor={`rnote-${receipt.id}`}>
-            Note for the student
-          </label>
-          <input id={`rnote-${receipt.id}`} value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="Note (needed to reject)" className={`${input} sm:flex-1`} />
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => onReview('accepted', note)} className="min-h-11 rounded-xl bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-200 disabled:opacity-50">
-              Accept
-            </button>
-            <button type="button" disabled={busy || note.trim().length < 3} onClick={() => onReview('rejected', note)} className="min-h-11 rounded-xl border border-zinc-700 px-4 text-sm font-semibold text-zinc-200 disabled:opacity-50">
-              Reject
-            </button>
+        <div className="grid min-h-0 gap-4 overflow-y-auto px-4 pb-4 md:grid-cols-2">
+          <div className="min-h-32 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+            <PrivatePhoto supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${name} receipt`} big />
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <dl className="grid gap-1 text-[13px]">
+              {[
+                ['For', monthLabel(receipt.fee_month)],
+                ['Amount', `${pkr(receipt.amount_pkr)}${price && price !== receipt.amount_pkr ? ` (route fee ${pkr(price)})` : ''}`],
+                ['Transaction', receipt.transaction_id],
+                ...(reference ? [['Look for reference', reference]] : []),
+                ...(receipt.profiles?.routes?.name ? [['Route', receipt.profiles.routes.name]] : []),
+              ].map(([term, value]) => (
+                <div key={term} className="flex justify-between gap-3">
+                  <dt className="shrink-0 text-zinc-400">{term}</dt>
+                  <dd className={`min-w-0 break-words text-right text-white ${term === 'For' || term === 'Route' ? '' : 'ee-mono'}`}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {pending ? (
+              <>
+                <div className="border-t border-zinc-800 pt-3">
+                  <h3 className="text-[13px] font-semibold text-white">Automatic checks</h3>
+                  <ul aria-label="Checks" className="mt-2 grid gap-1.5 text-[13px]">
+                    {checks.map((check) => (
+                      <li key={check.key} className={`flex items-start gap-2 ${check.ok ? 'text-zinc-300' : 'font-medium text-amber-200'}`}>
+                        <Icon name={check.ok ? 'check' : 'alert'} size={15} className={`mt-0.5 shrink-0 ${check.ok ? 'text-emerald-300' : 'text-amber-200'}`} />
+                        {check.text}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-zinc-400">Find the transaction in the bank app too. The checks can&apos;t see the bank.</p>
+                </div>
+                <div>
+                  <label className="sr-only" htmlFor="receipt-note">
+                    Note for the student
+                  </label>
+                  <textarea
+                    id="receipt-note"
+                    rows={2}
+                    value={note}
+                    maxLength={300}
+                    onChange={(event) => {
+                      setNote(event.target.value);
+                      setNeedsNote(false);
+                    }}
+                    placeholder="Note for the student (needed to reject)"
+                    aria-invalid={needsNote}
+                    className={input}
+                  />
+                  {needsNote && (
+                    <p role="alert" className="mt-1 text-xs text-red-200">
+                      Tell the student why, so they can send the right one.
+                    </p>
+                  )}
+                </div>
+                <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2.5">
+                  <button type="button" disabled={busy} onClick={() => onReview('accepted', note)} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-sm font-semibold text-emerald-950 disabled:opacity-50">
+                    <Icon name="check" size={16} /> {receipt.fee_month === thisMonth() ? 'Accept & mark paid' : 'Accept'}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => (note.trim().length < 3 ? setNeedsNote(true) : onReview('rejected', note))} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/10 px-3 text-sm font-semibold text-red-200 disabled:opacity-50">
+                    <Icon name="close" size={15} /> Reject
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2 border-t border-zinc-800 pt-3 text-sm text-zinc-300">
+                <Pill tone={receipt.status === 'accepted' ? 'good' : 'bad'}>{receipt.status === 'accepted' ? 'Accepted' : 'Rejected'}</Pill>
+                {receipt.review_note && <span className="min-w-0 break-words">{receipt.review_note}</span>}
+              </div>
+            )}
           </div>
         </div>
-      )}
-    </li>
+      </section>
+    </>
   );
 }
 
@@ -577,7 +692,7 @@ export function CleanMonthTab() {
       </div>
       {!discount && (
         <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">
-          The discount amount isn&apos;t set yet. The owner can set it in Setup › Settings. Until then this list only shows who would qualify.
+          The discount amount isn&apos;t set yet. The owner can set it in Setup › Operations. Until then this list only shows who would qualify.
         </p>
       )}
       <Panel

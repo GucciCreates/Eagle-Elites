@@ -52,36 +52,61 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** A large tile button with an icon above a short word. */
-export function Tile({
+/** One part of the van check: icon, word, and a tick (or a warning) once marked. */
+export function CheckTile({
   icon,
   label,
+  mark,
   onClick,
-  on = false,
-  tone = 'good',
   disabled,
+  locked = false,
+  className = '',
 }: {
   icon: IconName;
   label: string;
+  mark: 'ok' | 'bad' | undefined;
   onClick: () => void;
-  on?: boolean;
-  tone?: 'good' | 'bad';
   disabled?: boolean;
+  /** The check is saved: shown, not tappable. */
+  locked?: boolean;
+  className?: string;
 }) {
-  const active =
-    tone === 'good'
-      ? 'border-[var(--d-good)] bg-[var(--d-good-soft)] text-[var(--d-good-text)]'
-      : 'border-[var(--d-bad-line)] bg-[rgba(248,113,113,0.12)] text-[var(--d-bad-text)]';
+  const look =
+    mark === 'ok' ? 'border-[var(--d-good)] bg-[var(--d-card)]' : mark === 'bad' ? 'border-[var(--d-bad-line)] bg-[rgba(248,113,113,0.12)] text-[var(--d-bad-text)]' : 'border-[var(--d-line)] bg-[var(--d-card)]';
+  const body = (
+    <>
+      <Icon name={icon} size={30} className={mark === 'bad' ? '' : 'text-[var(--d-muted)]'} />
+      <span className="text-[19px] font-bold">{label}</span>
+      {mark && <Icon name={mark === 'ok' ? 'check' : 'alert'} size={24} strokeWidth={2.6} className={mark === 'ok' ? 'text-[var(--d-good-text)]' : ''} />}
+    </>
+  );
+  const box = `flex min-h-[76px] w-full items-center gap-3 rounded-2xl border-2 px-4 text-left ${look} ${className}`;
+  if (locked) {
+    return (
+      <div className={box}>
+        {body}
+        <span className="sr-only">{mark === 'bad' ? 'not OK' : 'OK'}</span>
+      </div>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-      className={`d-press flex min-h-[88px] w-full flex-col items-center justify-center gap-1.5 rounded-[20px] border-2 text-lg font-bold disabled:opacity-60 ${on ? active : 'border-[var(--d-line)] bg-[var(--d-card)]'}`}
-    >
-      <Icon name={on ? (tone === 'good' ? 'check' : 'alert') : icon} size={30} strokeWidth={on ? 2.6 : 1.9} />
-      {label}
+    <button type="button" aria-pressed={Boolean(mark)} disabled={disabled} onClick={onClick} className={`d-press disabled:opacity-60 ${box}`}>
+      {body}
     </button>
+  );
+}
+
+/** A small status label in the header or on the run screen. */
+export function StatusPill({ icon, tone, children }: { icon?: IconName; tone: 'gold' | 'good' | 'warn'; children: ReactNode }) {
+  const look = {
+    gold: 'bg-[var(--d-gold)] text-[#06080c]',
+    good: 'border border-[var(--d-good)]/45 bg-[var(--d-good-soft)] text-[var(--d-good-text)]',
+    warn: 'border border-[var(--d-gold)]/50 bg-[rgba(232,187,64,0.14)] text-[var(--d-gold-text)]',
+  }[tone];
+  return (
+    <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold ${look}`}>
+      {icon ? <Icon name={icon} size={16} className="shrink-0" /> : <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-current" />}
+      {children}
+    </span>
   );
 }

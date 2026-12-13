@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import Icon from '@/components/ui/icons';
+import { Glyph } from '@/components/student/ui';
 
-const KNOB = 56;
-const INSET = 6;
+const KNOB = 52;
+const INSET = 5;
 /** How far the knob must travel (0–1) before letting go confirms. */
 const CONFIRM_AT = 0.85;
 
 /**
  * "Swipe to confirm": a deliberate gesture for a daily yes, so a stray tap
- * in a pocket doesn't book a seat. Drag the gold knob to the end. For people
+ * in a pocket doesn't book a seat. Drag the knob to the end. For people
  * who can't drag (screen readers, keyboard, switch access) a tap asks
  * "Tap again to confirm" and a second tap within a few seconds confirms.
  */
@@ -125,31 +126,29 @@ export default function SwipeConfirm({
       onClick={click}
       disabled={busy}
       aria-label={armed ? 'Tap again to confirm your seat' : `${label}. Tap twice to confirm.`}
-      className={`st-swipe relative h-[68px] w-full touch-none select-none overflow-hidden rounded-full border text-left ${
-        done ? 'border-[var(--st-gold)] bg-[var(--st-gold)]' : 'border-yellow-300/25 bg-black/30'
-      } ${armed ? 'st-swipe-nudge' : ''}`}
+      className={`st-swipe relative h-[62px] w-full touch-none select-none overflow-hidden rounded-full bg-[var(--st-gold)] text-left shadow-[0_10px_26px_rgba(232,187,64,0.18)] ${armed ? 'st-swipe-nudge' : ''}`}
       data-dragging={dragging || undefined}
     >
       <span
         aria-hidden="true"
-        className="st-swipe-fill absolute inset-y-0 left-0 rounded-full bg-[var(--st-gold-soft)]"
+        className="st-swipe-fill absolute inset-y-0 left-0 rounded-full bg-white/25"
         style={{ width: done ? 0 : `calc(${KNOB + INSET * 2}px + (100% - ${KNOB + INSET * 2}px) * ${shown})` }}
       />
       <span
-        className={`absolute inset-0 flex items-center justify-center pl-14 pr-4 text-[15px] font-bold ${done ? 'text-[#06080c]' : 'text-[var(--st-gold-text)]'}`}
+        className="absolute inset-0 flex items-center justify-center pl-[60px] pr-3 text-[14.5px] min-[400px]:text-[15.5px] font-bold text-[#06080c]"
         style={{ opacity: done ? 1 : Math.max(0, 1 - shown * 1.6) }}
       >
         {text}
-        {!done && !armed && <span aria-hidden="true" className="st-swipe-chevrons ml-2 tracking-[-0.2em]">›››</span>}
+        {!done && !armed && <Icon name="arrow-right" size={18} strokeWidth={2.4} className="st-swipe-chevrons ml-2" />}
       </span>
       <span
         aria-hidden="true"
-        className={`st-swipe-knob absolute top-[5px] grid h-14 w-14 place-items-center rounded-full shadow-[0_6px_18px_rgba(0,0,0,0.35)] ${
-          done ? 'bg-[#06080c] text-[var(--st-gold)]' : 'bg-[var(--st-gold)] text-[#06080c]'
+        className={`st-swipe-knob absolute top-[5px] grid h-[52px] w-[52px] place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.28)] ${
+          done ? 'bg-[#06080c] text-[var(--st-gold)]' : 'bg-[#f7dc8c] text-[#06080c]'
         }`}
         style={{ left: knobX }}
       >
-        <Icon name={done ? 'check' : 'arrow-right'} size={24} strokeWidth={2.5} />
+        {done ? <Icon name="check" size={24} strokeWidth={2.5} /> : <Glyph name="chevron" size={24} />}
       </span>
     </button>
   );

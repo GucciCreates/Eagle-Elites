@@ -11,6 +11,8 @@ export const BRAND = {
   cities: ['Islamabad', 'Rawalpindi', 'Wah Cantt'],
   /** Replace public/brand/logo.svg (and app/icon.svg) with the official logo. */
   logoSrc: '/brand/logo.svg',
+  /** The mark without its tile, for the apps' headers. Replace it with the logo. */
+  emblemSrc: '/brand/emblem.svg',
 } as const;
 
 export const CONTACTS = [

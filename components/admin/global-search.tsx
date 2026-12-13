@@ -69,21 +69,24 @@ export function searchAll(query: string, students: SearchStudent[], drivers: Sea
   return hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title)).slice(0, 12);
 }
 
-/** Header search: find a student, driver or van and see the key facts in one place. */
+/** Search (⌘K or /): find a student, driver or van and see the key facts in one place. */
 export default function GlobalSearch({
   supabase,
   students,
   drivers,
   vans,
   onOpenTab,
+  open,
+  onOpenChange: setOpen,
 }: {
   supabase: SupabaseClient;
   students: SearchStudent[];
   drivers: SearchDriver[];
   vans: SearchVan[];
   onOpenTab: (tab: string) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Hit | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -99,7 +102,7 @@ export default function GlobalSearch({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setOpen]);
 
   const hits = useMemo(() => searchAll(query, students, drivers, vans), [query, students, drivers, vans]);
 
@@ -117,17 +120,6 @@ export default function GlobalSearch({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Search students, drivers and vans"
-        className="flex h-9 items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-3 text-xs font-medium text-zinc-300 transition hover:bg-zinc-700 hover:text-white"
-      >
-        <Icon name="search" size={16} />
-        <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden rounded border border-zinc-600 px-1 text-[10px] text-zinc-400 lg:inline">/</kbd>
-      </button>
-
       {open && (
         <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/60 px-4 pt-[10vh] backdrop-blur-sm" onClick={close}>
           <div

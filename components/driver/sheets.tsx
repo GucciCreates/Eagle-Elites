@@ -20,12 +20,12 @@ const PROBLEMS: { type: ProblemType; label: string; icon: IconName }[] = [
   { type: 'other', label: 'Something else', icon: 'chat' },
 ];
 
-/** Problem report: one tap tells the office and the students. */
-export function ProblemSheet({ onSend, onClose }: { onSend: (type: ProblemType) => Promise<void>; onClose: () => void }) {
+/** Problem report: one tap tells the office and, during a trip, the students. */
+export function ProblemSheet({ onSend, onClose, officeOnly = false }: { onSend: (type: ProblemType) => Promise<void>; onClose: () => void; officeOnly?: boolean }) {
   const [sending, setSending] = useState<ProblemType | null>(null);
   return (
     <Sheet title="What happened?" onClose={onClose}>
-      <p className="-mt-2 mb-4 text-base text-[var(--d-muted)]">The office and your students are told.</p>
+      <p className="-mt-2 mb-4 text-base text-[var(--d-muted)]">{officeOnly ? 'Only the office is told.' : 'The office and your students are told.'}</p>
       <div className="mb-4 grid grid-cols-2 gap-2.5">
         <a href="tel:1122" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-600 text-lg font-bold text-white">
           <Icon name="phone" size={20} /> Rescue 1122

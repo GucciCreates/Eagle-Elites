@@ -51,7 +51,16 @@ export type IconName =
   | 'close'
   | 'camera'
   | 'flag'
-  | 'star';
+  | 'star'
+  | 'swap'
+  | 'minus-circle'
+  | 'list'
+  | 'menu'
+  | 'layers'
+  | 'minus'
+  | 'expand'
+  | 'filter'
+  | 'wheel';
 
 const PATHS: Record<IconName, string> = {
   ticket: 'M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4V8Zm11-2v12',
@@ -103,6 +112,15 @@ const PATHS: Record<IconName, string> = {
   close: 'M6 6l12 12M18 6 6 18',
   camera: 'M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm8 9a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z',
   flag: 'M5 21V4m0 0h11l-2 4 2 4H5',
+  swap: 'M7 5 3.5 8.5 7 12M3.5 8.5H18M17 12l3.5 3.5L17 19m3.5-3.5H6',
+  'minus-circle': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-4-9h8',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  layers: 'M12 4 3.5 8.5 12 13l8.5-4.5L12 4Zm-8.5 9L12 17.5l8.5-4.5',
+  minus: 'M5 12h14',
+  expand: 'M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4',
+  filter: 'M4 5h16l-6 8v6l-4-2v-4L4 5Z',
+  wheel: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-6.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3.3 10.5 9.5 12m11.2-1.5L14.5 12M12 14.5V21',
   star: 'm12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z',
 };
 

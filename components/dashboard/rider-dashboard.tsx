@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import BrandLoader from "@/components/ui/brand-loader";
-import Logo from "@/components/brand/logo";
+import Logo, { Emblem } from "@/components/brand/logo";
 import Icon, { type IconName } from "@/components/ui/icons";
 import { Sheet, Toast, type StudentToast } from "@/components/student/ui";
 import HomeTab, {
@@ -35,7 +35,6 @@ import { useVanLive } from "@/components/student/use-van-live";
 import {
   AgreementCard,
   DriverCard,
-  LiveVanCard,
   SafetyCard,
 } from "@/components/student/safety";
 import { ExtraRidesCard } from "@/components/student/extra-rides";
@@ -151,8 +150,9 @@ function demoData(today: string) {
       status: "active",
       institution: "NUST H-12",
       route_id: "demo-route",
-      phone: null,
-      whatsapp_opt_in: false,
+      phone: "+923000000142",
+      whatsapp_opt_in: true,
+      payment_reference: "EE-NUST-402",
     } as Profile,
     route: { name: "Rawalpindi → H-11 / NUST", price: 9500 },
     assignment: todayRow
@@ -839,15 +839,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const tomorrowSkipped = daysOff.skips.has(tomorrow);
   const tomorrowInfo: Tomorrow = {
     onPlan: canPlanTomorrow ? openTomorrow : undefined,
+    when: `${weekdayOf(tomorrow).slice(0, 3)}${tomorrowRow && !tomorrowHoliday && !tomorrowPaused ? ` ${formatTime(tomorrowRow.arrival_time)}` : ""}`,
     text: tomorrowHoliday
-      ? "No service"
+      ? `No service: ${tomorrowHoliday.reason}`
       : tomorrowPaused
         ? "Seat paused"
-        : tomorrowSkipped
-          ? "Not riding"
-          : tomorrowRow
-            ? `Pickup ${formatTime(tomorrowRow.arrival_time)}`
-            : "No ride planned",
+        : tomorrowRow
+          ? null
+          : "No ride planned",
     skip:
       tomorrowRow && !tomorrowHoliday && !tomorrowPaused && daysOff.skipsReady
         ? { skipped: tomorrowSkipped, locked: tomorrow < daysOff.earliest }
@@ -910,12 +909,19 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           rated,
         })
       : null;
-  const dateLabel = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "long",
+  // "Mon, 14 Dec"
+  const datePill = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "short",
     day: "numeric",
-    month: "long",
+    month: "short",
     timeZone: "UTC",
   });
+  const title = {
+    home: `Good ${now < "12:00" ? "morning" : now < "17:00" ? "afternoon" : "evening"}, ${profile.full_name.split(" ")[0] || "there"}`,
+    week: "My Week",
+    pay: "Fee & Receipts",
+    me: "Rider Profile",
+  }[tab];
   const nextHoliday = holidays.find((holiday) => holiday.date > today);
   const recordPoints = strikes ? rollingPoints(strikes, today) : null;
   const monthPoints = strikes
@@ -958,7 +964,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 type="button"
                 onClick={() => setTab(item.key)}
                 aria-current={tab === item.key ? "page" : undefined}
-                className={`st-press flex min-h-12 items-center gap-3 rounded-2xl px-4 text-[15px] font-semibold ${tab === item.key ? "bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]" : "text-zinc-400 hover:bg-white/[0.04] hover:text-white"}`}
+                className={`st-press flex min-h-12 items-center gap-3 rounded-xl px-4 text-[15px] font-semibold ${tab === item.key ? "bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]" : "text-zinc-400 hover:bg-white/[0.04] hover:text-white"}`}
               >
                 <Icon name={item.icon} size={20} />
                 {item.label}
@@ -974,16 +980,26 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-40 border-b border-[var(--st-line)] bg-[rgba(6,8,12,0.85)] backdrop-blur-xl">
-            <div className="flex items-center gap-2 px-4 py-3 sm:px-6">
-              <div className="min-w-0 flex-1 lg:hidden">
-                <Logo size={34} subtitle="Student" />
+          <header className="sticky top-0 z-40 bg-[rgba(6,8,12,0.88)] backdrop-blur-xl">
+            <div className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:py-5">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <span className="shrink-0 lg:hidden">
+                  <Emblem width={34} />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-medium leading-tight text-[var(--st-gold)]">
+                    <span className="lg:hidden">Eagle Elites</span>
+                    <span className="hidden lg:inline">
+                      {route?.name ?? profile.institution ?? "Eagle Elites"}
+                    </span>
+                  </p>
+                  <h1 className="line-clamp-2 text-[15px] font-semibold leading-tight tracking-[-0.01em] min-[440px]:text-[17px] sm:text-xl lg:text-[26px] lg:font-bold lg:tracking-tight">
+                    {title}
+                  </h1>
+                </div>
               </div>
-              <p className="hidden min-w-0 flex-1 truncate text-sm text-[var(--st-muted)] lg:block">
-                {route?.name ?? profile.institution ?? ""}
-              </p>
               {/* Strikes stay in Home's record card; the top bar flags them only once they cost something. */}
-              {recordPoints !== null && recordPoints >= CLEAN_MONTH_MAX_STRIKES && (
+              {recordPoints !== null && recordPoints >= CLEAN_MONTH_MAX_STRIKES ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -991,11 +1007,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     setRecordFocus(true);
                   }}
                   aria-label={`My record: ${formatPoints(recordPoints)} strikes`}
-                  className="st-press flex h-11 items-center gap-1.5 rounded-2xl border border-red-300/25 bg-[var(--st-bad-soft)] px-3 text-sm font-bold text-[var(--st-bad-text)]"
+                  className="st-press flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-red-300/25 bg-[var(--st-bad-soft)] px-3.5 text-sm font-bold text-[var(--st-bad-text)]"
                 >
                   <Icon name="flag" size={16} />
                   <span aria-hidden="true">{formatPoints(recordPoints)}</span>
                 </button>
+              ) : (
+                <p className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--st-line)] bg-[var(--st-card)] px-3 text-[13px] font-medium text-zinc-200">
+                  <Icon name="calendar" size={15} className="hidden text-zinc-400 min-[440px]:block" />
+                  <time dateTime={today}>{datePill}</time>
+                </p>
               )}
               <button
                 type="button"
@@ -1003,18 +1024,18 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 aria-label={
                   unread ? `Announcements, ${unread} new` : "Announcements"
                 }
-                className="st-press relative grid h-11 w-11 place-items-center rounded-2xl border border-[var(--st-line)] text-zinc-300"
+                className="st-press relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--st-line)] bg-[var(--st-card)] text-zinc-200"
               >
                 <Icon name="bell" size={19} />
                 {unread > 0 && (
-                  <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[var(--st-gold)] ring-2 ring-[var(--st-bg)]" />
+                  <span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-[var(--st-gold)] ring-2 ring-[var(--st-bg)]" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setTab("me")}
                 aria-label="My profile"
-                className="st-press grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-yellow-300/25 to-yellow-500/10 text-sm font-bold text-[var(--st-gold-text)]"
+                className="st-press hidden h-11 w-11 shrink-0 place-items-center rounded-full border border-yellow-300/40 bg-[var(--st-gold-soft)] text-sm font-bold text-[var(--st-gold-text)] lg:grid"
               >
                 {initials(profile.full_name)}
               </button>
@@ -1023,14 +1044,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
           <main
             key={tab}
-            className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:pb-10 lg:pt-8"
+            className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:pb-10 lg:pt-3"
           >
             {tab === "home" && (
               <HomeTab
-                name={profile.full_name.split(" ")[0] || "there"}
-                dateLabel={dateLabel}
                 banner={banner}
                 ride={ride}
+                campus={profile.institution ?? null}
                 live={live}
                 van={vanLive}
                 tripNote={tripNote}
@@ -1076,28 +1096,17 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onPlanDays={() => setTab("week")}
                 waitMinutes={daysOff.waitMinutes}
                 belowTrip={
-                  <>
-                    {ride &&
-                      (demo ||
-                        live?.stage === "left" ||
-                        live?.stage === "near") && (
-                        <LiveVanCard
-                          live={vanLive}
-                          morning={live?.leg !== "evening"}
-                        />
-                      )}
-                    <AgreementCard
-                      supabase={supabase}
-                      demo={demo}
-                      studentId={profile.id}
-                      settings={{
-                        waitMinutes: daysOff.waitMinutes,
-                        cutoff: formatClock(daysOff.cutoff),
-                        feeDueDay: daysOff.feeDueDay,
-                      }}
-                      say={say}
-                    />
-                  </>
+                  <AgreementCard
+                    supabase={supabase}
+                    demo={demo}
+                    studentId={profile.id}
+                    settings={{
+                      waitMinutes: daysOff.waitMinutes,
+                      cutoff: formatClock(daysOff.cutoff),
+                      feeDueDay: daysOff.feeDueDay,
+                    }}
+                    say={say}
+                  />
                 }
                 side={
                   <>
@@ -1118,7 +1127,6 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                       focus={recordFocus}
                       onFocused={recordShown}
                       say={say}
-                      className="lg:col-start-1"
                     />
                   ) : null
                 }
@@ -1137,6 +1145,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 supabase={supabase}
                 demo={demo}
                 studentId={profile.id}
+                campus={profile.institution ?? null}
                 thisWeek={thisWeek}
                 nextWeek={nextWeek}
                 onThisWeek={setThisWeek}
@@ -1182,6 +1191,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 receipts={receipts}
                 receiptsReady={receiptsReady}
                 payments={payments}
+                feeDueDay={daysOff.feeDueDay}
                 cleanMonth={
                   // Only a money reward belongs on Pay; the strikes record is on Home.
                   monthPoints === null || !daysOff.cleanDiscount
@@ -1204,6 +1214,10 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 demo={demo}
                 profile={profile}
                 routeName={route?.name ?? null}
+                reference={
+                  (profile as Profile & { payment_reference?: string | null })
+                    .payment_reference ?? null
+                }
                 stopName={
                   (todayRow ?? nextWeek[0] ?? thisWeek[0])?.pickup_points
                     ?.name ?? null
@@ -1239,7 +1253,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         aria-label="Sections"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--st-line)] bg-[rgba(10,13,18,0.94)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 px-2 py-1.5">
+        <div className="mx-auto grid max-w-lg grid-cols-4 px-4">
           {TABS.map((item) => {
             const active = tab === item.key;
             return (
@@ -1248,17 +1262,13 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 type="button"
                 onClick={() => setTab(item.key)}
                 aria-current={active ? "page" : undefined}
-                className={`st-press relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold ${active ? "text-[var(--st-gold-text)]" : "text-[var(--st-muted)]"}`}
+                className={`st-press relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[12px] font-medium ${active ? "st-tab-on text-[var(--st-gold)]" : "text-[var(--st-muted)]"}`}
               >
-                <span
-                  className={`grid h-8 w-14 place-items-center rounded-full transition-colors ${active ? "bg-[var(--st-gold-soft)]" : ""}`}
-                >
-                  <Icon name={item.icon} size={20} />
-                </span>
+                <Icon name={item.icon} size={23} />
                 {item.label}
                 {item.key === "pay" && !paid && !liveReceipt && (
                   <span
-                    className="absolute right-[calc(50%-1.4rem)] top-2 h-2 w-2 rounded-full bg-red-400"
+                    className="absolute right-[calc(50%-1.15rem)] top-2.5 h-2 w-2 rounded-full bg-red-400"
                     aria-hidden="true"
                   />
                 )}

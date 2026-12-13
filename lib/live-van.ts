@@ -28,6 +28,12 @@ export function etaMinutes(km: number, speedKmh?: number | null) {
   return Math.max(1, Math.round(((km * ROAD_FACTOR) / speed) * 60));
 }
 
+/** About how far that is by road, e.g. "1.8 km" or "400 m". */
+export function roadDistanceText(km: number) {
+  const road = km * ROAD_FACTOR;
+  return road < 1 ? `${Math.max(50, Math.round((road * 1000) / 50) * 50)} m` : `${road.toFixed(1)} km`;
+}
+
 export type LeaveAdvice = { tone: 'bad' | 'gold' | 'muted'; title: string; text: string; alert: boolean };
 
 /**

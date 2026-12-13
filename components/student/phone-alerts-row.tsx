@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushState, turnOffPush, turnOnPush, type PushState } from '@/lib/push/client';
-import { CardHead, Notice, Switch } from '@/components/student/ui';
+import { Notice, Switch } from '@/components/student/ui';
+import Icon from '@/components/ui/icons';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 
@@ -14,13 +15,14 @@ const HINT: Partial<Record<PushState, string>> = {
 };
 
 /**
- * Trip alerts on this phone: "your ride is on the way", "you are next",
+ * Me › Smart trip alerts, on this phone: "your ride is on the way", "you are next",
  * "your ride is here" and delays, as phone notifications. Free, separate from
  * WhatsApp updates, and set per phone.
  */
-export default function PhoneAlertsCard({ supabase, studentId, demo, say }: { supabase: SupabaseClient; studentId: string; demo: boolean; say: Say }) {
+export default function PhoneAlertsRow({ supabase, studentId, demo, say }: { supabase: SupabaseClient; studentId: string; demo: boolean; say: Say }) {
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demoOn, setDemoOn] = useState(true);
 
   useEffect(() => {
     if (demo) return;
@@ -36,9 +38,10 @@ export default function PhoneAlertsCard({ supabase, studentId, demo, say }: { su
   // Nothing to offer until the office has set up push.
   if (!demo && (state === null || state === 'not-set-up')) return null;
 
-  const shown: PushState = demo ? 'off' : state!;
+  const shown: PushState = demo ? (demoOn ? 'on' : 'off') : state!;
   const toggle = async (on: boolean) => {
     if (demo) {
+      setDemoOn(on);
       say('ok', on ? 'Trip alerts on (demo).' : 'Trip alerts off (demo).');
       return;
     }
@@ -55,14 +58,20 @@ export default function PhoneAlertsCard({ supabase, studentId, demo, say }: { su
   };
 
   return (
-    <section aria-labelledby="alerts-title" className="st-card st-rise-2 p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <CardHead id="alerts-title" title="Trip alerts on this phone" hint="On the way, you’re next, your ride is here, and delays. Free." />
-        {(shown === 'on' || shown === 'off') && (
-          <Switch checked={shown === 'on'} disabled={busy} label="Trip alerts on this phone" onChange={(value) => void toggle(value)} />
-        )}
+    <div className="py-4">
+      <div className="flex items-center gap-3.5">
+        <Icon name="bell" size={26} className="shrink-0 text-[var(--st-gold)]" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[15.5px] font-semibold">Phone alerts</h3>
+          <p className="mt-0.5 text-[13.5px] leading-5 text-[var(--st-muted)]">On the way, you’re next, van is here, delays.</p>
+        </div>
+        {(shown === 'on' || shown === 'off') && <Switch checked={shown === 'on'} disabled={busy} label="Phone alerts" onChange={(value) => void toggle(value)} />}
       </div>
-      {HINT[shown] && <Notice tone="info">{HINT[shown]}</Notice>}
-    </section>
+      {HINT[shown] && (
+        <div className="mt-3">
+          <Notice tone="info">{HINT[shown]}</Notice>
+        </div>
+      )}
+    </div>
   );
 }

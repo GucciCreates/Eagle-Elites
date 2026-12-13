@@ -6,7 +6,7 @@ import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
 import { useDialog } from '@/lib/ui/use-dialog';
 
 /** Small glyphs the shared icon set doesn't have yet. */
-export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' | 'pause' | 'upload' | 'chevron' | 'copy' | 'swap'; size?: number; className?: string }) {
+export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' | 'pause' | 'upload' | 'chevron' | 'copy' | 'swap' | 'edit' | 'send'; size?: number; className?: string }) {
   const paths: Record<typeof name, ReactNode> = {
     star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" fill="currentColor" stroke="none" />,
     close: <path d="M6 6l12 12M18 6 6 18" />,
@@ -14,6 +14,8 @@ export function Glyph({ name, size = 20, className }: { name: 'star' | 'close' |
     upload: <path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16" />,
     chevron: <path d="m9 6 6 6-6 6" />,
     copy: <path d="M9 9h10v10H9zM5 15V5h10" />,
+    edit: <path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M18.4 3.6a2 2 0 0 1 2.8 2.8L13 14.6 9.5 15.5l.9-3.5z" />,
+    send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" />,
     swap: <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />,
   };
   return (

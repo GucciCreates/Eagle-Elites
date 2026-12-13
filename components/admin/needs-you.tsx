@@ -7,8 +7,8 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { rollingPoints, type Strike } from '@/lib/punctuality';
 import { feeTimeliness } from '@/lib/admin/metrics';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
-import { monthPayments, pendingReceiptCount } from '@/lib/admin/today-data';
-import { card } from './ui';
+import { monthPayments, pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
+import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
 type Counts = { receipts: number; appeals: number; leave: number; risk: number; pauses: number; incidents: number; extras: number; fees: number; overdue: number };
@@ -27,7 +27,10 @@ function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
 type PendingLeave = { id: string; start_date: string; end_date: string; reason: string | null; drivers: { full_name: string | null } | { full_name: string | null }[] | null };
 const driverName = (leave: PendingLeave) => (Array.isArray(leave.drivers) ? leave.drivers[0] : leave.drivers)?.full_name ?? 'Driver';
 
-type Item = { key: string; tab: string; icon: IconName; count: number; one: string; many: string; tone: 'warn' | 'bad' | 'info' };
+type DriverProblem = { id: string; driver_id: string; problem_type: ProblemType | null; resolved_at: string | null; riders_notified: number };
+type Item = { key: string; tab: string; icon: IconName; count: number; one: string; many: string; tone: 'warn' | 'bad' | 'info'; action: string; detail?: string };
+/** How many cards show before "Show all" (two rows on a computer). */
+const FIRST = 6;
 
 const addDays = (iso: string, days: number) => {
   const date = new Date(`${iso}T00:00:00Z`);
@@ -68,20 +71,28 @@ export default function NeedsYou({
   supabase,
   applications,
   unreadMessages,
+  drivers = [],
+  coasters = [],
   canSeeMoney,
   onOpenTab,
   canDecideLeave = false,
   onReady,
+  handledProblems = [],
 }: {
   supabase: SupabaseClient;
   applications: number;
   unreadMessages: number;
+  /** To name the van in a driver's delay report. */
+  drivers?: { id: string; full_name: string; usual_vehicle_id?: string | null }[];
+  coasters?: { id: string; coaster_number: string }[];
   canSeeMoney: boolean;
   onOpenTab: (tab: string) => void;
   /** Show Approve / Decline for driver leave right here. */
   canDecideLeave?: boolean;
   /** Called once there is something to show (last visit's numbers or fresh ones). */
   onReady?: () => void;
+  /** Driver problems marked handled since this loaded. */
+  handledProblems?: string[];
 }) {
   const adminId = useAdminId(supabase);
   const [leaves, setLeaves] = useState<PendingLeave[]>([]);
@@ -89,6 +100,10 @@ export default function NeedsYou({
   const [leaveNote, setLeaveNote] = useState('');
   const [counts, setCounts] = useState<Counts>(EMPTY);
   const [loaded, setLoaded] = useState(false);
+  const [reportedProblems, setProblems] = useState<DriverProblem[]>([]);
+  const problems = reportedProblems.filter((problem) => !handledProblems.includes(problem.id));
+  const [showAll, setShowAll] = useState(false);
+  const [showLeave, setShowLeave] = useState(false);
   useEffect(() => {
     if (loaded) onReady?.();
   }, [loaded, onReady]);
@@ -121,7 +136,9 @@ export default function NeedsYou({
       // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
       canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
-    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue]) => {
+      todayProblems(supabase, today),
+    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue, reported]) => {
+      setProblems(((reported.data ?? []) as DriverProblem[]).filter((row) => !row.resolved_at));
       const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
       const byStudent = new Map<string, Pick<Strike, 'strike_date' | 'points' | 'status'>[]>();
@@ -162,70 +179,97 @@ export default function NeedsYou({
     setLeaveNote(status === 'approved' ? `Approved. Plan another driver for ${driverName(leave)} on those days.` : 'Declined.');
   };
 
+  const problemDetail = (() => {
+    const first = problems[0];
+    if (!first) return undefined;
+    const driver = drivers.find((row) => row.id === first.driver_id);
+    const van = coasters.find((row) => row.id === driver?.usual_vehicle_id)?.coaster_number;
+    return [van ?? driver?.full_name, PROBLEM_LABELS[first.problem_type ?? 'other']].filter(Boolean).join(' · ');
+  })();
+  const ridersTold = problems.every((problem) => problem.riders_notified > 0);
+
   const items: Item[] = [
-    { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad' },
-    { key: 'apps', tab: 'applications', icon: 'clipboard', count: applications, one: 'new application', many: 'new applications', tone: 'info' },
-    { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info' },
-    { key: 'overdue', tab: 'fees', icon: 'receipt', count: counts.overdue, one: 'rider’s fee past the due day', many: 'riders’ fees past the due day', tone: 'warn' },
-    { key: 'receipts', tab: 'receipts', icon: 'receipt', count: counts.receipts, one: 'payment receipt to check', many: 'payment receipts to check', tone: 'warn' },
-    { key: 'leave', tab: 'leave', icon: 'calendar', count: counts.leave, one: 'driver leave request', many: 'driver leave requests', tone: 'warn' },
-    { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'strike appeal', many: 'strike appeals', tone: 'warn' },
-    { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: 'student at 5+ strikes to call', many: 'students at 5+ strikes to call', tone: 'bad' },
-    { key: 'extras', tab: 'extra-rides', icon: 'seat', count: counts.extras, one: 'student waiting for an extra ride', many: 'students waiting for an extra ride', tone: 'info' },
-    { key: 'fees', tab: 'extra-rides', icon: 'receipt', count: counts.fees, one: 'extra-day fee not paid yet', many: 'extra-day fees not paid yet', tone: 'warn' },
-    { key: 'pauses', tab: 'punctuality', icon: 'alert', count: counts.pauses, one: 'seat paused automatically', many: 'seats paused automatically', tone: 'bad' },
+    { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad', action: 'Open log' },
+    { key: 'problems', tab: 'overview', icon: 'alert', count: problems.length, one: 'driver delay alert', many: 'driver delay alerts', tone: 'bad', action: ridersTold ? 'See report' : 'Notify riders', detail: problemDetail },
+    { key: 'receipts', tab: 'receipts', icon: 'receipt', count: counts.receipts, one: 'payment receipt to check', many: 'payment receipts to check', tone: 'warn', action: 'Review queue' },
+    { key: 'apps', tab: 'applications', icon: 'users', count: applications, one: 'new application', many: 'new applications', tone: 'info', action: 'Approve' },
+    { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info', action: 'Reply' },
+    { key: 'leave', tab: 'leave', icon: 'calendar', count: counts.leave, one: 'driver leave request', many: 'driver leave requests', tone: 'warn', action: canDecideLeave && leaves.length > 0 ? 'Decide here' : 'See dates' },
+    { key: 'overdue', tab: 'fees', icon: 'wallet', count: counts.overdue, one: 'rider’s fee past the due day', many: 'riders’ fees past the due day', tone: 'warn', action: 'See who' },
+    { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'strike appeal', many: 'strike appeals', tone: 'warn', action: 'Decide' },
+    { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: 'student at 5+ strikes to call', many: 'students at 5+ strikes to call', tone: 'bad', action: 'See who' },
+    { key: 'extras', tab: 'extra-rides', icon: 'seat', count: counts.extras, one: 'student waiting for an extra ride', many: 'students waiting for an extra ride', tone: 'info', action: 'Find a seat' },
+    { key: 'fees', tab: 'extra-rides', icon: 'receipt', count: counts.fees, one: 'extra-day fee not paid yet', many: 'extra-day fees not paid yet', tone: 'warn', action: 'See who' },
+    { key: 'pauses', tab: 'punctuality', icon: 'alert', count: counts.pauses, one: 'seat paused automatically', many: 'seats paused automatically', tone: 'bad', action: 'Review' },
   ];
   const waiting = items.filter((item) => item.count > 0);
+  const shown = showAll ? waiting : waiting.slice(0, FIRST);
+
+  const open = (item: Item) => {
+    if (item.key === 'leave' && canDecideLeave && leaves.length > 0) setShowLeave((value) => !value);
+    else if (item.key === 'problems') {
+      if (ridersTold) document.getElementById('driver-problems')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      else onOpenTab('announcements');
+    } else onOpenTab(item.tab);
+  };
 
   const tone = { warn: 'text-amber-200 bg-amber-400/10', bad: 'text-red-200 bg-red-500/10', info: 'text-sky-200 bg-sky-500/10' };
 
   return (
-    <section className={card} aria-labelledby="needs-you-title">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 id="needs-you-title" className="text-xl font-semibold text-white">
-            Needs you
-          </h2>
-        </div>
+    <section aria-labelledby="needs-you-title">
+      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-3">
+        <h2 id="needs-you-title" className="text-[15px] font-semibold text-white">
+          Needs you{loaded && waiting.length > 0 ? ` — ${waiting.length} item${waiting.length === 1 ? '' : 's'}` : ''}
+        </h2>
         {loaded && waiting.length === 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
             <Icon name="check" size={14} /> All clear
           </span>
         )}
+        {waiting.length > FIRST && (
+          <button type="button" onClick={() => setShowAll((value) => !value)} className="min-h-7 rounded-md px-2 text-xs font-medium text-yellow-300 hover:bg-white/[0.04]">
+            {showAll ? 'Show fewer' : `Show ${waiting.length - FIRST} more`}
+          </button>
+        )}
       </div>
       {!loaded ? (
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {[0, 1].map((index) => (
-            <span key={index} className="h-14 animate-pulse rounded-xl bg-zinc-800/60" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((index) => (
+            <span key={index} className="h-[58px] animate-pulse rounded-xl bg-zinc-800/60" />
           ))}
         </div>
       ) : waiting.length === 0 ? (
-        <p className="mt-3 text-sm text-zinc-400">Nothing is waiting on you right now.</p>
+        <p className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-4 text-sm text-zinc-400">Nothing is waiting on you right now.</p>
       ) : (
-        <ul className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {waiting.map((item, index) => (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((item, index) => (
             <li key={item.key} className="ee-enter" style={{ animationDelay: `${index * 40}ms` }}>
               <button
                 type="button"
-                onClick={() => onOpenTab(item.tab)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 text-left transition hover:border-yellow-400/50"
+                aria-expanded={item.key === 'leave' && canDecideLeave && leaves.length > 0 ? showLeave : undefined}
+                onClick={() => open(item)}
+                className="group flex min-h-[58px] w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2.5 text-left transition hover:border-zinc-600"
               >
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg ${tone[item.tone]}`}>
-                  <Icon name={item.icon} size={18} />
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tone[item.tone]}`}>
+                  <Icon name={item.icon} size={17} />
                 </span>
-                <span className="min-w-0 flex-1 text-sm text-zinc-200">
-                  <span className="ee-mono font-semibold text-white">{item.count}</span>{' '}
-                  {item.count === 1 ? item.one : item.many}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13.5px] leading-snug text-zinc-100">
+                    <span className="font-semibold text-white">{item.count}</span> {item.count === 1 ? item.one : item.many}
+                  </span>
+                  {item.detail && <span className="block truncate text-xs text-zinc-400">{item.detail}</span>}
                 </span>
-                <Icon name="arrow-right" size={16} className="shrink-0 text-zinc-500" />
+                <span className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition ${index === 0 ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-zinc-700 text-zinc-200 group-hover:border-zinc-500'}`}>
+                  {item.action} <span aria-hidden="true">→</span>
+                </span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {loaded && leaves.length > 0 && (
-        <div className="mt-4 border-t border-zinc-800 pt-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">Driver leave · decide here</p>
+      {loaded && showLeave && leaves.length > 0 && (
+        <div className="ee-enter mt-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5">
+          <p className="text-xs font-medium text-zinc-400">Driver leave requests</p>
           <ul className="mt-2 grid gap-2">
             {leaves.map((leave) => (
               <li key={leave.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">

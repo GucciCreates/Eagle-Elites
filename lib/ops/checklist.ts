@@ -27,16 +27,6 @@ export type ChecklistItem = {
   detail?: string;
 };
 
-/**
- * True while vans are usually on the road (Pakistan time): the morning run,
- * 6:00–10:00, and the returns, 12:00–18:00. Admin Today puts the live vans
- * and drivers' reports first then.
- */
-export function vansLikelyRunning(now = new Date()) {
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', hourCycle: 'h23' }).format(now));
-  return (hour >= 6 && hour < 10) || (hour >= 12 && hour < 18);
-}
-
 export function buildChecklist(input: ChecklistInput): ChecklistItem[] {
   const onTrip = new Set(input.todayTrips.map((trip) => trip.student_id));
   const items: ChecklistItem[] = [];

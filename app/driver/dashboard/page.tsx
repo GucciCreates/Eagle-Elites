@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import BrandLoader from '@/components/ui/brand-loader';
-import Logo from '@/components/brand/logo';
+import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
-import { Toast, type DriverToast } from '@/components/driver/kit';
+import { StatusPill, Toast, type DriverToast } from '@/components/driver/kit';
 import StartScreen, { type VehicleCheck } from '@/components/driver/start-screen';
-import RunScreen, { type RunStop } from '@/components/driver/run-screen';
+import RunScreen, { type HereStatus, type RunStop } from '@/components/driver/run-screen';
 import { ArriveScreen, DoneScreen, NoTripScreen } from '@/components/driver/finish-screens';
 import { FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet } from '@/components/driver/sheets';
 import { createClient } from '@/lib/supabase/client';
@@ -25,7 +25,6 @@ import {
   nextRider,
   parseIdList,
   remaining,
-  shortTime,
   startKey,
   telHref,
   tripStage,
@@ -33,6 +32,7 @@ import {
   type Rider,
 } from '@/lib/driver/trip-flow';
 import { CONTACTS } from '@/lib/brand';
+import { paddedTime } from '@/lib/dashboard/student';
 import { brightScreen, buzz, MODE_LABEL, NEXT_MODE, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { useShareLocation } from '@/components/driver/use-share-location';
@@ -40,7 +40,7 @@ import { useShareLocation } from '@/components/driver/use-share-location';
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
 type Trip = { student_id: string; coaster_id: string | null; attendance_status: Attendance; driver_arrived_at?: string | null; coasters: { coaster_number: string } | { coaster_number: string }[] | null };
 type Stop = { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null; phone?: string | null };
-type TripEvent = { leg: TripLeg; kind: string };
+type TripEvent = { leg: TripLeg; kind: string; created_at?: string };
 type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | null;
 
 const SUN_KEY = 'ee-driver-sun';
@@ -96,11 +96,24 @@ export default function DriverDashboard() {
   const [checkReady, setCheckReady] = useState(true);
   const [queued, setQueued] = useState(0);
 
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const read = () => setOnline(navigator.onLine);
+    const timer = window.setTimeout(read, 0);
+    window.addEventListener('online', read);
+    window.addEventListener('offline', read);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', read);
+      window.removeEventListener('offline', read);
+    };
+  }, []);
+
   const [dropped, setDropped] = useState<Set<string>>(new Set());
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [here, setHere] = useState<Record<string, string>>({});
+  const [here, setHere] = useState<Record<string, HereStatus>>({});
   const [sheet, setSheet] = useState<SheetName>(null);
   const [toast, setToast] = useState<DriverToast | null>(null);
   const toastId = useRef(0);
@@ -117,7 +130,7 @@ export default function DriverDashboard() {
   const loadEvents = useCallback(async (driverId: string) => {
     const { data, error: eventsError } = await supabase
       .from('trip_events')
-      .select('leg, kind')
+      .select('leg, kind, created_at')
       .eq('driver_id', driverId)
       .eq('trip_date', today);
     if (eventsError) {
@@ -303,7 +316,8 @@ export default function DriverDashboard() {
 
   const timeOf = (id: string, which: TripLeg = leg) => {
     const stop = stops[id];
-    return shortTime(which === 'evening' ? stop?.evening_time : stop?.morning_time);
+    const time = which === 'evening' ? stop?.evening_time : stop?.morning_time;
+    return time ? paddedTime(time) : null;
   };
   const runStop = (id: string): RunStop => ({
     id,
@@ -434,30 +448,32 @@ export default function DriverDashboard() {
       });
     }
     if (!messaging) {
-      setHere((value) => ({ ...value, [id]: 'Waiting' }));
+      setHere((value) => ({ ...value, [id]: 'none' }));
       return;
     }
-    setHere((value) => ({ ...value, [id]: 'Sending…' }));
+    setHere((value) => ({ ...value, [id]: 'sending' }));
     const result = await driverApi('/api/driver/notify-student', { studentId: id, leg, kind: 'here' });
     const told = Boolean(result.sent || result.pushed);
-    // The button is small: it shows the clock, and the reason goes in the notice below.
-    setHere((value) => ({ ...value, [id]: told ? 'Told ✓' : 'Waiting' }));
+    // Say how they were told; if they weren't, the reason goes in the notice below.
+    setHere((value) => ({ ...value, [id]: result.sent ? 'whatsapp' : result.pushed ? 'push' : 'none' }));
     if (!result.ok || !told) say('warn', result.error ?? result.reason ?? 'Message not sent. Try Call.');
   };
 
   const reportProblem = async (problemType: ProblemType) => {
-    const result = await driverApi('/api/driver/trip-status', { leg, kind: 'problem', problemType, notifyRiders: true });
+    // Once the trip is over the students are at campus: only the office needs to know.
+    const notifyRiders = stage !== 'done';
+    const result = await driverApi('/api/driver/trip-status', { leg, kind: 'problem', problemType, notifyRiders });
     // Accidents and breakdowns also go in the office's safety log.
     if (problemType === 'accident' || problemType === 'breakdown') {
       const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${leg} trip).` });
       if (logError && result.ok) {
         setSheet(null);
-        say('warn', 'Students told. Please call the office too.');
+        say('warn', notifyRiders ? 'Students told. Please call the office too.' : 'Reported. Please call the office too.');
         return;
       }
     }
     setSheet(null);
-    if (result.ok) say('ok', 'Office and students told');
+    if (result.ok) say('ok', notifyRiders ? 'Office and students told' : 'Office told');
     else say('error', `${result.error ?? 'Not sent.'} Please call the office.`);
   };
 
@@ -493,74 +509,94 @@ export default function DriverDashboard() {
   const absentCount = riders.filter((rider) => rider.attendance === 'absent').length;
   const eveningRiders = riders.filter((rider) => rider.attendance !== 'absent');
   const eveningTime = eveningRiders[0] ? timeOf(eveningRiders[0].id, 'evening') : null;
+  const finishedEvent = [...events].reverse().find((event) => event.leg === leg && event.kind === 'arrived');
+  const finishedAt = finishedEvent?.created_at ? paddedTime(getPakistanTime(new Date(finishedEvent.created_at))) : null;
+  // Campus, then the first and last place riders get off.
+  const dropPlaces = [...new Set(eveningRiders.map((rider) => stops[rider.id]?.pickup_point?.split(',')[0]).filter((place): place is string => Boolean(place)))];
+  const returnStops = dropPlaces.length ? ['Campus', dropPlaces[0], ...(dropPlaces.length > 1 ? [dropPlaces[dropPlaces.length - 1]] : [])] : [];
+  const stageTitle = {
+    none: 'Driver',
+    start: 'Driver',
+    run: 'Stage 2: Active run',
+    arrive: leg === 'morning' ? 'Stage 3: Campus arrival' : 'Stage 3: Finish',
+    done: leg === 'morning' ? 'Stage 3: Campus arrival' : 'Stage 3: Finish',
+  }[stage];
+  const handled = legRiders.length - waiting.length;
   const eveningDone = flags['finish:evening'] || events.some((event) => event.leg === 'evening' && event.kind === 'arrived');
 
   return (
-    <div className="drv min-h-screen bg-[var(--d-bg)] text-[var(--d-ink)]" data-sun={sun || undefined}>
+    <div className="drv flex min-h-screen flex-col bg-[var(--d-bg)] text-[var(--d-ink)]" data-sun={sun || undefined}>
       <Toast toast={toast} onClose={closeToast} />
-      <div className="mx-auto flex min-h-screen w-full max-w-lg flex-col px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <header className="flex items-center gap-2 py-3">
-          <div className="drv-logo min-w-0 flex-1">
-            <Logo size={34} subtitle="Driver" />
+      <header className="border-b-2 border-[var(--d-line)]/60 bg-[var(--d-bar)]">
+        <div className="mx-auto w-full max-w-lg px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+          <div className="flex items-center gap-2">
+            <span className="drv-emblem">
+              <Emblem width={46} />
+            </span>
+            <div className="min-w-0 flex-1 pl-0.5">
+              <p className="truncate text-[17px] font-extrabold uppercase leading-tight tracking-[0.01em] text-[var(--d-brand)]">Eagle Elites</p>
+              <p className="truncate text-[14px] leading-tight text-[var(--d-muted)]">{stageTitle}</p>
+            </div>
+            <button
+              type="button"
+              onClick={toggleSun}
+              aria-label={MODE_LABEL[mode]}
+              title={MODE_LABEL[mode]}
+              className={`d-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[14px] font-bold ${mode === 'day' ? 'border-[var(--d-gold)] bg-[var(--d-gold)] text-[#06080c]' : 'border-[var(--d-line)]'}`}
+            >
+              <Icon name={sun ? 'sun' : 'moon'} size={18} className={mode === 'day' ? '' : 'text-[var(--d-gold-text)]'} />
+              <span aria-hidden="true">{mode === 'auto' ? 'Sun / Auto' : mode === 'day' ? 'Sun mode on' : 'Dark'}</span>
+            </button>
           </div>
-          <a
-            href={`tel:+${office.e164}`}
-            className="d-press flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--d-line)] px-3 text-base font-bold"
-          >
-            <Icon name="phone" size={18} /> Office
-          </a>
-          <button
-            type="button"
-            onClick={toggleSun}
-            aria-label={MODE_LABEL[mode]}
-            title={MODE_LABEL[mode]}
-            className="d-press relative grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--d-line)]"
-          >
-            <Icon name={sun ? 'sun' : 'moon'} size={20} />
-            {mode === 'auto' && (
-              <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-[var(--d-gold)] text-[11px] font-extrabold text-[#06080c]">
-                A
-              </span>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {vehicleNumber && (
+              <StatusPill tone="gold" icon="van">
+                <span className="sr-only">Van </span>
+                <span className="ee-mono">{vehicleNumber}</span>
+              </StatusPill>
             )}
-          </button>
-          <button
-            type="button"
-            aria-label="Log out"
-            onClick={async () => {
-              await supabase.auth.signOut();
-              router.replace('/driver/login');
-            }}
-            className="d-press grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--d-line)] text-[var(--d-muted)]"
-          >
-            <Icon name="logout" size={20} />
-          </button>
-        </header>
-
+            {sharing === 'on' && <StatusPill tone="good">Sharing location</StatusPill>}
+            {queued > 0 ? (
+              <StatusPill tone="warn" icon="clock">
+                {queued} tap{queued === 1 ? '' : 's'} to send
+              </StatusPill>
+            ) : !online ? (
+              <StatusPill tone="warn" icon="alert">
+                No signal
+              </StatusPill>
+            ) : (
+              sharing !== 'on' && (
+                <StatusPill tone="good" icon="gps">
+                  Offline-ready
+                </StatusPill>
+              )
+            )}
+            <a href={`tel:+${office.e164}`} aria-label="Call the office" className="d-press ml-auto flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 border-[var(--d-line)] px-3.5 text-[15px] font-bold">
+              <Icon name="phone" size={17} /> Office
+            </a>
+          </div>
+        </div>
+      </header>
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-5 pt-4">
         {error && (
           <p role="alert" className="mb-3 rounded-2xl bg-[rgba(248,113,113,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
             {error}
           </p>
         )}
-        {sharing !== 'off' && (
-          <p
-            role="status"
-            className={`mb-3 flex items-center gap-2 rounded-2xl px-4 py-2.5 text-base font-semibold ${sharing === 'on' ? 'bg-[rgba(52,211,153,0.1)] text-[var(--d-good-text)]' : 'bg-[rgba(232,187,64,0.12)] text-[var(--d-gold-text)]'}`}
-          >
-            <Icon name="pin" size={20} />
-            {sharing === 'on'
-              ? 'Students can see where the van is'
-              : sharing === 'denied'
-                ? 'Location is off. Allow it in your phone settings so students can see the van.'
-                : 'Finding your location…'}
+        {(sharing === 'denied' || sharing === 'unavailable') && (
+          <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.14)] px-4 py-2.5 text-base font-semibold text-[var(--d-gold-text)]">
+            <Icon name="pin" size={20} className="shrink-0" />
+            {sharing === 'denied' ? 'Location is off. Allow it in your phone settings so students can see the van.' : 'Finding your location…'}
           </p>
         )}
-        {queued > 0 && (
-          <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
-            <Icon name="clock" size={20} /> {queued} tap{queued === 1 ? '' : 's'} waiting to send. They go when signal is back.
+        {(queued > 0 || !online) && (
+          <p role="status" className="mb-3 flex items-center gap-2 rounded-2xl bg-[rgba(232,187,64,0.14)] px-4 py-3 text-base font-semibold text-[var(--d-gold-text)]">
+            <Icon name="clock" size={20} className="shrink-0" />
+            {queued > 0 ? `${queued} tap${queued === 1 ? '' : 's'} waiting to send. They go when signal is back.` : 'No signal. Keep going: your taps are saved on this phone.'}
           </p>
         )}
 
-        <main className="flex flex-1 flex-col pb-2 pt-1">
+        <main className="flex flex-1 flex-col">
           {stage === 'none' && (
             <NoTripScreen
               name={driver.full_name}
@@ -581,7 +617,6 @@ export default function DriverDashboard() {
                 setLeg(value);
                 setChosen(null);
               }}
-              vehicleNumber={vehicleNumber}
               riderCount={legRiders.length}
               firstPickup={firstStop}
               check={check}
@@ -601,12 +636,12 @@ export default function DriverDashboard() {
             <RunScreen
               leg={leg}
               total={legRiders.length}
-              handled={legRiders.length - waiting.length}
+              handled={handled}
               current={runStop(current.id)}
               upcoming={waiting
                 .filter((rider) => rider.id !== current.id)
                 .slice(0, 4)
-                .map((rider, index) => ({ ...runStop(rider.id), n: legRiders.length - waiting.length + index + 2 }))}
+                .map((rider, index) => ({ ...runStop(rider.id), n: handled + index + 2 }))}
               onChoose={setChosen}
               onDone={() => void done()}
               onAbsent={() => void absent()}
@@ -629,18 +664,40 @@ export default function DriverDashboard() {
               leg={leg}
               picked={picked}
               absent={absentCount}
+              finishedAt={finishedAt}
+              unsent={queued}
               nextTrip={
                 leg === 'morning' && !eveningDone && eveningRiders.length
-                  ? `Return trip: ${eveningRiders.length} student${eveningRiders.length === 1 ? '' : 's'}${eveningTime ? ` at ${eveningTime}` : ''}`
-                  : 'See you tomorrow'
+                  ? { riders: eveningRiders.length, starts: eveningTime, stops: returnStops, onStart: () => setLeg('evening') }
+                  : null
               }
-              onNext={leg === 'morning' && !eveningDone && eveningRiders.length ? () => setLeg('evening') : null}
+              onProblem={() => setSheet('problem')}
             />
           )}
         </main>
       </div>
 
-      {sheet === 'problem' && <ProblemSheet onSend={reportProblem} onClose={closeSheet} />}
+      <footer className="border-t-2 border-[var(--d-line)]/60 bg-[var(--d-bar)] px-4 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[14px] font-medium uppercase tracking-[0.04em] text-[var(--d-muted)]">
+        {stage === 'run' ? (
+          <>
+            Active trip · Stop {handled + 1} of {legRiders.length}
+          </>
+        ) : (
+          // Not offered mid-trip, where a stray tap would cost the driver time.
+          <button
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              router.replace('/driver/login');
+            }}
+            className="d-press inline-flex min-h-10 items-center gap-2 px-4 normal-case tracking-normal"
+          >
+            <Icon name="logout" size={18} /> Log out
+          </button>
+        )}
+      </footer>
+
+      {sheet === 'problem' && <ProblemSheet onSend={reportProblem} onClose={closeSheet} officeOnly={stage === 'done'} />}
       {sheet === 'fuel' && (
         <FuelSheet
           supabase={supabase}

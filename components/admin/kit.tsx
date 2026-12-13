@@ -77,7 +77,7 @@ export function Stat({ label, value, tone = 'text-white', icon }: { label: strin
 }
 
 /** Thumbnail of a private photo (receipt) that opens full size in a new tab. */
-export function PrivatePhoto({ supabase, bucket, path, label }: { supabase: SupabaseClient; bucket: string; path: string | null; label: string }) {
+export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { supabase: SupabaseClient; bucket: string; path: string | null; label: string; /** Fills its box instead of a thumbnail. */ big?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -96,13 +96,21 @@ export function PrivatePhoto({ supabase, bucket, path, label }: { supabase: Supa
     };
   }, [bucket, path, supabase]);
 
-  if (!path) return <span className="text-xs text-zinc-500">No photo</span>;
-  if (failed) return <span className="text-xs text-red-300">Photo unavailable</span>;
+  if (!path) return <span className={big ? 'grid h-full min-h-32 place-items-center text-sm text-zinc-400' : 'text-xs text-zinc-500'}>{big ? 'No screenshot was attached' : 'No photo'}</span>;
+  if (failed) return <span className={big ? 'grid h-full min-h-32 place-items-center text-sm text-red-300' : 'text-xs text-red-300'}>Photo unavailable</span>;
+  if (!url && big) return <span className="block h-full min-h-56 animate-pulse bg-zinc-800" aria-label="Loading photo" />;
   if (!url) return <span className="block h-16 w-16 animate-pulse rounded-xl bg-zinc-800" aria-label="Loading photo" />;
   const pdf = /\.pdf$/i.test(path);
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="group block shrink-0" aria-label={`Open ${label}`}>
-      {pdf ? (
+    <a href={url} target="_blank" rel="noopener noreferrer" className={`group block shrink-0 ${big ? 'h-full' : ''}`} aria-label={`Open ${label}`}>
+      {big ? (
+        pdf ? (
+          <span className="grid h-full min-h-32 place-items-center text-sm font-semibold text-yellow-300">Open the PDF ↗</span>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimisable
+          <img src={url} alt={label} className="max-h-[22rem] w-full object-contain" />
+        )
+      ) : pdf ? (
         <span className="grid h-16 w-16 place-items-center rounded-xl border border-zinc-700 text-xs font-semibold text-zinc-300">PDF</span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimisable
@@ -144,4 +152,21 @@ export function useAdminId(supabase: SupabaseClient) {
     void supabase.auth.getUser().then(({ data }) => setId(data.user?.id ?? null));
   }, [supabase]);
   return id;
+}
+
+/** On or off, with the gold thumb used across the admin app. */
+export function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-60 ${on ? 'border-yellow-400 bg-yellow-400' : 'border-zinc-700 bg-zinc-800'}`}
+    >
+      <span aria-hidden="true" className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full transition-all ${on ? 'left-6 bg-[#fff]' : 'left-1 bg-zinc-400'}`} />
+    </button>
+  );
 }

@@ -101,12 +101,12 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
 
   return (
     <div className="space-y-5">
-    <section className="rounded-3xl border border-yellow-500/20 bg-zinc-900/80 p-5">
+    <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></div>
       {todayAssignments.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{todayAssignments.filter((row) => !row.seat_confirmed).map((row) => <p key={row.student_id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm text-zinc-300">{students.find((student) => student.id === row.student_id)?.full_name ?? 'Student'}</p>)}</div>}
       {todayAssignments.length === 0 && <p className="mt-3 text-sm text-zinc-500">Save vehicle assignments for this day to track seat confirmations.</p>}
     </section>
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-white">
@@ -144,7 +144,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
           {dailyGroups.map((group) => (
             <div
               key={group.route_id}
-              className="rounded-3xl border border-zinc-800 bg-zinc-950/70 p-4"
+              className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"
             >
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>

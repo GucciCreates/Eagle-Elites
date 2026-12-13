@@ -53,7 +53,7 @@ export default function MessagesTab({ helpMessages, setHelpMessages, openMessage
   const urgentMessages = helpMessages.filter((message) => message.is_urgent && message.status !== 'resolved').length;
 
   return (
-    <div className="rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-white">
