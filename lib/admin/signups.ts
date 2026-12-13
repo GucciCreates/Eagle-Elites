@@ -91,12 +91,12 @@ export function reminderText(step: SignupStep, name: string | null, site: string
   const hello = name ? `Assalam o Alaikum ${name.split(/\s+/)[0]}` : 'Assalam o Alaikum';
   const login = `${site}/auth/login`;
   if (step === 'payment') {
-    return `${hello}, this is Eagle Elites. Your van seat sign-up is one step from done: add your payment receipt at ${login} and we'll review it. Reply here if you need help.`;
+    return `${hello}, this is Eagles Elite. Your van seat sign-up is one step from done: add your payment receipt at ${login} and we'll review it. Reply here if you need help.`;
   }
   if (step === 'confirm_email') {
-    return `${hello}, this is Eagle Elites. You started signing up for a van seat. Please open the confirmation email we sent (check spam too), then finish at ${login}. Reply here if it didn't arrive.`;
+    return `${hello}, this is Eagles Elite. You started signing up for a van seat. Please open the confirmation email we sent (check spam too), then finish at ${login}. Reply here if it didn't arrive.`;
   }
-  return `${hello}, this is Eagle Elites. You started signing up for a van seat but didn't finish. It takes about five minutes: ${login}. Reply here if you have any questions.`;
+  return `${hello}, this is Eagles Elite. You started signing up for a van seat but didn't finish. It takes about five minutes: ${login}. Reply here if you have any questions.`;
 }
 
 /** Whole days between two times, for "3 days ago". */

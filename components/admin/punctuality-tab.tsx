@@ -3,20 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import {
-  formatPoints,
-  rollingPoints,
-  STRIKE_LABELS,
-  STRIKE_STATUS_LABELS,
-  type Strike,
-  type StrikeKind,
-} from '@/lib/punctuality';
+import { CALL_BELOW, FULL_SCORE, monthScore, pointsOff, scoreTone, STRIKE_LABELS, STRIKE_STATUS_LABELS, WARN_BELOW, type Strike, type StrikeKind } from '@/lib/punctuality';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, shortDate, Stat, useAdminId } from './kit';
 import { ghostBtn, input, label } from './ui';
 import { useToaster } from '@/components/ui/toast';
 
 type Row = Strike & { profiles: { full_name: string; phone: string | null } | null };
-type Pause = { id: string; student_id: string; start_date: string; end_date: string; reason: string | null; profiles: { full_name: string } | null };
 type StudentLite = { id: string; full_name: string };
 type Filter = 'all' | StrikeKind;
 
@@ -27,15 +19,14 @@ const telHref = (phone: string | null) => {
 };
 
 /**
- * People › Punctuality: appeals to decide, students to call, every strike in
- * the last 60 days, seats paused automatically, and strikes added by hand.
+ * Riders › Scores: appeals to decide, this month's scores with students to
+ * call, every time points were lost in the last 60 days, and adding by hand.
  */
 export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
   const [supabase] = useState(() => createClient());
   const adminId = useAdminId(supabase);
   const [today] = useState(() => getPakistanDate());
   const [rows, setRows] = useState<Row[]>([]);
-  const [pauses, setPauses] = useState<Pause[]>([]);
   const [students, setStudents] = useState<StudentLite[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
@@ -44,28 +35,21 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
   const say = useToaster();
 
   const load = useCallback(async () => {
-    const [strikeRes, pauseRes, studentRes] = await Promise.all([
+    const [strikeRes, studentRes] = await Promise.all([
       supabase
         .from('student_strikes')
         .select('id, student_id, strike_date, kind, points, note, status, appeal_reason, decision_note, created_at, profiles(full_name, phone)')
         .gt('strike_date', addDays(today, -60))
         .order('strike_date', { ascending: false })
         .limit(1000),
-      supabase
-        .from('seat_pauses')
-        .select('id, student_id, start_date, end_date, reason, profiles(full_name)')
-        .like('reason', 'Paused automatically%')
-        .gte('end_date', today)
-        .order('start_date'),
       supabase.from('profiles').select('id, full_name').eq('role', 'student').eq('status', 'active').order('full_name').limit(2000),
     ]);
     if (strikeRes.error) {
       setReady(missingTable(strikeRes.error.message) ? false : null);
-      if (!missingTable(strikeRes.error.message)) setLoadError('Could not load strikes. Refresh to try again.');
+      if (!missingTable(strikeRes.error.message)) setLoadError('Could not load the scores. Refresh to try again.');
       return;
     }
     setRows(((strikeRes.data ?? []) as unknown as Row[]).map((row) => ({ ...row, points: Number(row.points) })));
-    setPauses(pauseRes.error ? [] : ((pauseRes.data ?? []) as unknown as Pause[]));
     setStudents((studentRes.data ?? []) as StudentLite[]);
     setReady(true);
   }, [supabase, today]);
@@ -84,13 +68,13 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
       map.set(row.student_id, entry);
     }
     return [...map.values()]
-      .map((entry) => ({ ...entry, points: rollingPoints(entry.strikes, today) }))
-      .filter((entry) => entry.points > 0)
-      .sort((a, b) => b.points - a.points);
+      .map((entry) => ({ ...entry, score: monthScore(entry.strikes, today) }))
+      .filter((entry) => entry.score < FULL_SCORE)
+      .sort((a, b) => a.score - b.score || a.name.localeCompare(b.name));
   }, [rows, today]);
 
   const appeals = rows.filter((row) => row.status === 'appealed');
-  const toCall = byStudent.filter((entry) => entry.points >= 5);
+  const toCall = byStudent.filter((entry) => entry.score < CALL_BELOW);
   const recent = rows.filter((row) => filter === 'all' || row.kind === filter);
 
   const decide = async (row: Row, status: 'forgiven' | 'kept', note: string) => {
@@ -105,33 +89,18 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
       return;
     }
     setRows((list) => list.map((item) => (item.id === row.id ? { ...item, status, decision_note: note.trim() || null } : item)));
-    say('ok', status === 'forgiven' ? `Forgiven. ${row.profiles?.full_name ?? 'The student'} sees it in My record.` : 'Strike kept.');
+    say('ok', status === 'forgiven' ? `Forgiven. ${row.profiles?.full_name ?? 'The student'} sees it in My record.` : 'The points stay off.');
   };
 
-  const endPause = async (pause: Pause) => {
-    setBusy(pause.id);
-    const end = pause.start_date > today ? null : today;
-    const { error } = end
-      ? await supabase.from('seat_pauses').update({ end_date: end }).eq('id', pause.id)
-      : await supabase.from('seat_pauses').delete().eq('id', pause.id);
-    setBusy(null);
-    if (error) {
-      say('error', 'Could not change the pause.');
-      return;
-    }
-    setPauses((list) => list.filter((item) => item.id !== pause.id));
-    say('ok', `${pause.profiles?.full_name ?? 'Student'} can ride again${end ? ' from tomorrow' : ''}. Plan the day to add them back.`);
-  };
-
-  if (ready === false) return <NeedsUpdate what="Punctuality" />;
+  if (ready === false) return <NeedsUpdate what="Scores" />;
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Appeals waiting" value={appeals.length} tone={appeals.length ? 'text-amber-200' : 'text-white'} icon="flag" />
-        <Stat label="5+ strikes (call)" value={toCall.length} tone={toCall.length ? 'text-red-200' : 'text-white'} icon="phone" />
-        <Stat label="Students with strikes" value={byStudent.length} icon="users" />
-        <Stat label="Strikes, last 30 days" value={rows.filter((row) => row.strike_date > addDays(today, -30) && row.points > 0).length} icon="clock" />
+        <Stat label={`Under ${CALL_BELOW} (call)`} value={toCall.length} tone={toCall.length ? 'text-red-200' : 'text-white'} icon="phone" />
+        <Stat label={`Under ${WARN_BELOW} (warned)`} value={byStudent.filter((entry) => entry.score < WARN_BELOW).length} icon="users" />
+        <Stat label="Lost points this month" value={byStudent.length} icon="clock" />
       </div>
 
       {loadError && (
@@ -140,7 +109,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         </p>
       )}
 
-      <Panel id="appeals-title" eyebrow="Needs a decision" title="Appeals" hint="Forgiving a strike takes its points off straight away.">
+      <Panel id="appeals-title" eyebrow="Needs a decision" title="Appeals" hint="Forgiving gives the points back straight away.">
         {ready === null ? (
           <p className="text-sm text-zinc-500">Loading…</p>
         ) : appeals.length === 0 ? (
@@ -154,30 +123,29 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
         )}
       </Panel>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <Panel id="risk-title" eyebrow="Rolling 30 days" title="Students with strikes" hint="5+ strikes: pause the seat for a week and call. Points fade after 30 days.">
+      <Panel id="risk-title" eyebrow="This month" title="Scores" hint={`Everyone starts at ${FULL_SCORE} on the 1st. Under ${WARN_BELOW} the student is warned; under ${CALL_BELOW}, please call them.`}>
           {byStudent.length === 0 ? (
-            <Empty>Everyone is on time.</Empty>
+            <Empty>Everyone is still at {FULL_SCORE}.</Empty>
           ) : (
             <ul className="divide-y divide-zinc-800">
               {byStudent.slice(0, 40).map((entry) => {
                 const tel = telHref(entry.phone);
                 return (
                   <li key={entry.id} className="flex items-center gap-3 py-3">
-                    <span className={`ee-mono grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-semibold ${entry.points >= 5 ? 'bg-red-500/15 text-red-200' : entry.points >= 3 ? 'bg-amber-400/15 text-amber-200' : 'bg-zinc-800 text-zinc-200'}`}>
-                      {formatPoints(entry.points)}
+                    <span className={`ee-mono grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-semibold ${scoreTone(entry.score) === 'bad' ? 'bg-red-500/15 text-red-200' : scoreTone(entry.score) === 'warn' ? 'bg-amber-400/15 text-amber-200' : 'bg-zinc-800 text-zinc-200'}`}>
+                      {entry.score}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-white">{entry.name}</p>
                       <p className="truncate text-xs text-zinc-400">
                         {entry.strikes
-                          .filter((s) => s.points > 0 && s.status !== 'forgiven')
+                          .filter((s) => s.points > 0 && s.status !== 'forgiven' && s.strike_date.startsWith(today.slice(0, 7)))
                           .slice(0, 3)
                           .map((s) => `${STRIKE_LABELS[s.kind]} ${shortDate(s.strike_date)}`)
                           .join(' · ')}
                       </p>
                     </div>
-                    {entry.points >= 5 && tel && (
+                    {entry.score < CALL_BELOW && tel && (
                       <a href={tel} className={ghostBtn}>
                         Call
                       </a>
@@ -189,41 +157,16 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
           )}
         </Panel>
 
-        <Panel id="paused-title" eyebrow="Automatic" title="Seats paused for no-shows" hint="Three no-shows in a row pause the seat for a week, starting the day after tomorrow.">
-          {pauses.length === 0 ? (
-            <Empty>No seats paused right now.</Empty>
-          ) : (
-            <ul className="divide-y divide-zinc-800">
-              {pauses.map((pause) => (
-                <li key={pause.id} className="flex items-center gap-3 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-white">{pause.profiles?.full_name ?? 'Student'}</p>
-                    <p className="text-xs text-zinc-400">
-                      {shortDate(pause.start_date)} – {shortDate(pause.end_date)}
-                    </p>
-                  </div>
-                  {canEdit && (
-                    <button type="button" disabled={busy === pause.id} onClick={() => void endPause(pause)} className={ghostBtn}>
-                      {pause.start_date > today ? 'Cancel pause' : 'End now'}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
-
       {canEdit && <AddStrike students={students} today={today} onAdded={(row) => setRows((list) => [row, ...list])} onNotice={(notice) => say(notice.tone, notice.text)} />}
 
       <Panel
         id="strikes-title"
         eyebrow="Last 60 days"
-        title="All strikes"
+        title="Points lost"
         hint="Recorded automatically from the driver app, or added by hand."
         action={
           <Segmented<Filter>
-            label="Filter strikes"
+            label="Filter"
             value={filter}
             onChange={setFilter}
             options={[
@@ -231,7 +174,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
               { key: 'no_show', label: 'No-show' },
               { key: 'kept_waiting', label: 'Waiting' },
               { key: 'late_cancel', label: 'Late cancel' },
-              { key: 'missed_return', label: 'Return' },
+              { key: 'other', label: 'Other' },
             ]}
           />
         }
@@ -247,7 +190,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-zinc-100">{row.profiles?.full_name ?? 'Student'}</p>
                     <p className="text-xs text-zinc-400">
-                      {shortDate(row.strike_date)} · {STRIKE_LABELS[row.kind]} · <span className="ee-mono">{row.points > 0 ? formatPoints(row.points) : 'Free'}</span>
+                      {shortDate(row.strike_date)} · {STRIKE_LABELS[row.kind]} · <span className="ee-mono">{row.points > 0 ? `−${pointsOff(row)}` : 'Free'}</span>
                     </p>
                     {row.note && <p className="text-xs text-zinc-500">{row.note}</p>}
                   </div>
@@ -282,7 +225,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
                       {STRIKE_LABELS[row.kind]}
                       {row.note && <span className="block text-xs text-zinc-500">{row.note}</span>}
                     </td>
-                    <td className="ee-mono py-2.5 text-zinc-100">{row.points > 0 ? formatPoints(row.points) : 'Free'}</td>
+                    <td className="ee-mono py-2.5 text-zinc-100">{row.points > 0 ? `−${pointsOff(row)}` : 'Free'}</td>
                     <td className="py-2.5">
                       <Pill tone={row.status === 'forgiven' ? 'good' : row.status === 'appealed' ? 'warn' : row.status === 'kept' ? 'bad' : 'muted'}>{STRIKE_STATUS_LABELS[row.status]}</Pill>
                     </td>
@@ -315,7 +258,7 @@ function AppealItem({ row, busy, canEdit, onDecide }: { row: Row; busy: boolean;
         <div className="min-w-0">
           <p className="font-medium text-white">{row.profiles?.full_name ?? 'Student'}</p>
           <p className="text-xs text-zinc-400">
-            {STRIKE_LABELS[row.kind]} · {shortDate(row.strike_date)} · {formatPoints(row.points)} strike{row.note ? ` · ${row.note}` : ''}
+            {STRIKE_LABELS[row.kind]} · {shortDate(row.strike_date)} · −{pointsOff(row)} points{row.note ? ` · ${row.note}` : ''}
           </p>
         </div>
         <Pill tone="warn">Appeal</Pill>
@@ -345,8 +288,8 @@ function AddStrike({ students, today, onAdded, onNotice }: { students: StudentLi
   const [supabase] = useState(() => createClient());
   const [studentId, setStudentId] = useState('');
   const [date, setDate] = useState(today);
-  const [kind, setKind] = useState<StrikeKind>('missed_return');
-  const [points, setPoints] = useState('0.5');
+  const [kind, setKind] = useState<StrikeKind>('no_show');
+  const [points, setPoints] = useState('1');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -359,16 +302,16 @@ function AddStrike({ students, today, onAdded, onNotice }: { students: StudentLi
       .single();
     setSaving(false);
     if (error) {
-      onNotice({ tone: 'error', text: /duplicate|unique/i.test(error.message) ? 'That student already has this kind of strike on that day.' : 'Could not add the strike.' });
+      onNotice({ tone: 'error', text: /duplicate|unique/i.test(error.message) ? 'That student already lost points for this on that day.' : 'Could not save. Try again.' });
       return;
     }
     onAdded({ ...(data as unknown as Row), points: Number((data as unknown as Row).points) });
     setNote('');
-    onNotice({ tone: 'ok', text: 'Strike added. The student sees it in My record and can appeal.' });
+    onNotice({ tone: 'ok', text: 'Points taken off. The student sees it in My record and can appeal.' });
   };
 
   return (
-    <Panel id="add-strike-title" eyebrow="By hand" title="Add a strike" hint="For things the app can't see, like missing the return van.">
+    <Panel id="add-strike-title" eyebrow="By hand" title="Take points off" hint="For things the app can't see. Missing the return van costs nothing.">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,2fr)_auto] xl:items-end">
         <label>
           <span className={label}>Student</span>
@@ -387,8 +330,12 @@ function AddStrike({ students, today, onAdded, onNotice }: { students: StudentLi
         </label>
         <label>
           <span className={label}>What happened</span>
-          <select value={kind} onChange={(event) => setKind(event.target.value as StrikeKind)} className={input}>
-            {(['missed_return', 'no_show', 'kept_waiting', 'other'] as StrikeKind[]).map((value) => (
+          <select value={kind} onChange={(event) => {
+              const next = event.target.value as StrikeKind;
+              setKind(next);
+              setPoints(next === 'no_show' ? '1' : '0.5');
+            }} className={input}>
+            {(['no_show', 'kept_waiting', 'other'] as StrikeKind[]).map((value) => (
               <option key={value} value={value}>
                 {STRIKE_LABELS[value]}
               </option>
@@ -398,13 +345,13 @@ function AddStrike({ students, today, onAdded, onNotice }: { students: StudentLi
         <label>
           <span className={label}>Points</span>
           <select value={points} onChange={(event) => setPoints(event.target.value)} className={input}>
-            <option value="0.5">½</option>
-            <option value="1">1</option>
+            <option value="0.5">5</option>
+            <option value="1">10</option>
           </select>
         </label>
         <label>
           <span className={label}>Note (student sees it)</span>
-          <input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Not at campus at 4:30 PM" className={input} />
+          <input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Driver called from the stop" className={input} />
         </label>
         <button type="button" disabled={!studentId || !date || saving} onClick={() => void save()} className="ee-btn ee-btn-primary">
           {saving ? 'Adding…' : 'Add'}

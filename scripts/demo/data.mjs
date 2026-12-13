@@ -155,6 +155,9 @@ LATE.forEach(([name, van, stop], i) => RIDERS.push({ key: `rider${11 + MORE.leng
 const SKIPS_TODAY = 'rider24';
 const UNCONFIRMED = ['student', 'rider22'];
 
+/** Days this month one rider missed the van: a score under 50, so the office sees who to call. */
+const LOW_SCORE_DAYS = [-1, -2, -3, -5, -6, -7];
+
 const APPLICANTS = [
   { key: 'applicant1', name: 'Laiba Anwar', campus: 'air', area: 'F-11', hoursAgo: 3, ac: true },
   { key: 'applicant2', name: 'Umer Farooq', campus: 'nust', area: 'Bahria Town', hoursAgo: 26, ac: false },
@@ -276,7 +279,7 @@ export function buildDemoData({ now, ids, routes }) {
     })),
   ];
 
-  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 1 }));
+  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 2 }));
   const timetables = riders.map((rider) => ({ student_id: rider.id, class_days: WORKDAYS }));
 
   /* Weekly plans: plain times in the past weeks, runs in this week and the next.
@@ -302,7 +305,8 @@ export function buildDemoData({ now, ids, routes }) {
 
   /* Past days, one finished trip per rider, as recorded before there were runs. */
   const absences = new Map([
-    [`rider4:${history.at(-3)}`, true], [`rider4:${history.at(-8)}`, true], [`rider8:${history.at(-2)}`, true], [`rider2:${history.at(-6)}`, true],
+    [`rider4:${history.at(-3)}`, true], [`rider4:${history.at(-8)}`, true], [`rider2:${history.at(-6)}`, true],
+    ...LOW_SCORE_DAYS.map((back) => [`rider8:${history.at(back)}`, true]),
   ]);
   const trip = (rider, date) => ({
     student_id: rider.id, assignment_date: date, coaster_id: rider.coasterId, driver_id: rider.driverId, route_id: rider.route.id,
@@ -425,7 +429,7 @@ export function buildDemoData({ now, ids, routes }) {
     { student_id: byKey.student.id, strike_date: history.at(-7), kind: 'kept_waiting', points: 0.5, note: 'Van waited 5 min', status: 'active', appeal_reason: null, appealed_at: null, created_at: at(history.at(-7), '07:31') },
     { student_id: byKey.rider4.id, strike_date: history.at(-3), kind: 'no_show', points: 1, note: 'Not at the stop', status: 'appealed', appeal_reason: 'I was unwell and told the driver the night before.', appealed_at: at(history.at(-3), '12:10'), created_at: at(history.at(-3), '07:15') },
     { student_id: byKey.rider4.id, strike_date: history.at(-8), kind: 'no_show', points: 1, note: 'Not at the stop', status: 'active', appeal_reason: null, appealed_at: null, created_at: at(history.at(-8), '07:15') },
-    { student_id: byKey.rider8.id, strike_date: history.at(-2), kind: 'no_show', points: 1, note: 'Not at the stop', status: 'active', appeal_reason: null, appealed_at: null, created_at: at(history.at(-2), '07:30') },
+...LOW_SCORE_DAYS.map((back) => ({ student_id: byKey.rider8.id, strike_date: history.at(back), kind: 'no_show', points: 1, note: 'Not at the stop', status: 'active', appeal_reason: null, appealed_at: null, created_at: at(history.at(back), '07:30') })),
   ].map((row) => ({ ...row, auto: true }));
 
   const ratings = [];

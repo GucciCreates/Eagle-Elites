@@ -6,8 +6,8 @@ import dynamic from 'next/dynamic';
 import SectionLoading from '@/components/section-loading';
 import { useToaster } from '@/components/ui/toast';
 import { failText } from '@/lib/offline';
-import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { formatPoints, rollingPoints, type Strike } from '@/lib/punctuality';
+import { getPakistanDate } from '@/lib/date/pakistan';
+import { FULL_SCORE, monthScore, scoreTone, WARN_BELOW, type Strike } from '@/lib/punctuality';
 import RiderCard, { RiderAvatar, riderName } from '@/components/admin/rider-card';
 import { Pill } from '@/components/admin/kit';
 import { panel } from '@/components/admin/ui';
@@ -36,21 +36,21 @@ export default function StudentsTab({ students, routes, departureGroups, univers
   const rider = students.find((student) => student.id === openRider?.id) ?? null;
   const closeRider = useCallback(() => setOpenRider(null), []);
 
-  // Strikes that still count, and receipts waiting to be checked, for the table.
-  const [strikes, setStrikes] = useState<Map<string, number> | null>(null);
+  // This month's scores (only students who lost points), and receipts waiting to be checked, for the table.
+  const [scores, setScores] = useState<Map<string, number> | null>(null);
   const [checking, setChecking] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     const today = getPakistanDate();
     void supabase
       .from('student_strikes')
       .select('student_id, strike_date, points, status')
-      .gte('strike_date', addDays(today, -30))
+      .gte('strike_date', `${today.slice(0, 7)}-01`)
       .limit(5000)
       .then(({ data, error }) => {
         if (error) return;
         const rows = new Map<string, Strike[]>();
-        for (const row of (data ?? []) as Strike[]) rows.set(row.student_id, [...(rows.get(row.student_id) ?? []), { ...row, points: Number(row.points) }]);
-        setStrikes(new Map([...rows].map(([id, list]) => [id, rollingPoints(list, today)])));
+        for (const row of (data ?? []) as Strike[]) rows.set(row.student_id, [...(rows.get(row.student_id) ?? []), row]);
+        setScores(new Map([...rows].map(([id, list]) => [id, monthScore(list, today)])));
       });
     if (canSeeMoney)
       void supabase
@@ -160,11 +160,10 @@ export default function StudentsTab({ students, routes, departureGroups, univers
   const toggleOne = (id: string, on: boolean) => setSelectedStudentIds((current) => (on ? [...current, id] : current.filter((item) => item !== id)));
   const feePill = (student: Student) =>
     student.fee_status === 'paid' ? <Pill tone="good">Paid</Pill> : checking.has(student.id) ? <Pill tone="warn">Checking</Pill> : <Pill tone="bad">Due</Pill>;
-  const punctuality = (student: Student) => {
-    if (!strikes) return <span className="text-zinc-500">…</span>;
-    const points = strikes.get(student.id) ?? 0;
-    if (points === 0) return <span className="text-zinc-300">0 strikes · Clean</span>;
-    return <Pill tone={points >= 3 ? 'bad' : 'warn'}>{`${formatPoints(points)} strike${points <= 1 ? '' : 's'}`}</Pill>;
+  const scoreCell = (student: Student) => {
+    if (!scores) return <span className="text-zinc-500">…</span>;
+    const score = scores.get(student.id) ?? FULL_SCORE;
+    return score === FULL_SCORE ? <span className="ee-mono text-zinc-300">{score}</span> : <Pill tone={scoreTone(score)}>{score}</Pill>;
   };
   const first = matchingStudents.length ? studentPage * studentsPerPage + 1 : 0;
   const last = Math.min((studentPage + 1) * studentsPerPage, matchingStudents.length);
@@ -276,7 +275,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-white">{riderName(student)}</span>
                     <span className="block truncate text-xs text-zinc-400">{[student.institution, vanOf.get(student.id) ?? student.routes?.name ?? 'No route'].filter(Boolean).join(' · ')}</span>
-                    {(strikes?.get(student.id) ?? 0) > 0 && <span className="mt-1 block text-xs text-amber-200">{formatPoints(strikes!.get(student.id)!)} strike{strikes!.get(student.id)! <= 1 ? '' : 's'}</span>}
+                    {(scores?.get(student.id) ?? FULL_SCORE) < WARN_BELOW && <span className="mt-1 block text-xs text-amber-200">Score {scores!.get(student.id)}</span>}
                   </span>
                 </button>
                 {feePill(student)}
@@ -294,7 +293,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                   <th className="px-2 py-2.5 font-medium">Rider</th>
                   <th className="px-2 py-2.5 font-medium">Campus &amp; dept</th>
                   <th className="px-2 py-2.5 font-medium">Assigned route &amp; stop</th>
-                  <th className="px-2 py-2.5 font-medium">Punctuality</th>
+                  <th className="px-2 py-2.5 font-medium">Score</th>
                   <th className="px-2 py-2.5 pr-4 font-medium">Fee status</th>
                 </tr>
               </thead>
@@ -332,7 +331,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                           <span className="text-amber-200">No route</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-3">{punctuality(student)}</td>
+                      <td className="whitespace-nowrap px-2 py-3">{scoreCell(student)}</td>
                       <td className="px-2 py-3 pr-4">{feePill(student)}</td>
                     </tr>
                   );

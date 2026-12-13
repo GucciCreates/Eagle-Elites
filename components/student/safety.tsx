@@ -76,7 +76,7 @@ export function DriverCard({ supabase, demo, date, tripId }: { supabase: Supabas
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs leading-5 text-[var(--st-muted)]">Checked by the Eagle Elites office.</p>
+      <p className="mt-3 text-xs leading-5 text-[var(--st-muted)]">Checked by the Eagles Elite office.</p>
     </section>
   );
 }

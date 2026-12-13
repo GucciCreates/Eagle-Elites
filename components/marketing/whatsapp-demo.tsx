@@ -131,7 +131,7 @@ export default function WhatsAppDemo({ campus }: { campus: string }) {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#25d366] text-white"><Icon name="whatsapp" size={21} /></span>
           <div className="min-w-0 flex-1">
             <p className="flex items-baseline justify-between gap-2">
-              <span className="text-[13.5px] font-semibold text-white">Eagle Elites live update</span>
+              <span className="text-[13.5px] font-semibold text-white">Eagles Elite live update</span>
               <span className="shrink-0 text-[11px] text-zinc-400">{update.when}</span>
             </p>
             {/* Room for the longest message, so the card keeps its size. */}

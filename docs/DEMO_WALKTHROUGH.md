@@ -15,7 +15,7 @@ About 20 minutes. All the riders, drivers and numbers are made up.
 6. Practise once, then run `npm run demo:setup` again. It puts the day back to the start. Log in again afterwards.
 7. In **Drivers & vans › Fleet**, rename or remove the old test vans "hh" and "Coster 12322". They are real entries, not part of the demo.
 
-## The story: one day with Eagle Elites
+## The story: one day with Eagles Elite
 
 ### 1. The office plans the vans (admin, 4 min)
 
@@ -50,7 +50,7 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 ### 4. Running the business (admin, 3 min)
 
 - **Riders › Applications:** two people waiting. Approve one and give them a route.
-- **Riders › Punctuality:** strikes for missed rides, and an appeal to decide.
+- **Riders › Scores:** every student starts the month at 100. One is under 50, so the app asks the office to call them. There's also an appeal to decide. In the first week or so of a month the scores are still high.
 - **Riders › Safety:** SOS and breakdown reports, and each driver's document checks.
 - **Drivers & vans › Performance:** scores from riders.
 

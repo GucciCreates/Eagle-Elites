@@ -117,7 +117,7 @@ export function DemandTab() {
     const since = new Date(Date.now() - 180 * 86_400_000).toISOString();
     void Promise.all([
       supabase.from('profiles').select('status, pickup_area, institution').eq('role', 'student').limit(10000),
-      supabase.from('help_messages').select('message').like('message', 'Leaving Eagle Elites.%').gte('created_at', since).limit(2000),
+      supabase.from('help_messages').select('message').like('message', 'Leaving Eagle%. Reason: %').gte('created_at', since).limit(2000),
     ]).then(([profiles, messages]) => {
       setPeople((profiles.data ?? []) as { status: string | null; pickup_area: string | null; institution: string | null }[]);
       setExits(
@@ -175,7 +175,7 @@ export function DemandTab() {
         </p>
       </Panel>
 
-      <Panel id="exit-title" eyebrow="Last 6 months" title="Why students leave" hint="From the “Leaving Eagle Elites?” question in the student app. Each answer also arrives in Messages.">
+      <Panel id="exit-title" eyebrow="Last 6 months" title="Why students leave" hint="From the “Leaving Eagles Elite?” question in the student app. Each answer also arrives in Messages.">
         {reasons.length === 0 ? (
           <Empty>Nobody has said they are leaving.</Empty>
         ) : (

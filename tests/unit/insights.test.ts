@@ -5,7 +5,7 @@ import { weeklyDigest } from '@/lib/ops/nightly-messages';
 describe('exit question', () => {
   it('writes a message the office can read back', () => {
     const message = exitMessage('price', '  Found a cheaper van ', '2026-12-31');
-    expect(message).toBe('Leaving Eagle Elites. Reason: Too expensive. Last day: 2026-12-31. Note: Found a cheaper van');
+    expect(message).toBe('Leaving Eagles Elite. Reason: Too expensive. Last day: 2026-12-31. Note: Found a cheaper van');
     expect(exitReasonOf(message)).toBe('price');
     expect(exitReasonOf(exitMessage('timing', '', null))).toBe('timing');
     expect(exitReasonOf('When is the van coming?')).toBeNull();
@@ -24,13 +24,12 @@ describe('reportCard', () => {
       ],
       skips: ['2026-11-10', '2026-12-02'],
       strikes: [
-        { strike_date: '2026-11-03', points: 1, status: 'active', kind: 'no_show' },
-        { strike_date: '2026-11-08', points: 0.5, status: 'active', kind: 'late_cancel' },
-        { strike_date: '2026-11-09', points: 1, status: 'forgiven', kind: 'kept_waiting' },
+        { strike_date: '2026-11-03', points: 1, status: 'active' },
+        { strike_date: '2026-11-08', points: 0.5, status: 'active' },
+        { strike_date: '2026-11-09', points: 1, status: 'forgiven' },
       ],
-      limit: 3,
     });
-    expect(card).toEqual({ rides: 1, missed: 1, skipped: 1, strikes: 1.5, lateStrikes: 1, underLimit: true });
+    expect(card).toEqual({ rides: 1, missed: 1, skipped: 1, score: 85 });
   });
 });
 
@@ -82,12 +81,12 @@ describe('demandBy', () => {
 describe('weeklyDigest', () => {
   it('fits the week in one line', () => {
     const { title, message } = weeklyDigest({
-      from: '2026-11-24', to: '2026-11-30', rides: 120, noShows: 3, strikes: 2, avgRating: 4.46, ratings: 40, problems: 1,
+      from: '2026-11-24', to: '2026-11-30', rides: 120, noShows: 3, slips: 2, avgRating: 4.46, ratings: 40, problems: 1,
       collected: 150000, spent: 42000, unpaid: 0, waitingApplications: 2, leaving: 1,
     });
     expect(title).toBe('Your week');
     expect(message).not.toMatch(/\n/);
-    expect(message).toContain('120 rides, 3 no-shows, 2 new strikes.');
+    expect(message).toContain('120 rides, 3 no-shows, points lost 2 times.');
     expect(message).toContain('Rating 4.5★ from 40.');
     expect(message).toContain('Everyone has paid.');
     expect(message).toContain('1 student said they are leaving');

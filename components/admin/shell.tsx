@@ -92,7 +92,7 @@ export function AdminSidebar({
       <div className="flex items-center gap-3 px-5 py-5">
         <Emblem width={42} />
         <span className="leading-tight">
-          <span className="block text-[15px] font-semibold text-white">Eagle Elites</span>
+          <span className="block text-[15px] font-semibold text-white">Eagles Elite</span>
           <span className="block text-xs text-zinc-400">Operations</span>
         </span>
       </div>
@@ -177,7 +177,7 @@ export function AdminTopBar({ onSearch, theme, onToggleTheme, onLogout }: { onSe
     <div className="ee-admin-side sticky top-0 z-40 flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5 lg:hidden">
       <Emblem width={38} />
       <p className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[15px] font-semibold text-white">Eagle Elites</span>
+        <span className="block truncate text-[15px] font-semibold text-white">Eagles Elite</span>
         <span className="block text-[11px] text-zinc-400">Operations</span>
       </p>
       <SearchTrigger onOpen={onSearch} compact />

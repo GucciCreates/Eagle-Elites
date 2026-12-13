@@ -1,6 +1,8 @@
 -- Undo 20261214000000_runs.sql: removes runs, their trips and rides, and puts
 -- the earlier trigger functions back.
 --
+-- Undo 20261215000000_score.sql first: it reads the rides this removes.
+--
 -- THIS DELETES the timetable and every ride recorded on a run. The day rows in
 -- daily_assignments (who rode, who was absent) stay.
 BEGIN;

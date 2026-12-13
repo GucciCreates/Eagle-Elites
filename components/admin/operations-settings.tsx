@@ -248,7 +248,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
               )}
               {rule(
                 'Clean-month discount',
-                canEditDiscount ? 'Under 3 strikes and the fee on time. Taken off by hand.' : 'Only the owner can set this',
+                canEditDiscount ? 'Score of 70 or more and the fee on time. Taken off by hand.' : 'Only the owner can set this',
                 <span className="flex shrink-0 items-center gap-2 text-[13px] text-zinc-400">
                   PKR
                   <input aria-label="Clean-month discount in rupees" inputMode="numeric" value={discountText} disabled={!canEdit || !canEditDiscount} placeholder="Not set" onChange={(event) => setDiscountText(event.target.value.replace(/\D/g, '').slice(0, 6))} className={`${control} w-24 text-right text-yellow-200`} />

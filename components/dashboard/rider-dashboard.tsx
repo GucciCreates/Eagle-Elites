@@ -23,13 +23,7 @@ import { CantMakeItSheet } from "@/components/student/punctuality";
 import { formatClock } from "@/lib/settings/operations";
 import { pickupOpen } from "@/lib/schedule-cutoffs";
 import { CONTACTS } from "@/lib/brand";
-import {
-  CLEAN_MONTH_MAX_STRIKES,
-  countedPoints,
-  formatPoints,
-  rollingPoints,
-  type Strike,
-} from "@/lib/punctuality";
+import { monthScore, WARN_BELOW, type Strike } from "@/lib/punctuality";
 import { useDaysOff } from "@/components/student/use-days-off";
 import { useRunRides } from "@/components/student/use-run-rides";
 import { useVanLive } from "@/components/student/use-van-live";
@@ -148,7 +142,7 @@ function demoData(today: string) {
     profile: {
       id: "demo-user",
       full_name: "Ayesha Khan",
-      email: "demo@student.eagleelites.com",
+      email: "demo@student.eagleselite.com",
       role: "student",
       fee_status: "unpaid",
       status: "active",
@@ -254,7 +248,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [receipts, setReceipts] = useState<FeeReceipt[]>([]);
   const [receiptsReady, setReceiptsReady] = useState(true);
   const [rated, setRated] = useState<TripLeg[]>([]);
-  /** Strikes from the last 31 days (and this month), for the record badge and clean-month bar. */
+  /** This month's lost points, for the score badge and clean-month bar. */
   const [strikes, setStrikes] = useState<Pick<
     Strike,
     "strike_date" | "points" | "status"
@@ -271,7 +265,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [savingSlot, setSavingSlot] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [changeOpen, setChangeOpen] = useState(false);
-  // The top bar's strikes button opens Home at "My record".
+  // The top bar's score button opens Home at "My record".
   const [recordFocus, setRecordFocus] = useState(false);
   const recordShown = useCallback(() => setRecordFocus(false), []);
   // A day Home asked My week to open for adding a ride (cleared once shown).
@@ -465,12 +459,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .from("student_strikes")
           .select("strike_date, points, status")
           .eq("student_id", uid)
-          .gte(
-            "strike_date",
-            addDays(today, -31) < monthStart(today)
-              ? addDays(today, -31)
-              : monthStart(today),
-          ),
+          .gte("strike_date", monthStart(today)),
         // Missing until migration 20261209000000 is applied; then this
         // device's localStorage is the only record, as before.
         supabase
@@ -876,7 +865,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         : pauseToday
           ? {
               title: "Your seat is paused",
-              text: `No rides until ${formatDate(pauseToday.end_date)}. Rides start again the day after.${pauseToday.reason?.startsWith("Paused automatically") ? " The office paused it after 5 strikes and will call you." : ""}`,
+              text: `No rides until ${formatDate(pauseToday.end_date)}. Rides start again the day after.`,
               icon: "calendar" as const,
               tone: "paused" as const,
               action: { label: "Manage pause", onClick: () => setTab("week") },
@@ -999,12 +988,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     me: "Rider Profile",
   }[tab];
   const nextHoliday = holidays.find((holiday) => holiday.date > today);
-  const recordPoints = strikes ? rollingPoints(strikes, today) : null;
-  const monthPoints = strikes
-    ? strikes
-        .filter((row) => row.strike_date.startsWith(today.slice(0, 7)))
-        .reduce((sum, row) => sum + countedPoints(row), 0)
-    : null;
+  const score = strikes ? monthScore(strikes, today) : null;
 
   /* ---------------------------------------------------------------- view */
 
@@ -1064,9 +1048,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-medium leading-tight text-[var(--st-gold)]">
-                    <span className="lg:hidden">Eagle Elites</span>
+                    <span className="lg:hidden">Eagles Elite</span>
                     <span className="hidden lg:inline">
-                      {route?.name ?? profile.institution ?? "Eagle Elites"}
+                      {route?.name ?? profile.institution ?? "Eagles Elite"}
                     </span>
                   </p>
                   <h1 className="line-clamp-2 text-[15px] font-semibold leading-tight tracking-[-0.01em] min-[440px]:text-[17px] sm:text-xl lg:text-[26px] lg:font-bold lg:tracking-tight">
@@ -1074,19 +1058,19 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   </h1>
                 </div>
               </div>
-              {/* Strikes stay in Home's record card; the top bar flags them only once they cost something. */}
-              {recordPoints !== null && recordPoints >= CLEAN_MONTH_MAX_STRIKES ? (
+              {/* The score stays in Home's record card; the top bar flags it only once it's low. */}
+              {score !== null && score < WARN_BELOW ? (
                 <button
                   type="button"
                   onClick={() => {
                     setTab("home");
                     setRecordFocus(true);
                   }}
-                  aria-label={`My record: ${formatPoints(recordPoints)} strikes`}
+                  aria-label={`My score: ${score} out of 100`}
                   className="st-press flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-red-300/25 bg-[var(--st-bad-soft)] px-3.5 text-sm font-bold text-[var(--st-bad-text)]"
                 >
                   <Icon name="flag" size={16} />
-                  <span aria-hidden="true">{formatPoints(recordPoints)}</span>
+                  <span aria-hidden="true">{score}</span>
                 </button>
               ) : (
                 <p className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--st-line)] bg-[var(--st-card)] px-3 text-[13px] font-medium text-zinc-200">
@@ -1199,7 +1183,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   </>
                 }
                 record={
-                  // Nothing to show before a rider has a route (unless strikes remain).
+                  // Nothing to show before a rider has a route (unless points were lost).
                   profile.route_id || strikes?.length ? (
                     <RecordCard
                       supabase={supabase}
@@ -1276,11 +1260,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 payments={payments}
                 feeDueDay={daysOff.feeDueDay}
                 cleanMonth={
-                  // Only a money reward belongs on Pay; the strikes record is on Home.
-                  monthPoints === null || !daysOff.cleanDiscount
+                  // Only a money reward belongs on Pay; the score is on Home.
+                  score === null || !daysOff.cleanDiscount
                     ? null
                     : {
-                        points: monthPoints,
+                        score,
                         dueDay: daysOff.feeDueDay,
                         discount: daysOff.cleanDiscount,
                       }
@@ -1324,7 +1308,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 if (onRuns) void runDay.reload();
                 say(
                   "warn",
-                  `${date === today ? "Today" : "Tomorrow"}: not riding. ${free ? "Free emergency cancel used." : "½ strike added."}`,
+                  `${date === today ? "Today" : "Tomorrow"}: not riding. ${free ? "Free emergency cancel used." : "5 points off your score."}`,
                 );
               }}
             />

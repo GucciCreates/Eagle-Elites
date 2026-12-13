@@ -152,8 +152,8 @@ test.describe('public site', () => {
     await expect(record.getByText('clean rides in a row')).toBeVisible();
     await expect(record.getByText('Last month:')).toHaveCount(0);
     await record.getByRole('button', { name: 'See details' }).click();
-    await expect(record.getByText(/Last month: 38 rides/)).toBeVisible();
-    await expect(record.getByText(/No strikes in the last 30 days/)).toBeVisible();
+    await expect(record.getByText(/Last month: 38 rides.*score 90/)).toBeVisible();
+    await expect(record.getByText(/No points lost/)).toBeVisible();
     await record.getByRole('button', { name: 'Rules' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
   });
@@ -174,8 +174,8 @@ test.describe('public site', () => {
     // The ride record is on Home, once.
     await expect(page.getByRole('heading', { name: 'Need help?' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'My record' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Leaving Eagle Elites?' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Leaving Eagle Elites?' });
+    await page.getByRole('button', { name: 'Leaving Eagles Elite?' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Leaving Eagles Elite?' });
     await sheet.getByRole('radio', { name: 'Too expensive' }).click();
     await sheet.getByRole('button', { name: 'Tell the office' }).click();
     await expect(page.getByText(/Thanks for telling us/)).toBeVisible();

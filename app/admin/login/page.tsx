@@ -86,7 +86,7 @@ export default function AdminLogin() {
       panel="admin"
       eyebrow="Staff access"
       title="Admin log in"
-      subtitle="For Eagle Elites staff only."
+      subtitle="For Eagles Elite staff only."
       footer={<RoleLinks current="admin" />}
     >
       {error && <Alert tone="error">{error}</Alert>}

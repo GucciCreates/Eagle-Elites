@@ -4,15 +4,15 @@ import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
-import { rollingPoints, type Strike } from '@/lib/punctuality';
+import { CALL_BELOW, monthScore, type Strike } from '@/lib/punctuality';
 import { feeTimeliness } from '@/lib/admin/metrics';
 import { fetchOperationsSettings } from '@/lib/settings/operations';
 import { monthPayments, pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
-type Counts = { receipts: number; appeals: number; leave: number; risk: number; pauses: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number };
-const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, pauses: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0 };
+type Counts = { receipts: number; appeals: number; leave: number; risk: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number };
+const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0 };
 /** Last counts on this device, shown at once next time so the page doesn't jump while fresh ones load. */
 const CACHE_KEY = 'ee-admin-needs-you';
 function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
@@ -31,12 +31,6 @@ type DriverProblem = { id: string; driver_id: string; problem_type: ProblemType 
 type Item = { key: string; tab: string; icon: IconName; count: number; one: string; many: string; tone: 'warn' | 'bad' | 'info'; action: string; detail?: string };
 /** How many cards show before "Show all" (two rows on a computer). */
 const FIRST = 6;
-
-const addDays = (iso: string, days: number) => {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
 
 /**
  * Active riders whose fee for this month isn't in yet, after the due day
@@ -129,8 +123,7 @@ export default function NeedsYou({
       canDecideLeave
         ? supabase.from('driver_leave_requests').select('id, start_date, end_date, reason, drivers(full_name)', { count: 'exact' }).eq('status', 'pending').order('start_date').limit(3)
         : supabase.from('driver_leave_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-      supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', addDays(today, -30)).limit(5000),
-      supabase.from('seat_pauses').select('id', { count: 'exact', head: true }).like('reason', 'Paused automatically%').gte('end_date', today),
+      supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', `${today.slice(0, 7)}-01`).limit(5000),
       supabase.from('incidents').select('id', { count: 'exact', head: true }).neq('status', 'closed'),
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gt('ride_date', today),
       // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
@@ -139,7 +132,7 @@ export default function NeedsYou({
       todayProblems(supabase, today),
       // Days already published where a run had no seat left (needs the runs update).
       supabase.from('run_riders').select('id', { count: 'exact', head: true }).gte('run_date', today).eq('status', 'booked').is('trip_id', null),
-    ]).then(([receipts, appeals, leave, strikes, pauses, incidents, extras, fees, overdue, reported, noVan]) => {
+    ]).then(([receipts, appeals, leave, strikes, incidents, extras, fees, overdue, reported, noVan]) => {
       setProblems(((reported.data ?? []) as DriverProblem[]).filter((row) => !row.resolved_at));
       const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
@@ -147,12 +140,12 @@ export default function NeedsYou({
       if (!strikes.error) {
         for (const row of (strikes.data ?? []) as Strike[]) {
           const list = byStudent.get(row.student_id) ?? [];
-          list.push({ ...row, points: Number(row.points) });
+          list.push(row);
           byStudent.set(row.student_id, list);
         }
       }
-      const risk = [...byStudent.values()].filter((list) => rollingPoints(list, today) >= 5).length;
-      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, pauses: count(pauses), incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan) };
+      const risk = [...byStudent.values()].filter((list) => monthScore(list, today) < CALL_BELOW).length;
+      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan) };
       setCounts(fresh);
       setLoaded(true);
       try {
@@ -199,11 +192,10 @@ export default function NeedsYou({
     { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info', action: 'Reply' },
     { key: 'leave', tab: 'leave', icon: 'calendar', count: counts.leave, one: 'driver leave request', many: 'driver leave requests', tone: 'warn', action: canDecideLeave && leaves.length > 0 ? 'Decide here' : 'See dates' },
     { key: 'overdue', tab: 'fees', icon: 'wallet', count: counts.overdue, one: 'rider’s fee past the due day', many: 'riders’ fees past the due day', tone: 'warn', action: 'See who' },
-    { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'strike appeal', many: 'strike appeals', tone: 'warn', action: 'Decide' },
-    { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: 'student at 5+ strikes to call', many: 'students at 5+ strikes to call', tone: 'bad', action: 'See who' },
+    { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'score appeal', many: 'score appeals', tone: 'warn', action: 'Decide' },
+    { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: `student with a score under ${CALL_BELOW} to call`, many: `students with a score under ${CALL_BELOW} to call`, tone: 'bad', action: 'See who' },
     { key: 'extras', tab: 'extra-rides', icon: 'seat', count: counts.extras, one: 'student waiting for an extra ride', many: 'students waiting for an extra ride', tone: 'info', action: 'Find a seat' },
     { key: 'fees', tab: 'extra-rides', icon: 'receipt', count: counts.fees, one: 'extra-day fee not paid yet', many: 'extra-day fees not paid yet', tone: 'warn', action: 'See who' },
-    { key: 'pauses', tab: 'punctuality', icon: 'alert', count: counts.pauses, one: 'seat paused automatically', many: 'seats paused automatically', tone: 'bad', action: 'Review' },
   ];
   const waiting = items.filter((item) => item.count > 0);
   const shown = showAll ? waiting : waiting.slice(0, FIRST);

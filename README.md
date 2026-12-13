@@ -1,4 +1,4 @@
-# Eagle Elites Portal
+# Eagles Elite Portal
 
 Student transport enrollment and operations portal built with Next.js, Supabase, and Vercel. The application supports public route discovery, student onboarding and application review, student schedules, and admin operations. Product context and roadmap are in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
 
@@ -71,7 +71,7 @@ The public homepage (`app/page.tsx`, `components/marketing/`) shows live route f
 
 ## Design system
 
-- **Colours** live in `app/globals.css` under `@theme`. Tailwind's `yellow-*` and `zinc-*` scales are re-tuned to the Eagle Elites gold and blue-black, so existing classes stay on-brand. Change a colour there, not in individual pages.
+- **Colours** live in `app/globals.css` under `@theme`. Tailwind's `yellow-*` and `zinc-*` scales are re-tuned to the Eagles Elite gold and blue-black, so existing classes stay on-brand. Change a colour there, not in individual pages.
 - **Shared styles:** `ee-card`, `ee-inset`, `ee-input`, `ee-label`, `ee-btn` + `ee-btn-primary`/`ee-btn-secondary`, `ee-chip`, `ee-tabbar`, `ee-eyebrow`. The admin light theme has overrides for each.
 - **Motion:** `ee-enter` (fade up on mount; add `key` to replay on tab change), `ee-stagger` (children one after another), `ee-reveal` (on scroll, CSS-only), `ee-pop` (menus), `ee-lift` (hover), `ee-skeleton` (loading). All are switched off for visitors who prefer reduced motion.
 - **Icons:** `components/ui/icons.tsx` (`<Icon name="bus" />`, `<IconTile name="wallet" />`). Use these instead of emoji.
@@ -160,18 +160,20 @@ schedule, driver leave, holidays), **Money** (fees, payment receipts, expenses,
 clean month, pricing) and **Setup**. Phones get a bottom bar; desktops a sidebar.
 Operations staff don't see receipts, the clean-month list, fees or pricing.
 
-Punctuality (migration `20261204000000_admin_app_v2.sql`):
+Punctuality score (migrations `20261204000000_admin_app_v2.sql` and
+`20261215000000_score.sql`, rules in `lib/punctuality.ts`):
 
-- The van waits `wait_minutes` (default 3) after the driver taps "I'm here".
-- Strikes count over a rolling 30 days: not at the stop 1, kept the van waiting ½,
-  cancelled after the cutoff ½ (two free emergency cancels a month, reason needed),
-  missed return van ½ (added by the office). Two clean weeks take one off.
-  No strike when the van was more than 5 minutes late.
+- The van waits `wait_minutes` (default 3) after the driver taps "Arrived at stop". If
+  it came early, the wait starts at the stop's own time.
+- Every student starts each month at 100. Not at the stop −10, kept the van waiting −5,
+  cancelled after the cutoff −5 (two free emergency cancels a month, reason needed).
+  Nothing is lost when the van was more than 5 minutes late, or for missing the return van.
+- `student_strikes` holds one row each time, with points 1 or 0.5 for 10 or 5 off.
+- Under 70 the student is warned; under 50 they go on the office's "Needs you" list to
+  call. Seats are never paused automatically.
 - Students appeal once from the app; the office forgives or keeps it.
-- Ladder: 1 friendly WhatsApp, 2 warning, 3 no clean-month reward, 5 a week's pause and
-  an office call. Three no-shows in a row pause the seat automatically.
-- Messages go to students only, never parents. Strikes are private.
-- Clean month = under 3 strikes in that month and the month's fee paid by `fee_due_day` (default 2).
+- Messages go to students only, never parents. Scores are private.
+- Clean month = a score of 70 or more and the month's fee paid by `fee_due_day` (default 2).
   The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
   applied by hand.
 

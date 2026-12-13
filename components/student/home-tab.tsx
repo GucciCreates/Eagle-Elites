@@ -216,7 +216,7 @@ export default function HomeTab({
                 <Switch
                   label="Riding tomorrow"
                   checked={!tomorrowSkipped}
-                  // After the cutoff, stopping goes through "Can't make it" (it can cost a strike).
+                  // After the cutoff, stopping goes through "Can't make it" (it can cost points).
                   disabled={tomorrow.skip.locked && (tomorrowSkipped || !onCantMakeIt)}
                   onChange={() => (tomorrow.skip?.locked ? onCantMakeIt?.() : onToggleTomorrow())}
                 />
@@ -450,7 +450,7 @@ function VanAtStop({ ride, nowMs, waitMinutes }: { ride: TodayRide; nowMs: numbe
         <div className="h-full rounded-full bg-[#06080c] transition-[width] duration-1000 ease-linear" style={{ width: `${(1 - (wait?.used ?? 1)) * 100}%` }} />
       </div>
       <p className="mt-3 text-sm font-medium opacity-80">
-        {over ? 'The driver may leave any moment. Call if you are close.' : `The van waits ${waitMinutes} min. Boarding after that is ½ strike.`}
+        {over ? 'The driver may leave any moment. Call if you are close.' : `The van waits ${waitMinutes} min. Boarding after that takes 5 points off your score.`}
       </p>
 
       <div className="mt-4 flex items-center gap-3 rounded-2xl bg-black/[0.12] p-3">

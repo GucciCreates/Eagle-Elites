@@ -71,7 +71,7 @@ const STEPS: { when: string; title: string; body: string; screen: ReactNode }[] 
     body: 'Your van for the day, holidays and fee reminders arrive as messages.',
     screen: (
       <MiniPhone>
-        <p className="flex items-center gap-1.5 text-[12px] font-bold text-white"><Icon name="whatsapp" size={14} className="text-[#25d366]" /> Eagle Elites</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-bold text-white"><Icon name="whatsapp" size={14} className="text-[#25d366]" /> Eagles Elite</p>
         <div className="mt-2 space-y-1.5 text-[11px] leading-[1.35] text-zinc-100">
           <p className="rounded-lg rounded-tl-sm bg-[#1f2c33] px-2 py-1.5">Monday is set: Coaster EE-12.</p>
           <p className="rounded-lg rounded-tl-sm bg-[#1f2c33] px-2 py-1.5">No service on 25 December.</p>
@@ -82,7 +82,7 @@ const STEPS: { when: string; title: string; body: string; screen: ReactNode }[] 
   },
 ];
 
-/** "A day with Eagle Elites": three moments, each with a small look at its screen. */
+/** "A day with Eagles Elite": three moments, each with a small look at its screen. */
 export default function DayStory() {
   return (
     <ol className="mt-5 grid gap-3 sm:gap-4 lg:grid-cols-3">

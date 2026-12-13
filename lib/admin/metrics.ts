@@ -109,7 +109,7 @@ export function plannedRides(rows: PlannedDay[], month: string, upTo: string) {
 export type MissRow = { student_id: string; strike_date: string; kind: string; status: string; name?: string | null };
 
 /**
- * Not at the stop, plus cancelling after the cutoff, in a month. Strikes the
+ * Not at the stop, plus cancelling after the cutoff, in a month. Ones the
  * office forgave don't count. Riders with two or more come first.
  */
 export function noShows(strikes: MissRow[], month: string, rides: number) {

@@ -1,4 +1,4 @@
-/* Eagle Elites service worker: shows trip alerts sent by the server (lib/push/send.ts)
+/* Eagles Elite service worker: shows trip alerts sent by the server (lib/push/send.ts)
    and opens the app when one is tapped. No offline caching. */
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -9,9 +9,9 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'Eagle Elites', body: event.data ? event.data.text() : '' };
+    data = { title: 'Eagles Elite', body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Eagle Elites';
+  const title = data.title || 'Eagles Elite';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

@@ -4,7 +4,7 @@
 
 For the hosted production project, open **Authentication → Emails → Templates → Reset Password** and set:
 
-- **Subject:** `Reset your Eagle Elites password`
+- **Subject:** `Reset your Eagles Elite password`
 - **Body:** the contents of `password-recovery.html`
 
 Keep `{{ .ConfirmationURL }}` unchanged. It contains Supabase's one-time verification URL and preserves the redirect URL supplied by the app.

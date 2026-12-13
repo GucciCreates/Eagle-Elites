@@ -9,9 +9,9 @@ import Icon from '@/components/ui/icons';
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 
 const HINT: Partial<Record<PushState, string>> = {
-  'needs-install': 'On iPhone, alerts work once Eagle Elites is on your home screen: tap Share, then “Add to Home Screen”, then open it from there.',
+  'needs-install': 'On iPhone, alerts work once Eagles Elite is on your home screen: tap Share, then “Add to Home Screen”, then open it from there.',
   unsupported: 'This browser can’t show alerts. Try Chrome on Android, or add the app to your iPhone home screen.',
-  blocked: 'Alerts are blocked for this site. Allow notifications for Eagle Elites in your phone or browser settings, then come back.',
+  blocked: 'Alerts are blocked for this site. Allow notifications for Eagles Elite in your phone or browser settings, then come back.',
 };
 
 /**

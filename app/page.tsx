@@ -6,7 +6,7 @@ import { getLandingData } from '@/lib/public/landing-data';
 
 export const metadata: Metadata = {
   title: {
-    absolute: 'Eagle Elites | Student & Staff Transport in Islamabad, Rawalpindi & Wah Cantt',
+    absolute: 'Eagles Elite | Student & Staff Transport in Islamabad, Rawalpindi & Wah Cantt',
   },
   description:
     'Daily door-to-campus vans for students and staff. One clear monthly fare, your own timetable, and your driver named before every trip. Reserve your seat in minutes.',

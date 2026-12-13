@@ -1,26 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { dailySummary, strikeNotice } from '@/lib/ops/nightly-messages';
+import { dailySummary, scoreNotice } from '@/lib/ops/nightly-messages';
 
-describe('strikeNotice', () => {
-  it('is friendly at the first strike and uses the first name', () => {
-    const note = strikeNotice({ name: 'Ayesha Khan', kinds: ['kept_waiting'], date: '2026-12-02', points: 0.5 });
+describe('scoreNotice', () => {
+  it('is friendly while the score is fine, and uses the first name', () => {
+    const note = scoreNotice({ name: 'Ayesha Khan', kinds: ['kept_waiting'], date: '2026-12-02', lost: 5, score: 95 });
     expect(note.title).toBe('A quick reminder');
-    expect(note.message).toContain('Hi Ayesha,');
-    expect(note.message).toContain('kept the van waiting');
-    expect(note.message).toContain('½ strikes');
+    expect(note.message).toContain('Hi Ayesha, Eagles Elite here.');
+    expect(note.message).toContain('kept the van waiting (-5 points). Your December score is now 95 out of 100');
+    expect(note.message).toContain('No problem this time');
     expect(note.message).toContain('Appeal');
   });
 
-  it('follows the ladder', () => {
-    expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 2 }).title).toBe('Strike warning');
-    expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 3 }).message).toContain('clean-month reward');
-    expect(strikeNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', points: 5 }).message).toContain('paused for a week');
+  it('warns under 70 and mentions the call under 50', () => {
+    const at = (score: number) => scoreNotice({ name: null, kinds: ['no_show'], date: '2026-12-02', lost: 10, score });
+    expect(at(70).title).toBe('A quick reminder');
+    expect(at(65).title).toBe('Your score is getting low');
+    expect(at(45).message).toContain('The office will call you');
+    expect(at(45).message).not.toMatch(/strike|paused/i);
   });
 
-  it('never has new lines (WhatsApp template rule)', () => {
-    const note = strikeNotice({ name: '  Ali \n Raza ', kinds: ['no_show', 'no_show'], date: '2026-12-02', points: 1 });
+  it('stays on one line, as WhatsApp needs', () => {
+    const note = scoreNotice({ name: '  Ali \n Raza ', kinds: ['no_show', 'no_show'], date: '2026-12-02', lost: 10, score: 90 });
     expect(note.message).not.toMatch(/\n|\s{2,}/);
-    expect(note.message).toContain('1 strike ');
+    expect(note.message.match(/not at the stop/g)).toHaveLength(1);
   });
 });
 

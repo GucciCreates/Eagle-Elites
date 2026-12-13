@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /* ==========================================================================
-   Eagle Elites design system
+   Eagles Elite design system
    Brand colours are defined once here. Tailwind's yellow and zinc scales are
    re-tuned to the brand, so every existing `yellow-*` / `zinc-*` class across
    the app picks up the refined gold and cool ink palette automatically.

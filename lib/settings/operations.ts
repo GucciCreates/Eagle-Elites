@@ -11,7 +11,7 @@ export type OperationsSettings = {
   wait_minutes: number;
   /** A month's fee is on time when paid by this day of the month. */
   fee_due_day: number;
-  /** Discount for a clean month (under 3 strikes, fee on time); null until the owner decides. */
+  /** Discount for a clean month (score 70 or more, fee on time); null until the owner decides. */
   clean_month_discount_pkr: number | null;
   /** The day before a ride, pickup times can be chosen or changed until this time. */
   pickup_cutoff: string;

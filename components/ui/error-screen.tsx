@@ -29,7 +29,7 @@ export default function ErrorScreen({
 
   useEffect(() => {
     const name = error instanceof Error ? error.name : typeof error;
-    console.error(`[eagle-elites] ${area} error`, { name, digest: digest || undefined });
+    console.error(`[eagles-elite] ${area} error`, { name, digest: digest || undefined });
     // Errors with a digest came from the server, which has already logged them.
     if (!digest) reportClientError(error);
   }, [area, digest, error]);

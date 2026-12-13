@@ -27,7 +27,7 @@ export default function OnboardingShell({
     <div className="flex min-h-dvh flex-col bg-[#06080c] text-white">
       <header className="border-b border-white/8 bg-[#0d1219]">
         <div className="mx-auto grid max-w-[84rem] grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-8 lg:grid-cols-[1fr_auto_1fr]">
-          <Link href="/" aria-label="Eagle Elites home" className="flex w-fit items-center gap-2.5 rounded-lg">
+          <Link href="/" aria-label="Eagles Elite home" className="flex w-fit items-center gap-2.5 rounded-lg">
             <Emblem width={42} />
             <span className="text-[17px] font-bold tracking-tight text-yellow-200">{BRAND.name}</span>
           </Link>

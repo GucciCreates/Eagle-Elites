@@ -127,7 +127,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                             <p className="mt-0.5 text-[13.5px] text-zinc-300"><span className="ee-mono">{formatPkr(route.price)}</span> a month</p>
                           </div>
                           {route.seatsLeft === 0 ? (
-                            <a href={whatsappLink(`Hi Eagle Elites, the ${route.name} route shows as full. Please add me to the waitlist.`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary min-h-11 px-4 text-sm">
+                            <a href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary min-h-11 px-4 text-sm">
                               Join waitlist
                             </a>
                           ) : (
@@ -162,7 +162,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                     <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-primary min-h-11 px-4 text-sm">
                       {reserveLabel} <Icon name="arrow-right" size={16} />
                     </Link>
-                    <a href={whatsappLink(`Hi Eagle Elites, where is the nearest stop to ${coveredPlace ?? query.trim()}, and what time is pickup?`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary min-h-11 px-4 text-sm">
+                    <a href={whatsappLink(`Hi Eagles Elite, where is the nearest stop to ${coveredPlace ?? query.trim()}, and what time is pickup?`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-secondary min-h-11 px-4 text-sm">
                       <Icon name="whatsapp" size={18} className="text-[#25d366]" /> Ask about my stop
                     </a>
                   </div>
@@ -174,7 +174,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                   <p className="text-[15px] leading-6 text-zinc-300">
                     <span className="font-semibold text-white">&ldquo;{answer.query}&rdquo; isn&apos;t on our list yet.</span> New stops open where riders ask for them.
                   </p>
-                  <a href={whatsappLink(`Hi Eagle Elites, do you pick up from ${answer.query}? I'd like transport to campus.`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp mt-3 min-h-11 px-4 text-sm">
+                  <a href={whatsappLink(`Hi Eagles Elite, do you pick up from ${answer.query}? I'd like transport to campus.`)} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp mt-3 min-h-11 px-4 text-sm">
                     <Icon name="whatsapp" size={18} /> Ask for a stop here
                   </a>
                   {zones.length > 0 && <p className="mt-4 text-[13.5px] text-zinc-300">Is one of these close to you?</p>}

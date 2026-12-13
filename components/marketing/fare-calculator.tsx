@@ -145,7 +145,7 @@ function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: bo
         <div className="mt-5 grid gap-2" data-page-cta>
           {full ? (
             <a
-              href={whatsappLink(`Hi Eagle Elites, the ${route.name} route shows as full. Please add me to the waitlist.`)}
+              href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)}
               target="_blank"
               rel="noopener noreferrer"
               className="ee-btn ee-btn-ink"
@@ -159,7 +159,7 @@ function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: bo
           )}
           <a
             href={whatsappLink(
-              `Hi Eagle Elites, I'm interested in the ${campusLabel(route.name)} route${wantsAc ? ' (AC)' : ''}. ${times ? 'Where is my nearest stop?' : 'Could you confirm pickup points and timings?'}`,
+              `Hi Eagles Elite, I'm interested in the ${campusLabel(route.name)} route${wantsAc ? ' (AC)' : ''}. ${times ? 'Where is my nearest stop?' : 'Could you confirm pickup points and timings?'}`,
             )}
             target="_blank"
             rel="noopener noreferrer"

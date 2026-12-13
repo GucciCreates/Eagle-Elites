@@ -328,7 +328,7 @@ export default function OnboardingPayment() {
               <Icon name="whatsapp" size={19} className="mr-1.5 inline text-emerald-400" />
               Need help paying?{' '}
               <a
-                href={whatsappLink(`Hi Eagle Elites, I need help with my first payment${reference ? ` (ref ${reference})` : ''}.`)}
+                href={whatsappLink(`Hi Eagles Elite, I need help with my first payment${reference ? ` (ref ${reference})` : ''}.`)}
                 target="_blank"
                 rel="noreferrer"
                 className="font-semibold text-emerald-300 underline-offset-4 hover:underline"

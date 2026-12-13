@@ -32,7 +32,7 @@ const PANELS: Record<PanelVariant, { heading: string; text: string; facts: [Icon
   },
   admin: {
     heading: 'Run the whole day from one screen.',
-    text: 'Riders, vans, drivers and payments for Eagle Elites staff.',
+    text: 'Riders, vans, drivers and payments for Eagles Elite staff.',
     facts: [
       ['clipboard', 'Review applications'],
       ['van', 'Plan vans and drivers'],
@@ -111,7 +111,7 @@ function SidePanel({ variant, ride }: { variant: PanelVariant; ride?: PickedRide
     <aside className="ee-enter relative isolate hidden overflow-hidden rounded-3xl border border-white/10 bg-[#0d1219] p-9 lg:sticky lg:top-6 lg:flex lg:min-h-[calc(100dvh-3rem)] lg:flex-col lg:self-start xl:px-12 xl:py-10">
       <div aria-hidden="true" className="ee-street-grid absolute inset-0 -z-10" />
       <div aria-hidden="true" className="absolute -left-24 -top-24 -z-10 h-96 w-96 rounded-full bg-[radial-gradient(circle,rgba(232,187,64,0.3),transparent_68%)]" />
-      <Link href="/" aria-label="Eagle Elites home" className="flex w-fit items-center gap-3 rounded-lg">
+      <Link href="/" aria-label="Eagles Elite home" className="flex w-fit items-center gap-3 rounded-lg">
         <Emblem width={54} />
         <span className="text-xl font-extrabold tracking-tight text-white">{BRAND.name}</span>
       </Link>
@@ -152,7 +152,7 @@ export default function AuthShell({ eyebrow, title, subtitle, children, footer, 
       <div className="mx-auto grid min-h-dvh w-full max-w-[88rem] lg:grid-cols-[1.08fr_1fr] lg:gap-6 lg:p-6">
         <SidePanel variant={panel} ride={ride} />
         <div className="flex flex-col px-5 py-5 sm:px-8 lg:py-2">
-          <Link href="/" aria-label="Eagle Elites home" className="flex w-fit items-center gap-2.5 rounded-lg lg:hidden">
+          <Link href="/" aria-label="Eagles Elite home" className="flex w-fit items-center gap-2.5 rounded-lg lg:hidden">
             <Emblem width={40} />
             <span className="text-[17px] font-bold tracking-tight text-yellow-200">{BRAND.name}</span>
           </Link>

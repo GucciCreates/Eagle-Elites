@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { CALL_BELOW, monthScore, type Strike } from '@/lib/punctuality';
+import { RIDE_AGREEMENT_VERSION } from '@/lib/ride-agreement';
 import { buildRunDay } from '@/lib/runs/day-plan';
 import { runProblems, vanClashes, type Run } from '@/lib/runs/plan';
 import { riderTime, runOptions } from '@/lib/runs/timetable';
@@ -117,6 +119,18 @@ describe('demo data', () => {
       return { runId: item.runId, van: { id: van.id, number: van.number, seats: van.seats, driverId: item.driverId, driverName: '' } };
     }))).toEqual([]);
     expect(Math.max(...vans.map((van) => day.suggested.filter((item) => item.vanId === van.id).length))).toBeGreaterThan(1);
+  });
+
+  it('shows a good score, one to call, and rules already accepted', () => {
+    const batches = build(MOMENTS[0]);
+    const slips = rows(batches, 'student_strikes');
+    const score = (id: string) => monthScore(slips.filter((row) => row.student_id === id) as unknown as Strike[], '2026-12-14');
+    expect(score(ids.student)).toBe(95);
+    expect(score(ids.rider8)).toBeLessThan(CALL_BELOW);
+    // Points for a missed van only on days the rider was marked absent.
+    const absent = new Set(rows(batches, 'daily_assignments').filter((row) => row.attendance_status === 'absent').map((row) => `${row.student_id} ${row.assignment_date}`));
+    expect(slips.filter((row) => row.kind === 'no_show').every((row) => absent.has(`${row.student_id} ${row.strike_date}`))).toBe(true);
+    expect(rows(batches, 'ride_agreements').every((row) => row.version === RIDE_AGREEMENT_VERSION)).toBe(true);
   });
 
   it('shows the same fuel and repair costs in Accounting as in Expenses', () => {

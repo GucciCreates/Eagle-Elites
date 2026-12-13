@@ -53,7 +53,7 @@ separate 16-letter password that only works for sending. Gmail allows about
    | Field | Value |
    |---|---|
    | Sender email | the business Gmail address |
-   | Sender name | Eagle Elites |
+   | Sender name | Eagles Elite |
    | Host | `smtp.gmail.com` |
    | Port | `465` |
    | Username | the business Gmail address |
@@ -81,7 +81,7 @@ expired".
 **Confirm signup.** Replace the link with:
 
 ```html
-<h2>Confirm your Eagle Elites account</h2>
+<h2>Confirm your Eagles Elite account</h2>
 <p>Tap the button to confirm your email and choose your ride.</p>
 <p><a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirm my email</a></p>
 <p>If you didn't sign up, you can ignore this email.</p>
@@ -90,7 +90,7 @@ expired".
 **Reset password.** Replace the link with:
 
 ```html
-<h2>Reset your Eagle Elites password</h2>
+<h2>Reset your Eagles Elite password</h2>
 <p>Tap the button to choose a new password. The link works once and expires in an hour.</p>
 <p><a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery">Choose a new password</a></p>
 <p>If you didn't ask for this, you can ignore this email. Your password won't change.</p>
@@ -110,7 +110,7 @@ things, which are the usual reasons Google sign-in "isn't set up right":
   email addresses on its test-user list can sign in; everyone else sees
   "Access blocked".
 - The consent screen's **App name**, **support email** and **logo** are what
-  students see on Google's screen. Set them to Eagle Elites.
+  students see on Google's screen. Set them to Eagles Elite.
 
 If Google is switched off in Supabase, the app now says so plainly ("Google
 sign-in isn't switched on yet") instead of failing silently.

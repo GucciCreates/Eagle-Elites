@@ -95,7 +95,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
   const handleSeatReminder = async () => {
     const unconfirmedIds = todayAssignments.filter((item) => !item.seat_confirmed).map((item) => item.student_id);
     if (!unconfirmedIds.length) return;
-    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${shortDate(assignDate)}. Open the Eagle Elites student dashboard to confirm.` });
+    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds: unconfirmedIds, title: 'Confirm your seat', message: `Please confirm your seat for your trip on ${shortDate(assignDate)}. Open the Eagles Elite student dashboard to confirm.` });
     sayWhatsApp(result);
   };
 

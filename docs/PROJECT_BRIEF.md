@@ -1,4 +1,4 @@
-# Eagle Elites Portal — Product Brief
+# Eagles Elite Portal — Product Brief
 
 ## Purpose
 

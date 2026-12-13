@@ -33,7 +33,7 @@ const FAQ = [
   },
   {
     q: 'What if I miss my morning van?',
-    a: 'The driver waits a few minutes at your stop and then has to go on for the other riders. Your driver and the office are one tap away in your dashboard. If you know you’re not going, skip the ride in the app so the van doesn’t wait: missing it without telling us counts as a strike.',
+    a: 'The driver waits a few minutes at your stop and then has to go on for the other riders. Your driver and the office are one tap away in your dashboard. If you know you’re not going, skip the ride in the app so the van doesn’t wait: missing it without telling us takes 10 points off your monthly score.',
   },
   {
     q: 'What if my application needs changes?',
@@ -133,10 +133,10 @@ export default function LandingPage({ data }: { data: LandingData }) {
           </div>
         </section>
 
-        {/* A DAY WITH EAGLE ELITES */}
+        {/* A DAY WITH EAGLES ELITE */}
         <section id="your-day" aria-labelledby="day-title" className="scroll-mt-20 px-5 pb-14 pt-12 max-sm:order-2 sm:px-8 sm:pb-20 sm:pt-4">
           <div className="mx-auto max-w-6xl">
-            <Eyebrow as="h2" id="day-title">A day with Eagle Elites</Eyebrow>
+            <Eyebrow as="h2" id="day-title">A day with Eagles Elite</Eyebrow>
             <DayStory />
           </div>
         </section>

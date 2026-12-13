@@ -53,7 +53,7 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
   if (!campus) notFound();
 
   const list: LiveRoute[] = campus.direct.length ? campus.direct : campus.routes;
-  const ask = whatsappLink(`Hi Eagle Elites, I study at ${campus.name}. Which route and pickup point suits me?`);
+  const ask = whatsappLink(`Hi Eagles Elite, I study at ${campus.name}. Which route and pickup point suits me?`);
   const fare = fareSummary(list.map((route) => route.price));
   const pickups = timeWindow(campus.direct.flatMap((route) => route.times?.pickup ?? []));
   const cities = BRAND.cities;

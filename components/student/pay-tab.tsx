@@ -10,7 +10,7 @@ import type { PaymentSettings } from '@/lib/settings/payment';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
 import { monthProgress } from '@/lib/student/streak';
 import { monthLabel, monthStart } from '@/lib/student/trip-live';
-import { CLEAN_MONTH_MAX_STRIKES, formatPoints } from '@/lib/punctuality';
+import { FULL_SCORE, WARN_BELOW } from '@/lib/punctuality';
 import { formatPkr } from '@/lib/money';
 
 export type FeeReceipt = {
@@ -65,8 +65,8 @@ export default function PayTab({
   say: Say;
   /** Day of the month fees are due by (Setup › Operations). */
   feeDueDay: number;
-  /** This month's counted strikes and the clean-month rules; null to hide. */
-  cleanMonth?: { points: number; dueDay: number; discount: number | null } | null;
+  /** This month's score and the clean-month rules; null to hide. */
+  cleanMonth?: { score: number; dueDay: number; discount: number | null } | null;
 }) {
   const thisMonth = monthStart(today);
   const live = receipts.find((receipt) => receipt.fee_month === thisMonth && receipt.status !== 'rejected');
@@ -355,19 +355,19 @@ function ReceiptForm({
 
 const ordinal = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`;
 
-/** Progress towards this month's clean-month reward: under 3 strikes and the fee paid by the due day. */
-function CleanMonthCard({ today, paid, points, dueDay, discount }: { today: string; paid: boolean; points: number; dueDay: number; discount: number | null }) {
+/** Progress towards this month's clean-month reward: a score of 70 or more and the fee paid by the due day. */
+function CleanMonthCard({ today, paid, score, dueDay, discount }: { today: string; paid: boolean; score: number; dueDay: number; discount: number | null }) {
   const month = monthProgress(today);
-  const strikesLost = points >= CLEAN_MONTH_MAX_STRIKES;
+  const tooLow = score < WARN_BELOW;
   const feeLate = !paid && month.day > dueDay;
-  const lost = strikesLost || feeLate;
+  const lost = tooLow || feeLate;
   const reward = discount ? `${pkr(discount)} off next month’s fee` : 'Clean-month reward';
-  const text = strikesLost
-    ? `${CLEAN_MONTH_MAX_STRIKES} strikes this month, so no reward this time. A fresh start on the 1st.`
+  const text = tooLow
+    ? `Your score is under ${WARN_BELOW}, so no reward this time. A fresh start on the 1st.`
     : feeLate
       ? `The fee wasn't paid by the ${ordinal(dueDay)}, so no reward this time. A fresh start next month.`
-      : `${reward} if you stay under ${CLEAN_MONTH_MAX_STRIKES} strikes${paid ? '' : ` and pay by the ${ordinal(dueDay)}`}.`;
-  const dot = lost ? 'bg-red-400' : points > 0 ? 'bg-[var(--st-gold)]' : 'bg-[var(--st-good)]';
+      : `${reward} if your score stays at ${WARN_BELOW} or more${paid ? '' : ` and pay by the ${ordinal(dueDay)}`}.`;
+  const dot = lost ? 'bg-red-400' : score < FULL_SCORE ? 'bg-[var(--st-gold)]' : 'bg-[var(--st-good)]';
 
   return (
     <section aria-labelledby="clean-title" className="st-card st-rise-2 p-4 pb-[18px]">
@@ -377,7 +377,7 @@ function CleanMonthCard({ today, paid, points, dueDay, discount }: { today: stri
           Clean month perk
           <span className="font-medium text-[var(--st-muted)]">
             {' '}
-            · {formatPoints(points)}/{CLEAN_MONTH_MAX_STRIKES} strikes
+            · score {score}
           </span>
         </h2>
       </div>

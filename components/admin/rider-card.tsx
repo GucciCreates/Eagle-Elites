@@ -9,7 +9,7 @@ import type { Route, Student } from '@/components/admin/dashboard-types';
 import { addDays, getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { paddedTime } from '@/lib/dashboard/student';
 import { normalizePkPhone } from '@/lib/phone';
-import { formatPoints, rollingPoints, type Strike } from '@/lib/punctuality';
+import { monthScore, scoreTone, type Strike } from '@/lib/punctuality';
 import { rideStreak, type RideDay } from '@/lib/student/streak';
 
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -25,7 +25,7 @@ type Extra = {
   week: Day[];
   receipt: Receipt | null;
   payment: { fee_month: string; amount: number } | null;
-  points: number;
+  score: number;
   streak: number;
 };
 
@@ -50,7 +50,7 @@ async function loadRider(supabase: SupabaseClient, id: string): Promise<Extra> {
     week: (week.data ?? []) as unknown as Day[],
     receipt: ((receipt.data ?? [])[0] as Receipt | undefined) ?? null,
     payment: ((payment.data ?? [])[0] as Extra['payment'] | undefined) ?? null,
-    points: rollingPoints(strikeRows, today),
+    score: monthScore(strikeRows, today),
     streak: rideStreak(rideDays, strikeRows, today),
   };
 }
@@ -276,11 +276,11 @@ export default function RiderCard({
                 </Section>
               )}
 
-              <Section title="Punctuality">
-                <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${extra.points === 0 ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : extra.points >= 3 ? 'border-red-400/30 bg-red-500/10 text-red-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
-                  <Icon name={extra.points === 0 ? 'check' : 'flag'} size={15} />
-                  {extra.streak > 0 && `${extra.streak} clean ride${extra.streak === 1 ? '' : 's'} in a row · `}
-                  {extra.points === 0 ? '0 strikes' : `${formatPoints(extra.points)} strike${extra.points <= 1 ? '' : 's'}`}
+              <Section title="Score this month">
+                <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${{ good: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200', info: 'border-zinc-600 bg-zinc-800 text-zinc-200', warn: 'border-amber-400/30 bg-amber-400/10 text-amber-200', bad: 'border-red-400/30 bg-red-500/10 text-red-200' }[scoreTone(extra.score)]}`}>
+                  <Icon name={extra.score === 100 ? 'check' : 'flag'} size={15} />
+                  {extra.score} out of 100
+                  {extra.streak > 0 && ` · ${extra.streak} clean ride${extra.streak === 1 ? '' : 's'} in a row`}
                 </span>
               </Section>
             </>
@@ -301,7 +301,7 @@ export default function RiderCard({
             <>
               {phone ? (
                 <a
-                  href={`https://wa.me/${phone}?text=${encodeURIComponent(`Hello ${name}, this is Eagle Elites transport.`)}`}
+                  href={`https://wa.me/${phone}?text=${encodeURIComponent(`Hello ${name}, this is Eagles Elite transport.`)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-yellow-400 px-3 text-sm font-semibold text-black"

@@ -3,7 +3,7 @@ import RiderDashboard from '@/components/dashboard/rider-dashboard';
 
 export const metadata: Metadata = {
   title: 'Rider dashboard demo',
-  description: 'A preview of the Eagle Elites rider dashboard with sample data.',
+  description: 'A preview of the Eagles Elite rider dashboard with sample data.',
   robots: { index: false, follow: false },
 };
 

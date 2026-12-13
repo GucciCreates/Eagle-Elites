@@ -2,41 +2,27 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import Icon from '@/components/ui/icons';
 import { Glyph } from '@/components/student/ui';
 import { AppealSheet, friendly, RulesSheet, shortDate } from '@/components/student/punctuality';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { reportCard, type ReportCard } from '@/lib/insights';
-import {
-  canAppeal,
-  CLEAN_MONTH_MAX_STRIKES,
-  countedPoints,
-  formatPoints,
-  ladderStep,
-  STRIKE_LABELS,
-  STRIKE_STATUS_LABELS,
-  strikeOutlook,
-  strikeReason,
-  type Strike,
-} from '@/lib/punctuality';
-import { monthProgress, rideStreak, type RideDay } from '@/lib/student/streak';
+import { canAppeal, FULL_SCORE, monthScore, pointsLost, pointsOff, scoreTone, scoreWarning, STRIKE_LABELS, STRIKE_STATUS_LABELS, strikeReason, type Strike } from '@/lib/punctuality';
+import { rideStreak, type RideDay } from '@/lib/student/streak';
 import { monthLabel } from '@/lib/student/trip-live';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
 
-/** Rides are missing (null) when they could not be read; strikes too, when the office has no strikes table yet. */
+/** Rides are missing (null) when they could not be read; strikes (times points were lost) too, when that table isn't there yet. */
 type Rides = { streak: number; thisMonth: ReportCard; lastMonth: ReportCard };
-type Data = { rides: Rides | null; monthPoints: number; strikes: Strike[] | null; points: number };
+type Data = { rides: Rides | null; strikes: Strike[] | null };
 
 const DEMO: Data = {
   rides: {
     streak: 18,
-    thisMonth: { rides: 3, missed: 0, skipped: 1, strikes: 0, lateStrikes: 0, underLimit: true },
-    lastMonth: { rides: 38, missed: 1, skipped: 2, strikes: 1, lateStrikes: 1, underLimit: true },
+    thisMonth: { rides: 3, missed: 0, skipped: 1, score: 100 },
+    lastMonth: { rides: 38, missed: 1, skipped: 2, score: 90 },
   },
-  monthPoints: 0,
   strikes: [],
-  points: 0,
 };
 
 const TONE = {
@@ -49,7 +35,7 @@ const TONE = {
 /** "3 rides · 0 missed · 1 skipped" */
 const summary = (card: ReportCard) => `${card.rides} ${card.rides === 1 ? 'ride' : 'rides'} · ${card.missed} missed · ${card.skipped} skipped`;
 
-/** The card itself: emerald while things are clean, warmer as strikes add up. */
+/** The card itself: emerald at a full score, warmer as it drops. */
 const SURFACE = {
   good: 'border-emerald-400/25 [background:linear-gradient(90deg,rgba(74,222,128,0.14),rgba(74,222,128,0.07)),var(--st-card)]',
   info: 'border-sky-300/25 [background:linear-gradient(90deg,rgba(56,189,248,0.12),rgba(56,189,248,0.05)),var(--st-card)]',
@@ -58,8 +44,8 @@ const SURFACE = {
 } as const;
 
 /**
- * Home › "My record": a slim badge with clean rides in a row and this month,
- * plus any strikes that still count. The strike list, appeals and last month
+ * Home › "My record": this month's score with clean rides in a row, and a
+ * warning once the score is low. Where points went, appeals and last month
  * open under "Details", so the whole record lives in one card.
  */
 export default function RecordCard({
@@ -76,7 +62,7 @@ export default function RecordCard({
   demo: boolean;
   studentId: string;
   waitMinutes: number;
-  /** The top bar's strikes button: bring this card into view. */
+  /** The top bar's score button: bring this card into view. */
   focus: boolean;
   onFocused: () => void;
   say: Say;
@@ -102,25 +88,20 @@ export default function RecordCard({
         .eq('student_id', studentId)
         .gte('strike_date', since)
         .order('strike_date', { ascending: false }),
-      supabase.rpc('student_strike_points', { p_student: studentId }),
-    ]).then(([trips, skips, strikeRes, total]) => {
+    ]).then(([trips, skips, strikeRes]) => {
       const strikes = strikeRes.error ? null : ((strikeRes.data ?? []) as Strike[]).map((row) => ({ ...row, points: Number(row.points) }));
       const all = strikes ?? [];
-      const recent = strikes?.filter((row) => row.strike_date > addDays(today, -30)) ?? null;
       const rows = (trips.data ?? []) as { assignment_date: string; attendance_status: RideDay['status'] }[];
-      const input = { trips: rows, skips: skips.error ? [] : (skips.data ?? []).map((row) => row.skip_date as string), strikes: all, limit: CLEAN_MONTH_MAX_STRIKES };
-      const thisMonth = reportCard({ ...input, month: today });
+      const input = { trips: rows, skips: skips.error ? [] : (skips.data ?? []).map((row) => row.skip_date as string), strikes: all };
       setData({
         rides: trips.error
           ? null
           : {
               streak: rideStreak(rows.map((row) => ({ date: row.assignment_date, status: row.attendance_status ?? null })), all, today),
-              thisMonth,
+              thisMonth: reportCard({ ...input, month: today }),
               lastMonth: reportCard({ ...input, month: lastMonth }),
             },
-        monthPoints: thisMonth.strikes,
-        strikes: recent,
-        points: total.error ? (recent ?? []).reduce((sum, row) => sum + countedPoints(row), 0) : Number(total.data ?? 0),
+        strikes,
       });
     });
   }, [demo, studentId, supabase, today]);
@@ -138,19 +119,14 @@ export default function RecordCard({
   if (data && !data.rides && !data.strikes) return null;
 
   const rides = data?.rides ?? null;
-  const strikes = data?.strikes ?? [];
-  const points = data?.points ?? 0;
-  const step = ladderStep(points);
-  const outlook = strikeOutlook(strikes, today);
-  const counts = (strike: Strike) => countedPoints(strike) > 0 && (outlook.clearsOn.get(strike.id) ?? '') > today;
-  const month = monthProgress(today);
+  const month = today.slice(0, 7);
+  // This month's, and any from the last 30 days that can still be looked at or appealed.
+  const strikes = (data?.strikes ?? []).filter((row) => row.strike_date.startsWith(month) || row.strike_date > addDays(today, -30));
+  const score = data?.strikes ? monthScore(data.strikes, today) : null;
+  const tone = scoreTone(score ?? FULL_SCORE);
+  const warning = score === null ? null : scoreWarning(score);
   const name = monthLabel(today).split(' ')[0];
-  const lost = (data?.monthPoints ?? 0) >= CLEAN_MONTH_MAX_STRIKES;
-
-  // Share of this month's rides the rider actually took (days skipped in time don't count).
-  const turns = rides ? rides.thisMonth.rides + rides.thisMonth.missed : 0;
-  const caught = turns ? Math.round((rides!.thisMonth.rides / turns) * 100) : null;
-  const tone = points > 0 ? step.tone : lost ? 'warn' : 'good';
+  const lastName = monthLabel(addDays(`${month}-01`, -1)).split(' ')[0];
 
   return (
     <section ref={section} tabIndex={-1} aria-labelledby="record-title" aria-busy={!data} className={`st-rise-3 scroll-mt-24 rounded-[18px] border px-4 py-4 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] outline-none ${SURFACE[tone]} ${className}`}>
@@ -161,33 +137,26 @@ export default function RecordCard({
         <>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              {rides ? (
-                <p className="text-[16px] font-semibold leading-snug">
-                  <span className="ee-mono">{rides.streak}</span> {rides.streak === 1 ? 'clean ride' : 'clean rides'} in a row
+              <p className="text-[16px] font-semibold leading-snug">{score === null ? 'Your record' : `Your ${name} score`}</p>
+              {rides && (
+                <p className="mt-0.5 text-[13.5px] text-zinc-300">
+                  {rides.streak === 0 ? 'Be at your stop on time to start a streak.' : `${rides.streak} clean ${rides.streak === 1 ? 'ride' : 'rides'} in a row`}
                 </p>
-              ) : (
-                <p className="text-[16px] font-semibold">Your record</p>
               )}
-              {rides && <p className="mt-0.5 text-[13.5px] text-zinc-300">{rides.streak === 0 && !lost ? 'Be at your stop on time to start a streak.' : `${lost ? `${name} not clean` : 'Clean month'} · ${rides.thisMonth.rides} ${rides.thisMonth.rides === 1 ? 'ride' : 'rides'} so far`}</p>}
             </div>
-            {caught !== null && (
-              <span className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full border border-current/35 px-3 text-[14px] font-semibold ${TONE[tone].split(' ').pop()}`} title="This month's rides you took">
-                <Icon name="check" size={14} strokeWidth={2.6} />
-                <span className="ee-mono">{caught}%</span>
-                <span className="sr-only">of this month&apos;s rides taken</span>
-              </span>
+            {score !== null && (
+              <p className={`shrink-0 font-semibold ${TONE[tone].split(' ').pop()}`}>
+                <span className="ee-mono text-[30px] leading-none">{score}</span>
+                <span aria-hidden="true" className="ee-mono text-[14px] opacity-75">/{FULL_SCORE}</span>
+                <span className="sr-only"> out of {FULL_SCORE}</span>
+              </p>
             )}
           </div>
 
-          {/* Strikes take space only once there are some. */}
-          {data.strikes && points > 0 && (
-            <div className={`mt-3 rounded-xl border p-3.5 ${TONE[step.tone]}`}>
-              <p className="text-[15px] font-bold">
-                {formatPoints(points)} strike{points <= 1 ? '' : 's'} in the last 30 days
-              </p>
-              <p className="mt-0.5 text-sm opacity-90">
-                {step.title}. {step.text}
-              </p>
+          {warning && (
+            <div className={`mt-3 rounded-xl border p-3.5 ${TONE[tone]}`}>
+              <p className="text-[15px] font-bold">{warning.title}</p>
+              <p className="mt-0.5 text-sm opacity-90">{warning.text}</p>
             </div>
           )}
 
@@ -195,7 +164,7 @@ export default function RecordCard({
             <div id="record-details" className="mt-4 border-t border-white/10 pt-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 text-sm text-zinc-300">
-                  <p>{lost ? `${name} isn't clean this time. A fresh start on the 1st.` : `${name} is clean so far. ${month.left} ${month.left === 1 ? 'day' : 'days'} left.`}</p>
+                  <p>Everyone starts again at {FULL_SCORE} on the 1st.</p>
                   {rides && (
                     <p className="mt-1">
                       <span className="font-semibold text-zinc-100">This month:</span> {summary(rides.thisMonth)}
@@ -204,7 +173,7 @@ export default function RecordCard({
                   {rides && (
                     <p className="mt-1">
                       <span className="font-semibold text-zinc-100">Last month:</span> {summary(rides.lastMonth)}
-                      {data.strikes && ` · ${formatPoints(rides.lastMonth.strikes)} ${rides.lastMonth.strikes === 1 ? 'strike' : 'strikes'}`}
+                      {data.strikes && ` · score ${rides.lastMonth.score}`}
                     </p>
                   )}
                   <p className="mt-1 text-xs text-[var(--st-muted)]">Only you and the office see this.</p>
@@ -213,49 +182,15 @@ export default function RecordCard({
                   Rules
                 </button>
               </div>
-              {outlook.nextClear && (
-                <div className="mt-3 rounded-2xl border border-[var(--st-line)] p-4">
-                  <p className="text-[15px] font-semibold">How to clear them</p>
-                  <ul className="mt-2 grid gap-2 text-sm">
-                    {outlook.earlyOn ? (
-                      <li className="flex gap-2">
-                        <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-                        <span>
-                          No new strikes until <strong className="font-semibold">{shortDate(outlook.earlyOn)}</strong> and one comes off early.
-                        </span>
-                      </li>
-                    ) : (
-                      outlook.earlyDone && (
-                        <li className="flex gap-2">
-                          <Icon name="check" size={16} className="mt-0.5 shrink-0 text-[var(--st-good-text)]" />
-                          <span>Two clean weeks already took one strike off.</span>
-                        </li>
-                      )
-                    )}
-                    <li className="flex gap-2">
-                      <Icon name="clock" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-                      <span>
-                        Your oldest strike stops counting on <strong className="font-semibold">{shortDate(outlook.nextClear)}</strong>.
-                      </span>
-                    </li>
-                    {strikes.some(canAppeal) && (
-                      <li className="flex gap-2">
-                        <Icon name="flag" size={16} className="mt-0.5 shrink-0 text-[var(--st-gold)]" />
-                        <span>Think one is wrong? Tap Appeal next to it.</span>
-                      </li>
-                    )}
-                  </ul>
-                </div>
-              )}
               {data.strikes &&
                 (strikes.length === 0 ? (
-                  <p className="mt-3 text-sm text-[var(--st-muted)]">No strikes in the last 30 days. You&apos;ve been on time.</p>
+                  <p className="mt-3 text-sm text-[var(--st-muted)]">No points lost. You&apos;ve been on time.</p>
                 ) : (
                   <ul className="mt-4 divide-y divide-[var(--st-line)]">
                     {strikes.map((strike) => (
                       <li key={strike.id} className="flex items-start gap-3 py-3">
                         <span className="ee-mono mt-0.5 w-8 shrink-0 text-center text-sm font-semibold text-[var(--st-gold-text)]">
-                          {strike.points > 0 ? `+${formatPoints(strike.points)}` : 'Free'}
+                          {strike.points > 0 ? `−${pointsOff(strike)}` : 'Free'}
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-[15px] font-semibold">{STRIKE_LABELS[strike.kind]}</p>
@@ -264,8 +199,8 @@ export default function RecordCard({
                             {strikeReason(strike.kind, waitMinutes)}
                             {strike.note ? <span className="text-[var(--st-muted)]"> Note: {strike.note}</span> : null}
                           </p>
-                          {counts(strike) && (
-                            <p className="mt-1 text-xs text-[var(--st-muted)]">Stops counting on {shortDate(outlook.clearsOn.get(strike.id)!)}</p>
+                          {pointsLost(strike) > 0 && !strike.strike_date.startsWith(month) && (
+                            <p className="mt-1 text-xs text-[var(--st-muted)]">Counted in {lastName}</p>
                           )}
                           {strike.status !== 'active' && (
                             <p className={`mt-1 text-xs font-bold ${strike.status === 'forgiven' ? 'text-[var(--st-good-text)]' : strike.status === 'kept' ? 'text-[var(--st-bad-text)]' : 'text-[var(--st-info-text)]'}`}>
@@ -292,7 +227,7 @@ export default function RecordCard({
             onClick={() => setOpen((value) => !value)}
             className="st-press mt-2 -mb-2 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-zinc-200"
           >
-            {open ? 'Hide details' : strikes.some(canAppeal) ? 'See strikes and appeal' : 'See details'}
+            {open ? 'Hide details' : strikes.some(canAppeal) ? 'See what happened and appeal' : 'See details'}
             <Glyph name="chevron" size={15} className={`transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />
           </button>
         </>
@@ -309,14 +244,10 @@ export default function RecordCard({
             // seat, marked not riding, late van) and says why.
             const result = (reply ?? null) as { status?: string; note?: string } | null;
             const forgiven = result?.status === 'forgiven';
-            const { data: total, error: totalError } = forgiven ? await supabase.rpc('student_strike_points', { p_student: studentId }) : { data: null, error: null };
             setData(
               (now) =>
                 now && {
                   ...now,
-                  // A forgiven strike this month can bring the clean month back.
-                  monthPoints: forgiven && appealing.strike_date.startsWith(today.slice(0, 7)) ? Math.max(0, now.monthPoints - countedPoints(appealing)) : now.monthPoints,
-                  points: forgiven && !totalError ? Number(total ?? 0) : now.points,
                   strikes: (now.strikes ?? []).map((row) =>
                     row.id === appealing.id
                       ? { ...row, status: forgiven ? 'forgiven' : 'appealed', appeal_reason: reason, decision_note: forgiven ? (result?.note ?? null) : row.decision_note }
@@ -325,7 +256,7 @@ export default function RecordCard({
                 },
             );
             setAppealing(null);
-            say('ok', forgiven ? `Strike removed: ${(result?.note ?? '').replace(/^Checked automatically: /, '')}` : 'Appeal sent. The office will decide soon.');
+            say('ok', forgiven ? `Points given back: ${(result?.note ?? '').replace(/^Checked automatically: /, '')}` : 'Appeal sent. The office will decide soon.');
             return null;
           }}
         />

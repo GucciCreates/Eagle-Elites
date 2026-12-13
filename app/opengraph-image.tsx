@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 
-export const alt = 'Eagle Elites — student & staff transport across Islamabad, Rawalpindi and Wah Cantt';
+export const alt = 'Eagles Elite — student & staff transport across Islamabad, Rawalpindi and Wah Cantt';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -30,7 +30,7 @@ export default async function Image() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
           <img src={`data:image/png;base64,${logo}`} width={112} height={112} alt="" />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <div style={{ fontSize: 34, fontWeight: 800 }}>Eagle Elites</div>
+            <div style={{ fontSize: 34, fontWeight: 800 }}>Eagles Elite</div>
             <div style={{ fontSize: 18, letterSpacing: 4, color: '#a1a1aa' }}>STUDENT & STAFF TRANSPORT</div>
           </div>
         </div>

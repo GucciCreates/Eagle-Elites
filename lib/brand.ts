@@ -2,7 +2,7 @@
 // Update here and every page (landing, auth, footer, structured data) follows.
 
 export const BRAND = {
-  name: 'Eagle Elites',
+  name: 'Eagles Elite',
   legalName: 'Eagles Elite Transport Service & Tour Planners (SMC) Pvt Ltd',
   tagline: 'Student & staff transport',
   registration: 'SECP Registered · License No. 023072',
@@ -27,7 +27,7 @@ export function whatsappLink(message: string) {
 }
 
 export const WHATSAPP_GENERAL = whatsappLink(
-  "Hi Eagle Elites, I'd like to ask about student transport.",
+  "Hi Eagles Elite, I'd like to ask about student transport.",
 );
 
 /** Public site URL for metadata, sitemap and social cards. */

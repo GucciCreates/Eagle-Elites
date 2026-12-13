@@ -71,7 +71,7 @@ test.describe('signed-in staff', () => {
     await page.goto('/admin/dashboard');
     await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
     await expect(page.getByRole('button', { name: /1 payment receipt to check/ })).toBeVisible();
-    await openAdmin(page, 'Riders', 'Punctuality');
+    await openAdmin(page, 'Riders', 'Scores');
     await expect(page.getByText('I told the driver on the phone')).toBeVisible();
     await openAdmin(page, 'Drivers & vans', 'Performance');
     await expect(page.getByRole('heading', { name: 'Driver performance' })).toBeVisible();
@@ -134,7 +134,7 @@ test.describe('signed-in staff', () => {
     await expect(page.getByText('Wiper blades')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     await bar.getByRole('button', { name: /Riders/ }).click();
-    await page.getByRole('navigation', { name: 'riders sections' }).getByRole('button', { name: /Punctuality/ }).click();
+    await page.getByRole('navigation', { name: 'riders sections' }).getByRole('button', { name: /Scores/ }).click();
     await expect(page.getByText('I told the driver on the phone')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     expect(errors).toEqual([]);
@@ -146,31 +146,33 @@ test.describe('signed-in staff', () => {
   });
 
 
-  test('rider sees strikes on Home and can appeal one', async ({ page }) => {
+  test('rider sees a low score on Home and can appeal', async ({ page }) => {
     const day = E2E_TODAY;
     const rider = { id: 'u1', full_name: 'Sana Iqbal', email: 'sana@example.test', phone: '03001234567', institution: 'NUST', role: 'student', status: 'active', fee_status: 'paid', route_id: 'r2', departure_group_id: null, whatsapp_opt_in: true };
     await page.route(/\/rest\/v1\/profiles/, (route) =>
       route.fulfill({ json: (route.request().headers().accept ?? '').includes('pgrst.object') ? rider : [rider] }),
     );
     const strike = (id: string, kind: string, points: number) => ({ id, student_id: 'u1', strike_date: day, kind, points, note: null, status: 'active', appeal_reason: null, decision_note: null });
-    await page.route(/\/rest\/v1\/student_strikes/, (route) => route.fulfill({ json: [strike('k8', 'no_show', 1), strike('k9', 'no_show', 2)] }));
-    await page.route(/\/rpc\/student_strike_points/, (route) => route.fulfill({ json: 3 }));
+    await page.route(/\/rest\/v1\/student_strikes/, (route) => route.fulfill({ json: [strike('k8', 'no_show', 1), strike('k9', 'kept_waiting', 0.5), strike('k10', 'other', 1), strike('k11', 'late_cancel', 0.5), strike('k12', 'missed_return', 1)] }));
     await page.route(/\/rpc\/appeal_strike/, (route) => route.fulfill({ json: { status: 'appealed' } }));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');
     await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Me', exact: true }).click();
-    // The top bar's strikes button brings the record card into view.
-    await page.getByRole('button', { name: 'My record: 3 strikes' }).click();
+    // The top bar's score button brings the record card into view.
+    await page.getByRole('button', { name: 'My score: 60 out of 100' }).click();
     const record = page.getByRole('region', { name: 'My record' });
-    await expect(record.getByText('3 strikes in the last 30 days')).toBeInViewport();
-    await record.getByRole('button', { name: 'See strikes and appeal' }).click();
+    await expect(record.getByText('Your score is getting low')).toBeInViewport();
+    await expect(record.getByText('−10')).toHaveCount(0);
+    await record.getByRole('button', { name: 'See what happened and appeal' }).click();
+    await expect(record.getByText('−10')).toHaveCount(3);
+    await expect(record.getByText('−5')).toHaveCount(2);
     await record.getByRole('button', { name: 'Appeal' }).first().click();
-    const sheet = page.getByRole('dialog', { name: 'Appeal this strike' });
+    const sheet = page.getByRole('dialog', { name: 'Appeal this' });
     await sheet.getByLabel('What happened?').fill('I was at the stop');
     await sheet.getByRole('button', { name: 'Send appeal' }).click();
     await expect(page.getByText('Appeal sent. The office will decide soon.')).toBeVisible();
-    await expect(record.getByRole('button', { name: 'Appeal' })).toHaveCount(1);
-    if (process.env.SHOT) await record.screenshot({ path: `${process.env.SHOT}/new-strikes.png` });
+    await expect(record.getByRole('button', { name: 'Appeal' })).toHaveCount(4);
+    if (process.env.SHOT) await record.screenshot({ path: `${process.env.SHOT}/new-score.png` });
   });
 
   test('admin morning checklist shows driver problems', async ({ page }) => {

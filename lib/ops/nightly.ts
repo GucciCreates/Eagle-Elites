@@ -2,10 +2,10 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays } from '@/lib/date/pakistan';
-import { rollingPoints, type Strike, type StrikeKind } from '@/lib/punctuality';
+import { monthScore, pointsLost, type Strike, type StrikeKind } from '@/lib/punctuality';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { exitReasonOf } from '@/lib/insights';
-import { dailySummary, strikeNotice, weeklyDigest } from './nightly-messages';
+import { dailySummary, scoreNotice, weeklyDigest } from './nightly-messages';
 import { isMissingSchema } from './publish-plan';
 import { ABSENCE_WINDOW_DAYS, findAbsenceAlerts, type AttendanceRow } from './absence';
 
@@ -15,12 +15,12 @@ type NewStrike = Pick<Strike, 'id' | 'student_id' | 'strike_date' | 'kind' | 'po
 const one = <T,>(value: T | T[] | null) => (Array.isArray(value) ? (value[0] ?? null) : value);
 
 /**
- * Sends each student one private WhatsApp about strikes recorded since the
- * last run (students only, never parents), then marks them notified so
- * nobody hears about the same strike twice. Free emergency cancels (0
- * points) and strikes already forgiven are not messaged.
+ * Sends each student one private WhatsApp about points lost since the last
+ * run (students only, never parents), then marks them notified so nobody
+ * hears about the same thing twice. Free emergency cancels (0 points) and
+ * ones already forgiven are not messaged.
  */
-export async function sendStrikeNotices(service: SupabaseClient, today: string) {
+export async function sendScoreNotices(service: SupabaseClient, today: string) {
   const { data, error } = await service
     .from('student_strikes')
     .select('id, student_id, strike_date, kind, points, status, profiles(id, full_name, phone, whatsapp_opt_in)')
@@ -37,28 +37,25 @@ export async function sendStrikeNotices(service: SupabaseClient, today: string) 
   const toMessage = fresh.filter((strike) => strike.status === 'active' && Number(strike.points) > 0);
   const studentIds = [...new Set(toMessage.map((strike) => strike.student_id))];
 
-  // Totals over the last 30 days, worked out the same way the database does.
+  // Each student's rows since last month began: the note gives the score of the month it happened in.
   const { data: history } = studentIds.length
-    ? await service.from('student_strikes').select('student_id, strike_date, points, status').in('student_id', studentIds).gte('strike_date', addDays(today, -30))
+    ? await service.from('student_strikes').select('student_id, strike_date, points, status').in('student_id', studentIds).gte('strike_date', addDays(today, -40))
     : { data: [] };
-  const totals = new Map<string, number>();
-  for (const id of studentIds) {
-    const own = ((history ?? []) as Strike[]).filter((row) => row.student_id === id).map((row) => ({ ...row, points: Number(row.points) }));
-    totals.set(id, rollingPoints(own, today));
-  }
 
-  const recipients: (Recipient & { kinds: StrikeKind[]; date: string; points: number })[] = [];
+  const recipients: (Recipient & { kinds: StrikeKind[]; date: string; lost: number; score: number })[] = [];
   for (const id of studentIds) {
     const own = toMessage.filter((strike) => strike.student_id === id);
     const profile = one(own[0].profiles);
     if (!profile?.whatsapp_opt_in || !profile.phone) continue;
+    const date = own.map((strike) => strike.strike_date).sort().at(-1) ?? today;
     recipients.push({
       id,
       phone: profile.phone,
       full_name: profile.full_name,
       kinds: own.map((strike) => strike.kind),
-      date: own.map((strike) => strike.strike_date).sort().at(-1) ?? today,
-      points: totals.get(id) ?? 0,
+      date,
+      lost: own.reduce((sum, strike) => sum + pointsLost(strike), 0),
+      score: monthScore(((history ?? []) as Strike[]).filter((row) => row.student_id === id), date),
     });
   }
 
@@ -69,7 +66,7 @@ export async function sendStrikeNotices(service: SupabaseClient, today: string) 
         recipients,
         (recipient) => {
           const r = recipient as (typeof recipients)[number];
-          const notice = strikeNotice({ name: r.full_name ?? null, kinds: r.kinds, date: r.date, points: r.points });
+          const notice = scoreNotice({ name: r.full_name ?? null, kinds: r.kinds, date: r.date, lost: r.lost, score: r.score });
           return [notice.title, notice.message];
         },
         (recipient) => `strikes:${today}:${recipient.id}`,
@@ -77,7 +74,7 @@ export async function sendStrikeNotices(service: SupabaseClient, today: string) 
     : { sent: 0, failed: 0, skipped: 0 };
 
   // Mark everything looked at, sent or not, so a failed send isn't retried
-  // night after night about an old strike.
+  // night after night about something old.
   const ids = fresh.map((strike) => strike.id);
   for (let i = 0; i < ids.length; i += 200) {
     await service.from('student_strikes').update({ notified_at: new Date().toISOString() }).in('id', ids.slice(i, i + 200));
@@ -160,7 +157,7 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
 
   const from = addDays(today, -6);
   const since = `${from}T00:00:00+05:00`;
-  const [rides, noShows, strikes, ratings, problems, paid, spent, unpaid, applications, messages] = await Promise.all([
+  const [rides, noShows, slips, ratings, problems, paid, spent, unpaid, applications, messages] = await Promise.all([
     countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).gte('assignment_date', from).lte('assignment_date', today).eq('attendance_status', 'present')),
     countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).gte('assignment_date', from).lte('assignment_date', today).eq('attendance_status', 'absent')),
     countOf(service.from('student_strikes').select('id', { count: 'exact', head: true }).gte('strike_date', from).gt('points', 0)),
@@ -179,7 +176,7 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
     to: today,
     rides,
     noShows,
-    strikes,
+    slips,
     ratings: stars.length,
     avgRating: stars.length ? stars.reduce((sum, value) => sum + value, 0) / stars.length : null,
     problems,

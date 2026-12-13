@@ -167,6 +167,8 @@ $P -c "insert into profiles (id, full_name, phone) values ('$S4', 'Student Four'
   ('$S5', '$TODAY', '$D1', '$C1'), ('$S5', '$TOMORROW', '$D1', '$C1'), ('$S5', '$TODAY'::date - 1, '$D1', '$C1'), ('$S7', '$TOMORROW', '$D1', '$C1');
   insert into weekly_schedules values ('$S5', ('$TODAY'::date - 1) - (extract(isodow from '$TODAY'::date - 1)::int - 1), to_char('$TODAY'::date - 1, 'FMDay'), null, '07:30', '16:30');
   insert into student_strikes (student_id, strike_date, kind, points, note) values ('$S7', '$MSTART', 'late_cancel', 0, 'x'), ('$S7', '$MSTART'::date + 1, 'late_cancel', 0, 'x')" >/dev/null
+# What a student has lost this far, in stored points (1 = 10 points off the score).
+lost() { $P -c "select coalesce(sum(points) filter (where status <> 'forgiven'), 0) from student_strikes where student_id = '$1'"; }
 check "new settings have defaults" "3|2|" "$($P -c "select value->>'wait_minutes', value->>'fee_due_day', coalesce(value->>'clean_month_discount_pkr', '') from app_settings where key = 'operations'")"
 check "driver taps I'm here (an offline tap keeps its time)" "t" "$(as $D1 "update daily_assignments set driver_arrived_at = now() - interval '10 minutes' where student_id = '$S4' and assignment_date = '$TODAY'" >/dev/null; $P -c "select driver_arrived_at < now() - interval '9 minutes' from daily_assignments where student_id = '$S4' and assignment_date = '$TODAY'")"
 check "a made-up time from another day is replaced" "t" "$(as $D1 "update daily_assignments set driver_arrived_at = '2000-01-01' where student_id = '$S5' and assignment_date = '$TODAY'" >/dev/null; $P -c "select (driver_arrived_at at time zone 'Asia/Karachi')::date = '$TODAY' from daily_assignments where student_id = '$S5' and assignment_date = '$TODAY'")"
@@ -181,16 +183,12 @@ $P -c "update daily_assignments set driver_arrived_at = ('$TODAY'::date - 1 + ti
 check "van 10 min late, student not there: no strike" "0" "$(as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S5' and assignment_date = '$TODAY'::date - 1" >/dev/null; $P -c "select count(*) from student_strikes where student_id = '$S5'")"
 as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 3" >/dev/null
 as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 2" >/dev/null
-check "two no-shows, no pause yet" "2|0" "$($P -c "select (select count(*) from student_strikes where student_id = '$S4' and kind = 'no_show'), (select count(*) from seat_pauses where student_id = '$S4')")"
+check "two no-shows" "2|0" "$($P -c "select (select count(*) from student_strikes where student_id = '$S4' and kind = 'no_show'), (select count(*) from seat_pauses where student_id = '$S4')")"
 as $D1 "update daily_assignments set attendance_status = 'absent' where student_id = '$S4' and assignment_date = '$TODAY'::date - 1" >/dev/null
-check "third no-show in a row pauses the seat for a week from the day after tomorrow" "2|8" "$($P -c "select start_date - '$TODAY'::date, end_date - '$TODAY'::date from seat_pauses where student_id = '$S4'")"
-check "points: three no-shows and a wait" "3.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "a third no-show in a row doesn't pause the seat" "3|0" "$($P -c "select (select count(*) from student_strikes where student_id = '$S4' and kind = 'no_show'), (select count(*) from seat_pauses where student_id = '$S4')")"
+check "points: three no-shows and a wait" "3.5" "$(lost "$S4")"
 as $D1 "update daily_assignments set attendance_status = null where student_id = '$S4' and assignment_date = '$TODAY'::date - 1" >/dev/null
-check "undo of a no-show removes that strike" "2.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
-check "after two clean weeks one point comes off" "1.5" "$(as $A1 "select student_strike_points('$S4', '$TODAY'::date + 20)" | tail -1)"
-check "and after 30 days nothing counts" "0" "$(as $A1 "select student_strike_points('$S4', '$TODAY'::date + 31)" | tail -1)"
-check "students see their own points" "2.5" "$(as $S4 "select student_strike_points('$S4')" | tail -1)"
-check "but not someone else's" "" "$(as $S5 "select student_strike_points('$S4')" | tail -1)"
+check "undo of a no-show gives those points back" "2.5" "$(lost "$S4")"
 
 echo "--- Admin app v2: appeals"
 NS=$($P -c "select id from student_strikes where student_id = '$S4' and strike_date = '$TODAY'::date - 3")
@@ -198,9 +196,9 @@ fails "appeal needs a reason" "$(as $S4 "select appeal_strike('$NS', ' ')")"
 fails "can't appeal another student's strike" "$(as $S5 "select appeal_strike('$NS', 'I was there')")"
 check "student appeals" "appealed" "$(as $S4 "select appeal_strike('$NS', 'I was sick, told the office')" >/dev/null; $P -c "select status from student_strikes where id = '$NS'")"
 fails "only one appeal per strike" "$(as $S4 "select appeal_strike('$NS', 'Again')")"
-check "a waiting appeal still counts" "2.5" "$(as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "a waiting appeal still counts" "2.5" "$(lost "$S4")"
 check "students can't change strikes themselves" "UPDATE 0" "$(as $S4 "update student_strikes set status = 'forgiven'" | tail -1)"
-check "admin forgives it" "1.5" "$(as $A1 "update student_strikes set status = 'forgiven', decided_by = '$A1', decided_at = now() where id = '$NS'" >/dev/null; as $A1 "select student_strike_points('$S4')" | tail -1)"
+check "admin forgives it" "1.5" "$(as $A1 "update student_strikes set status = 'forgiven', decided_by = '$A1', decided_at = now() where id = '$NS'" >/dev/null; lost "$S4")"
 check "students see only their own strikes" "3" "$(as $S4 "select count(*) from student_strikes" | tail -1)"
 check "drivers see none" "0" "$(as $D1 "select count(*) from student_strikes" | tail -1)"
 
@@ -635,10 +633,42 @@ sqlfile() { psql -d ops -q -v ON_ERROR_STOP=1 -f "$1" 2>&1 | grep ERROR; }
 check "the update can run twice" "" "$(sqlfile supabase/migrations/20261214000000_runs.sql)"
 check "rides survive the second run" "t" "$($P -c "select count(*) > 0 from run_riders")"
 KEEP=$($P -c "select count(*) from daily_assignments")
+check "the score is undone first" "" "$(sqlfile supabase/rollback/20261215000000_score_rollback.sql)"
 check "the undo works" "" "$(sqlfile supabase/rollback/20261214000000_runs_rollback.sql)"
 check "and keeps every day record" "$KEEP" "$($P -c "select count(*) from daily_assignments")"
 check "the old driver flow still ticks" "UPDATE 1" "$(as $D1 "update daily_assignments set attendance_status = 'present' where student_id = '$S1' and assignment_date = '$TODAY'" | tail -1)"
 check "and the update can be applied again" "" "$(sqlfile supabase/migrations/20261214000000_runs.sql)"
+sqlfile supabase/migrations/20261215000000_score.sql
 setcut 21:00 10:00 13:20
+
+echo "--- Score: judged by the run's own stop time"
+SS=50000000-0000-0000-0000-00000000e5c0; DAY=2025-04-07
+slips() { $P -c "select coalesce(string_agg(kind || ':' || points || ':' || note, ','), 'none') from student_strikes where student_id = '$SS'"; }
+board() { $P -c "delete from daily_assignments where student_id = '$SS'; delete from student_strikes where student_id = '$SS';
+  insert into daily_assignments (student_id, assignment_date, driver_id, driver_arrived_at) values ('$SS', '$DAY', '$D1', ('$DAY $1')::timestamp at time zone 'Asia/Karachi');
+  update daily_assignments set attendance_status = '$3', picked_up_at = ('$DAY $2')::timestamp at time zone 'Asia/Karachi' where student_id = '$SS'" >/dev/null; }
+$P -c "insert into profiles (id, full_name) values ('$SS', 'Score Student'); insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_departure) values ('$SS', '$DAY', 'Monday', '07:30', '16:30')" >/dev/null
+board 07:20 07:31 present; check "van 10 min early, on board on time: nothing lost" "none" "$(slips)"
+board 07:20 07:38 present; check "van early, rider 8 min after their time" "kept_waiting:0.5:Van waited 8 min" "$(slips)"
+board 07:32 07:40 present; check "van on time, rider 8 min after it" "kept_waiting:0.5:Van waited 8 min" "$(slips)"
+board 07:40 07:50 present; check "van 10 min late: nothing lost" "none" "$(slips)"
+$P -c "insert into runs (id, name, leg) values ('$SS', 'Score run', 'morning');
+  insert into run_trips (id, run_id, run_date, leg, name, driver_id, driver_name) values ('$SS', '$SS', '$DAY', 'morning', 'Score run', '$D1', 'D');
+  insert into run_riders (student_id, run_date, leg, run_id, trip_id, stop_time) values ('$SS', '$DAY', 'morning', '$SS', '$SS', '09:20')" >/dev/null
+ride() { $P -c "update run_riders set status = 'booked', van_arrived_at = null, boarded_at = null where student_id = '$SS'; delete from student_strikes where student_id = '$SS';
+  update run_riders set van_arrived_at = ('$DAY $1')::timestamp at time zone 'Asia/Karachi' where student_id = '$SS';
+  update run_riders set status = '$3', marked_at = ('$DAY $2')::timestamp at time zone 'Asia/Karachi', boarded_at = ('$DAY $2')::timestamp at time zone 'Asia/Karachi' where student_id = '$SS'" >/dev/null; }
+ride 09:22 09:30 boarded; check "a 9:20 run is judged by 9:20, not the old 7:30" "kept_waiting:0.5:Van waited 8 min" "$(slips)"
+ride 09:22 09:26 missed; check "not at the stop on a run" "no_show:1.0:Not at the stop" "$(slips)"
+check "students can't ask when others are due" "t" "$($P -c "select not has_function_privilege('authenticated', 'ride_due(uuid, date)', 'execute')")"
+
+echo "--- Score: undo and repeat"
+words() { $P -c "select (pg_get_functiondef('late_cancel_ride(date, text)'::regprocedure) like '%with no strike%')::text || '|' || (pg_get_functiondef('appeal_strike(uuid, text)'::regprocedure) like '%This strike can%')::text"; }
+KEEP=$($P -c "select count(*) from student_strikes")
+check "students no longer read about strikes" "false|false" "$(words)"
+check "the update can run twice" "" "$(sqlfile supabase/migrations/20261215000000_score.sql)"
+check "the undo works" "" "$(sqlfile supabase/rollback/20261215000000_score_rollback.sql)"
+check "and brings the old wording and points back" "true|true|$KEEP" "$(words)|$($P -c "select count(*) from student_strikes where student_strike_points(student_id) is not null")"
+check "and the update can be applied again" "" "$(sqlfile supabase/migrations/20261215000000_score.sql)"
 
 echo; echo "$pass passed, $fail failed"

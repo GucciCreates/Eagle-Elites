@@ -115,7 +115,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   applications: { label: 'Applications', title: 'New applications', hint: 'Check the details and the payment, then approve' },
   signups: { label: 'Unfinished signups', title: 'Unfinished sign-ups', hint: 'People who started joining but haven’t finished' },
   messages: { label: 'Messages', title: 'Help inbox', hint: 'Questions and problems sent by riders' },
-  punctuality: { label: 'Punctuality', title: 'Strikes and appeals', hint: 'No-shows, late cancels and riders asking for a second look' },
+  punctuality: { label: 'Scores', title: 'Scores and appeals', hint: 'No-shows, late cancels and riders asking for a second look' },
   safety: { label: 'Safety', title: 'Safety log', hint: 'SOS calls, accidents, breakdowns and driver checks' },
   vehicles: { label: 'Fleet', title: 'Fleet matrix & assignments', hint: 'Seats, drivers, routes and whether each van is ready' },
   drivers: { label: 'Drivers', title: 'Driver accounts', hint: 'Driver logins, phone numbers and usual vans' },
@@ -515,7 +515,7 @@ export default function AdminDashboard() {
 
   const handleFeeReminders = async (studentIds: string[]) => {
     if (!studentIds.length) return;
-    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds, title: 'Monthly fee reminder', message: `Our records show your ${feeReportMonth} transport fee is unpaid. Please contact Eagle Elites if you have already paid.` });
+    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds, title: 'Monthly fee reminder', message: `Our records show your ${feeReportMonth} transport fee is unpaid. Please contact Eagles Elite if you have already paid.` });
     sayWhatsApp(result);
   };
 
@@ -534,7 +534,7 @@ export default function AdminDashboard() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `eagle-elites-fees-${feeReportMonth}.csv`;
+    anchor.download = `eagles-elite-fees-${feeReportMonth}.csv`;
     anchor.click();
     URL.revokeObjectURL(url);
   };

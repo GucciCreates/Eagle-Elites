@@ -1,4 +1,4 @@
-import { formatPoints, ladderStep, STRIKE_LABELS, type StrikeKind } from '@/lib/punctuality';
+import { CALL_BELOW, FULL_SCORE, scoreWarning, STRIKE_LABELS, type StrikeKind } from '@/lib/punctuality';
 import { formatPkr } from '@/lib/money';
 
 /** WhatsApp template parameters can't hold new lines or long runs of spaces. */
@@ -8,39 +8,19 @@ const shortDay = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /**
- * The private note a student gets the night after a new strike, following
- * the agreed ladder: friendly at 1, a warning at 2, the clean-month reward
- * gone at 3, and a week's pause plus an office call at 5.
+ * The private note a student gets the night after losing points: friendly at
+ * first, a warning under 70, and a call from the office under 50.
  */
-export function strikeNotice({ name, kinds, date, points }: { name: string | null; kinds: StrikeKind[]; date: string; points: number }) {
+export function scoreNotice({ name, kinds, date, lost, score }: { name: string | null; kinds: StrikeKind[]; date: string; lost: number; score: number }) {
   const first = (name ?? '').trim().split(/\s+/)[0] || 'there';
   const what = [...new Set(kinds)].map((kind) => STRIKE_LABELS[kind].toLowerCase()).join(' and ');
-  const total = formatPoints(points);
-  const step = ladderStep(points).level;
-  const base = `Hi ${first}, Eagle Elites here. On ${shortDay(date)} we noted: ${what}. You now have ${total} strike${points === 1 ? '' : 's'} (only you and the office can see this).`;
+  const warning = scoreWarning(score);
+  const month = new Date(`${date}T00:00:00Z`).toLocaleDateString('en-PK', { month: 'long', timeZone: 'UTC' });
+  const base = `Hi ${first}, Eagles Elite here. On ${shortDay(date)} we noted: ${what} (-${lost} points). Your ${month} score is now ${score} out of ${FULL_SCORE} (only you and the office can see this).`;
   const appeal = 'If this is wrong, tap Appeal in the app under Home › My record.';
-
-  if (step >= 5) {
-    return {
-      title: 'About your seat',
-      message: oneLine(`${base} At 5 strikes your seat is paused for a week and the office will call you. ${appeal}`),
-    };
-  }
-  if (step >= 3) {
-    return {
-      title: 'Strike warning',
-      message: oneLine(`${base} 3 strikes in a month lose the clean-month reward. At 5 strikes your seat is paused for a week. ${appeal}`),
-    };
-  }
-  if (step >= 2) {
-    return {
-      title: 'Strike warning',
-      message: oneLine(`${base} Please be at your stop on time. Two clean weeks remove one strike early. ${appeal}`),
-    };
-  }
   return {
-    title: 'A quick reminder',
-    message: oneLine(`${base} No problem this time: strikes drop off after 30 days. ${appeal}`),
+    title: score < CALL_BELOW ? 'About your score' : warning ? 'Your score is getting low' : 'A quick reminder',
+    message: oneLine(`${base} ${warning ? `${warning.title}. ${warning.text}` : 'No problem this time: everyone starts again at 100 on the 1st.'} ${appeal}`),
   };
 }
 
@@ -80,7 +60,8 @@ export type WeekNumbers = {
   to: string;
   rides: number;
   noShows: number;
-  strikes: number;
+  /** Times a student lost points. */
+  slips: number;
   avgRating: number | null;
   ratings: number;
   problems: number;
@@ -97,7 +78,7 @@ const pkrShort = formatPkr;
 export function weeklyDigest(week: WeekNumbers) {
   const parts = [
     `Week ${shortDay(week.from)} to ${shortDay(week.to)}:`,
-    `${week.rides} ride${week.rides === 1 ? '' : 's'}, ${week.noShows} no-show${week.noShows === 1 ? '' : 's'}, ${week.strikes} new strike${week.strikes === 1 ? '' : 's'}.`,
+    `${week.rides} ride${week.rides === 1 ? '' : 's'}, ${week.noShows} no-show${week.noShows === 1 ? '' : 's'}, points lost ${week.slips} time${week.slips === 1 ? '' : 's'}.`,
     week.ratings ? `Rating ${week.avgRating?.toFixed(1)}★ from ${week.ratings}.` : 'No ride ratings.',
     week.problems ? `${week.problems} road problem${week.problems === 1 ? '' : 's'} reported.` : '',
     `Money: ${pkrShort(week.collected)} in, ${pkrShort(week.spent)} van costs.`,

@@ -1,4 +1,4 @@
-import { countedPoints, type Strike, type StrikeKind } from '@/lib/punctuality';
+import { monthScore, type Strike } from '@/lib/punctuality';
 
 /* ------------------------------------------------------------------ */
 /* Exit question                                                       */
@@ -15,7 +15,9 @@ export const EXIT_REASONS = [
 ] as const;
 export type ExitReason = (typeof EXIT_REASONS)[number]['key'];
 
-const EXIT_PREFIX = 'Leaving Eagle Elites.';
+const EXIT_PREFIX = 'Leaving Eagles Elite.';
+/** Messages sent before the name was corrected say "Eagle Elites". */
+const EXIT_START = /^Leaving Eagles? Elites?\./;
 
 /** The office message a student sends when they plan to leave. */
 export function exitMessage(reason: ExitReason, note: string, lastDay: string | null) {
@@ -27,7 +29,7 @@ export function exitMessage(reason: ExitReason, note: string, lastDay: string | 
 
 /** Reads the reason back out of an office message; null when it isn't an exit message. */
 export function exitReasonOf(message: string): ExitReason | null {
-  if (!message.startsWith(EXIT_PREFIX)) return null;
+  if (!EXIT_START.test(message)) return null;
   const label = /Reason: (.+?)\./.exec(message)?.[1];
   return EXIT_REASONS.find((item) => item.label === label)?.key ?? 'other';
 }
@@ -40,37 +42,27 @@ export type ReportCard = {
   rides: number;
   missed: number;
   skipped: number;
-  strikes: number;
-  lateStrikes: number;
-  underLimit: boolean;
+  score: number;
 };
-
-const LATE_KINDS: StrikeKind[] = ['no_show', 'kept_waiting'];
 
 export function reportCard({
   month,
   trips,
   skips,
   strikes,
-  limit,
 }: {
   month: string;
   trips: { assignment_date: string; attendance_status: 'present' | 'absent' | null }[];
   skips: string[];
-  strikes: Pick<Strike, 'strike_date' | 'points' | 'status' | 'kind'>[];
-  limit: number;
+  strikes: Pick<Strike, 'strike_date' | 'points' | 'status'>[];
 }): ReportCard {
   const prefix = month.slice(0, 7);
   const inMonth = trips.filter((trip) => trip.assignment_date.startsWith(prefix));
-  const own = strikes.filter((strike) => strike.strike_date.startsWith(prefix));
-  const points = own.reduce((sum, strike) => sum + countedPoints(strike), 0);
   return {
     rides: inMonth.filter((trip) => trip.attendance_status === 'present').length,
     missed: inMonth.filter((trip) => trip.attendance_status === 'absent').length,
     skipped: skips.filter((date) => date.startsWith(prefix)).length,
-    strikes: points,
-    lateStrikes: own.filter((strike) => LATE_KINDS.includes(strike.kind) && countedPoints(strike) > 0).length,
-    underLimit: points < limit,
+    score: monthScore(strikes, month),
   };
 }
 

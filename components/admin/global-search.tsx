@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDialog } from '@/lib/ui/use-dialog';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { formatPoints, rollingPoints, type Strike } from '@/lib/punctuality';
+import { getPakistanDate } from '@/lib/date/pakistan';
+import { monthScore, scoreTone, type Strike } from '@/lib/punctuality';
 import { Pill } from './kit';
 
 export type SearchStudent = {
@@ -191,7 +191,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 function Detail({ hit, supabase, onBack, onOpenTab }: { hit: Hit; supabase: SupabaseClient; onBack: () => void; onOpenTab: (tab: string) => void }) {
-  const [points, setPoints] = useState<number | null>(null);
+  const [score, setScore] = useState<number | null>(null);
   const studentId = hit.kind === 'student' ? hit.id : null;
 
   useEffect(() => {
@@ -201,9 +201,9 @@ function Detail({ hit, supabase, onBack, onOpenTab }: { hit: Hit; supabase: Supa
       .from('student_strikes')
       .select('strike_date, points, status')
       .eq('student_id', studentId)
-      .gte('strike_date', addDays(today, -30))
+      .gte('strike_date', `${today.slice(0, 7)}-01`)
       .then(({ data, error }) => {
-        if (!error) setPoints(rollingPoints(((data ?? []) as Strike[]).map((row) => ({ ...row, points: Number(row.points) })), today));
+        if (!error) setScore(monthScore((data ?? []) as Strike[], today));
       });
   }, [studentId, supabase]);
 
@@ -231,8 +231,8 @@ function Detail({ hit, supabase, onBack, onOpenTab }: { hit: Hit; supabase: Supa
             <Fact label="Fee">
               <Pill tone={hit.item.fee_status === 'paid' ? 'good' : 'bad'}>{hit.item.fee_status === 'paid' ? 'Paid' : 'Unpaid'}</Pill>
             </Fact>
-            <Fact label="Record (30 days)">
-              {points === null ? '…' : <Pill tone={points === 0 ? 'good' : points >= 3 ? 'bad' : 'warn'}>{points === 0 ? 'Clean' : `${formatPoints(points)} strikes`}</Pill>}
+            <Fact label="Score this month">
+              {score === null ? '…' : <Pill tone={scoreTone(score)}>{score}</Pill>}
             </Fact>
             <Fact label="Route">{hit.item.routes?.name ?? 'Not set'}</Fact>
             <Fact label="Pickup area">{hit.item.pickup_area ?? '—'}</Fact>

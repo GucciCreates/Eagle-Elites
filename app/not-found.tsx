@@ -21,7 +21,7 @@ export default function NotFound() {
         </h1>
         <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-zinc-400">
           The link may be outdated, or the address may have been entered incorrectly.
-          Head back to Eagle Elites and continue from there.
+          Head back to Eagles Elite and continue from there.
         </p>
         <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
           <Link

@@ -126,7 +126,7 @@ export default function OnboardingPending() {
             <Link href="/onboarding/profile" className="ee-btn ee-btn-primary">
               Fix and resubmit <Icon name="arrow-right" size={17} />
             </Link>
-            <a href={whatsappLink(`Hi Eagle Elites, my application needs a fix (ref ${profile.payment_reference ?? ''}).`)} target="_blank" rel="noreferrer" className="ee-btn ee-btn-secondary">
+            <a href={whatsappLink(`Hi Eagles Elite, my application needs a fix (ref ${profile.payment_reference ?? ''}).`)} target="_blank" rel="noreferrer" className="ee-btn ee-btn-secondary">
               <Icon name="whatsapp" size={19} /> Ask on WhatsApp
             </a>
           </div>
@@ -217,7 +217,7 @@ export default function OnboardingPending() {
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <a
-            href={whatsappLink(`Hi Eagle Elites, I submitted my application (ref ${profile.payment_reference ?? ''}).`)}
+            href={whatsappLink(`Hi Eagles Elite, I submitted my application (ref ${profile.payment_reference ?? ''}).`)}
             target="_blank"
             rel="noreferrer"
             className="ee-btn border-emerald-400/60 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20"
@@ -242,7 +242,7 @@ export default function OnboardingPending() {
             <p className="mt-4 border-t border-zinc-800 pt-3 text-[14.5px] leading-6 text-zinc-300">
               Your application is locked while we check it.{' '}
               <a
-                href={whatsappLink(`Hi Eagle Elites, I need to change a detail on my application (ref ${profile.payment_reference ?? ''}): `)}
+                href={whatsappLink(`Hi Eagles Elite, I need to change a detail on my application (ref ${profile.payment_reference ?? ''}): `)}
                 target="_blank"
                 rel="noreferrer"
                 className="font-semibold text-yellow-200 underline-offset-4 hover:underline"

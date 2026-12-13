@@ -4,7 +4,7 @@
  * numbers come from the operations settings. Bump RIDE_AGREEMENT_VERSION
  * when the wording changes so everyone is asked again.
  */
-export const RIDE_AGREEMENT_VERSION = 1;
+export const RIDE_AGREEMENT_VERSION = 2;
 
 export type AgreementSettings = { waitMinutes: number; cutoff: string; feeDueDay: number };
 
@@ -17,15 +17,15 @@ export function rideRules({ waitMinutes, cutoff, feeDueDay }: AgreementSettings)
   return [
     {
       title: 'Be at your stop on time',
-      text: `The van waits ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} after the driver says they're here. Keeping it waiting longer is ½ strike. Not turning up without telling us is 1 strike.`,
+      text: `The van waits ${waitMinutes} minute${waitMinutes === 1 ? '' : 's'} after the driver says they're here. Keeping it waiting longer costs 5 points. Not turning up without telling us costs 10.`,
     },
     {
       title: 'Tell us when you won’t ride',
-      text: `Mark a day “not riding” in the app by ${cutoff} the night before. Later than that, the first two in a month are free, then each is ½ strike.`,
+      text: `Mark a day “not riding” in the app by ${cutoff} the night before. Later than that, the first two in a month are free, then each costs 5 points.`,
     },
     {
-      title: 'Strikes are fair',
-      text: 'If the van was more than 5 minutes late, you get no strike. Strikes count for 30 days, you can appeal each one once, and three no-shows in a row pause your seat for a week.',
+      title: 'Your score is fair',
+      text: 'Everyone starts each month at 100 points. If the van was more than 5 minutes late you lose nothing, and you can appeal once each time you lose points. Under 50, the office calls you.',
     },
     {
       title: 'Pay by the due date',

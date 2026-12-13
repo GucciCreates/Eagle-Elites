@@ -229,7 +229,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
             id="misses-title"
             eyebrow={`${monthLabel(month)}${month === thisMonth ? ' so far' : ''}`}
             title="Missed rides"
-            hint="Not at the stop, or cancelled after the cutoff, out of the ride days riders planned. Strikes the office forgave don’t count."
+            hint="Not at the stop, or cancelled after the cutoff, out of the ride days riders planned. Ones the office forgave don’t count."
           >
             <div className="grid grid-cols-3 gap-3">
               <Stat label="Not at the stop" value={numbers.misses.noShow} />

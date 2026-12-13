@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Admin password reset',
-  description: 'Reset an Eagle Elites admin password.',
+  description: 'Reset an Eagles Elite admin password.',
   robots: { index: false, follow: false },
 };
 

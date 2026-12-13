@@ -7,7 +7,7 @@ import { CostBreakdown, MonthTiles, useMonthMoney } from './month-money';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
-import { countedPoints, formatPoints, isCleanMonth, type Strike } from '@/lib/punctuality';
+import { isCleanMonth, monthScore, WARN_BELOW, type Strike } from '@/lib/punctuality';
 import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, timeOf, useAdminId } from './kit';
 import { ghostBtn, input, label, panel } from './ui';
 import { useToaster } from '@/components/ui/toast';
@@ -617,7 +617,7 @@ type Payment = { student_id: string; fee_month: string; recorded_at: string };
 type StudentRow = { id: string; full_name: string; routes: { name: string } | null };
 
 /**
- * Money › Clean month: students with under 3 strikes in a month who paid that
+ * Money › Clean month: students with a score of 70 or more who paid that
  * month's fee by the due day. The discount itself is applied by the office.
  */
 export function CleanMonthTab() {
@@ -649,7 +649,7 @@ export function CleanMonthTab() {
       }
       setStudents((studentRes.data ?? []) as unknown as StudentRow[]);
       setPayments((paymentRes.data ?? []) as Payment[]);
-      setStrikes(((strikeRes.data ?? []) as Strike[]).map((row) => ({ ...row, points: Number(row.points) })));
+      setStrikes((strikeRes.data ?? []) as Strike[]);
       setReady(true);
     });
     return () => {
@@ -664,9 +664,8 @@ export function CleanMonthTab() {
     const paid = new Map(payments.map((payment) => [payment.student_id, payment.recorded_at.slice(0, 10)]));
     return students.map((student) => {
       const own = strikes.filter((strike) => strike.student_id === student.id);
-      const points = own.reduce((sum, strike) => sum + countedPoints(strike), 0);
       const paidOn = paid.get(student.id) ?? null;
-      return { ...student, points, paidOn, clean: isCleanMonth(own, month, paidOn, dueDay) };
+      return { ...student, score: monthScore(own, month), paidOn, clean: isCleanMonth(own, month, paidOn, dueDay) };
     });
   }, [dueDay, month, payments, strikes, students]);
 
@@ -697,7 +696,7 @@ export function CleanMonthTab() {
       )}
       <Panel
         id="clean-title"
-        eyebrow={`Fee paid by the ${dueDay}${dueDay === 1 ? 'st' : dueDay === 2 ? 'nd' : dueDay === 3 ? 'rd' : 'th'} · under 3 strikes`}
+        eyebrow={`Fee paid by the ${dueDay}${dueDay === 1 ? 'st' : dueDay === 2 ? 'nd' : dueDay === 3 ? 'rd' : 'th'} · score ${WARN_BELOW} or more`}
         title="Clean month"
         hint="Apply the discount on next month's fee by hand. Nothing here changes fees automatically."
         action={
@@ -729,7 +728,7 @@ export function CleanMonthTab() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-zinc-100">{row.full_name}</p>
                   <p className="text-xs text-zinc-500">
-                    {row.points ? formatPoints(row.points) : '0'} strikes · {row.paidOn ? `paid ${shortDate(row.paidOn)}` : 'not paid'}
+                    Score {row.score} · {row.paidOn ? `paid ${shortDate(row.paidOn)}` : 'not paid'}
                   </p>
                 </div>
                 {row.clean ? <Pill tone="good">Clean</Pill> : <Pill tone="muted">No</Pill>}
@@ -741,7 +740,7 @@ export function CleanMonthTab() {
               <thead className="text-xs uppercase text-zinc-500">
                 <tr>
                   <th className="pb-2">Student</th>
-                  <th className="pb-2">Strikes</th>
+                  <th className="pb-2">Score</th>
                   <th className="pb-2">Fee paid</th>
                   <th className="pb-2">Clean month</th>
                 </tr>
@@ -753,7 +752,7 @@ export function CleanMonthTab() {
                       {row.full_name}
                       {row.routes?.name && <span className="block text-xs text-zinc-500">{row.routes.name}</span>}
                     </td>
-                    <td className="ee-mono py-2.5 text-zinc-200">{row.points ? formatPoints(row.points) : '0'}</td>
+                    <td className="ee-mono py-2.5 text-zinc-200">{row.score}</td>
                     <td className="py-2.5 text-zinc-300">{row.paidOn ? shortDate(row.paidOn) : 'Not paid'}</td>
                     <td className="py-2.5">{row.clean ? <Pill tone="good">Yes</Pill> : <Pill tone="muted">No</Pill>}</td>
                   </tr>

@@ -128,7 +128,7 @@ export default function SignupsTab() {
                     ) : (
                       row.email && (
                         <a
-                          href={`mailto:${row.email}?subject=${encodeURIComponent('Your Eagle Elites sign-up')}&body=${encodeURIComponent(text)}`}
+                          href={`mailto:${row.email}?subject=${encodeURIComponent('Your Eagles Elite sign-up')}&body=${encodeURIComponent(text)}`}
                           onClick={() => noteReminder(row, 'email')}
                           aria-label={`Remind ${row.name ?? row.email} by email`}
                           className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-zinc-700 px-3 text-xs font-semibold text-zinc-200 hover:border-zinc-500"

@@ -21,12 +21,12 @@ export function AppealSheet({ strike, onClose, onSend }: { strike: Strike; onClo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
-    <Sheet title="Appeal this strike" subtitle={`${STRIKE_LABELS[strike.kind]} · ${shortDate(strike.strike_date)}`} onClose={onClose}>
+    <Sheet title="Appeal this" subtitle={`${STRIKE_LABELS[strike.kind]} · ${shortDate(strike.strike_date)}`} onClose={onClose}>
       <label className="block text-sm font-semibold text-zinc-300">
         What happened?
         <textarea value={reason} maxLength={300} rows={3} onChange={(event) => setReason(event.target.value)} placeholder="e.g. I was at the stop, the van went past" className={`${inputClass} mt-2 py-3`} />
       </label>
-      <p className="mt-2 text-xs text-[var(--st-muted)]">You can appeal each strike once. It still counts until the office decides.</p>
+      <p className="mt-2 text-xs text-[var(--st-muted)]">You can appeal each one once. The points stay off until the office decides.</p>
       {error && (
         <div className="mt-3">
           <Notice tone="error">{error}</Notice>
@@ -53,13 +53,14 @@ export function AppealSheet({ strike, onClose, onSend }: { strike: Strike; onClo
 export function RulesSheet({ waitMinutes, onClose }: { waitMinutes: number; onClose: () => void }) {
   const rules: [string, string][] = [
     ['Be at your stop 5 minutes early', `The van waits ${waitMinutes} minutes after it arrives, then leaves.`],
-    ['Not at the stop', '1 strike.'],
-    ['Van kept waiting', `Picked up more than ${waitMinutes} minutes after the van arrived: ½ strike.`],
-    ['Cancel after the 9 PM cutoff', 'Two free emergency cancels a month, then ½ strike each.'],
-    ['Van late?', 'If the van is more than 5 minutes late, you get no strike.'],
-    ['Strikes fade', 'Each one counts for 30 days. Two clean weeks remove one early. You can appeal any strike once.'],
-    ['At 5 strikes', 'Your seat is paused for a week and the office calls you. Three no-shows in a row also pause it.'],
-    ['Clean month', 'Under 3 strikes in the month and the fee paid on time.'],
+    ['Your score', 'Everyone starts each month at 100. Only you and the office see it.'],
+    ['Not at the stop', '10 points off.'],
+    ['Van kept waiting', `Picked up more than ${waitMinutes} minutes after the van arrived: 5 points off. If it comes early, the wait starts at your stop’s time.`],
+    ['Cancel after the 9 PM cutoff', 'Two free emergency cancels a month, then 5 points off each.'],
+    ['Van late?', 'If the van is more than 5 minutes late, you lose nothing.'],
+    ['Think it’s wrong?', 'You can appeal once each time you lose points.'],
+    ['Under 70', 'A warning. Under 50, the office calls you.'],
+    ['Clean month', 'A score of 70 or more and the fee paid on time.'],
   ];
   return (
     <Sheet title="Ride rules" subtitle="Fair for everyone on the van" onClose={onClose}>
@@ -83,7 +84,7 @@ export function RulesSheet({ waitMinutes, onClose }: { waitMinutes: number; onCl
 
 /**
  * "Can't make it?": after the cutoff for tomorrow, or today before the van
- * arrives. Tells the student the cost first (free emergency or ½ strike).
+ * arrives. Tells the student the cost first (free emergency or 5 points).
  */
 export function CantMakeItSheet({
   supabase,
@@ -151,10 +152,10 @@ export function CantMakeItSheet({
           )}
           <Notice tone={freeLeft === 0 ? 'error' : 'info'}>
             {freeLeft === null
-              ? 'After the cutoff: two free emergency cancels a month, then ½ strike each.'
+              ? 'After the cutoff: two free emergency cancels a month, then 5 points off each.'
               : freeLeft > 0
                 ? `This one is free (${freeLeft} of 2 free left this month).`
-                : 'You have used both free cancels this month. This one is ½ strike.'}
+                : 'You have used both free cancels this month. This one takes 5 points off your score.'}
           </Notice>
           <label className="mt-4 block text-sm font-semibold text-zinc-300">
             Reason

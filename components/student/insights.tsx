@@ -27,7 +27,7 @@ export function LeavingCard({ supabase, demo, studentId, say }: { supabase: Supa
   return (
     <>
       <GhostButton onClick={() => setOpen(true)} className="st-rise-4 w-full">
-        Leaving Eagle Elites?
+        Leaving Eagles Elite?
       </GhostButton>
       {open && (
         <LeavingSheet
@@ -54,7 +54,7 @@ function LeavingSheet({ onClose, onSend }: { onClose: () => void; onSend: (reaso
   const [error, setError] = useState('');
 
   return (
-    <Sheet title="Leaving Eagle Elites?" subtitle="Tell us why. It helps us get better. Your seat stays until the office confirms your last day." onClose={onClose}>
+    <Sheet title="Leaving Eagles Elite?" subtitle="Tell us why. It helps us get better. Your seat stays until the office confirms your last day." onClose={onClose}>
       <p className="mb-2 text-sm font-semibold text-zinc-300">Main reason</p>
       <div role="radiogroup" aria-label="Main reason" className="flex flex-wrap gap-2">
         {EXIT_REASONS.map((item) => (

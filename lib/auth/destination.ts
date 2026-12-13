@@ -11,7 +11,7 @@ export type Destination = { ok: true; path: string } | { ok: false; reason: Dest
 /** The name to start a new student profile with: what they typed, or what Google sent. */
 export function nameFromUser(user: Pick<User, 'email' | 'user_metadata'>) {
   return String(
-    user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Eagle Elites student',
+    user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Eagles Elite student',
   ).trim();
 }
 

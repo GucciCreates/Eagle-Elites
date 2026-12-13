@@ -58,7 +58,7 @@ describe('latestReminders', () => {
 describe('reminderText', () => {
   it('greets by first name and links to sign in', () => {
     const text = reminderText('profile', 'Sara Khan', 'https://example.test');
-    expect(text).toMatch(/^Assalam o Alaikum Sara, this is Eagle Elites/);
+    expect(text).toMatch(/^Assalam o Alaikum Sara, this is Eagles Elite/);
     expect(text).toContain('https://example.test/auth/login');
   });
   it('fits the step', () => {
