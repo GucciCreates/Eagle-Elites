@@ -14,7 +14,9 @@ const rider = (name: string, stop: string, campus: string, time: string | null, 
   people += 1;
   return { id: id(people), student_id: id(people + 500), name, phone: `03001234${people}`, route_id: campus, pickup_point_id: stop, stop_name: NAMES[stop], stop_time: time, status, confirmed, walk_on: false, van_arrived_at: null, boarded_at: null, dropped_at: null, marked_at: null };
 };
-const stop = (n: number, key: string, time: string | null) => ({ id: id(900 + n), kind: 'stop', position: n, time, pickup_point_id: key, route_id: null, name: NAMES[key], latitude: 33.66, longitude: 72.99 });
+/** The office's pins, near where these sectors are. */
+const PIN: Record<string, [number, number]> = { [PLACE.g10]: [33.6785, 73.0155], [PLACE.g11]: [33.6689, 72.998], [PLACE.f10]: [33.6932, 73.0043], [PLACE.f11]: [33.6835, 72.9865] };
+const stop = (n: number, key: string, time: string | null) => ({ id: id(900 + n), kind: 'stop', position: n, time, pickup_point_id: key, route_id: null, name: NAMES[key], latitude: PIN[key][0], longitude: PIN[key][1] });
 const campus = (n: number, key: string, time: string | null = null) => ({ id: id(950 + n), kind: 'campus', position: n, time, pickup_point_id: null, route_id: key, name: NAMES[key], latitude: null, longitude: null });
 const trip = (n: number, name: string, leg: 'morning' | 'evening', starts_at: string, stops: unknown[], riders: Rider[]) => ({
   id: id(50 + n), run_id: id(60 + n), name, leg, starts_at, started_at: null as string | null, finished_at: null as string | null, coaster_id: id(70), coaster_number: 'EE-12', seats: 28, stops, riders,

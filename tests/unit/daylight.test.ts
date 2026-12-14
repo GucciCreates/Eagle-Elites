@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brightScreen, NEXT_MODE, readScreenMode, sunTimes } from '@/lib/driver/daylight';
+import { brightScreen, readScreenMode, sunTimes } from '@/lib/driver/daylight';
 
 // Pakistan time is UTC+5: 12:00 PKT = 07:00Z.
 const pkt = (iso: string) => new Date(`${iso}+05:00`);
@@ -38,7 +38,5 @@ describe('readScreenMode', () => {
     expect(readScreenMode('1')).toBe('day');
     expect(readScreenMode('night')).toBe('night');
     expect(readScreenMode(null)).toBe('auto');
-    expect(NEXT_MODE.auto).toBe('day');
-    expect(NEXT_MODE.night).toBe('auto');
   });
 });

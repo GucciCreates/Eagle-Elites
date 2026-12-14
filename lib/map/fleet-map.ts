@@ -17,10 +17,10 @@ export const MAX_ZOOM = 10;
 
 const MID: Point = { lat: (REGION.south + REGION.north) / 2, lng: (REGION.west + REGION.east) / 2 };
 /** Longitude degrees are shorter than latitude ones here; without this the map is squashed. */
-const KX = Math.cos((MID.lat * Math.PI) / 180);
+export const KX = Math.cos((MID.lat * Math.PI) / 180);
 
 /** Pixels per degree of latitude at zoom 1, so the whole region fits. */
-const baseScale = (width: number, height: number) =>
+export const baseScale = (width: number, height: number) =>
   Math.min(Math.max(1, width) / ((REGION.east - REGION.west) * KX), Math.max(1, height) / (REGION.north - REGION.south));
 
 export const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));

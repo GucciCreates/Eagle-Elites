@@ -29,14 +29,14 @@ Say: "You set the runs once. Students pick one, and the app works out the vans."
 ### 2. One van, several runs (driver and student side by side, 7 min)
 
 1. Student: **My week**, open a later day and tap **Edit time**. Under **Pickup** there are two runs, Morning 1 and Morning 2, each with the time at this student's own stop. There are two returns as well. Leave it as it is.
-2. Driver: **Today’s Shifts** shows Imran's four runs: 7:10, 9:20, 1:30 and 4:30. Tap the 9:20 run to see its stops: G-11 says **Skip**, because its only rider isn't coming today.
-3. Driver: tap **VAN IS OK**, then the gold **START 07:10 AM SHIFT** button, whatever the time is. Allow location if asked.
+2. Driver: the map is open with the shift for this time of day. Tap the shift name at the top: the sheet slides up with Imran's four runs, 7:10, 9:20, 1:30 and 4:30. Tap the 9:20 run: G-11 says **Auto-skipped**, because its only rider isn't coming today.
+3. Driver: tap the 7:10 run, pull the sheet down, then tap **Go Live**. If it asks whether to start now, say yes. Allow location if asked.
 4. Student: within about 30 seconds it says **Van is on the way**, with the distance and a small map.
-5. Driver: tap **Arrived at stop**, then **Board** for Ayesha, the first stop.
-6. Driver: tap **Arrived at stop** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
-7. Driver: point at the **Told me** button. It turns into **No** only when the 3 minutes are over, so nobody is marked absent early. Tap **Board**. The student now sees **You are on board**.
-8. Pick up the last two, then **WE ARRIVED**. The student is asked to rate the ride. Only the office sees ratings.
-9. Driver: Morning 1 is now green, and the next run is ready to start. If there's time, start it: the stop with nobody riding says **0 RIDING TODAY · DO NOT STOP**.
+5. Driver: at the first stop Ayesha already says **Present**. Nothing to tap but **Next Stop**.
+6. Driver: tap **Ping Stop (Arrived)** for Hamza. Wait about 20 seconds. The student's card turns gold: **Your van is at the stop**, with the 3-minute timer.
+7. Driver: tap Hamza once to show **Absent**, and again for **Present**. Nothing is saved until the van leaves. Tap **Next Stop**. The student now sees **You are on board**.
+8. Go on with **Next** to the campus, then **End Shift**. The student is asked to rate the ride. Only the office sees ratings.
+9. Driver: open the menu (☰): the van check is one switch, and fuel, problems, tomorrow and leave are all there. Try **Sun** for the daylight screen.
 
 Say: "Nobody has to phone the driver to ask where the van is, and the driver never stops for nobody."
 

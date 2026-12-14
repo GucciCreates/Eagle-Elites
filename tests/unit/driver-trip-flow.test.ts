@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeShift, boardedCount, currentStep, DAY_CAMPUS, firstName, getOffAt, headcount, mapsHref, nextShift, OTHER_STOP, ridingCount, routeLine,
-  shiftsFromDailyList, shiftsFromRuns, shortTime, startBlock, stopProgress, telHref, waitEnds,
+  activeShift, afterPlace, arrivedAt, boardedCount, campusShort, currentStep, dropLoop, endShift, firstName, headcount, isAbsent, isPresent, mapsHref, notReached, OTHER_STOP, presentCount, ridingCount, routeLine,
+  saveRiders, shiftForNow, shiftsFromDailyList, shiftsFromRuns, shiftTitle, shortTime, skippedBetween, startsItself, stopProgress, telHref, tooEarly, vanHeld,
   type DailyRider, type DayTrip, type Shift, type ShiftRider,
 } from '@/lib/driver/trip-flow';
 import { hereMessage, nextMessage, startMessage } from '@/lib/ops/trip-messages';
@@ -27,20 +27,52 @@ const at = (shift: Shift, chosen?: string) => {
 describe('a morning run', () => {
   const shift = one({});
 
-  it('goes stop by stop, skips the empty one, then each campus', () => {
-    expect(at(one({ started_at: null }))).toBe('ready');
-    expect(at(shift)).toBe('stop:G-10');
-    const first = set(shift, { a: { status: 'boarded' }, b: { status: 'boarded' } });
+  it('is ready at once, goes stop by stop past the empty one, then to each campus', () => {
+    // Nothing has to be started first.
+    expect(at(one({ started_at: null }))).toBe('stop:G-10');
+    const first = afterPlace(shift, shift.places[0]);
     expect(at(first)).toBe('stop:G-11');
-    const all = set(first, { d: { status: 'missed' } });
+    const all = afterPlace(first, shift.places[2]);
     expect(currentStep(all)).toMatchObject({ phase: 'campus', place: { name: 'NUST' }, last: false });
-    expect(currentStep({ ...all, passed: ['NUST'] })).toMatchObject({ phase: 'campus', place: { name: 'FAST' }, last: true });
+    expect(currentStep(afterPlace(all, shift.places[3]))).toMatchObject({ phase: 'campus', place: { name: 'FAST' }, last: true });
     expect(at({ ...all, finishedAt: 'x' })).toBe('done');
+    expect(skippedBetween(shift, shift.places[0], shift.places[2]).map((place) => place.name)).toEqual(['F-10']);
   });
 
-  it('brings a stop back after an undo, and goes first where the driver tapped', () => {
+  it('goes first where the driver tapped, never to an empty stop', () => {
     expect(at(shift, 'G-11')).toBe('stop:G-11');
     expect(at(shift, 'F-10')).toBe('stop:G-10');
+  });
+
+  it('counts everyone riding as present until the driver taps absent', () => {
+    expect([ridingCount(shift), presentCount(shift), boardedCount(shift)]).toEqual([3, 3, 0]);
+    const tapped = set(shift, { b: { absent: true } });
+    expect([ridingCount(tapped), presentCount(tapped)]).toEqual([3, 2]);
+    expect([isPresent(tapped.riders[1]), isAbsent(tapped.riders[1])]).toEqual([false, true]);
+    // Skipped or cancelled: neither.
+    expect([isPresent(shift.riders[2]), isAbsent(shift.riders[2])]).toEqual([false, false]);
+    // A tap alone never moves the van on.
+    expect(at(set(shift, { a: { absent: true }, b: { absent: true } }))).toBe('stop:G-10');
+  });
+
+  it('saves a stop: present unless tapped, as of when the van arrived', () => {
+    const there = set(shift, { a: { arrivedAt: '2026-12-14T04:30:00Z' }, b: { arrivedAt: '2026-12-14T04:30:00Z', absent: true } });
+    expect(arrivedAt(there, there.places[0])).toBe('2026-12-14T04:30:00Z');
+    expect(saveRiders(there, [there.places[0]])).toEqual([
+      { kind: 'status', riders: ['a'], status: 'boarded', boardedAt: '2026-12-14T04:30:00Z' },
+      { kind: 'status', riders: ['b'], status: 'missed' },
+    ]);
+    // Riders already saved, and the ones who skipped, are left alone.
+    expect(saveRiders(afterPlace(shift, shift.places[0]), shift.places.slice(0, 2))).toEqual([]);
+  });
+
+  it('ending saves everyone left and the campuses in between', () => {
+    expect(endShift(set(shift, { d: { absent: true } }))).toEqual({
+      saves: [{ kind: 'status', riders: ['a', 'b'], status: 'boarded' }, { kind: 'status', riders: ['d'], status: 'missed' }],
+      campuses: ['NUST'],
+    });
+    expect(notReached(shift).map((place) => place.name)).toEqual(['G-11']);
+    expect(notReached(afterPlace(shift, shift.places[0]))).toEqual([]);
   });
 
   it('leaves out a campus nobody is riding to, and finishes with nobody on board', () => {
@@ -48,11 +80,11 @@ describe('a morning run', () => {
     expect(at(set(shift, { a: { status: 'missed' }, b: { status: 'missed' }, d: { status: 'told' } }))).toBe('finish');
   });
 
-  it('counts riders, and numbers the stops along the route', () => {
-    expect([ridingCount(shift), boardedCount(shift)]).toEqual([3, 0]);
+  it('numbers the stops along the route', () => {
     expect(headcount(shift, shift.places[1])).toBe(0);
     expect(stopProgress(shift, shift.places[2])).toEqual({ index: 3, total: 3 });
     expect(routeLine(shift)).toBe('G-10 → NUST & FAST');
+    expect(shiftTitle(shift)).toBe('09:30 AM · NUST & FAST');
   });
 
   it('never loses a rider whose stop left the route', () => {
@@ -64,31 +96,61 @@ describe('a morning run', () => {
 
 describe('a return run', () => {
   const shift = one({
-    leg: 'evening',
+    leg: 'evening', starts_at: '15:30:00',
     stops: [campus('NUST', '15:30:00'), campus('FAST', '15:40:00'), stop('G-11', null), stop('F-10', null), stop('G-10', null)],
   });
 
-  it('boards at each gate, then drops off in order, driving past empty stops', () => {
+  it('boards at each gate, then has nothing left to tap', () => {
     expect(currentStep(shift)).toMatchObject({ phase: 'gate', place: { name: 'NUST' }, last: false });
-    // Ticking everyone does not leave the gate: the driver does.
-    const boarded = set(shift, { a: { status: 'boarded' }, b: { status: 'boarded' }, d: { status: 'boarded' } });
-    expect(at(boarded)).toBe('gate:NUST');
-    expect(currentStep({ ...boarded, passed: ['NUST'] })).toMatchObject({ phase: 'gate', place: { name: 'FAST' }, last: true });
-    const left = { ...boarded, passed: ['NUST', 'FAST'] };
-    expect(at(left)).toBe('drop:G-11');
-    expect(at(set(left, { d: { droppedAt: 'x' } }))).toBe('drop:G-10');
-    expect(at(set(left, { a: { droppedAt: 'x' }, b: { droppedAt: 'x' }, d: { droppedAt: 'x' } }))).toBe('finish');
-    expect(getOffAt(left, left.places[4]).map((item) => item.name)).toEqual(['a', 'b']);
+    const one = afterPlace(shift, shift.places[0]);
+    expect(currentStep(one)).toMatchObject({ phase: 'gate', place: { name: 'FAST' }, last: true });
+    expect(at(afterPlace(one, shift.places[1]))).toBe('road:FAST');
+    expect(shiftTitle(shift)).toBe('03:30 PM · NUST & FAST Return');
   });
 
-  it('someone who missed the gate has no drop-off', () => {
-    const left = { ...set(shift, { a: { status: 'boarded' }, b: { status: 'boarded' }, d: { status: 'missed' } }), passed: ['NUST', 'FAST'] };
-    expect(at(left)).toBe('drop:G-10');
+  it('lists the drop-offs of everyone on board, without the empty stops', () => {
+    expect(dropLoop(shift).map((item) => [item.place.name, item.people])).toEqual([['G-11', 1], ['G-10', 2]]);
+    expect(dropLoop(set(shift, { d: { absent: true } })).map((item) => item.place.name)).toEqual(['G-10']);
+    expect(dropLoop(one({}))).toEqual([]);
+  });
+
+  it('ending saves both gates in one go', () => {
+    expect(endShift(set(shift, { a: { absent: true } }))).toEqual({
+      saves: [{ kind: 'status', riders: ['a'], status: 'missed' }, { kind: 'status', riders: ['b', 'd'], status: 'boarded' }],
+      campuses: ['NUST', 'FAST'],
+    });
   });
 
   it('reads the gates already left from the trip updates', () => {
     const events = [{ leg: 'evening' as const, kind: 'campus', created_at: 'x', trip_id: 't1', route_id: 'NUST' }, { leg: 'evening' as const, kind: 'campus', created_at: 'x', trip_id: 'other', route_id: 'FAST' }];
     expect(one({ leg: 'evening' }, events).passed).toEqual(['NUST']);
+  });
+});
+
+describe('which shift', () => {
+  const day = [one({ id: 'a', starts_at: '07:00:00', started_at: null }), one({ id: 'b', starts_at: '09:30:00', started_at: null }), one({ id: 'c', starts_at: '15:30:00', started_at: null })];
+  it('opens on the running one, else the one closest to now', () => {
+    expect(shiftForNow(day, '06:10')?.id).toBe('a');
+    expect(shiftForNow(day, '09:50')?.id).toBe('b');
+    expect(shiftForNow([{ ...day[0], finishedAt: 'x' }, { ...day[1], finishedAt: 'x' }, day[2]], '09:55')?.id).toBe('c');
+    expect(shiftForNow([day[0], { ...day[1], startedAt: 'x' }, day[2]], '15:30')?.id).toBe('b');
+    expect(shiftForNow(day.map((item) => ({ ...item, finishedAt: 'x' })), '20:00')?.id).toBe('c');
+    expect(shiftForNow([], '09:00')).toBeNull();
+  });
+
+  it('asks before starting one that is hours away', () => {
+    expect(tooEarly(day[2], '09:30')).toBe(true);
+    expect(tooEarly(day[2], '14:40')).toBe(false);
+    expect(tooEarly({ ...day[2], startedAt: 'x' }, '09:30')).toBe(false);
+  });
+
+  it('starts by itself only at driving speed, close to its time', () => {
+    expect(startsItself(day[1], '09:15', 32)).toBe(true);
+    expect(startsItself(day[1], '09:15', 4)).toBe(false);
+    expect(startsItself(day[1], '09:15', null)).toBe(false);
+    expect(startsItself(day[1], '08:30', 40)).toBe(false);
+    expect(startsItself(day[1], '10:10', 40)).toBe(false);
+    expect(startsItself({ ...day[1], startedAt: 'x' }, '09:15', 40)).toBe(false);
   });
 });
 
@@ -113,32 +175,22 @@ describe('a day without runs', () => {
       { leg: 'morning', kind: 'on_the_way', created_at: '1' }, { leg: 'morning', kind: 'arrived', created_at: '2' }, { leg: 'evening', kind: 'on_the_way', created_at: '3' },
     ]);
     expect([morning.startedAt, morning.finishedAt]).toEqual(['1', '2']);
-    expect(evening.passed).toEqual([DAY_CAMPUS]);
+    expect(at(evening)).toBe('gate:Campus');
     expect(activeShift([morning, evening])?.id).toBe('day-evening');
-    expect(nextShift(shiftsFromDailyList(list, van, []))?.id).toBe('day-morning');
-  });
-});
-
-describe('waiting', () => {
-  const day = '2026-12-14';
-  it('starts when the van arrives, but never before the riders’ own time', () => {
-    expect(waitEnds(null, '07:10:00', day, 3)).toBeNull();
-    expect(waitEnds('2026-12-14T02:12:00Z', '07:10:00', day, 3)).toBe(Date.parse('2026-12-14T02:15:00Z'));
-    expect(waitEnds('2026-12-14T02:00:00Z', '07:10:00', day, 3)).toBe(Date.parse('2026-12-14T02:13:00Z'));
-    expect(waitEnds('2026-12-14T02:00:00Z', null, day, 3)).toBe(Date.parse('2026-12-14T02:03:00Z'));
+    expect(endShift(evening).campuses).toEqual([]);
   });
 });
 
 describe('van check', () => {
   const ok = { fuel_ok: true, tyres_ok: true, lights_ok: true, brakes_ok: true, mirrors_horn_ok: true, cleared_at: null };
-  it('needs one check, and holds the van for brakes or tyres until the office clears it', () => {
-    expect(startBlock(null)).toBe('no_check');
-    expect(startBlock(ok)).toBeNull();
-    expect(startBlock({ ...ok, lights_ok: false })).toBeNull();
-    expect(startBlock({ ...ok, brakes_ok: false })).toBe('held');
-    expect(startBlock({ ...ok, tyres_ok: false, cleared_at: '2026-12-14T02:00:00Z' })).toBeNull();
+  it('is never required, but bad brakes or tyres hold the van until the office clears it', () => {
+    expect(vanHeld(null)).toBe(false);
+    expect(vanHeld(ok)).toBe(false);
+    expect(vanHeld({ ...ok, lights_ok: false })).toBe(false);
+    expect(vanHeld({ ...ok, brakes_ok: false })).toBe(true);
+    expect(vanHeld({ ...ok, tyres_ok: false, cleared_at: '2026-12-14T02:00:00Z' })).toBe(false);
     // Before the database update the office can't clear a van, so it isn't held.
-    expect(startBlock({ ...ok, brakes_ok: false, cleared_at: undefined })).toBeNull();
+    expect(vanHeld({ ...ok, brakes_ok: false, cleared_at: undefined })).toBe(false);
   });
 });
 
@@ -149,6 +201,9 @@ describe('links, names and messages', () => {
     expect(shortTime('07:10:00')).toBe('7:10');
     expect(shortTime('16:30:00')).toBe('4:30');
     expect(shortTime(null)).toBeNull();
+    expect(campusShort('NUST H-12')).toBe('NUST');
+    expect(campusShort('FAST-NUCES')).toBe('FAST');
+    expect(campusShort('G-11 Markaz → Air University (E-9 Campus)')).toBe('Air University');
     expect(telHref('0300 1234567')).toBe('tel:+923001234567');
     expect(telHref('923001234567')).toBe('tel:+923001234567');
     expect(telHref('123')).toBeNull();

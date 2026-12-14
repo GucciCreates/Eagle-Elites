@@ -177,7 +177,7 @@ export function useDriverDay({
     }
     const run = op.source === 'run';
     if (op.kind === 'event') {
-      // Without runs, leaving the gate is what starts the return for the students.
+      // An older app version kept "left the gate" on a day without runs as a campus tap.
       const kind = op.event === 'campus' && !run ? 'on_the_way' : op.event;
       const answer = await driverApi('/api/driver/trip-status', { leg: op.leg, kind, at: op.at, ...(run ? { tripId: op.shiftId, routeId: op.event === 'campus' ? op.campusKey : undefined } : {}) });
       const outcome = verdict(answer.ok ? null : { message: answer.error ?? '' }, answer.status);
@@ -185,15 +185,16 @@ export function useDriverDay({
       if (outcome.result === 'refused') refusal.current = answer.error ?? null;
       return outcome;
     }
+    if (op.kind === 'absent') return { result: 'sent' };
     const table = supabase.from(run ? 'run_riders' : 'daily_assignments');
     const changes = run
       ? op.kind === 'status'
-        ? { status: op.status, marked_at: op.at, ...(op.status === 'boarded' ? { boarded_at: op.at } : {}) }
+        ? { status: op.status, marked_at: op.at, ...(op.status === 'boarded' ? { boarded_at: op.boardedAt ?? op.at } : {}) }
         : op.kind === 'arrive'
           ? { van_arrived_at: op.at }
           : { dropped_at: op.undo ? null : op.at }
       : op.kind === 'status'
-        ? { attendance_status: op.status === 'boarded' ? 'present' : op.status === 'booked' ? null : 'absent', picked_up_at: op.status === 'boarded' ? op.at : null }
+        ? { attendance_status: op.status === 'boarded' ? 'present' : op.status === 'booked' ? null : 'absent', picked_up_at: op.status === 'boarded' ? op.boardedAt ?? op.at : null }
         : { driver_arrived_at: op.at };
     const update = table.update(changes);
     const mine = run ? update.in('id', op.riders) : update.in('student_id', op.riders).eq('driver_id', driverId).eq('assignment_date', op.date);

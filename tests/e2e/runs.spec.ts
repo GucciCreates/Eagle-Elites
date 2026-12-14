@@ -117,22 +117,21 @@ test.describe('runs, from the office to the van', () => {
     await cab.setViewportSize({ width: 378, height: 760 });
     await world.serve(cab, 'driver');
     await cab.goto('/driver/dashboard');
-    await cab.getByRole('button', { name: /^START/ }).first().click();
     const stop = cab.getByRole('region', { name: 'Current stop' });
     // Two campuses share G-11: to the driver it's one stop with both riders.
     await expect(stop.getByRole('heading', { name: 'G-11 Markaz' })).toBeVisible();
     await expect(stop.getByText('Bilal Ahmed')).toBeVisible();
-    await stop.getByRole('button', { name: 'Arrived at stop' }).click();
+    await stop.getByRole('button', { name: 'Ping Stop (Arrived)' }).click();
     await expect.poll(() => world.state.rides.filter((ride) => ride.van_arrived_at).length).toBe(2);
     await phone.clock.runFor(31_000);
     await expect(phone.getByRole('region', { name: 'Your van is at the stop' })).toBeVisible();
 
-    await stop.getByRole('button', { name: 'Board Sana Iqbal' }).click();
-    await stop.getByRole('button', { name: 'Board Bilal Ahmed' }).click();
+    // Nobody is absent, so leaving the stop is the only tap.
+    await stop.getByRole('button', { name: 'Next: Air University' }).click();
     await phone.clock.runFor(31_000);
     await expect(phone.getByText('You are on board')).toBeVisible();
-    await expect(stop.getByRole('heading', { name: 'Drive to Air University E-9' })).toBeVisible();
-    await stop.getByRole('button', { name: 'WE ARRIVED' }).click();
+    await expect(stop.getByRole('heading', { name: 'Air University E-9' })).toBeVisible();
+    await stop.getByRole('button', { name: 'Next: NUST' }).click();
     // Sana's morning ends at Air University, though the van still goes on to NUST.
     await expect.poll(() => world.state.events.some((event) => event.kind === 'campus' && event.route_id === AIR)).toBe(true);
     await phone.clock.runFor(31_000);

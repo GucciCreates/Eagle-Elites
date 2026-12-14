@@ -1,4 +1,6 @@
 import type { TripLeg } from '@/lib/ops/trip-messages';
+import { paddedTime } from '@/lib/dashboard/student';
+import { campusLabel, routeEnds } from '@/lib/public/coverage';
 
 /**
  * The driver's day as shifts: each one van run with its stops in order and the
@@ -24,6 +26,8 @@ export type ShiftRider = {
   confirmed: boolean;
   walkOn: boolean;
   status: RiderStatus;
+  /** Tapped "Absent" on this phone, not saved yet: it is when the van moves on. */
+  absent?: boolean;
   arrivedAt: string | null;
   droppedAt: string | null;
 };
@@ -50,7 +54,7 @@ export type Shift = {
 };
 
 /** The one campus on a day without runs. */
-export const DAY_CAMPUS = 'campus';
+const DAY_CAMPUS = 'campus';
 /** Riders whose stop isn't on the route any more, so nobody is forgotten. */
 export const OTHER_STOP = 'other';
 
@@ -188,7 +192,7 @@ export function shiftsFromDailyList(riders: DailyRider[], van: { id: string | nu
     riders: [...riders]
       .sort((a, b) => (a.eveningTime ?? '99').localeCompare(b.eveningTime ?? '99'))
       .map((rider) => ({ ...person(rider), time: rider.eveningTime, status: rider.cancelled ? ('told' as const) : ('booked' as const), arrivedAt: null })),
-    passed: left ? [DAY_CAMPUS] : [],
+    passed: [],
   };
   return [withStrays(morning), withStrays(evening)];
 }
@@ -196,65 +200,66 @@ export function shiftsFromDailyList(riders: DailyRider[], van: { id: string | nu
 /* ---------- reading a shift ---------- */
 
 /** Expected, or already dealt with at the stop: the van has to stop for them. */
-const riding = (rider: ShiftRider) => rider.status !== 'skipped' && rider.status !== 'told';
+export const riding = (rider: ShiftRider) => rider.status !== 'skipped' && rider.status !== 'told';
+/** Everyone who is riding counts as present until the driver taps "Absent". */
+export const isPresent = (rider: ShiftRider) => rider.status === 'boarded' || (rider.status === 'booked' && !rider.absent);
+export const isAbsent = (rider: ShiftRider) => rider.status === 'missed' || (rider.status === 'booked' && Boolean(rider.absent));
 
 export const ridersAt = (shift: Shift, place: Place) => shift.riders.filter((rider) => (place.kind === 'stop' ? rider.stopKey : rider.campusKey) === place.key);
 
 export const boardedCount = (shift: Shift) => shift.riders.filter((rider) => rider.status === 'boarded').length;
+export const presentCount = (shift: Shift) => shift.riders.filter(isPresent).length;
 export const ridingCount = (shift: Shift) => shift.riders.filter(riding).length;
+
+/** Where riders get on: the stops in the morning, the campus gates on the way home. */
+export const boardsAt = (shift: Shift, place: Place) => (shift.leg === 'morning') === (place.kind === 'stop');
 
 /** How many people use this place today; 0 = drive past. */
 export function headcount(shift: Shift, place: Place) {
   const people = ridersAt(shift, place);
-  const pickupHere = (shift.leg === 'morning') === (place.kind === 'stop');
-  if (pickupHere) return people.filter(riding).length;
-  // Getting off here: only people who are, or still may be, on the van.
-  return people.filter((rider) => rider.status === 'boarded' || rider.status === 'booked').length;
+  return people.filter(boardsAt(shift, place) ? riding : isPresent).length;
 }
 
 /** Stops only (no campuses), with the ones nobody uses today marked empty. */
 export const stopList = (shift: Shift) => shift.places.filter((place) => place.kind === 'stop').map((place) => ({ place, people: headcount(shift, place) }));
+/** Where everyone gets off on the way home, in order, with how many. */
+export const dropLoop = (shift: Shift) => (shift.leg === 'evening' ? stopList(shift).filter((item) => item.people > 0) : []);
 export const campusList = (shift: Shift) => shift.places.filter((place) => place.kind === 'campus');
 
 export type Step =
-  | { phase: 'ready' }
   /** Picking up at a stop (morning). */
   | { phase: 'stop'; place: Place }
   /** Everyone is on: drive to this campus (morning). */
   | { phase: 'campus'; place: Place; last: boolean }
   /** Boarding at a campus gate (return). */
   | { phase: 'gate'; place: Place; last: boolean }
-  /** Dropping off at a stop (return). */
-  | { phase: 'drop'; place: Place }
+  /** The gates are behind: drive the drop loop, nothing to tap (return). */
+  | { phase: 'road'; place: Place }
+  /** Nobody is riding, or nobody came. */
   | { phase: 'finish' }
   | { phase: 'done' };
 
+const waiting = (shift: Shift, place: Place) => ridersAt(shift, place).some((rider) => rider.status === 'booked');
+
 /**
- * Where the driver is. Worked out from the ticks alone, so an undo always
- * brings the right stop back. Empty stops and campuses are never offered.
+ * Where the driver is. Worked out from what has been saved alone, so nothing
+ * has to be started first. Empty stops and campuses are never offered.
  * `chosen`: a stop the driver tapped to go to first.
  */
 export function currentStep(shift: Shift, chosen?: string | null): Step {
   if (shift.finishedAt) return { phase: 'done' };
-  if (!shift.startedAt) return { phase: 'ready' };
-  const pick = (places: Place[]) => places.find((place) => place.key === chosen) ?? places[0];
-  const stops = shift.places.filter((place) => place.kind === 'stop');
   const campuses = campusList(shift);
-
   if (shift.leg === 'morning') {
-    const open = pick(stops.filter((place) => ridersAt(shift, place).some((rider) => rider.status === 'booked')));
-    if (open) return { phase: 'stop', place: open };
-    const left = campuses.filter((place) => !shift.passed.includes(place.key) && ridersAt(shift, place).some((rider) => rider.status === 'boarded'));
+    const open = shift.places.filter((place) => place.kind === 'stop' && waiting(shift, place));
+    if (open.length) return { phase: 'stop', place: open.find((place) => place.key === chosen) ?? open[0] };
+    const left = campuses.filter((place) => !shift.passed.includes(place.key) && headcount(shift, place) > 0);
     return left.length ? { phase: 'campus', place: left[0], last: left.length === 1 } : { phase: 'finish' };
   }
-  const gates = campuses.filter((place) => !shift.passed.includes(place.key) && ridersAt(shift, place).some(riding));
+  const used = campuses.filter((place) => headcount(shift, place) > 0);
+  const gates = used.filter((place) => !shift.passed.includes(place.key));
   if (gates.length) return { phase: 'gate', place: gates[0], last: gates.length === 1 };
-  const drop = pick(stops.filter((place) => getOffAt(shift, place).length > 0));
-  return drop ? { phase: 'drop', place: drop } : { phase: 'finish' };
+  return used.length ? { phase: 'road', place: used[used.length - 1] } : { phase: 'finish' };
 }
-
-/** Riders on the van who still have to get off here. */
-export const getOffAt = (shift: Shift, place: Place) => ridersAt(shift, place).filter((rider) => rider.status === 'boarded' && !rider.droppedAt);
 
 /** "Stop 2 of 5": its place on the route, counting the stops nobody uses today. */
 export function stopProgress(shift: Shift, place: Place) {
@@ -262,38 +267,120 @@ export function stopProgress(shift: Shift, place: Place) {
   return { index: stops.findIndex((item) => item.key === place.key) + 1, total: stops.length };
 }
 
+/** The stops driven past between here and the next one that has riders. */
+export function skippedBetween(shift: Shift, from: Place, to: Place | null) {
+  const a = shift.places.findIndex((place) => place.key === from.key);
+  const b = to ? shift.places.findIndex((place) => place.key === to.key) : shift.places.length;
+  return shift.places.slice(a + 1, Math.max(a + 1, b)).filter((place) => place.kind === 'stop' && headcount(shift, place) === 0);
+}
+
+/* ---------- saving who was there ---------- */
+
+/** One tick for the server: these riders got on, or were not there. */
+export type Save = { kind: 'status'; riders: string[]; status: 'boarded' | 'missed'; boardedAt?: string };
+
+/**
+ * Leaving these places: everyone still open is saved, present unless the
+ * driver tapped "Absent". The ones who got on did so when the van arrived, as
+ * far as anyone knows, so a driver who taps late never makes a rider "late".
+ */
+export function saveRiders(shift: Shift, places: Place[]): Save[] {
+  return places.flatMap((place) => {
+    const open = ridersAt(shift, place).filter((rider) => rider.status === 'booked');
+    const on = open.filter(isPresent).map((rider) => rider.id);
+    const off = open.filter(isAbsent).map((rider) => rider.id);
+    const boardedAt = arrivedAt(shift, place) ?? undefined;
+    return [
+      ...(on.length ? [{ kind: 'status' as const, riders: on, status: 'boarded' as const, ...(boardedAt ? { boardedAt } : {}) }] : []),
+      ...(off.length ? [{ kind: 'status' as const, riders: off, status: 'missed' as const }] : []),
+    ];
+  });
+}
+
+/** The shift once the van has left this place: what `saveRiders` saves, and the campus ticked off. */
+export function afterPlace(shift: Shift, place: Place): Shift {
+  const riders = shift.riders.map((rider) => {
+    if (!boardsAt(shift, place) || (place.kind === 'stop' ? rider.stopKey : rider.campusKey) !== place.key || rider.status !== 'booked') return rider;
+    return { ...rider, status: isPresent(rider) ? ('boarded' as const) : ('missed' as const), absent: false };
+  });
+  return { ...shift, riders, passed: place.kind === 'campus' && !shift.passed.includes(place.key) ? [...shift.passed, place.key] : shift.passed };
+}
+
+/** Everything that ending a shift still has to save: riders first, then campuses nobody tapped. */
+export function endShift(shift: Shift): { saves: Save[]; campuses: string[] } {
+  const saves = saveRiders(shift, shift.places.filter((place) => boardsAt(shift, place)));
+  if (shift.source === 'day') return { saves, campuses: [] };
+  const open = campusList(shift).filter((place) => !shift.passed.includes(place.key) && headcount(shift, place) > 0);
+  // In the morning, "arrived" itself stands for the last campus.
+  return { saves, campuses: (shift.leg === 'morning' ? open.slice(0, -1) : open).map((place) => place.key) };
+}
+
+/** Places where riders still have to get on, other than the one the van is at. */
+export function notReached(shift: Shift, chosen?: string | null) {
+  const step = currentStep(shift, chosen);
+  const here = 'place' in step ? step.place.key : null;
+  return shift.places.filter((place) => boardsAt(shift, place) && place.key !== here && !shift.passed.includes(place.key) && waiting(shift, place));
+}
+
+/* ---------- which shift ---------- */
+
 /** The shift that is running, or null. */
 export const activeShift = (shifts: Shift[]) => shifts.find((shift) => shift.startedAt && !shift.finishedAt) ?? null;
-/** The next one to start. */
-export const nextShift = (shifts: Shift[]) => shifts.find((shift) => !shift.startedAt && !shift.finishedAt) ?? null;
+
+/** "07:30:00" → 450. */
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+/** Minutes until it starts (negative: it should have). Null without a time. */
+export const minutesUntil = (shift: Shift, clock: string) => (shift.startsAt ? minutesOf(shift.startsAt) - minutesOf(clock) : null);
+
+/** The shift to show on opening: the running one, else the unfinished one closest to now. */
+export function shiftForNow(shifts: Shift[], clock: string): Shift | null {
+  const running = activeShift(shifts);
+  if (running) return running;
+  const open = shifts.filter((shift) => !shift.finishedAt);
+  if (!open.length) return shifts[shifts.length - 1] ?? null;
+  const far = (shift: Shift) => Math.abs(minutesUntil(shift, clock) ?? 0);
+  return open.reduce((best, shift) => (far(shift) < far(best) ? shift : best));
+}
+
+/** Far too early to mean it: a later shift the driver was only looking at. */
+export const tooEarly = (shift: Shift, clock: string) => !shift.startedAt && (minutesUntil(shift, clock) ?? 0) > 60;
+
+/**
+ * The van moving off around the start time starts the shift by itself. Only
+ * near that time and at driving speed, so a fuel run doesn't message anyone.
+ */
+export function startsItself(shift: Shift, clock: string, speedKmh: number | null) {
+  const until = minutesUntil(shift, clock);
+  return !shift.startedAt && !shift.finishedAt && ridingCount(shift) > 0 && until !== null && until <= 20 && until >= -30 && (speedKmh ?? 0) >= 15;
+}
+
+/** "NUST H-12" → "NUST"; "G-11 Markaz → Air University (E-9 Campus)" → "Air University". */
+export const campusShort = (name: string) => campusLabel(name).replace(/[\s,·-]+[A-I]-?\d{1,2}$/i, '').replace(/^FAST[\s-]+NUCES$/i, 'FAST').trim() || name;
+/** "G-11 Markaz, Pillar 42" → "G-11 Markaz". */
+export const stopShort = (name: string) => name.split(',')[0].trim();
+const short = (place: Place) => (place.kind === 'campus' ? campusShort(place.name) : stopShort(place.name));
+
+/** "NUST & FAST": the campuses people are riding to or from. */
+export function campusNames(shift: Shift) {
+  const all = campusList(shift);
+  const used = all.filter((place) => headcount(shift, place) > 0);
+  return [...new Set((used.length ? used : all).map(short))].join(' & ') || 'Campus';
+}
+
+/** "09:30 AM · NUST & FAST", "03:30 PM · NUST Return". */
+export const shiftTitle = (shift: Shift) => [shift.startsAt ? paddedTime(shift.startsAt) : null, `${campusNames(shift)}${shift.leg === 'evening' ? ' Return' : ''}`].filter(Boolean).join(' · ');
 
 /** "G-10 → NUST & FAST", or "NUST → G-10" on the way home. */
 export function routeLine(shift: Shift) {
-  const short = (place: Place) => place.name.split(',')[0].trim();
   const stops = stopList(shift).filter((item) => item.people > 0 && item.place.key !== OTHER_STOP);
-  const campuses = campusList(shift).filter((place) => headcount(shift, place) > 0);
-  const campus = (campuses.length ? campuses : campusList(shift)).map(short).join(' & ') || 'Campus';
+  const campus = campusNames(shift);
   if (!stops.length) return campus;
   return shift.leg === 'morning' ? `${short(stops[0].place)} → ${campus}` : `${campus} → ${short(stops[stops.length - 1].place)}`;
 }
 
-/* ---------- waiting at a stop ---------- */
-
 /** When the driver tapped "Arrived" here: the first rider's time. */
 export const arrivedAt = (shift: Shift, place: Place) =>
   ridersAt(shift, place).flatMap((rider) => (rider.arrivedAt && riding(rider) ? [rider.arrivedAt] : [])).sort()[0] ?? null;
-
-/**
- * When "No" unlocks (ms). The wait starts when the van arrives, but never
- * before the time the riders were given: an early van waits for them.
- */
-export function waitEnds(arrived: string | null, time: string | null, date: string, waitMinutes: number) {
-  if (!arrived) return null;
-  const van = Date.parse(arrived);
-  if (Number.isNaN(van)) return null;
-  const due = time ? Date.parse(`${date}T${time.slice(0, 5)}:00+05:00`) : NaN;
-  return Math.max(van, Number.isNaN(due) ? van : due) + waitMinutes * 60_000;
-}
 
 /* ---------- van check ---------- */
 
@@ -302,19 +389,17 @@ export type VanCheck = { fuel_ok: boolean; tyres_ok: boolean; lights_ok: boolean
 export const allOk = (check: VanCheck) => check.fuel_ok && check.tyres_ok && check.lights_ok && check.brakes_ok && check.mirrors_horn_ok;
 
 /**
- * Why the van can't start: no check yet, or held for brakes or tyres until the
- * office clears it. The hold needs the runs database update (which added
- * `cleared_at`): without it the office would have no way to lift it.
+ * Held for brakes or tyres until the office clears it: the one thing that
+ * stops a shift. A missing van check doesn't. The hold needs the runs database
+ * update (which added `cleared_at`): without it the office couldn't lift it.
  */
-export function startBlock(check: VanCheck | null): 'no_check' | 'held' | null {
-  if (!check) return 'no_check';
-  return (!check.brakes_ok || !check.tyres_ok) && check.cleared_at === null ? 'held' : null;
-}
+export const vanHeld = (check: VanCheck | null) => Boolean(check && (!check.brakes_ok || !check.tyres_ok) && check.cleared_at === null);
 
 /* ---------- small helpers ---------- */
 
 /** Google Maps at the stop: its exact spot if the office set one, else its name. */
-export function mapsHref(place: Pick<Place, 'name' | 'lat' | 'lng'>) {
+export function mapsHref(place: Pick<Place, 'name' | 'lat' | 'lng'> & { kind?: Place['kind'] }) {
+  if (place.kind === 'campus') place = { ...place, name: routeEnds(place.name).to ?? place.name };
   const query = place.lat !== null && place.lng !== null ? `${place.lat},${place.lng}` : `${place.name}, ${/wah|taxila|hassan|rawalpindi|rwp/i.test(place.name) ? 'Pakistan' : 'Islamabad'}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }

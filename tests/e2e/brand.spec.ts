@@ -56,6 +56,7 @@ test.describe('the official seal', () => {
     await serveDriverDay(page);
     await page.setViewportSize({ width: 378, height: 720 });
     await page.goto('/driver/dashboard');
+    await page.getByRole('button', { name: 'Menu' }).click();
     for (const mode of ['dark', 'day']) {
       await page.locator('.drv').evaluate((app, value) => app.toggleAttribute('data-sun', value === 'day'), mode);
       const [header] = await seals(page, `driver-${mode}`);

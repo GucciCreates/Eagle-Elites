@@ -6,6 +6,7 @@ import { Emblem } from '@/components/brand/logo';
 import { Eyebrow } from '@/components/marketing/sections';
 import Icon from '@/components/ui/icons';
 import { whatsappLink } from '@/lib/brand';
+import { metroPath } from '@/lib/map/metro-path';
 import { savePickedRoute } from '@/lib/onboarding/picked-route';
 import { campusHubs, CORRIDOR_FILTERS, CORRIDORS, stopAnswer, type CampusHub, type CorridorStop, type StopAnswer } from '@/lib/public/corridors';
 import type { LandingData } from '@/lib/public/landing-data';
@@ -22,19 +23,6 @@ const HUB_X = 985;
 
 const left = (x: number) => `${(x / W) * 100}%`;
 const top = (y: number) => `${(y / H) * 100}%`;
-
-type Point = [x: number, y: number];
-
-/** A line through the points with every corner rounded, like a metro map. */
-function metroPath(points: Point[], radius = 26) {
-  const toward = ([x, y]: Point, [toX, toY]: Point) => {
-    const length = Math.hypot(toX - x, toY - y);
-    const step = Math.min(radius, length / 2) / length;
-    return `${Math.round(x + (toX - x) * step)} ${Math.round(y + (toY - y) * step)}`;
-  };
-  const corners = points.slice(1, -1).map((corner, i) => `L${toward(corner, points[i])}Q${corner.join(' ')} ${toward(corner, points[i + 2])}`);
-  return `M${points[0].join(' ')}${corners.join('')}L${points[points.length - 1].join(' ')}`;
-}
 
 /** A corridor's line into the shared road. */
 const corridorPath = (y: number) => metroPath(y === TRUNK.y ? [[STOP_X[0], y], [TRUNK.from, y]] : [[STOP_X[0], y], [518, y], [604, TRUNK.y], [TRUNK.from, TRUNK.y]]);

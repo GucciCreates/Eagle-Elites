@@ -100,7 +100,7 @@ A third migration, `20261202000000_driver_app_v2.sql` (rollback in `supabase/rol
 
 Without it the driver app still runs trips; Call shows "No number", and Fuel and Day off say they need the database update.
 
-The driver app shows one student at a time with big buttons: check the van, START TRIP, then PICKED UP or "Not coming today" for each stop, then WE ARRIVED. Each tick tells the next student on WhatsApp that the van is coming to them. Ticks made without signal are kept on the phone and sent later, and every tick can be undone for a few seconds. It is dark by default with a sunlight switch.
+The driver app is one map with a sheet over it. Nothing has to be started or checked first: the shift for this time of day is open, every rider who hasn't skipped counts as Present, and the driver taps only the ones who didn't come. **Next Stop** saves that stop and tells the next riders on WhatsApp that the van is coming; **Ping Stop (Arrived)** tells the riders here. Pulling the sheet up shows the whole shift and the day's other shifts. A return has one sheet per campus gate and no taps at the drop-offs. The menu holds the van check, dark or daylight screen, fuel, problems, tomorrow and leave. Taps made without signal are kept on the phone and sent later with their own time.
 
 What each piece does:
 
@@ -163,8 +163,10 @@ Operations staff don't see receipts, the clean-month list, fees or pricing.
 Punctuality score (migrations `20261204000000_admin_app_v2.sql` and
 `20261215000000_score.sql`, rules in `lib/punctuality.ts`):
 
-- The van waits `wait_minutes` (default 3) after the driver taps "Arrived at stop". If
+- The van waits `wait_minutes` (default 3) after the driver taps "Ping Stop (Arrived)". If
   it came early, the wait starts at the stop's own time.
+- The driver app saves everyone at a stop as boarded when the van arrived, so it no longer
+  gives "kept the van waiting" by itself. A rider the driver forgot to mark counts as Present.
 - Every student starts each month at 100. Not at the stop −10, kept the van waiting −5,
   cancelled after the cutoff −5 (two free emergency cancels a month, reason needed).
   Nothing is lost when the van was more than 5 minutes late, or for missing the return van.

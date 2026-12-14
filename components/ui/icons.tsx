@@ -33,6 +33,7 @@ export type IconName =
   | 'arrow-right'
   | 'arrow-left'
   | 'arrow-up-right'
+  | 'navigate'
   | 'phone'
   | 'mail'
   | 'search'
@@ -103,6 +104,7 @@ const PATHS: Record<IconName, string> = {
   'arrow-right': 'M5 12h14m-5-5 5 5-5 5',
   'arrow-left': 'M19 12H5m5-5-5 5 5 5',
   'arrow-up-right': 'M7 17 17 7m-8 0h8v8',
+  navigate: 'M20.5 3.5 3.5 10.6l7 2.9 2.9 7 7.1-17Z',
   phone: 'M5 4h3.5l1.5 4-2 1.5a11 11 0 0 0 6.5 6.5L16 14l4 1.5V19a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1Z',
   mail: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11Zm.5.5L12 12.5 19.5 7',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm9 2-4-4',

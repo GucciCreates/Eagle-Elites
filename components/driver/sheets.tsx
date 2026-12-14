@@ -3,13 +3,12 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { CHECK_ITEMS, CheckTile, Sheet } from '@/components/driver/kit';
-import { StopPreview } from '@/components/driver/shifts-tab';
+import { CHECK_ITEMS, Sheet } from '@/components/driver/kit';
 import { fetchShifts } from '@/components/driver/use-driver-day';
 import { paddedTime } from '@/lib/dashboard/student';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { isOfflineError } from '@/lib/driver/api';
-import { firstName, OTHER_STOP, ridingCount, type Place, type Shift, type VanCheck } from '@/lib/driver/trip-flow';
+import { firstName, headcount, OTHER_STOP, ridingCount, shiftTitle, type Place, type Shift, type VanCheck } from '@/lib/driver/trip-flow';
 import { compressImage, uploadPath } from '@/lib/upload/compress';
 import type { ProblemType } from '@/lib/ops/trip-messages';
 import { formatPkr } from '@/lib/money';
@@ -34,7 +33,7 @@ export function ProblemSheet({ onSend, onClose, officeOnly = false }: { onSend: 
         <a href="tel:1122" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-red-600 text-lg font-bold text-white">
           <Icon name="phone" size={20} /> Rescue 1122
         </a>
-        <a href="tel:15" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-[var(--d-line)] text-lg font-bold">
+        <a href="tel:15" className="d-press flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-[var(--d-line)] text-lg font-bold">
           <Icon name="phone" size={20} /> Police 15
         </a>
       </div>
@@ -49,9 +48,9 @@ export function ProblemSheet({ onSend, onClose, officeOnly = false }: { onSend: 
               await onSend(problem.type);
               setSending(null);
             }}
-            className="d-press flex min-h-[72px] items-center gap-4 rounded-[20px] border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-left text-xl font-bold disabled:opacity-60"
+            className="d-press flex min-h-[72px] items-center gap-4 rounded-[20px] border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-left text-xl font-bold disabled:opacity-60"
           >
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[rgba(248,113,113,0.14)] text-[var(--d-bad-text)]">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--d-bad-soft)] text-[var(--d-bad-text)]">
               <Icon name={problem.icon} size={26} />
             </span>
             {sending === problem.type ? 'Sending…' : problem.label}
@@ -160,7 +159,7 @@ export function FuelSheet({
           value={amount}
           onChange={(event) => setAmount(event.target.value.replace(/\D/g, '').slice(0, 7))}
           placeholder="5000"
-          className="ee-mono mt-2 block min-h-16 w-full rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-3xl outline-none focus:border-[var(--d-gold)]"
+          className="ee-mono mt-2 block min-h-16 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-3xl outline-none focus:border-[var(--d-gold)]"
         />
       </label>
 
@@ -173,17 +172,17 @@ export function FuelSheet({
             value={litres}
             onChange={(event) => setLitres(event.target.value.replace(/[^\d.]/g, '').slice(0, 6))}
             placeholder="20"
-            className="ee-mono mt-2 block min-h-14 w-full rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-2xl outline-none focus:border-[var(--d-gold)]"
+            className="ee-mono mt-2 block min-h-14 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-2xl outline-none focus:border-[var(--d-gold)]"
           />
         </label>
       )}
 
-      <label className="d-press mt-4 flex min-h-20 cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed border-[var(--d-line)] px-4">
+      <label className="d-press mt-4 flex min-h-20 cursor-pointer items-center gap-4 rounded-2xl border border-dashed border-[var(--d-line)] px-4">
         {preview ? (
           // eslint-disable-next-line @next/next/no-img-element -- local preview of the photo just taken
           <img src={preview} alt="Receipt photo" className="h-14 w-14 rounded-lg object-cover" />
         ) : (
-          <Icon name="camera" size={30} className="text-[var(--d-gold)]" />
+          <Icon name="camera" size={30} className="text-[var(--d-gold-text)]" />
         )}
         <span className="text-lg font-bold">{photo ? 'Photo added · change' : 'Photo of receipt'}</span>
         <input
@@ -196,7 +195,7 @@ export function FuelSheet({
       </label>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-xl bg-[rgba(248,113,113,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
+        <p role="alert" className="mt-4 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
           {error}
         </p>
       )}
@@ -205,7 +204,7 @@ export function FuelSheet({
         type="button"
         onClick={() => void save()}
         disabled={saving || !amount}
-        className="d-press mt-5 min-h-16 w-full rounded-2xl bg-[var(--d-gold)] text-xl font-extrabold text-[#06080c] disabled:opacity-50"
+        className="d-main d-press mt-5 min-h-[58px] w-full rounded-full text-lg font-bold disabled:opacity-45"
       >
         {saving ? 'Sending…' : 'Send to office'}
       </button>
@@ -287,7 +286,7 @@ export function LeaveSheet({
             type="button"
             aria-pressed={start === option.date}
             onClick={() => setStart(option.date)}
-            className={`d-press min-h-14 rounded-2xl border-2 text-base font-bold ${start === option.date ? 'border-[var(--d-gold)] bg-[rgba(232,187,64,0.14)]' : 'border-[var(--d-line)]'}`}
+            className={`d-press min-h-14 rounded-2xl border text-base font-bold ${start === option.date ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}
           >
             {option.label}
           </button>
@@ -300,17 +299,17 @@ export function LeaveSheet({
           min={addDays(today, 0)}
           value={start}
           onChange={(event) => event.target.value && setStart(event.target.value)}
-          className="min-h-12 rounded-xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-3 text-base text-[var(--d-ink)]"
+          className="min-h-12 rounded-xl border border-[var(--d-line)] bg-[var(--d-bg)] px-3 text-base text-[var(--d-ink)]"
         />
       </label>
 
       <p className="mb-2 mt-4 text-base font-bold">How many days?</p>
       <div className="flex items-center gap-3">
-        <button type="button" aria-label="One day less" onClick={() => setDays((d) => Math.max(1, d - 1))} className="d-press grid h-14 w-14 place-items-center rounded-2xl border-2 border-[var(--d-line)] text-3xl font-bold">
+        <button type="button" aria-label="One day less" onClick={() => setDays((d) => Math.max(1, d - 1))} className="d-press grid h-14 w-14 place-items-center rounded-2xl border border-[var(--d-line)] text-3xl font-bold">
           −
         </button>
         <span className="ee-mono min-w-16 text-center text-3xl font-semibold" aria-live="polite">{days}</span>
-        <button type="button" aria-label="One day more" onClick={() => setDays((d) => Math.min(14, d + 1))} className="d-press grid h-14 w-14 place-items-center rounded-2xl border-2 border-[var(--d-line)] text-3xl font-bold">
+        <button type="button" aria-label="One day more" onClick={() => setDays((d) => Math.min(14, d + 1))} className="d-press grid h-14 w-14 place-items-center rounded-2xl border border-[var(--d-line)] text-3xl font-bold">
           +
         </button>
         <span className="text-base text-[var(--d-muted)]">{days > 1 ? `until ${dayLabel(addDays(start, days - 1))}` : dayLabel(start)}</span>
@@ -323,12 +322,12 @@ export function LeaveSheet({
           maxLength={300}
           onChange={(event) => setReason(event.target.value)}
           placeholder="Family, health…"
-          className="mt-2 block min-h-14 w-full rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-lg outline-none focus:border-[var(--d-gold)]"
+          className="mt-2 block min-h-14 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-lg outline-none focus:border-[var(--d-gold)]"
         />
       </label>
 
       {error && (
-        <p role="alert" className="mt-4 rounded-xl bg-[rgba(248,113,113,0.12)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
+        <p role="alert" className="mt-4 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
           {error}
         </p>
       )}
@@ -337,7 +336,7 @@ export function LeaveSheet({
         type="button"
         onClick={() => void save()}
         disabled={saving}
-        className="d-press mt-5 min-h-16 w-full rounded-2xl bg-[var(--d-gold)] text-xl font-extrabold text-[#06080c] disabled:opacity-50"
+        className="d-main d-press mt-5 min-h-[58px] w-full rounded-full text-lg font-bold disabled:opacity-45"
       >
         {saving ? 'Sending…' : 'Send request'}
       </button>
@@ -386,18 +385,39 @@ export function TomorrowSheet({ supabase, driverId, onClose }: { supabase: Supab
       ) : (
         <ol className="grid gap-3">
           {shifts.map((shift) => (
-            <li key={shift.id} className="rounded-2xl border-2 border-[var(--d-line)] px-4 pb-1 pt-3.5">
+            <li key={shift.id} className="rounded-2xl border border-[var(--d-line)] px-4 pb-1 pt-3.5">
               <p className="flex items-baseline justify-between gap-3">
                 <span className="ee-mono text-[19px] font-semibold">{shift.startsAt ? paddedTime(shift.startsAt) : 'Time not set'}</span>
                 <span className="text-[15px] font-semibold text-[var(--d-gold-text)]">{ridingCount(shift)} riders</span>
               </p>
-              <p className="mb-1 mt-1 text-[17px] font-bold leading-snug">{shift.name}</p>
+              <p className="mb-1 mt-1 text-[17px] font-semibold leading-snug">{shift.name}</p>
               <StopPreview shift={shift} />
             </li>
           ))}
         </ol>
       )}
     </Sheet>
+  );
+}
+
+/** Every place on the route, in driving order, with its headcount. */
+function StopPreview({ shift }: { shift: Shift }) {
+  return (
+    <ol aria-label={`Stops: ${shiftTitle(shift)}`} className="divide-y divide-[var(--d-hair)]">
+      {shift.places.map((place) => {
+        const people = headcount(shift, place);
+        return (
+          <li key={place.key} className={`flex min-h-12 items-center gap-3 py-2 text-[16px] ${people ? '' : 'text-[var(--d-muted)]'}`}>
+            <Icon name={place.kind === 'campus' ? 'flag' : 'pin'} size={18} className={people ? 'shrink-0 text-[var(--d-gold-text)]' : 'shrink-0'} />
+            <span className="min-w-0 flex-1 font-medium leading-snug">{place.name}</span>
+            <span className="shrink-0 text-right text-[15px]">
+              {people ? `${people} rider${people === 1 ? '' : 's'}` : 'Skip'}
+              {place.time && <span className="ee-mono block text-[14px] text-[var(--d-muted)]">{paddedTime(place.time)}</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -411,11 +431,10 @@ export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck
       <p className="-mt-2 mb-4 text-base text-[var(--d-muted)]">Tap every part that is not OK.</p>
       <div className="grid grid-cols-2 gap-2.5">
         {CHECK_ITEMS.map((item, index) => (
-          <CheckTile
+          <button
             key={item.key}
-            icon={item.icon}
-            label={item.label}
-            mark={bad.has(item.key) ? 'bad' : undefined}
+            type="button"
+            aria-pressed={bad.has(item.key)}
             onClick={() =>
               setBad((old) => {
                 const next = new Set(old);
@@ -423,8 +442,12 @@ export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck
                 return next;
               })
             }
-            className={index === CHECK_ITEMS.length - 1 ? 'col-span-2' : ''}
-          />
+            className={`d-press flex min-h-[72px] items-center gap-3 rounded-2xl border px-4 text-left text-lg font-semibold ${bad.has(item.key) ? 'border-[var(--d-bad-line)] bg-[var(--d-bad-soft)] text-[var(--d-bad-text)]' : 'border-[var(--d-line)]'} ${index === CHECK_ITEMS.length - 1 ? 'col-span-2' : ''}`}
+          >
+            <Icon name={item.icon} size={28} className={bad.has(item.key) ? '' : 'text-[var(--d-muted)]'} />
+            {item.label}
+            {bad.has(item.key) && <Icon name="alert" size={22} className="ml-auto" />}
+          </button>
         ))}
       </div>
       {stops && holds && (
@@ -436,7 +459,7 @@ export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck
         type="button"
         disabled={!bad.size && !had}
         onClick={() => onSave(Object.fromEntries(CHECK_ITEMS.map((item) => [item.key, !bad.has(item.key)])) as unknown as VanCheck)}
-        className={`d-press mt-5 min-h-16 w-full rounded-2xl text-xl font-extrabold disabled:opacity-50 ${bad.size || !had ? 'bg-[var(--d-bad-fill)] text-white' : 'bg-[var(--d-good)] text-[var(--d-good-ink)]'}`}
+        className={`d-press mt-5 min-h-[58px] w-full rounded-full text-lg font-bold disabled:opacity-45 ${bad.size || !had ? 'bg-[var(--d-bad-fill)] text-white' : 'bg-[var(--d-good)] text-[var(--d-good-ink)]'}`}
       >
         {bad.size || !had ? 'Tell the office' : 'All fixed, van is OK'}
       </button>
@@ -494,7 +517,7 @@ export function WalkOnSheet({ supabase, shift, place, onAdded, onClose }: { supa
       {chosen ? (
         <div className="grid gap-2.5">
           {stops.map((stop) => (
-            <button key={stop.key} type="button" disabled={saving} onClick={() => void add(chosen, stop.key)} className={`d-press flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-4 text-left text-lg font-bold disabled:opacity-60 ${stop.name === chosen.stop_name ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
+            <button key={stop.key} type="button" disabled={saving} onClick={() => void add(chosen, stop.key)} className={`d-press flex min-h-[60px] items-center gap-3 rounded-2xl border px-4 text-left text-lg font-bold disabled:opacity-60 ${stop.name === chosen.stop_name ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
               <Icon name="pin" size={22} className="shrink-0 text-[var(--d-gold-text)]" />
               <span className="min-w-0 flex-1 leading-snug">{stop.name}</span>
               {stop.name === chosen.stop_name && <span className="shrink-0 text-[15px] text-[var(--d-gold-text)]">Their stop</span>}
@@ -511,14 +534,14 @@ export function WalkOnSheet({ supabase, shift, place, onAdded, onClose }: { supa
               autoComplete="off"
               autoCorrect="off"
               placeholder="First 3 letters or more"
-              className="mt-2 block min-h-16 w-full rounded-2xl border-2 border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
+              className="mt-2 block min-h-16 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
             />
           </label>
           <ul aria-label="Students found" className="mt-4 grid gap-2.5">
             {word.length >= 3 &&
               (rows ?? []).map((row) => (
                 <li key={row.student_id}>
-                  <button type="button" disabled={saving || row.on_this_trip} onClick={() => pick(row)} className="d-press flex min-h-[68px] w-full items-center gap-3 rounded-2xl border-2 border-[var(--d-line)] px-4 py-2 text-left disabled:opacity-60">
+                  <button type="button" disabled={saving || row.on_this_trip} onClick={() => pick(row)} className="d-press flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-[var(--d-line)] px-4 py-2 text-left disabled:opacity-60">
                     <span className="min-w-0 flex-1">
                       <span className="block text-lg font-bold leading-tight">{row.full_name}</span>
                       <span className="block text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</span>

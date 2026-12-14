@@ -1,0 +1,161 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import Icon, { type IconName } from '@/components/ui/icons';
+import { faultsOf } from '@/components/driver/kit';
+import { fetchShifts } from '@/components/driver/use-driver-day';
+import { BRAND } from '@/lib/brand';
+import { addDays } from '@/lib/date/pakistan';
+import type { ScreenMode } from '@/lib/driver/daylight';
+import { allOk, ridingCount, vanHeld, type VanCheck } from '@/lib/driver/trip-flow';
+import { formatPkr } from '@/lib/money';
+import { useDialog } from '@/lib/ui/use-dialog';
+
+const MODES: { mode: ScreenMode; label: string }[] = [
+  { mode: 'auto', label: 'Auto' },
+  { mode: 'night', label: 'Dark' },
+  { mode: 'day', label: 'Sun' },
+];
+
+/** Everything that isn't driving: the van, the screen, money, leave and the office. */
+export default function Drawer({ supabase, driverId, name, vehicle, today, check, waiting, online, mode, office, onMode, onCheck, onDefect, onFuel, onProblem, onTomorrow, onLeave, onLogOut, onClose }: {
+  supabase: SupabaseClient;
+  driverId: string;
+  name: string;
+  /** "Coaster EE-12 · 28 seats" */
+  vehicle: string | null;
+  today: string;
+  check: VanCheck | null;
+  waiting: number;
+  online: boolean;
+  mode: ScreenMode;
+  office: { name: string; tel: string };
+  onMode: (mode: ScreenMode) => void;
+  onCheck: () => void;
+  onDefect: () => void;
+  onFuel: () => void;
+  onProblem: () => void;
+  onTomorrow: () => void;
+  onLeave: () => void;
+  onLogOut: () => void;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDialog(true, panel, onClose);
+  const [spent, setSpent] = useState<number | null>(null);
+  const [tomorrow, setTomorrow] = useState<string | null>(null);
+
+  useEffect(() => {
+    let off = false;
+    void supabase
+      .from('vehicle_expenses')
+      .select('amount_pkr')
+      .eq('driver_id', driverId)
+      .eq('expense_date', today)
+      .then(({ data }) => {
+        if (!off && data) setSpent(data.reduce((sum, row) => sum + Number(row.amount_pkr ?? 0), 0));
+      });
+    void fetchShifts(supabase, driverId, addDays(today, 1)).then(({ shifts, error }) => {
+      if (off || error) return;
+      const riders = shifts.reduce((sum, shift) => sum + ridingCount(shift), 0);
+      setTomorrow(shifts.length ? `${shifts.length} shift${shifts.length === 1 ? '' : 's'} · ${riders} riders` : 'Not planned yet');
+    });
+    return () => {
+      off = true;
+    };
+  }, [driverId, supabase, today]);
+
+  const good = Boolean(check && allOk(check));
+  const held = vanHeld(check);
+  const faults = faultsOf(check);
+
+  return (
+    <div className="d-fade fixed inset-0 z-40 flex bg-black/55 backdrop-blur-[3px]">
+      <div ref={panel} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="d-drawer flex h-full w-[82%] max-w-[26rem] flex-col border-r border-[var(--d-hair)] bg-[var(--d-drawer)] outline-none">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[max(1.5rem,env(safe-area-inset-top))]">
+          <header className="border-b border-[var(--d-hair)] px-5 pb-5">
+            <div className="flex items-center gap-3.5">
+              {/* eslint-disable-next-line @next/next/no-img-element -- small, already sized brand file */}
+              <img src={BRAND.logoSrc} alt={BRAND.name} width={58} height={58} className="h-[58px] w-[58px] shrink-0 rounded-full ring-1 ring-black/15" />
+              <div className="min-w-0">
+                <p className="text-[20px] font-bold leading-tight [overflow-wrap:anywhere]">{name}</p>
+                {vehicle && <p className="mt-0.5 text-[15.5px] text-[var(--d-muted)]">{vehicle}</p>}
+              </div>
+            </div>
+            <p role="status" className="mt-4 flex items-center gap-2 text-[15px] text-[var(--d-muted)]">
+              <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${waiting || !online ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-good)]'}`} />
+              {waiting ? `${waiting} tap${waiting === 1 ? '' : 's'} waiting ${online ? 'to send' : 'for signal'}` : online ? 'All ticks synced · Offline ready' : 'No signal · taps are saved here'}
+            </p>
+          </header>
+
+          <div className="divide-y divide-[var(--d-hair)] px-5">
+            <div className="flex items-start justify-between gap-3 py-4">
+              <div className="min-w-0">
+                <p id="van-check" className="text-[17px] font-semibold">Morning Van Check</p>
+                <button type="button" onClick={onDefect} className="-my-1 min-h-11 text-left text-[15px] text-[var(--d-muted)] underline decoration-[var(--d-line)] underline-offset-4">
+                  Report mechanical issue
+                </button>
+              </div>
+              <div className="flex shrink-0 flex-col items-end gap-1.5">
+                <button type="button" role="switch" aria-checked={good} aria-labelledby="van-check" onClick={good || held ? onDefect : onCheck} data-on={good || undefined} className="d-switch d-press">
+                  <span aria-hidden="true" />
+                </button>
+                <p className={`max-w-[9.5rem] text-right text-[14px] font-medium leading-snug ${good ? 'text-[var(--d-good-text)]' : held ? 'text-[var(--d-bad-text)]' : 'text-[var(--d-gold-text)]'}`}>
+                  {good ? 'All OK ✓' : held ? `On hold: ${faults}` : faults ? `${check?.cleared_at ? 'Cleared' : 'Office told'}: ${faults}` : 'Tap if all OK'}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 py-4">
+              <p id="map-mode" className="text-[17px] font-semibold">Daylight Map Mode</p>
+              <div role="group" aria-labelledby="map-mode" className="flex rounded-xl bg-[var(--d-raised)] p-1">
+                {MODES.map((item) => (
+                  <button key={item.mode} type="button" aria-pressed={mode === item.mode} onClick={() => onMode(item.mode)} className={`d-press flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-[15px] font-semibold ${mode === item.mode ? 'bg-[var(--d-pick)] text-[var(--d-ink)] shadow-sm' : 'text-[var(--d-muted)]'}`}>
+                    {item.label}
+                    {item.mode === 'day' && <Icon name="sun" size={16} />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-2 divide-y divide-[var(--d-hair)] border-t border-[var(--d-hair)] px-5">
+            <Line icon="fuel" title="Log Fuel / Repair" sub={spent === null ? undefined : spent ? `Today: ${formatPkr(spent)}` : 'Nothing today'} onClick={onFuel} />
+            <Line icon="alert" title="Report Delay / Problem" sub="Traffic · Breakdown · SOS" bad onClick={onProblem} />
+            <Line icon="calendar" title="Tomorrow’s Shifts" sub={tomorrow ?? undefined} onClick={onTomorrow} />
+            <Line icon="clock" title="Request Leave" onClick={onLeave} />
+            <Line icon="phone" title="Call Dispatcher" sub={office.name} href={office.tel} />
+          </div>
+        </div>
+        <div className="border-t border-[var(--d-hair)] px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
+          <button type="button" onClick={onLogOut} className="d-press flex min-h-14 w-full items-center gap-3.5 text-left text-[17px] font-medium text-[var(--d-muted)]">
+            <Icon name="logout" size={21} /> Log out
+          </button>
+        </div>
+      </div>
+      <button type="button" aria-label="Close menu" onClick={onClose} className="h-full flex-1 cursor-default" />
+    </div>
+  );
+}
+
+function Line({ icon, title, sub, bad = false, onClick, href }: { icon: IconName; title: string; sub?: string; bad?: boolean; onClick?: () => void; href?: string }) {
+  const look = 'd-press flex min-h-[62px] w-full items-center gap-3.5 py-2 text-left';
+  const body = (
+    <>
+      <Icon name={icon} size={22} className="shrink-0 text-[var(--d-muted)]" />
+      <span className="grid min-w-0 flex-1">
+        <span className="text-[17px] font-medium">{title}</span>
+        {sub && <span className={`text-[14.5px] ${bad ? 'text-[var(--d-bad-text)]' : 'text-[var(--d-muted)]'}`}>{sub}</span>}
+      </span>
+    </>
+  );
+  return href ? (
+    <a href={href} className={look}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" onClick={onClick} className={look}>
+      {body}
+    </button>
+  );
+}

@@ -19,8 +19,13 @@ type Base = {
 type OnShift = { shiftId: string; source: Shift['source']; leg: TripLeg };
 export type DriverOp = Base &
   (
-    | (OnShift & { kind: 'status'; riders: string[]; status: Exclude<RiderStatus, 'skipped'> })
+    | (OnShift & { kind: 'status'; riders: string[]; status: Exclude<RiderStatus, 'skipped'>;
+        /** When they got on, if that was before the tap: the van's arrival. */
+        boardedAt?: string })
+    /** "Absent" tapped but the van is still at the stop: kept on this phone until it leaves. */
+    | (OnShift & { kind: 'absent'; riders: string[]; absent: boolean; local: true })
     | (OnShift & { kind: 'arrive'; riders: string[] })
+    /** No longer tapped (the return has no drop-off taps), but a phone may still hold some to send. */
     | (OnShift & { kind: 'drop'; riders: string[]; undo?: boolean })
     | (OnShift & { kind: 'event'; event: 'on_the_way' | 'campus' | 'arrived'; campusKey?: string })
     | { kind: 'check'; check: VanCheck; coasterId: string | null }
@@ -48,13 +53,15 @@ export function pruneOps(ops: DriverOp[], today: string, yesterday: string) {
  */
 export function addOp(ops: DriverOp[], op: DriverOp, sending: string | null = null): DriverOp[] {
   if (op.kind === 'check') return [...ops.filter((old) => old.kind !== 'check' || old.id === sending), op];
-  if (op.kind !== 'status') return [...ops, op];
+  if (op.kind !== 'status' && op.kind !== 'absent') return [...ops, op];
   const kept = ops.flatMap((old): DriverOp[] => {
-    if (old.kind !== 'status' || old.shiftId !== op.shiftId || old.date !== op.date || old.id === sending) return [old];
+    // Saving a rider settles their "Absent" tap; the tap never takes back what is saved.
+    if ((old.kind !== 'absent' && (old.kind !== 'status' || op.kind === 'absent')) || old.shiftId !== op.shiftId || old.date !== op.date || old.id === sending) return [old];
     const riders = old.riders.filter((rider) => !op.riders.includes(rider));
     return riders.length ? [{ ...old, riders }] : [];
   });
-  return [...kept, op];
+  // Back to present is how everyone starts: nothing to remember.
+  return op.kind === 'absent' && !op.absent ? kept : [...kept, op];
 }
 
 export const unsent = (ops: DriverOp[]) => ops.filter((op) => !op.local);
@@ -77,9 +84,10 @@ export function applyOps(shifts: Shift[], ops: DriverOp[]): Shift[] {
             }
             const riders = shift.riders.map((rider) => {
               if (!op.riders.includes(rider.id)) return rider;
+              if (op.kind === 'absent') return rider.status === 'booked' ? { ...rider, absent: op.absent } : rider;
               if (op.kind === 'arrive') return { ...rider, arrivedAt: rider.arrivedAt ?? op.at };
               if (op.kind === 'drop') return rider.status === 'boarded' ? { ...rider, droppedAt: op.undo ? null : op.at } : rider;
-              return { ...rider, status: op.status, droppedAt: op.status === 'boarded' ? rider.droppedAt : null };
+              return { ...rider, status: op.status, absent: false, droppedAt: op.status === 'boarded' ? rider.droppedAt : null };
             });
             return { ...shift, riders };
           }),

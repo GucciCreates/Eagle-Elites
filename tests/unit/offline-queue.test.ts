@@ -18,6 +18,17 @@ describe('driver taps', () => {
     expect(addOp([op({ kind: 'arrive', riders: ['a'] })], undo)).toHaveLength(2);
   });
 
+  it('an absent tap waits on the phone, a second tap clears it, and saving settles it', () => {
+    const away = (riders: string[], absent = true) => op({ kind: 'absent', riders, absent, local: true });
+    const list = addOp(addOp([], away(['a'])), away(['b']));
+    expect(unsent(list)).toEqual([]);
+    expect(addOp(list, away(['a'], false)).map((item) => (item as { riders: string[] }).riders)).toEqual([['b']]);
+    const missed = tick(['a', 'b'], 'missed');
+    expect(addOp(list, missed)).toEqual([missed]);
+    // Tapping again later never drops a saved tick that is still waiting to go out.
+    expect(addOp([missed], away(['a'])).map((item) => item.kind)).toEqual(['status', 'absent']);
+  });
+
   it('reads back only well-formed taps, and drops days the server has closed', () => {
     const board = tick(['a'], 'boarded');
     expect(parseOps(JSON.stringify([board, { id: 1 }, null]))).toEqual([board]);
@@ -29,6 +40,9 @@ describe('driver taps', () => {
   it('shows the taps on top of what the server last said', () => {
     const rider = { id: 'a', studentId: 's', name: 'A', phone: null, stopKey: 'x', campusKey: 'c', time: null, confirmed: true, walkOn: false, status: 'booked', arrivedAt: null, droppedAt: null } as const;
     const shift = { id: 't1', startedAt: null, finishedAt: null, passed: [], riders: [rider] } as unknown as Shift;
+    const [away] = applyOps([shift], [op({ kind: 'absent', riders: ['a'], absent: true, local: true })]);
+    expect(away.riders[0]).toMatchObject({ status: 'booked', absent: true });
+    expect(applyOps([away], [tick(['a'], 'missed')])[0].riders[0]).toMatchObject({ status: 'missed', absent: false });
     const [after] = applyOps([shift], [op({ kind: 'event', event: 'on_the_way' }), op({ kind: 'arrive', riders: ['a'] }), tick(['a'], 'boarded'), op({ kind: 'drop', riders: ['a'] }), op({ kind: 'event', event: 'campus', campusKey: 'c' })]);
     expect(after.startedAt).not.toBeNull();
     expect(after.passed).toEqual(['c']);

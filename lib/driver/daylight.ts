@@ -55,14 +55,6 @@ export function readScreenMode(saved: string | null): ScreenMode {
   return 'auto';
 }
 
-export const NEXT_MODE: Record<ScreenMode, ScreenMode> = { auto: 'day', day: 'night', night: 'auto' };
-
-export const MODE_LABEL: Record<ScreenMode, string> = {
-  auto: 'Screen: automatic, bright in daylight. Tap for always bright.',
-  day: 'Screen: always bright. Tap for always dark.',
-  night: 'Screen: always dark. Tap for automatic.',
-};
-
 /** A short buzz on a tap, where the phone supports it. */
 export function buzz(pattern: number | number[] = 35) {
   try {

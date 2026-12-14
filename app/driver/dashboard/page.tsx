@@ -3,30 +3,35 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import BrandLoader from '@/components/ui/brand-loader';
-import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
-import { StatusPill, TabBar, Toast, type DriverTab, type DriverToast } from '@/components/driver/kit';
-import ShiftsTab from '@/components/driver/shifts-tab';
-import RunTab, { type ToldState } from '@/components/driver/run-tab';
-import LogsTab from '@/components/driver/logs-tab';
+import ConnectionBanner, { useOnline } from '@/components/ui/connection-banner';
+import Drawer from '@/components/driver/drawer';
+import { AskSheet, faultsOf, GlassButton, Toast, type DriverToast } from '@/components/driver/kit';
+import RouteMap from '@/components/driver/route-map';
+import ShiftSheet, { type ToldState } from '@/components/driver/shift-sheet';
 import { DefectSheet, FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet, WalkOnSheet } from '@/components/driver/sheets';
 import { storageGet, storageSet, useDriverDay, type Tap } from '@/components/driver/use-driver-day';
 import { useShareLocation } from '@/components/driver/use-share-location';
+import { useVanPosition, type VanFix } from '@/components/driver/use-van-position';
 import { createClient } from '@/lib/supabase/client';
 import { driverApi, isOfflineError } from '@/lib/driver/api';
-import { brightScreen, buzz, MODE_LABEL, NEXT_MODE, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
-import { activeShift, allOk, boardedCount, currentStep, firstName, nextShift, ridersAt, ridingCount, startBlock, stopProgress, type Place, type Shift, type ShiftRider, type VanCheck } from '@/lib/driver/trip-flow';
-import { applyOps, type DriverOp } from '@/lib/ops/offline-queue';
-import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { brightScreen, buzz, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
+import {
+  activeShift, afterPlace, allOk, arrivedAt, campusShort, currentStep, endShift, firstName, isPresent, notReached, presentCount, ridersAt, riding, ridingCount, saveRiders,
+  shiftForNow, shiftTitle, startsItself, stopShort, tooEarly, vanHeld, type Place, type Save, type Shift, type ShiftRider, type VanCheck,
+} from '@/lib/driver/trip-flow';
+import type { DriverOp } from '@/lib/ops/offline-queue';
+import { exactSpot, NEAR } from '@/lib/map/driver-route';
+import { distanceKm } from '@/lib/live-van';
 import { paddedTime } from '@/lib/dashboard/student';
-import ConnectionBanner, { useOnline } from '@/components/ui/connection-banner';
+import { getPakistanTime } from '@/lib/date/pakistan';
 import { plainError } from '@/lib/offline';
 import { CONTACTS } from '@/lib/brand';
 import type { ProblemType } from '@/lib/ops/trip-messages';
 
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
 type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | 'defect' | null;
-type Status = Extract<DriverOp, { kind: 'status' }>['status'];
+type Question = { title: string; text: string; yes: string; run: () => void };
 
 const SUN_KEY = 'ee-driver-sun';
 /** Who drives with this phone, to open without signal. Removed at log out. */
@@ -39,7 +44,7 @@ const savedDriver = (): Driver | null => {
     return null;
   }
 };
-const OFFICE = { name: `${CONTACTS[0].name} · Office`, tel: `tel:+${CONTACTS[0].e164}` };
+const OFFICE = { name: CONTACTS[0].name, tel: `tel:+${CONTACTS[0].e164}` };
 const GOOD: VanCheck = { fuel_ok: true, tyres_ok: true, lights_ok: true, brakes_ok: true, mirrors_horn_ok: true };
 
 export default function DriverDashboard() {
@@ -47,13 +52,18 @@ export default function DriverDashboard() {
   const [supabase] = useState(() => createClient());
   const [driver, setDriver] = useState<Driver | null>(null);
   const [signInError, setSignInError] = useState(false);
-  const [waitMinutes, setWaitMinutes] = useState(3);
-  const [tab, setTab] = useState<DriverTab | null>(null);
+  /** A shift the driver picked to look at; null = the one for this time of day. */
+  const [picked, setPicked] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [ask, setAsk] = useState<Question | null>(null);
+  /** Live turned off by hand, for this shift only. */
+  const [quiet, setQuiet] = useState<string | null>(null);
+  const [findMe, setFindMe] = useState(false);
   const [told, setTold] = useState<Record<string, ToldState>>({});
   const [sheet, setSheet] = useState<SheetName>(null);
   const [walkOn, setWalkOn] = useState<{ shiftId: string; place: Place | null } | null>(null);
-  const [expenses, setExpenses] = useState(0);
   const [toast, setToast] = useState<DriverToast | null>(null);
   const toastId = useRef(0);
 
@@ -64,22 +74,23 @@ export default function DriverDashboard() {
   const closeToast = useCallback(() => setToast(null), []);
   const closeSheet = useCallback(() => setSheet(null), []);
   const closeWalkOn = useCallback(() => setWalkOn(null), []);
+  const closeAsk = useCallback(() => setAsk(null), []);
+  const closeMenu = useCallback(() => setMenu(false), []);
 
   /* ---------- screen brightness and signal ---------- */
 
   const [mode, setMode] = useState<ScreenMode>('auto');
   const [clockTick, setClockTick] = useState(() => Date.now());
   useEffect(() => {
-    if (mode !== 'auto') return;
-    const timer = window.setInterval(() => setClockTick(Date.now()), 60_000);
+    const timer = window.setInterval(() => setClockTick(Date.now()), 30_000);
     return () => window.clearInterval(timer);
-  }, [mode]);
-  const toggleSun = () => {
-    const next = NEXT_MODE[mode];
+  }, []);
+  const pickMode = (next: ScreenMode) => {
     storageSet(SUN_KEY, next === 'auto' ? null : next);
     setMode(next);
     buzz(20);
   };
+  const clock = getPakistanTime(new Date(clockTick));
 
   const online = useOnline();
 
@@ -102,12 +113,8 @@ export default function DriverDashboard() {
       // Open at once with what this phone knows; the server is asked right after.
       const known = saved?.id === id ? saved : null;
       if (known) setDriver(known);
-      const [{ data: row, error }, settings] = await Promise.all([
-        supabase.from('drivers').select('id, full_name, usual_vehicle_id').eq('id', id).eq('active', true).maybeSingle(),
-        fetchOperationsSettings(supabase).catch(() => null),
-      ]);
+      const { data: row, error } = await supabase.from('drivers').select('id, full_name, usual_vehicle_id').eq('id', id).eq('active', true).maybeSingle();
       if (off) return;
-      if (settings) setWaitMinutes(settings.wait_minutes);
       if (row) {
         storageSet(ME_KEY, JSON.stringify(row));
         setDriver((old) => (old && JSON.stringify(old) === JSON.stringify(row) ? old : (row as Driver)));
@@ -137,120 +144,177 @@ export default function DriverDashboard() {
   const onSent = useCallback((op: DriverOp, result: { notified?: number; pushed?: number } | null) => {
     if (op.kind !== 'event' || op.event !== 'on_the_way' || !result) return;
     const count = Math.max(result.notified ?? 0, result.pushed ?? 0);
-    if (count) say('ok', `Shift started. ${count} rider${count === 1 ? '' : 's'} told`);
+    if (count) say('ok', `You’re live. ${count} rider${count === 1 ? '' : 's'} told`);
   }, [say]);
-  const { today, shifts, check, loaded, error, waiting, syncedAt, tap, refresh, forget } = useDriverDay({ supabase, driverId: driver?.id ?? null, onRefused, onSent });
+  const { today, shifts, check, loaded, error, waiting, tap, refresh, forget } = useDriverDay({ supabase, driverId: driver?.id ?? null, onRefused, onSent });
 
   const running = activeShift(shifts);
-  const block = startBlock(check);
+  const now = shiftForNow(shifts, clock);
+  const shift = shifts.find((item) => item.id === picked) ?? now;
+  const held = vanHeld(check);
   // The office can lift a hold only once the database has the column for it.
-  const holds = shifts.some((shift) => shift.source === 'run') || check?.cleared_at !== undefined;
-  const shown: DriverTab = tab ?? (running ? 'run' : 'shifts');
-  const van = running ?? nextShift(shifts) ?? shifts[shifts.length - 1] ?? null;
-  const coasterId = van?.coasterId ?? driver?.usual_vehicle_id ?? null;
-  // On a day without runs, students follow the return only after the van leaves campus.
-  const sharing = useShareLocation({
-    supabase,
-    driverId: driver?.id ?? null,
-    leg: running?.leg ?? 'morning',
-    active: Boolean(running && (running.source === 'run' || running.leg === 'morning' || running.passed.length)),
-  });
-
-  const go = (next: DriverTab) => {
-    setTab(next);
-    window.scrollTo({ top: 0 });
-  };
+  const holds = shifts.some((item) => item.source === 'run') || check?.cleared_at !== undefined;
+  const coasterId = shift?.coasterId ?? driver?.usual_vehicle_id ?? null;
+  const live = Boolean(running && running.id !== quiet);
 
   /** Everything a driver taps about a shift goes through here. */
-  const onShift = (shift: Shift) => ({ shiftId: shift.id, source: shift.source, leg: shift.leg });
+  const onShift = (item: Shift) => ({ shiftId: item.id, source: item.source, leg: item.leg });
   /** The return's ticks have no place on the server on a day without runs. */
-  const kept = (shift: Shift) => shift.source === 'day' && shift.leg === 'evening';
+  const kept = (item: Shift) => (item.source === 'day' && item.leg === 'evening' ? { local: true } : {});
 
-  const ping = async (shift: Shift, riders: ShiftRider[], kind: 'here' | 'next') => {
-    const ids = riders.map((rider) => rider.studentId);
-    return driverApi('/api/driver/notify-student', { studentIds: ids, leg: shift.leg, kind, ...(shift.source === 'run' ? { tripId: shift.id } : {}) });
+  const ping = async (item: Shift, riders: ShiftRider[], kind: 'here' | 'next') =>
+    driverApi('/api/driver/notify-student', { studentIds: riders.map((rider) => rider.studentId), leg: item.leg, kind, ...(item.source === 'run' ? { tripId: item.id } : {}) });
+
+  /** The first tap on a shift starts it: riders hear the van is on its way. */
+  const begin = (item: Shift) => {
+    if (item.startedAt) return;
+    setPicked(item.id);
+    setQuiet(null);
+    tap({ kind: 'event', ...onShift(item), event: 'on_the_way' });
+  };
+  const save = (item: Shift, saves: Save[]) => saves.forEach((op) => tap({ ...op, ...onShift(item), ...kept(item) } as Tap));
+
+  const finish = (item: Shift) => {
+    begin(item);
+    const { saves, campuses } = endShift(item);
+    save(item, saves);
+    campuses.forEach((campusKey) => tap({ kind: 'event', ...onShift(item), event: 'campus', campusKey }));
+    tap({ kind: 'event', ...onShift(item), event: 'arrived' });
+    buzz([40, 60, 40]);
+    const present = presentCount(item);
+    say('ok', `${item.startsAt ? `${paddedTime(item.startsAt)} shift` : 'Shift'} saved: ${present} present, ${ridingCount(item) - present} absent`);
   };
 
-  /** Leaving a stop tells the next one. Not kept for later: it would be wrong by then. */
-  const tellNext = (before: Shift, after: Shift) => {
-    const [from, to] = [currentStep(before, chosen), currentStep(after)];
-    if ((to.phase !== 'stop' && to.phase !== 'drop') || !('place' in from) || from.place.key === to.place.key) return;
-    const next = ridersAt(after, to.place).filter((rider) => (to.phase === 'stop' ? rider.status === 'booked' : rider.status === 'boarded' && !rider.droppedAt));
-    if (next.length) void ping(after, next, 'next');
+  /**
+   * Runs a tap that puts a shift in motion. It asks first only when the tap
+   * was probably a mistake: a shift hours away, or another one still open.
+   */
+  const guard = (item: Shift, run: () => void) => {
+    if (item.startedAt) return run();
+    if (held) return say('error', `Van on hold: ${faultsOf(check)}. Wait for the office to clear it.`);
+    const other = running && running.id !== item.id ? running : null;
+    const go = () => {
+      if (other) finish(other);
+      run();
+    };
+    const open = other ? other.riders.filter((rider) => rider.status === 'booked').length : 0;
+    if (other && open) {
+      setAsk({ title: `End the ${other.startsAt ? paddedTime(other.startsAt) : 'other'} shift first?`, text: `It is still open. ${open} rider${open === 1 ? ' is' : 's are'} not saved yet and will be saved as you left them.`, yes: 'End it and go on', run: go });
+    } else if (tooEarly(item, clock)) {
+      setAsk({ title: `Start the ${paddedTime(item.startsAt!)} shift now?`, text: 'It is more than an hour away. Riders will be told the van is on its way.', yes: 'Yes, start it', run: go });
+    } else go();
   };
 
-  const project = (shift: Shift, op: Tap) => applyOps([shift], [{ ...op, id: 'preview', date: today, at: new Date().toISOString() } as DriverOp])[0];
+  const toggleLive = (item: Shift) => {
+    buzz();
+    if (!item.startedAt) {
+      guard(item, () => {
+        begin(item);
+        say('ok', 'You’re live. Riders can follow the van');
+      });
+    } else {
+      const off = item.id !== quiet;
+      setQuiet(off ? item.id : null);
+      say(off ? 'warn' : 'ok', off ? 'Live is off. Riders can’t see the van' : 'You’re live again');
+    }
+  };
 
-  const mark = (shift: Shift, riders: ShiftRider[], status: Status) => {
-    const ids = riders.map((rider) => rider.id);
-    const op: Tap = { kind: 'status', ...onShift(shift), riders: ids, status, ...(kept(shift) ? { local: true } : {}) };
-    tap(op);
-    if (status === 'booked') return;
-    const after = project(shift, op);
-    tellNext(shift, after);
-    const [from, to] = [currentStep(shift, chosen), currentStep(after, chosen)];
-    if ('place' in from && (!('place' in to) || to.place.key !== from.place.key)) setChosen(null);
-    const who = riders.length === 1 ? firstName(riders[0].name) : `${riders.length} riders`;
-    const what = { boarded: 'boarded', missed: 'not here', told: 'not coming' }[status];
-    const next = 'place' in from && 'place' in to && from.place.key !== to.place.key ? `. Next: ${to.place.name.split(',')[0]}` : '';
-    say(status === 'boarded' ? 'ok' : 'warn', `${who} ${what}${next}`, () => {
-      // Back to exactly what each rider was before.
-      for (const was of ['booked', 'boarded', 'missed', 'told'] as const) {
-        const back = riders.filter((rider) => rider.status === was).map((rider) => rider.id);
-        if (back.length) tap({ kind: 'status', ...onShift(shift), riders: back, status: was, ...(kept(shift) ? { local: true } : {}) });
-      }
+  const arrive = (item: Shift, place: Place) =>
+    guard(item, () => {
+      buzz();
+      begin(item);
+      const riders = ridersAt(item, place).filter(riding);
+      tap({ kind: 'arrive', ...onShift(item), riders: riders.map((rider) => rider.id), ...kept(item) });
+      const key = `${item.id}:${place.key}`;
+      setTold((old) => ({ ...old, [key]: 'sending' }));
+      void ping(item, riders, 'here').then((result) => {
+        const count = result.told ?? 0;
+        setTold((old) => ({ ...old, [key]: count }));
+        if (!count) say('warn', result.status === 0 ? 'No signal, so riders were not told. Call them if they don’t come.' : 'No message went out. Call riders who don’t come.');
+      });
     });
+
+  /** The van leaves a stop, gate or campus: who was there is saved, and the next stop hears it's next. */
+  const leave = (item: Shift, place: Place, itself = false) =>
+    guard(item, () => {
+      begin(item);
+      const open = ridersAt(item, place).filter((rider) => rider.status === 'booked');
+      const boards = saveRiders(item, item.leg === 'morning' && place.kind === 'campus' ? [] : [place]);
+      save(item, boards);
+      if (place.kind === 'campus') tap({ kind: 'event', ...onShift(item), event: 'campus', campusKey: place.key });
+      setChosen(null);
+      if (!itself) buzz([40, 60, 40]);
+      const after = afterPlace(item, place);
+      const next = currentStep(after);
+      if (next.phase === 'stop') {
+        // Not kept for later: it would be wrong by then.
+        const ahead = ridersAt(after, next.place).filter((rider) => rider.status === 'booked' && isPresent(rider));
+        if (ahead.length) void ping(after, ahead, 'next');
+      }
+      const name = place.kind === 'campus' ? campusShort(place.name) : stopShort(place.name);
+      if (!boards.length) return say('ok', `Arrived at ${name}`);
+      const on = open.filter(isPresent).length;
+      say('ok', `${name} saved: ${on} present${open.length > on ? `, ${open.length - on} absent` : ''}`, place.kind === 'campus' ? undefined : () => {
+        // Back to this stop, exactly as it was.
+        tap({ kind: 'status', ...onShift(item), riders: open.map((rider) => rider.id), status: 'booked', ...kept(item) } as Tap);
+        const absent = open.filter((rider) => rider.absent).map((rider) => rider.id);
+        if (absent.length) tap({ kind: 'absent', ...onShift(item), riders: absent, absent: true, local: true });
+        setChosen(place.key);
+      });
+    });
+
+  const end = (item: Shift) =>
+    guard(item, () => {
+      const places = notReached(item, chosen);
+      const left = places.reduce((sum, place) => sum + ridersAt(item, place).filter((rider) => rider.status === 'booked' && isPresent(rider)).length, 0);
+      const run = () => {
+        setAsk(null);
+        finish(item);
+        setPicked(null);
+        setChosen(null);
+        setFull(false);
+      };
+      if (left) setAsk({ title: 'End the shift now?', text: `${places.length === 1 ? `${stopShort(places[0].name)} is` : `${places.length} stops are`} still ahead. ${left} rider${left === 1 ? '' : 's'} there will be saved as Present.`, yes: 'End and save', run });
+      else run();
+    });
+
+  /** One tap flips a rider. At an open stop it stays on the phone until the van leaves; after that it corrects what was saved. */
+  const toggle = (item: Shift, rider: ShiftRider) => {
+    buzz(20);
+    if (rider.status === 'booked') {
+      tap({ kind: 'absent', ...onShift(item), riders: [rider.id], absent: !rider.absent, local: true });
+      return;
+    }
+    const status = rider.status === 'boarded' ? 'missed' : 'boarded';
+    tap({ kind: 'status', ...onShift(item), riders: [rider.id], status, ...(status === 'boarded' && rider.arrivedAt ? { boardedAt: rider.arrivedAt } : {}), ...kept(item) } as Tap);
+    say(status === 'boarded' ? 'ok' : 'warn', `${firstName(rider.name)} changed to ${status === 'boarded' ? 'Present' : 'Absent'}`);
   };
 
-  const start = (shift: Shift) => {
-    if (running || block) return;
-    buzz([40, 60, 40]);
-    setChosen(null);
-    tap({ kind: 'event', ...onShift(shift), event: 'on_the_way', ...(kept(shift) ? { local: true } : {}) });
-    say('ok', 'Shift started');
-    go('run');
-  };
+  /* ---------- what the van's movement does by itself ---------- */
 
-  const arrive = async (shift: Shift, place: Place) => {
-    const riders = ridersAt(shift, place).filter((rider) => rider.status === 'booked' || rider.status === 'boarded');
-    tap({ kind: 'arrive', ...onShift(shift), riders: riders.map((rider) => rider.id), ...(kept(shift) ? { local: true } : {}) });
-    const key = `${shift.id}:${place.key}`;
-    setTold((old) => ({ ...old, [key]: 'sending' }));
-    const result = await ping(shift, riders, 'here');
-    const count = result.told ?? 0;
-    setTold((old) => ({ ...old, [key]: count }));
-    if (!count) say('warn', result.status === 0 ? 'No signal, so riders were not told. Call them if they don’t come.' : 'No message went out. Call riders who don’t come.');
+  const wasAt = useRef<string | null>(null);
+  const onFix = (fix: VanFix) => {
+    if (now && !running && !held && startsItself(now, getPakistanTime(), fix.speedKmh)) {
+      begin(now);
+      say('ok', 'The van is moving, so you’re live');
+      return;
+    }
+    if (!running || !live || (fix.accuracy ?? 0) > 200) return;
+    const step = currentStep(running, chosen);
+    if (step.phase !== 'stop' && step.phase !== 'gate') return;
+    const spot = exactSpot(step.place);
+    if (!spot) return;
+    const metres = distanceKm(fix.point, spot) * 1000;
+    const near = NEAR[step.place.kind];
+    const key = `${running.id}:${step.place.key}`;
+    if (metres <= near.in || (metres < near.out && arrivedAt(running, step.place))) wasAt.current = key;
+    else if (metres >= near.out && wasAt.current === key) {
+      wasAt.current = null;
+      leave(running, step.place, true);
+    }
   };
-
-  const drop = (shift: Shift, riders: ShiftRider[], place: Place) => {
-    const op: Tap = { kind: 'drop', ...onShift(shift), riders: riders.map((rider) => rider.id), ...(kept(shift) ? { local: true } : {}) };
-    tap(op);
-    const after = project(shift, op);
-    tellNext(shift, after);
-    const to = currentStep(after, chosen);
-    if (!('place' in to) || to.place.key !== place.key) setChosen(null);
-    say('ok', `${riders.length === 1 ? firstName(riders[0].name) : `${riders.length} riders`} dropped at ${place.name.split(',')[0]}`, () => tap({ ...op, undo: true } as Tap));
-  };
-
-  const pass = (shift: Shift, place: Place, last: boolean) => {
-    const op: Tap = { kind: 'event', ...onShift(shift), event: 'campus', campusKey: place.key };
-    tap(op);
-    setChosen(null);
-    if (shift.leg === 'evening') {
-      // Anyone still unticked was marked "not here" just before this.
-      const gone = { ...shift, riders: shift.riders.map((rider) => (rider.campusKey === place.key && rider.status === 'booked' ? { ...rider, status: 'missed' as const } : rider)) };
-      if (last) tellNext(gone, project(gone, op));
-      say('ok', last ? 'Left campus. Drop-offs next' : `Left ${place.name}`);
-    } else say('ok', `Arrived at ${place.name}`);
-  };
-
-  const finish = (shift: Shift) => {
-    buzz([40, 60, 40]);
-    tap({ kind: 'event', ...onShift(shift), event: 'arrived' });
-    setChosen(null);
-    say('ok', `Shift complete: ${boardedCount(shift)} of ${ridingCount(shift)} boarded`);
-    go('shifts');
-  };
+  const { fix, state: gps } = useVanPosition({ wanted: live || findMe, onFix });
+  const sharing = useShareLocation({ supabase, driverId: driver?.id ?? null, leg: running?.leg ?? 'morning', active: live, fix, gps });
 
   const saveCheck = (value: VanCheck) => {
     // A new brake or tyre fault holds the van at once, before the server answers.
@@ -269,12 +333,12 @@ export default function DriverDashboard() {
   };
 
   const reportProblem = async (problemType: ProblemType) => {
-    const shift = running ?? van;
+    const about = running ?? shift;
     const notifyRiders = Boolean(running);
-    const result = await driverApi('/api/driver/trip-status', { leg: shift?.leg ?? 'morning', kind: 'problem', problemType, notifyRiders, ...(shift?.source === 'run' ? { tripId: shift.id } : {}) });
+    const result = await driverApi('/api/driver/trip-status', { leg: about?.leg ?? 'morning', kind: 'problem', problemType, notifyRiders, ...(about?.source === 'run' ? { tripId: about.id } : {}) });
     // Accidents and breakdowns also go in the office's safety log.
     if (problemType === 'accident' || problemType === 'breakdown') {
-      const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${shift?.name ?? 'no shift'}).` });
+      const { error: logError } = await supabase.from('incidents').insert({ kind: problemType, note: `Reported from the driver app (${about?.name ?? 'no shift'}).` });
       if (logError && result.ok) {
         setSheet(null);
         say('warn', notifyRiders ? 'Students told. Please call the office too.' : 'Reported. Please call the office too.');
@@ -284,6 +348,11 @@ export default function DriverDashboard() {
     setSheet(null);
     if (result.ok) say('ok', notifyRiders ? 'Office and students told' : 'Office told');
     else say('error', `${result.error ?? 'Not sent.'} Please call the office.`);
+  };
+
+  const fromMenu = (name: SheetName) => {
+    setMenu(false);
+    setSheet(name);
   };
 
   const logOut = async () => {
@@ -300,7 +369,7 @@ export default function DriverDashboard() {
         <main className="mx-auto grid w-full max-w-lg flex-1 place-content-center gap-4 px-5 text-center">
           <h1 className="text-2xl font-bold">No connection</h1>
           <p className="text-lg text-[var(--d-muted)]">Your shifts could not load. Check your signal.</p>
-          <button type="button" onClick={() => window.location.reload()} className="d-press min-h-16 rounded-2xl bg-[var(--d-gold)] px-8 text-lg font-extrabold text-[#06080c]">Try again</button>
+          <button type="button" onClick={() => window.location.reload()} className="d-main d-press min-h-14 rounded-full px-8 text-lg font-bold text-[#06080c]">Try again</button>
         </main>
       </Shell>
     );
@@ -308,164 +377,129 @@ export default function DriverDashboard() {
   if (!driver || !loaded) return <BrandLoader label="Loading your shifts" />;
 
   const sun = brightScreen(mode, new Date(clockTick));
-  const vehicle = van?.coasterNumber ? `Coaster ${van.coasterNumber}` : null;
-  const step = running ? currentStep(running, chosen) : null;
-  const progress = running && step && (step.phase === 'stop' || step.phase === 'drop') ? stopProgress(running, step.place) : null;
-  const walkOnShift = walkOn ? shifts.find((shift) => shift.id === walkOn.shiftId) : null;
-  const sunButton = (
-    <button
-      type="button"
-      onClick={toggleSun}
-      aria-label={MODE_LABEL[mode]}
-      title={MODE_LABEL[mode]}
-      className={`d-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 text-[14.5px] font-bold ${mode === 'day' ? 'border-[var(--d-ink)] bg-[var(--d-gold)] text-[#06080c]' : 'border-[var(--d-line)]'}`}
-    >
-      <span aria-hidden="true">{mode === 'auto' ? 'Auto' : mode === 'day' ? 'Sun ON' : 'Dark'}</span>
-      <Icon name={sun ? 'sun' : 'moon'} size={19} className={mode === 'day' ? '' : 'text-[var(--d-gold-text)]'} />
-    </button>
-  );
-  const signal = waiting > 0 ? (
-    <StatusPill tone="warn" icon="clock">{waiting} to send</StatusPill>
-  ) : !online ? (
-    <StatusPill tone="warn" icon="alert">No signal</StatusPill>
-  ) : (
-    <StatusPill tone="good" icon="check">Offline-ready</StatusPill>
+  const walkOnShift = walkOn ? shifts.find((item) => item.id === walkOn.shiftId) : null;
+  const vehicle = shift?.coasterNumber ? `Coaster ${shift.coasterNumber}${shift.seats ? ` · ${shift.seats} seats` : ''}` : null;
+  const mine = Boolean(shift?.startedAt && !shift.finishedAt);
+  const onAir = mine && live && shift?.id === running?.id;
+  const dark = sharing === 'denied' || sharing === 'unavailable';
+
+  /** Over the map, or at the top of the sheet when that covers the map. */
+  const notes = (
+    <div className="grid gap-2">
+      <ConnectionBanner app="driver" online={online} waiting={waiting} />
+      {error && (
+        <p role="alert" className="d-glass rounded-2xl px-4 py-2.5 text-[15px] font-medium text-[var(--d-bad-text)]">
+          {error === 'offline' ? 'No signal. This is the last list this phone has.' : 'Could not load your shifts. Call the office.'}
+        </p>
+      )}
+      {onAir && dark && (
+        <p role="status" className="d-glass flex items-center gap-2 rounded-2xl px-4 py-2.5 text-[15px] font-medium text-[var(--d-gold-text)]">
+          <Icon name="pin" size={18} className="shrink-0" />
+          {sharing === 'denied' ? 'Location is off. Allow it in your phone settings so riders can see the van.' : 'Finding your location…'}
+        </p>
+      )}
+      {running && shift && running.id !== shift.id && (
+        <button type="button" onClick={() => setPicked(running.id)} className="d-glass d-press flex min-h-11 items-center justify-between gap-2 rounded-2xl px-4 text-[15px] font-medium">
+          {shiftTitle(running)} is still running <span className="font-semibold text-[var(--d-gold-text)]">Go back</span>
+        </button>
+      )}
+    </div>
   );
 
   return (
     <Shell sun={sun}>
       <Toast toast={toast} onClose={closeToast} />
-      <header className="border-b-2 border-[var(--d-tab-edge)] bg-[var(--d-bar)]">
-        <div className="mx-auto w-full max-w-lg px-4 pb-3.5 pt-[max(0.9rem,env(safe-area-inset-top))]">
-          {shown === 'run' && running ? (
-            <>
-              <div className="flex items-center gap-3">
-                <p className="min-w-0 flex-1 text-[20px] font-extrabold leading-tight">
-                  {running.startsAt ? paddedTime(running.startsAt) : running.name} {running.leg === 'evening' ? 'Return' : 'Shift'} <span aria-hidden="true">·</span>{' '}
-                  <span className="whitespace-nowrap">
-                    {boardedCount(running)}/{ridingCount(running)} boarded
-                  </span>
-                </p>
-                {sunButton}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {progress && (
-                  <p className="flex min-h-11 items-center gap-2.5 rounded-full border-2 border-[var(--d-gold)]/60 bg-[var(--d-gold-soft)] px-3.5 text-[15px] font-bold text-[var(--d-gold-text)]">
-                    Stop {progress.index} of {progress.total}
-                    {progress.total <= 6 && (
-                      <span aria-hidden="true" className="flex items-center gap-1.5 max-[400px]:hidden">
-                        {Array.from({ length: progress.total }, (_, index) => (
-                          <span key={index} className={`h-2 w-2 rounded-full ${index < progress.index ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-line)]'}`} />
-                        ))}
-                      </span>
-                    )}
-                  </p>
-                )}
-                <button type="button" onClick={() => go('logs')} className="d-press d-edge ml-auto flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--d-line)] px-3 text-[15px] font-bold">
-                  <Icon name="undo" size={18} /> Undo
+      <main className="contents">
+        <RouteMap key={shift?.id ?? 'none'} shift={shift} chosen={chosen} van={fix?.point ?? null} noted={Boolean(error) || (onAir && dark) || Boolean(running && running.id !== shift?.id)} covered={full} onLocate={() => setFindMe(true)} />
+
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 px-3.5 pt-[max(0.9rem,env(safe-area-inset-top))] [&>*]:pointer-events-auto">
+          <div className="mx-auto flex max-w-xl items-center gap-2">
+            <GlassButton icon="menu" aria-label="Menu" onClick={() => setMenu(true)} />
+            <div className="flex min-w-0 flex-1 justify-center">
+              {shift && (
+                <button type="button" aria-expanded={full} aria-label={`${shiftTitle(shift)}. Choose a shift`} onClick={() => setFull(!full)} className="d-glass d-press flex min-h-12 min-w-0 items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-semibold leading-tight">
+                  <span className="line-clamp-2 min-w-0 text-balance text-left">{shiftTitle(shift)}</span>
+                  <span aria-hidden="true" className="h-0 w-0 shrink-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-current opacity-70" />
                 </button>
-                <button type="button" onClick={() => setSheet('problem')} className="d-press d-edge flex min-h-11 items-center gap-1.5 rounded-xl border-2 border-[var(--d-bad-line)] bg-[var(--d-bad-soft)] px-3 text-[15px] font-bold text-[var(--d-bad-text)]">
-                  <Icon name="alert" size={18} /> Delay
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="flex items-center gap-3">
-              <Emblem width={50} />
-              <div className="min-w-0 flex-1">
-                <p className="text-[17.5px] font-extrabold leading-tight">{shown === 'logs' ? `Van & Logs${vehicle ? ` · ${vehicle}` : ''}` : `${driver.full_name}${vehicle ? ` · ${vehicle}` : ''}${van?.seats ? ` (${van.seats} seats)` : ''}`}</p>
-                <p className="mt-2">{signal}</p>
-              </div>
-              {sunButton}
+              )}
             </div>
-          )}
-          {shown === 'run' && running && (sharing === 'on' || waiting > 0 || !online) && (
-            <p className="mt-2.5 flex flex-wrap gap-2">
-              {sharing === 'on' && <StatusPill tone="good" icon="gps">Students see the van</StatusPill>}
-              {(waiting > 0 || !online) && signal}
-            </p>
-          )}
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-5">
-        {error && (
-          <p role="alert" className="mb-4 rounded-2xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
-            {error === 'offline' ? 'No signal. This is the last list this phone has.' : 'Could not load your shifts. Call the office.'}
-          </p>
-        )}
-        <ConnectionBanner app="driver" online={online} waiting={waiting} className="mb-4" />
-        {(sharing === 'denied' || sharing === 'unavailable') && (
-          <p role="status" className="mb-4 flex items-center gap-2 rounded-2xl bg-[var(--d-gold-soft)] px-4 py-2.5 text-base font-semibold text-[var(--d-gold-text)]">
-            <Icon name="pin" size={20} className="shrink-0" />
-            {sharing === 'denied' ? 'Location is off. Allow it in your phone settings so students can see the van.' : 'Finding your location…'}
-          </p>
-        )}
-
-        {shown === 'shifts' && (
-          <ShiftsTab date={today} shifts={shifts} check={check} block={block} onAllOk={() => saveCheck(GOOD)} onDefect={() => setSheet('defect')} onStart={start} onContinue={() => go('run')} officeTel={OFFICE.tel} />
-        )}
-        {shown === 'run' &&
-          (running ? (
-            <RunTab
-              shift={running}
-              date={today}
-              chosen={chosen}
-              waitMinutes={waitMinutes}
-              told={told}
-              actions={{
-                onArrive: (place) => void arrive(running, place),
-                onMark: (riders, status) => mark(running, riders, status),
-                onDrop: (riders, place) => drop(running, riders, place),
-                onPass: (place, last) => pass(running, place, last),
-                onFinish: () => finish(running),
-                onChoose: (key) => {
-                  setChosen(key);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                },
-                onWalkOn: (place) => setWalkOn({ shiftId: running.id, place }),
-                onPast: () => go('logs'),
-              }}
-            />
-          ) : (
-            <section className="d-rise flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center">
-              <Icon name="wheel" size={54} className="text-[var(--d-muted)]" />
-              <h1 className="text-2xl font-bold">No run going</h1>
-              <p className="text-[17px] text-[var(--d-muted)]">
-                {nextShift(shifts) ? `Next: ${nextShift(shifts)!.startsAt ? paddedTime(nextShift(shifts)!.startsAt!) : nextShift(shifts)!.name}` : shifts.length ? 'All of today’s shifts are done.' : 'No shifts today.'}
-              </p>
-              <button type="button" onClick={() => go('shifts')} className="d-press d-edge mt-3 min-h-14 rounded-2xl border-2 border-[var(--d-gold)] px-7 text-[17px] font-bold text-[var(--d-gold-text)]">
-                See today’s shifts
+            {shift && !shift.finishedAt && (
+              <button type="button" aria-pressed={onAir} onClick={() => toggleLive(shift)} className={`d-glass d-press flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-semibold ${onAir ? (dark ? 'text-[var(--d-gold-text)]' : 'd-live text-[var(--d-good-text)]') : ''}`}>
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${onAir ? (dark ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-good)]') : 'bg-[var(--d-muted)]'}`} />
+                {onAir ? 'Live' : 'Go Live'}
               </button>
-            </section>
-          ))}
-        {shown === 'logs' && (
-          <LogsTab
-            supabase={supabase}
-            driverId={driver.id}
-            today={today}
-            shifts={shifts}
-            check={check}
-            vehicle={vehicle}
-            waiting={waiting}
-            online={online}
-            syncedAt={syncedAt}
-            office={OFFICE}
-            expensesKey={expenses}
-            onSwitch={(shift, rider, status) => mark(shift, [rider], status)}
-            onRemoveWalkOn={(_shift, rider) => void removeWalkOn(rider)}
-            onWalkOn={(shift) => setWalkOn({ shiftId: shift.id, place: null })}
-            onFuel={() => setSheet('fuel')}
-            onTomorrow={() => setSheet('tomorrow')}
-            onLeave={() => setSheet('leave')}
-            onDefect={() => setSheet('defect')}
-            onLogOut={() => void logOut()}
-          />
-        )}
+            )}
+            <GlassButton icon="alert" aria-label="Report a delay or problem" onClick={() => setSheet('problem')} />
+          </div>
+          {!full && <div className="mx-auto mt-2.5 max-w-xl">{notes}</div>}
+        </div>
+
+        <ShiftSheet
+          shift={shift}
+          shifts={shifts}
+          nowId={now?.id ?? null}
+          chosen={chosen}
+          told={told}
+          clock={clock}
+          held={held ? faultsOf(check) : null}
+          officeTel={OFFICE.tel}
+          full={full}
+          notes={notes}
+          onFull={setFull}
+          actions={{
+            onToggle: (rider) => shift && toggle(shift, rider),
+            onRemove: (rider) => void removeWalkOn(rider),
+            onPing: (place) => shift && arrive(shift, place),
+            onLeave: (place) => shift && leave(shift, place),
+            onEnd: () => shift && end(shift),
+            onWalkOn: (place) => shift && setWalkOn({ shiftId: shift.id, place }),
+            onPick: (id) => {
+              setPicked(id);
+              setChosen(null);
+            },
+            onChoose: (key) => {
+              setChosen(key);
+              setFull(false);
+            },
+          }}
+        />
       </main>
 
-      <TabBar tab={shown} onChange={go} running={Boolean(running)} />
-
+      {menu && (
+        <Drawer
+          supabase={supabase}
+          driverId={driver.id}
+          name={driver.full_name}
+          vehicle={vehicle}
+          today={today}
+          check={check}
+          waiting={waiting}
+          online={online}
+          mode={mode}
+          office={OFFICE}
+          onMode={pickMode}
+          onCheck={() => saveCheck(GOOD)}
+          onDefect={() => fromMenu('defect')}
+          onFuel={() => fromMenu('fuel')}
+          onProblem={() => fromMenu('problem')}
+          onTomorrow={() => fromMenu('tomorrow')}
+          onLeave={() => fromMenu('leave')}
+          onLogOut={() => void logOut()}
+          onClose={closeMenu}
+        />
+      )}
+      {ask && (
+        <AskSheet
+          title={ask.title}
+          text={ask.text}
+          yes={ask.yes}
+          onYes={() => {
+            setAsk(null);
+            ask.run();
+          }}
+          onClose={closeAsk}
+        />
+      )}
       {sheet === 'problem' && <ProblemSheet onSend={reportProblem} onClose={closeSheet} officeOnly={!running} />}
       {sheet === 'defect' && <DefectSheet check={check} holds={holds} onSave={saveCheck} onClose={closeSheet} />}
       {sheet === 'fuel' && (
@@ -476,7 +510,6 @@ export default function DriverDashboard() {
           onClose={closeSheet}
           onSaved={(text) => {
             setSheet(null);
-            setExpenses((value) => value + 1);
             say('ok', text);
           }}
         />
@@ -513,7 +546,7 @@ export default function DriverDashboard() {
 
 function Shell({ sun, children }: { sun: boolean; children: ReactNode }) {
   return (
-    <div className="drv flex min-h-screen flex-col bg-[var(--d-bg)] text-[var(--d-ink)]" data-sun={sun || undefined}>
+    <div className="drv relative flex h-[100dvh] flex-col overflow-hidden text-[var(--d-ink)]" data-sun={sun || undefined}>
       {children}
     </div>
   );
