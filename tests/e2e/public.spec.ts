@@ -90,9 +90,10 @@ test.describe('public site', () => {
   });
 
   test('demo opens without touching the real session', async ({ page }) => {
+    // Not linked from the login page: real students never land on sample data.
     await page.goto('/auth/login');
-    await page.getByRole('button', { name: 'Try the demo' }).click();
-    await expect(page).toHaveURL(/\/demo$/);
+    await expect(page.getByRole('button', { name: 'Try the demo' })).toHaveCount(0);
+    await page.goto('/demo');
     await expect(page.getByText(/viewing a demo with sample data/)).toBeVisible();
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   });
@@ -283,5 +284,14 @@ test.describe('phone layout', () => {
       await page.waitForLoadState('networkidle');
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     });
+  }
+});
+
+test('every page refuses to be shown inside another site, and keeps the camera off', async ({ request }) => {
+  for (const path of ['/', '/auth/login', '/driver/login', '/manifest.webmanifest']) {
+    const headers = (await request.get(path)).headers();
+    expect([path, headers['x-frame-options'], headers['content-security-policy'], headers['x-content-type-options'], headers['permissions-policy']]).toEqual([
+      path, 'DENY', "frame-ancestors 'none'", 'nosniff', 'camera=(), microphone=(), geolocation=(self)',
+    ]);
   }
 });

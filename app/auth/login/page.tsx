@@ -42,9 +42,6 @@ export default function Login() {
     if (found) setNotice(found);
   }, []);
 
-  // The demo lives on its own public page and never touches the real session.
-  const handleDemoLogin = () => router.push('/demo');
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
@@ -99,7 +96,7 @@ export default function Login() {
           <Link href="/auth/signup" className={linkClass}>
             Reserve a seat
           </Link>
-          <RoleLinks current="student" onDemo={handleDemoLogin} />
+          <RoleLinks current="student" />
         </>
       }
     >

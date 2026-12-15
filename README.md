@@ -65,7 +65,7 @@ The public homepage (`app/page.tsx`, `components/marketing/`) shows live route f
 - **Authorization** (who can read or change which rows) is enforced by Postgres row-level security and triggers in `supabase/migrations/`. Dashboards also check the role in the browser as a fallback.
 - **Drivers** read their roster only through `driver_trip_roster(date)` (name, institution, last 4 CNIC digits for their own trips), not the `profiles` table.
 - **API routes** validate input with `lib/api/validate.ts` and return errors as `{ ok: false, error }`. The cron secret is compared in constant time.
-- **Demo:** `/demo` shows the rider dashboard with sample data. It never reads or writes a real session.
+- **Demo:** `/demo` shows the rider dashboard with sample data. It never reads or writes a real session. It isn't linked from anywhere or listed for search engines: open it by its address to show someone.
 - **Passwords:** minimum 8 characters (`PASSWORD_MIN_LENGTH` in `lib/auth/form.ts`). Set the same value in Supabase → Authentication → Policies → Minimum password length.
 - The full audit and remaining items are in [docs/AUDIT.md](docs/AUDIT.md).
 
