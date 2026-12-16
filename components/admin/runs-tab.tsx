@@ -12,6 +12,7 @@ import type { TripLeg } from '@/lib/ops/trip-messages';
 import { formatTime12 } from '@/lib/time-options';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, Switch } from './kit';
 import { ghostBtn, input, label, panel } from './ui';
+import { shownStop } from '@/lib/stops';
 
 const LEGS: { key: TripLeg; title: string; empty: string }[] = [
   { key: 'morning', title: 'Morning runs', empty: 'No morning runs yet.' },
@@ -35,7 +36,7 @@ export default function RunsTab({ canEdit }: { canEdit: boolean }) {
   const load = useCallback(async () => {
     const [timetable, pointRows, routeRows, picks] = await Promise.all([
       fetchRuns(supabase),
-      supabase.from('pickup_points').select('id, name, route_id').order('name'),
+      supabase.from('pickup_points').select('*').order('name'),
       supabase.from('routes').select('id, name').order('name'),
       supabase.from('weekly_schedules').select('morning_run_id, evening_run_id').gte('week_start', getPakistanWeekStart()).limit(10000),
     ]);
@@ -286,8 +287,9 @@ function RunEditor({
   // Stops the chosen campuses already use come first.
   const chosen = new Set(draft.campuses.map((campus) => campus.id));
   const names = (list: Point[]) => [...new Map(list.map((point) => [point.name.trim().toLowerCase(), point.name.trim()])).values()].filter((name) => !onRun(name)).sort((a, b) => a.localeCompare(b));
-  const own = names(points.filter((point) => point.route_id && chosen.has(point.route_id)));
-  const others = names(points).filter((name) => !own.some((item) => samePlace(item, name)));
+  const offered = points.filter(shownStop);
+  const own = names(offered.filter((point) => point.route_id && chosen.has(point.route_id)));
+  const others = names(offered).filter((name) => !own.some((item) => samePlace(item, name)));
   const added = missingPoints(draft, points);
   const addStop = (name: string) => {
     if (!name.trim() || onRun(name)) return;

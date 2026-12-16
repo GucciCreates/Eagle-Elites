@@ -6,7 +6,7 @@ import { samePlace, type Run, type RunStop } from './plan';
  * row for a stop, so one line here can be two rows in the database.
  */
 
-export type Point = { id: string; name: string; route_id: string | null };
+export type Point = { id: string; name: string; route_id: string | null; active?: boolean };
 export type Campus = { id: string; name: string };
 export type DraftStop = { name: string; time: string };
 export type DraftCampus = { id: string; name: string; time: string };

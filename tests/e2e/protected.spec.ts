@@ -105,7 +105,7 @@ test.describe('signed-in staff', () => {
     await page.getByRole('button', { name: 'Save fee' }).click();
     await expect(page.getByText('Fee PKR 300')).toBeVisible();
     await openAdmin(page, 'Setup', 'Stops');
-    await expect(page.getByRole('heading', { name: 'Stops on the map' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Stops', exact: true })).toBeVisible();
     await openAdmin(page, 'Setup', 'Operations');
     await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Cutoffs through the day' }).getByText('Plan goes out')).toBeVisible();

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cacheLife } from 'next/cache';
 import { pickupTimesByRoute, type PickupTimes, type TimeOptionRow } from './pickup-times';
+import { shownStop } from '@/lib/stops';
 
 export type LiveRoute = {
   id: string;
@@ -88,8 +89,8 @@ export async function getLandingData(): Promise<LandingData> {
     rest<{ id: string; university: string }[]>(
       'departure_groups?select=id,university&active=eq.true&order=university.asc',
     ),
-    rest<{ name: string; route_id: string | null }[]>(
-      'pickup_points?select=name,route_id&order=name.asc',
+    rest<{ name: string; route_id: string | null; active?: boolean }[]>(
+      'pickup_points?select=*&order=name.asc',
     ),
     // The office's time list (public: the same list riders pick from).
     rest<TimeOptionRow[]>(
@@ -128,7 +129,7 @@ export async function getLandingData(): Promise<LandingData> {
     })),
     pickupZones: pickupZones.length ? pickupZones : FALLBACK_PICKUP_ZONES,
     pickupStops: (Array.isArray(points) ? points : [])
-      .filter((p): p is { name: string; route_id: string } => Boolean(p.name?.trim() && p.route_id))
+      .filter((p): p is { name: string; route_id: string } => Boolean(p.name?.trim() && p.route_id && shownStop(p)))
       .map((p) => ({ name: p.name.trim(), routeId: p.route_id })),
     institutions: institutions.length ? institutions : FALLBACK_INSTITUTIONS,
   };

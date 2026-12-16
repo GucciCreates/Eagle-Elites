@@ -21,6 +21,7 @@ import { uploadPath } from '@/lib/upload/compress';
 import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
 import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
+import { shownStop } from '@/lib/stops';
 
 type DepartureGroup = {
   id: string;
@@ -29,7 +30,7 @@ type DepartureGroup = {
   description: string | null;
 };
 type Route = { id: string; name: string; price: number };
-type PickupPoint = { id: string; route_id: string | null; name: string };
+type PickupPoint = { id: string; route_id: string | null; name: string; active?: boolean };
 type Availability = {
   route_id: string;
   seat_capacity: number | null;
@@ -139,7 +140,7 @@ export default function OnboardingProfile() {
         supabase.from('routes').select('id, name, price').order('price'),
         supabase
           .from('pickup_points')
-          .select('id, route_id, name')
+          .select('*')
           .order('name'),
         supabase
           .from('pickup_zones')
@@ -266,7 +267,7 @@ export default function OnboardingProfile() {
   );
   const departments = groups.filter((g) => g.university === form.university);
   const route = routes.find((r) => r.id === form.routeId) ?? null;
-  const routePoints = points.filter((p) => p.route_id === form.routeId);
+  const routePoints = points.filter((p) => p.route_id === form.routeId && shownStop(p));
   const isStudent = form.userType === 'student';
   const campusRoutes = form.university ? routesToCampus(form.university, routes) : [];
   const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));

@@ -16,6 +16,7 @@ import { skipWindow } from '@/lib/student/days-off';
 import { copyableDays } from '@/lib/student/copy-week';
 import type { Run } from '@/lib/runs/plan';
 import { hhmm, runOptions, type RunOption } from '@/lib/runs/timetable';
+import { shownStop } from '@/lib/stops';
 
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string, undo?: () => void) => void;
@@ -99,7 +100,7 @@ export default function WeekTab({
   say: Say;
 }) {
   const focused = useCallback(() => setChangeOpen(false), [setChangeOpen]);
-  const defaultStop = [...thisWeek, ...nextWeek].find((row) => row.pickup_point_id)?.pickup_point_id ?? pickupPoints[0]?.id ?? '';
+  const defaultStop = [...thisWeek, ...nextWeek].find((row) => row.pickup_point_id)?.pickup_point_id ?? pickupPoints.find(shownStop)?.id ?? '';
   // Show next week once nothing this week can still be changed.
   const [week, setWeek] = useState<Week>(() => {
     const ahead = datesOf('this').filter((date) => date >= daysOff.today);
@@ -701,7 +702,7 @@ function DayRow({
               Stop
               <select value={draft.stop} onChange={(event) => changeStop(event.target.value)} className={`${selectClass} mt-1`}>
                 <option value="">Choose…</option>
-                {pickupPoints.map((point) => (
+                {pickupPoints.filter((point) => shownStop(point) || point.id === draft.stop).map((point) => (
                   <option key={point.id} value={point.id}>
                     {point.name}
                   </option>

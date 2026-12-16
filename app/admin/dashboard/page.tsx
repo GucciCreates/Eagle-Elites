@@ -66,7 +66,7 @@ const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((
 const SafetyTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.SafetyTab), { loading: () => <SectionLoading /> });
 const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.ExtraRidesTab), { loading: () => <SectionLoading /> });
 const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
-const StopsTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
+const StopsTab = dynamic(() => import('@/components/admin/stops-tab').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
 const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading variant="admin" /> });
@@ -131,7 +131,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   settings: { label: 'Operations', title: 'Rules & cutoffs', hint: 'Closing times, punctuality rules and WhatsApp automation' },
   runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
-  stops: { label: 'Stops', title: 'Routes & stops', hint: 'Pickup points and their place on the map' },
+  stops: { label: 'Stops', title: 'Routes & stops', hint: 'Add, change and hide pickup stops and sign-up areas' },
   holidays: { label: 'Holidays', title: 'No-service days', hint: 'Days the vans don’t run' },
   announcements: { label: 'Announcements', title: 'Announcements', hint: 'Notices sent to riders’ dashboards and WhatsApp' },
   whatsapp: { label: 'WhatsApp', title: 'WhatsApp messages', hint: 'Connection, templates and delivery' },

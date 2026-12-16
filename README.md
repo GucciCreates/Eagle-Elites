@@ -186,7 +186,7 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
 - **Live van.** While a trip runs, the driver app shares the van's position (one row per
   driver in `van_locations`, overwritten, removed when the trip ends; no history). Riders on
   that van today see it for 10 minutes after the last update; nobody else but staff. Maps are
-  free OpenStreetMap links and embeds. Set each stop's location in Setup › Stops on the map
+  free OpenStreetMap links and embeds. Set each stop's location in Setup › Stops
   (paste a Google Maps link or "lat, lng"); then the student app shows how far the van is
   and "Leave now" based on how long they take to walk to the stop.
   `20261208000000_van_location_trip_gate.sql` ties this to the trip: a location is only
@@ -195,6 +195,13 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
   late upload after that is refused.
   Whether a trip is running is only told to staff, that driver, or a rider on that van that
   day; anyone else just gets "no".
+- **Stops and sign-up areas.** Setup › Stops is where the office adds a stop (name, campus,
+  location), renames it, moves it to another campus, hides it or deletes it, and the
+  same for the areas students choose at sign-up (with their order). A hidden stop is no
+  longer offered to new riders, new runs or the home page; riders and runs that use it
+  keep it. A stop that riders use can't be deleted (the database refuses), only hidden.
+  Needs `20261216000000_stop_setup.sql`; until then the tab can add stops and manage
+  areas, but hiding (and maybe changing or deleting) stops waits for it.
 - **Extra rides (seat swap).** Active students ask for a seat on a day they don't usually
   ride (My week › Need an extra day?). The first one waiting on that route gets a seat when
   the plan has room, or the moment a rider marks that day "not riding" or pauses. Regular

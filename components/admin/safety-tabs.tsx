@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { osmLink, parseCoordinates } from '@/lib/live-van';
+import { osmLink } from '@/lib/live-van';
 import { feeAmount, feeOwed, parseFee } from '@/lib/extra-day-fee';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
@@ -570,114 +570,5 @@ function FeeControl({
         </>
       )}
     </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Stops on the map                                                    */
-/* ------------------------------------------------------------------ */
-
-type Stop = { id: string; name: string; route_id: string | null; latitude: number | null; longitude: number | null };
-
-/** Setup › Stops: where each pickup point is, so students see how far the van is. */
-export function StopsTab({ canEdit }: { canEdit: boolean }) {
-  const [supabase] = useState(() => createClient());
-  const [stops, setStops] = useState<Stop[] | null>(null);
-  const [routes, setRoutes] = useState<Record<string, string>>({});
-  const [ready, setReady] = useState(true);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'missing' | 'all'>('missing');
-
-  useEffect(() => {
-    void Promise.all([supabase.from('pickup_points').select('id, name, route_id, latitude, longitude').order('name'), supabase.from('routes').select('id, name')]).then(([points, routeRows]) => {
-      if (points.error) {
-        setReady(!missingTable(points.error.message));
-        setStops([]);
-        return;
-      }
-      setStops((points.data ?? []) as Stop[]);
-      setRoutes(Object.fromEntries(((routeRows.data ?? []) as { id: string; name: string }[]).map((route) => [route.id, route.name])));
-    });
-  }, [supabase]);
-
-  const save = async (stop: Stop) => {
-    const text = drafts[stop.id] ?? '';
-    const point = text.trim() ? parseCoordinates(text) : null;
-    if (text.trim() && !point) {
-      setErrors((current) => ({ ...current, [stop.id]: 'Paste a map link or type “33.6844, 73.0479”.' }));
-      return;
-    }
-    setSaving(stop.id);
-    const { error } = await supabase
-      .from('pickup_points')
-      .update({ latitude: point ? Number(point.lat.toFixed(6)) : null, longitude: point ? Number(point.lng.toFixed(6)) : null })
-      .eq('id', stop.id);
-    setSaving(null);
-    if (error) {
-      setErrors((current) => ({ ...current, [stop.id]: missingTable(error.message) ? 'Needs the latest database update.' : 'Could not save.' }));
-      return;
-    }
-    setErrors((current) => ({ ...current, [stop.id]: '' }));
-    setDrafts((current) => ({ ...current, [stop.id]: '' }));
-    setStops((list) => (list ?? []).map((item) => (item.id === stop.id ? { ...item, latitude: point?.lat ?? null, longitude: point?.lng ?? null } : item)));
-  };
-
-  const missing = (stops ?? []).filter((stop) => stop.latitude == null).length;
-  const shown = (stops ?? []).filter((stop) => filter === 'all' || stop.latitude == null);
-
-  return (
-    <Panel
-      id="stops-title"
-      eyebrow="Live van"
-      title="Stops on the map"
-      hint="In Google Maps, press and hold on the stop, then copy the numbers (or the link) and paste them here. Students at a stop with a location see how far the van is and when to leave."
-      action={<Segmented label="Show" value={filter} onChange={setFilter} options={[{ key: 'missing', label: 'Not set', count: missing }, { key: 'all', label: 'All' }]} />}
-    >
-      {!ready ? (
-        <NeedsUpdate what="Stop locations" />
-      ) : stops === null ? (
-        <p className="text-sm text-zinc-500">Loading…</p>
-      ) : shown.length === 0 ? (
-        <Empty>{filter === 'missing' ? 'Every stop has a location.' : 'No stops yet.'}</Empty>
-      ) : (
-        <ul className="divide-y divide-zinc-800">
-          {shown.map((stop) => (
-            <li key={stop.id} className="py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="min-w-0 basis-full truncate text-sm font-medium text-white sm:flex-1 sm:basis-0">{stop.name}</p>
-                <span className="flex-1 text-xs text-zinc-500 sm:flex-none">{stop.route_id ? routes[stop.route_id] ?? '' : ''}</span>
-                {stop.latitude != null && stop.longitude != null ? (
-                  <a href={osmLink({ lat: Number(stop.latitude), lng: Number(stop.longitude) })} target="_blank" rel="noopener noreferrer" className="ee-mono text-xs text-sky-300 underline underline-offset-2">
-                    {Number(stop.latitude).toFixed(4)}, {Number(stop.longitude).toFixed(4)}
-                  </a>
-                ) : (
-                  <Pill tone="warn">Not set</Pill>
-                )}
-              </div>
-              {canEdit && (
-                <div className="mt-2 flex gap-2">
-                  <label className="sr-only" htmlFor={`stop-${stop.id}`}>
-                    Location of {stop.name}
-                  </label>
-                  <input
-                    id={`stop-${stop.id}`}
-                    value={drafts[stop.id] ?? ''}
-                    onChange={(event) => setDrafts((current) => ({ ...current, [stop.id]: event.target.value }))}
-                    placeholder={stop.latitude != null ? 'Paste a new location to change it' : 'Paste a map link or 33.6844, 73.0479'}
-                    className={`${input} flex-1`}
-                  />
-                  <button type="button" disabled={saving === stop.id || !(drafts[stop.id] ?? '').trim()} onClick={() => void save(stop)} className={ghostBtn}>
-                    {saving === stop.id ? 'Saving…' : 'Save'}
-                  </button>
-                </div>
-              )}
-              {errors[stop.id] && <p className="mt-1 text-xs text-red-300">{errors[stop.id]}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   );
 }

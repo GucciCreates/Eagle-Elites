@@ -89,7 +89,7 @@ export type Holiday = {
   reason: string;
 };
 
-export type PickupPoint = { id: string; name: string; route_id: string };
+export type PickupPoint = { id: string; name: string; route_id: string; active?: boolean };
 
 // The weekly_schedules table stores times as morning_departure /
 // evening_departure; the UI calls them arrival_time / departure_time.

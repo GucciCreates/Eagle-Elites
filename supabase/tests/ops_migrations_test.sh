@@ -671,4 +671,22 @@ check "the undo works" "" "$(sqlfile supabase/rollback/20261215000000_score_roll
 check "and brings the old wording and points back" "true|true|$KEEP" "$(words)|$($P -c "select count(*) from student_strikes where student_strike_points(student_id) is not null")"
 check "and the update can be applied again" "" "$(sqlfile supabase/migrations/20261215000000_score.sql)"
 
+echo "--- Stops the office manages"
+PN=90000000-0000-0000-0000-0000000000b1; USED=90000000-0000-0000-0000-000000000001
+check "the owner adds a stop" "INSERT 0 1" "$(as $A1 "insert into pickup_points (id, name) values ('$PN', 'E-11 Markaz')" | tail -1)"
+check "a new stop is visible" "t" "$($P -c "select active from pickup_points where id = '$PN'")"
+fails "accounts staff can't add stops" "$(as $A3 "insert into pickup_points (name) values ('Somewhere')")"
+fails "a stop needs a name" "$(as $A1 "insert into pickup_points (name) values ('   ')")"
+check "operations staff rename and hide a stop" "UPDATE 1" "$(as $A2 "update pickup_points set name = 'E-11 Markaz, gate 2', active = false where id = '$PN'" | tail -1)"
+check "accounts staff can't change stops" "UPDATE 0" "$(as $A3 "update pickup_points set name = 'X' where id = '$PN'" | tail -1)"
+check "students can't change stops" "UPDATE 0" "$(as $S1 "update pickup_points set name = 'X' where id = '$PN'" | tail -1)"
+check "everyone can still read stops" "1" "$(as $S1 "select count(*) from pickup_points where id = '$PN'" | tail -1)"
+fails "a stop riders use can't be deleted" "$(as $A1 "delete from pickup_points where id = '$USED'")"
+check "it is still there" "1" "$($P -c "select count(*) from pickup_points where id = '$USED'")"
+check "students can't delete stops" "DELETE 0" "$(as $S1 "delete from pickup_points where id = '$PN'" | tail -1)"
+check "an unused stop can be deleted" "DELETE 1" "$(as $A1 "delete from pickup_points where id = '$PN'" | tail -1)"
+check "the stop update can run twice" "" "$(sqlfile supabase/migrations/20261216000000_stop_setup.sql)"
+check "its undo works" "" "$(sqlfile supabase/rollback/20261216000000_stop_setup_rollback.sql)"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261216000000_stop_setup.sql)"
+
 echo; echo "$pass passed, $fail failed"
