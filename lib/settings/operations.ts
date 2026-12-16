@@ -27,7 +27,7 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
   auto_plan: true,
   trip_whatsapp: true,
   wait_minutes: 3,
-  fee_due_day: 2,
+  fee_due_day: 10,
   clean_month_discount_pkr: null,
   pickup_cutoff: '21:00',
   return_cutoff: '10:00',

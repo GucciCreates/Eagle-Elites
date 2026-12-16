@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
@@ -8,7 +9,7 @@ import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import type { DepartureGroup, Notification } from '@/components/admin/dashboard-types';
 
 /** Admin › People › Announcements: send a notice to everyone, a route, a university or a departure group. */
-export default function AnnouncementsTab({ notifications, notificationTotal, departureGroups, universities, setNotifications, setNotificationTotal, logAdminActivity }: { notifications: Notification[]; notificationTotal: number; departureGroups: DepartureGroup[]; universities: string[]; setNotifications: React.Dispatch<React.SetStateAction<Notification[]>>; setNotificationTotal: React.Dispatch<React.SetStateAction<number>>; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void> }) {
+export default function AnnouncementsTab({ canEdit = true, notifications, notificationTotal, departureGroups, universities, setNotifications, setNotificationTotal, logAdminActivity }: { canEdit?: boolean; notifications: Notification[]; notificationTotal: number; departureGroups: DepartureGroup[]; universities: string[]; setNotifications: React.Dispatch<React.SetStateAction<Notification[]>>; setNotificationTotal: React.Dispatch<React.SetStateAction<number>>; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void> }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
@@ -85,7 +86,7 @@ export default function AnnouncementsTab({ notifications, notificationTotal, dep
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+    <EditArea canEdit={canEdit}><div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr]">
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Send Announcement
@@ -196,6 +197,6 @@ export default function AnnouncementsTab({ notifications, notificationTotal, dep
           )}
         </div>
       </div>
-    </div>
+    </div></EditArea>
   );
 }

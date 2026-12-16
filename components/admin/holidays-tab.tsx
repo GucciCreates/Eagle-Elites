@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
@@ -9,7 +10,7 @@ import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import type { Holiday } from '@/components/admin/dashboard-types';
 
 /** Admin › Setup › Holidays: days with no vans, with an optional WhatsApp notice to students. */
-export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holiday[]; setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>> }) {
+export default function HolidaysTab({ canEdit = true, holidays, setHolidays }: { canEdit?: boolean; holidays: Holiday[]; setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>> }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
@@ -60,7 +61,7 @@ export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holid
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+    <EditArea canEdit={canEdit}><div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Add No-Service Day
@@ -157,6 +158,6 @@ export default function HolidaysTab({ holidays, setHolidays }: { holidays: Holid
           </div>
         )}
       </div>
-    </div>
+    </div></EditArea>
   );
 }

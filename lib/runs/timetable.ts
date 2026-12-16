@@ -89,3 +89,24 @@ export function weekdaysLabel(weekdays: number[] | null) {
   const inARow = days.length > 2 && days.every((day, index) => index === 0 || day === days[index - 1] + 1);
   return inARow ? `${WEEKDAYS[days[0] - 1]} to ${WEEKDAYS[days[days.length - 1] - 1]}` : days.map((day) => WEEKDAYS[day - 1]).join(', ');
 }
+
+const DAY_NUMBERS: Record<string, number> = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6, Sunday: 7 };
+
+/**
+ * Whether runs alone can give this rider a time on every day they ride, both
+ * ways, from every stop they use. Then the old time lists (departure_slots,
+ * time_options) are never shown to them and needn't be loaded. When in doubt
+ * (no stop, no campus) the answer is no, so nothing a rider needs is skipped.
+ */
+export function runsCoverRider(runs: Run[], campusId: string | null, stopIds: (string | null | undefined)[], classDays: string[] = []): boolean {
+  const stops = [...new Set(stopIds.filter((id): id is string => Boolean(id)))];
+  if (!campusId || !stops.length || !runs.length) return false;
+  const days = classDays.map((day) => DAY_NUMBERS[day]).filter(Boolean);
+  const weekdays = days.length ? days : [1, 2, 3, 4, 5];
+  const legs: TripLeg[] = ['morning', 'evening'];
+  return legs.every((leg) =>
+    weekdays.every((weekday) =>
+      stops.every((stopId) => runs.some((run) => run.leg === leg && runsOn(run, weekday) && runProblems(run).length === 0 && riderTime(run, stopId, campusId) !== null)),
+    ),
+  );
+}

@@ -1,5 +1,6 @@
 'use client';
 
+import { everyWhileVisible } from '@/lib/visible-interval';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -90,8 +91,7 @@ export default function OnboardingPending() {
       }
     };
     void check();
-    const interval = setInterval(() => void check(), 30000);
-    return () => clearInterval(interval);
+    return everyWhileVisible(() => void check(), 30_000);
   }, [router, supabase]);
 
   const card = 'mx-auto w-full max-w-[38rem] overflow-hidden rounded-2xl border border-white/10 border-t-[3px] bg-[#0d1219] px-4 py-8 sm:px-7 sm:py-9';

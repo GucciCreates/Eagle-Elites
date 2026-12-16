@@ -10,6 +10,8 @@ import { useToaster } from '@/components/ui/toast';
 import { failText } from '@/lib/offline';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { formatPkr } from '@/lib/money';
+import { fetchAll } from '@/lib/supabase/fetch-all';
+import { collectedIn, lastMonths, monthName, nextMonth, periodCosts, routeRevenue, type Payment, type VanRow } from '@/lib/admin/accounting';
 
 type Route = { id: string; name: string; price: number };
 type Expense = {
@@ -21,19 +23,13 @@ type Expense = {
   expense_date: string;
   month: string;
 };
-type MonthlySummary = {
-  month: string;
-  total_revenue: number;
-  total_collected: number;
-  total_expenses: number;
-  net_profit: number;
-};
 type Student = {
   id: string;
   full_name: string;
   fee_status: string;
   route_id: string | null;
   status: string;
+  wants_ac: boolean | null;
 };
 
 type TabKey = 'overview' | 'routes' | 'expenses' | 'trends';
@@ -77,12 +73,16 @@ export default function AccountingDashboard() {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
-  const [summaries, setSummaries] = useState<MonthlySummary[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [vanCosts, setVanCosts] = useState<VanRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [view, setView] = useState<'monthly' | 'weekly'>('monthly');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  /** "December 2026" labels, newest first, and the same months as "2026-12-01". */
   const [monthOptions, setMonthOptions] = useState<string[]>([]);
+  const [monthIsos, setMonthIsos] = useState<string[]>([]);
   const [week, setWeek] = useState({
     start: '',
     end: '',
@@ -108,18 +108,17 @@ export default function AccountingDashboard() {
   useEffect(() => {
     // Counted from the 1st of this month in Pakistan, so the 29th–31st never
     // skip a shorter month or list one twice.
-    const [year, month] = getPakistanDate().split('-').map(Number);
-    const monthList = Array.from({ length: 6 }, (_, i) =>
-      new Date(Date.UTC(year, month - 1 - i, 1)).toLocaleString('en-PK', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-    );
-    const monthName = monthList[0];
+    const isos = lastMonths(getPakistanDate());
+    const monthList = isos.map(monthName);
+    const thisMonthName = monthList[0];
     const start = new Date(`${getPakistanWeekStart()}T00:00:00Z`);
     const end = new Date(start);
     end.setUTCDate(start.getUTCDate() + 6);
 
     /* eslint-disable react-hooks/set-state-in-effect */
-    setSelectedMonth((current) => current || monthName);
+    setSelectedMonth((current) => current || thisMonthName);
     setMonthOptions(monthList);
+    setMonthIsos(isos);
     setWeek({
       start: start.toISOString().slice(0, 10),
       end: end.toISOString().slice(0, 10),
@@ -128,12 +127,13 @@ export default function AccountingDashboard() {
     setExpenseForm((current) => ({
       ...current,
       expense_date: current.expense_date || getPakistanDate(),
-      month: current.month || monthName,
+      month: current.month || thisMonthName,
     }));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   useEffect(() => {
+    if (!monthIsos.length) return;
     const init = async () => {
       const {
         data: { session },
@@ -152,37 +152,33 @@ export default function AccountingDashboard() {
         return;
       }
 
-      const [
-        { data: routesData },
-        { data: expensesData },
-        { data: studentsData },
-        { data: summariesData },
-      ] = await Promise.all([
-        supabase.from('routes').select('*'),
-        supabase
-          .from('expenses')
-          .select('*')
-          .order('expense_date', { ascending: false }),
-        supabase
-          .from('profiles')
-          .select('id, full_name, fee_status, route_id, status')
-          .eq('role', 'student')
-          .eq('status', 'active'),
-        supabase
-          .from('monthly_summaries')
-          .select('*')
-          .order('month', { ascending: true })
-          .limit(6),
+      // Only the six months on screen, read a page at a time so no list
+      // stops at 1,000 rows.
+      const from = monthIsos[monthIsos.length - 1];
+      const until = nextMonth(monthIsos[0]);
+      const labels = monthIsos.map(monthName);
+      const [routeRows, expenseRows, studentRows, paymentRows, vanRows] = await Promise.all([
+        supabase.from('routes').select('id, name, price'),
+        fetchAll<Expense>((a, b) => supabase.from('expenses').select('*').in('month', labels).order('expense_date', { ascending: false }).order('id').range(a, b)),
+        fetchAll<Student>((a, b) =>
+          supabase.from('profiles').select('id, full_name, fee_status, route_id, status, wants_ac').eq('role', 'student').eq('status', 'active').order('id').range(a, b),
+        ),
+        fetchAll<Payment>((a, b) => supabase.from('fee_payments').select('student_id, amount, fee_month').gte('fee_month', from).lt('fee_month', until).order('id').range(a, b)),
+        fetchAll<VanRow>((a, b) => supabase.from('vehicle_expenses').select('id, kind, amount_pkr, expense_date, note').gte('expense_date', from).lt('expense_date', until).order('id').range(a, b)),
       ]);
 
-      if (routesData) setRoutes(routesData);
-      if (expensesData) setExpenses(expensesData);
-      if (studentsData) setStudents(studentsData);
-      if (summariesData) setSummaries(summariesData);
+      if (routeRows.data) setRoutes(routeRows.data as Route[]);
+      setExpenses(expenseRows.data);
+      setStudents(studentRows.data);
+      setPayments(paymentRows.data);
+      // The van log needs the driver app update; without it there is nothing to add.
+      setVanCosts(vanRows.error ? [] : vanRows.data);
+      const failed = routeRows.error ?? expenseRows.error ?? studentRows.error ?? paymentRows.error;
+      setLoadError(failed ? 'Some figures could not load. Check your connection and reload.' : '');
       setLoading(false);
     };
     void init();
-  }, [router, supabase]);
+  }, [monthIsos, router, supabase]);
 
   const handleAddExpense = async () => {
     if (!expenseForm.amount || !expenseForm.expense_date) return;
@@ -246,49 +242,45 @@ export default function AccountingDashboard() {
     setExpenses((prev) => prev.filter((e) => e.id !== id));
   };
 
-  // Filter by period
+  // The period on screen. A week shows that week's costs against the fees
+  // recorded for the month it starts in.
+  const selectedIso = monthIsos[monthOptions.indexOf(selectedMonth)] ?? monthIsos[0] ?? '';
+  const feeMonth = view === 'monthly' ? selectedIso : `${week.start.slice(0, 7)}-01`;
   const filteredExpenses =
     view === 'monthly'
       ? expenses.filter((e) => e.month === selectedMonth)
       : expenses.filter(
           (e) => e.expense_date >= week.start && e.expense_date <= week.end,
         );
+  const filteredVan =
+    view === 'monthly'
+      ? vanCosts.filter((v) => v.expense_date >= selectedIso && v.expense_date < nextMonth(selectedIso || '2000-01-01'))
+      : vanCosts.filter((v) => v.expense_date >= week.start && v.expense_date <= week.end);
+  const monthPayments = payments.filter((p) => p.fee_month === feeMonth);
+  const paidIds = new Set(monthPayments.map((p) => p.student_id));
 
   // Revenue calculations
   const getRouteRevenue = (routeId: string) => {
     const route = routes.find((r) => r.id === routeId);
-    const routeStudents = students.filter((s) => s.route_id === routeId);
-    const paid = routeStudents.filter((s) => s.fee_status === 'paid').length;
-    return {
-      expected: (route?.price || 0) * routeStudents.length,
-      collected: (route?.price || 0) * paid,
-      students: routeStudents.length,
-      paid,
-      unpaid: routeStudents.length - paid,
-    };
+    return route
+      ? routeRevenue(route, students, monthPayments)
+      : { expected: 0, collected: 0, students: 0, paid: 0, unpaid: 0 };
   };
 
   const totalExpected = routes.reduce(
     (sum, r) => sum + getRouteRevenue(r.id).expected,
     0,
   );
-  const totalCollected = routes.reduce(
-    (sum, r) => sum + getRouteRevenue(r.id).collected,
-    0,
-  );
-  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalCollected = collectedIn(payments, feeMonth);
+  const costs = periodCosts(filteredVan, filteredExpenses, routes.map((r) => r.id));
+  const totalExpenses = costs.total;
   const netProfit = totalCollected - totalExpenses;
-  const leakage = totalExpected - totalCollected;
-  const unpaidCount = students.filter((s) => s.fee_status !== 'paid').length;
+  const leakage = Math.max(0, totalExpected - totalCollected);
+  const unpaidCount = students.filter((s) => !paidIds.has(s.id)).length;
 
-  // Expenses by category
-  const expensesByCategory = CATEGORIES.map((cat) => ({
-    category: cat,
-    amount: filteredExpenses
-      .filter((e) => e.category === cat)
-      .reduce((sum, e) => sum + e.amount, 0),
-  }))
-    .filter((c) => c.amount > 0)
+  // Expenses by category: the van log and the office's list, counted once.
+  const expensesByCategory = costs.lines
+    .map((line) => ({ category: line.label, amount: line.amount }))
     .sort((a, b) => b.amount - a.amount);
 
   const maxExpense = Math.max(...expensesByCategory.map((c) => c.amount), 1);
@@ -296,15 +288,7 @@ export default function AccountingDashboard() {
   // Route P&L
   const routePnL = routes.map((route) => {
     const rev = getRouteRevenue(route.id);
-    const routeExpenses = filteredExpenses
-      .filter((e) => e.route_id === route.id)
-      .reduce((sum, e) => sum + e.amount, 0);
-    const sharedExpenses = filteredExpenses
-      .filter((e) => !e.route_id)
-      .reduce((sum, e) => sum + e.amount, 0);
-    const sharedShare =
-      routes.length > 0 ? Math.round(sharedExpenses / routes.length) : 0;
-    const totalCost = routeExpenses + sharedShare;
+    const totalCost = costs.forRoute(route.id);
     return {
       ...route,
       ...rev,
@@ -319,18 +303,19 @@ export default function AccountingDashboard() {
 
   const maxRevenue = Math.max(...routePnL.map((r) => r.collected), 1);
 
-  // Trend data (last 6 months labels)
-  const trendMonths =
-    monthOptions.length > 0 ? [...monthOptions].reverse() : [];
-
-  // Build trend from summaries or estimate from current data
-  const trendData = trendMonths.map((label) => {
-    const summary = summaries.find((s) => s.month === label);
+  // Trend: the last six months, oldest first, from the same records.
+  const trendData = [...monthIsos].reverse().map((iso) => {
+    const revenue = collectedIn(payments, iso);
+    const spent = periodCosts(
+      vanCosts.filter((v) => v.expense_date >= iso && v.expense_date < nextMonth(iso)),
+      expenses.filter((e) => e.month === monthName(iso)),
+      [],
+    ).total;
     return {
-      label: label.split(' ')[0].slice(0, 3),
-      revenue: summary?.total_collected || 0,
-      expenses: summary?.total_expenses || 0,
-      profit: summary?.net_profit || 0,
+      label: monthName(iso).split(' ')[0].slice(0, 3),
+      revenue,
+      expenses: spent,
+      profit: revenue - spent,
     };
   });
 
@@ -385,6 +370,11 @@ export default function AccountingDashboard() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 py-6 space-y-5">
+        {loadError && (
+          <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
+            {loadError}
+          </p>
+        )}
         {/* Period selector */}
         {view === 'monthly' && (
           <div className="flex gap-2 overflow-x-auto pb-1">
@@ -846,7 +836,12 @@ export default function AccountingDashboard() {
                 </p>
               </div>
 
-              {filteredExpenses.length === 0 ? (
+              {filteredVan.length > 0 && filteredExpenses.some((e) => e.category === 'Fuel' || e.category === 'Maintenance') && (
+                <p className="text-xs text-zinc-500">
+                  Fuel and repairs are counted once: the larger of the drivers&apos; log and the office&apos;s entries.
+                </p>
+              )}
+              {filteredExpenses.length === 0 && filteredVan.length === 0 ? (
                 <div className="text-center py-8">
                   <IconTile name="wallet" className="mx-auto mb-3" />
                   <p className="text-zinc-400">
@@ -899,6 +894,31 @@ export default function AccountingDashboard() {
                   </div>
                 ))
               )}
+              {filteredVan.map((row) => (
+                <div
+                  key={row.id}
+                  className="flex items-center justify-between bg-zinc-800/40 border border-zinc-700/40 rounded-xl p-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 bg-zinc-700 rounded-lg flex items-center justify-center text-sm">
+                      {row.kind === 'fuel' ? '⛽' : row.kind === 'repair' ? '🔧' : '📦'}
+                    </div>
+                    <div>
+                      <p className="text-white font-medium text-sm">
+                        {row.kind === 'fuel' ? 'Fuel' : row.kind === 'repair' ? 'Repair' : 'Other'}{' '}
+                        <span className="text-zinc-500 font-normal">· driver log</span>
+                      </p>
+                      <p className="text-zinc-500 text-xs">
+                        {row.note ? `${row.note} · ` : ''}
+                        {formatExpenseDate(row.expense_date)}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-red-400 font-bold text-sm">
+                    {formatPKR(row.amount_pkr)}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         )}

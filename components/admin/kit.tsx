@@ -170,3 +170,21 @@ export function Switch({ on, label, disabled, onChange }: { on: boolean; label: 
     </button>
   );
 }
+
+/**
+ * Edit controls a staff role may not use (accounts staff on operations pages):
+ * everything inside is shown but can't be pressed, matching what the database
+ * allows. Takes no space of its own.
+ */
+export function EditArea({ canEdit, children }: { canEdit: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={!canEdit} className="contents">
+      {children}
+    </fieldset>
+  );
+}
+
+export function ViewOnlyNote({ canEdit }: { canEdit: boolean }) {
+  if (canEdit) return null;
+  return <p className="rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm text-zinc-300">Your role can see this page but not change it.</p>;
+}

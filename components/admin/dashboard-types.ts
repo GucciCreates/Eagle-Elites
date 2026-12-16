@@ -7,6 +7,8 @@ export type StaffRole = 'owner' | 'operations' | 'accounts';
 
 export type Student = {
   id: string;
+  /** AC vehicle: the monthly fee is route price + AC_SURCHARGE. */
+  wants_ac?: boolean | null;
   full_name: string;
   email: string;
   status?: string;

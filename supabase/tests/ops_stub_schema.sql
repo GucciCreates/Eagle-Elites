@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO authenticated, anon, service_ro
 CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
 CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid);
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid, fee_status text DEFAULT 'unpaid', wants_ac boolean NOT NULL DEFAULT false);
 CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text, seat_capacity int NOT NULL DEFAULT 28);
 CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid, phone text);
 CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, driver_name text, driver_contact text, route_id uuid, created_at timestamptz DEFAULT now(), seat_confirmed boolean DEFAULT false, confirmed_at timestamptz, attendance_marked_by uuid, attendance_marked_at timestamptz, UNIQUE (student_id, assignment_date));
@@ -25,7 +25,7 @@ CREATE TABLE public.weekly_schedules (student_id uuid, week_start date, day_of_w
   id uuid DEFAULT gen_random_uuid(), change_count int DEFAULT 0, last_changed_at timestamptz, UNIQUE (student_id, week_start, day_of_week));
 CREATE TABLE public.holidays (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), date date, reason text);
 CREATE TABLE public.app_settings (key text PRIMARY KEY, value jsonb NOT NULL DEFAULT '{}');
-CREATE TABLE public.fee_payments (student_id uuid, fee_month date, amount int);
+CREATE TABLE public.fee_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, fee_month date, amount int, recorded_at timestamptz DEFAULT now(), recorded_by uuid, UNIQUE (student_id, fee_month));
 CREATE TABLE public.notifications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text);
 CREATE TABLE public.departure_slots (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
 CREATE TABLE public.departure_groups (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
@@ -108,4 +108,4 @@ INSERT INTO public.profiles (id, full_name, institution, cnic_last4, pickup_poin
   ('50000000-0000-0000-0000-000000000001', 'Student One', 'NUST', '1234', '90000000-0000-0000-0000-000000000002', '03000000001'),
   ('50000000-0000-0000-0000-000000000002', 'Student Two', 'FAST', '5678', null, '03000000002'),
   ('50000000-0000-0000-0000-000000000003', 'Student Three', 'NDU', '9012', null, '03000000003');
-INSERT INTO public.fee_payments VALUES ('50000000-0000-0000-0000-000000000001', '2026-11-01', 9500);
+INSERT INTO public.fee_payments (student_id, fee_month, amount) VALUES ('50000000-0000-0000-0000-000000000001', '2026-11-01', 9500);

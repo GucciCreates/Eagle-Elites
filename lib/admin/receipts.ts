@@ -14,6 +14,7 @@ export type CheckableReceipt = {
   proof_path: string | null;
   status: 'pending' | 'accepted' | 'rejected';
   fee_status?: string | null;
+  /** The student's monthly fee: route price, plus the AC surcharge if they ride AC. */
   route_fee?: number | null;
 };
 
@@ -28,7 +29,7 @@ export function receiptChecks(receipt: CheckableReceipt, all: CheckableReceipt[]
     {
       key: 'amount',
       ok: fee !== null && fee > 0 && receipt.amount_pkr === fee,
-      text: fee === null || fee <= 0 ? 'No route fee to compare' : receipt.amount_pkr === fee ? 'Amount matches the route fee' : 'Amount differs from the route fee',
+      text: fee === null || fee <= 0 ? 'No monthly fee to compare' : receipt.amount_pkr === fee ? 'Amount matches the monthly fee' : 'Amount differs from the monthly fee',
     },
     {
       key: 'unique',

@@ -1,5 +1,6 @@
 "use client";
 
+import { everyWhileVisible } from "@/lib/visible-interval";
 import { plainError } from "@/lib/offline";
 import "@/components/student/student.css";
 import Link from "next/link";
@@ -52,9 +53,11 @@ import {
 } from "@/lib/settings/payment";
 import type { TripLeg } from "@/lib/ops/trip-messages";
 import type { Run } from "@/lib/runs/plan";
-import { fetchRuns } from "@/lib/runs/timetable";
+import { fetchRuns, runsCoverRider } from "@/lib/runs/timetable";
 import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
 import { activeRide, rateableRide, runLive } from "@/lib/student/run-rides";
+import { monthlyFee as monthlyFeeFor } from "@/lib/onboarding/pricing";
+import { clearOfflineShell, registerOfflineShell } from "@/lib/offline-shell";
 import {
   activeLeg,
   initials,
@@ -305,6 +308,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
   /* ---------------------------------------------------------------- loading */
 
+  // Lets the app open with no signal next time (public/sw.js).
+  useEffect(() => registerOfflineShell(), []);
   useEffect(() => {
     const init = async () => {
       try {
@@ -365,6 +370,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 .eq("id", groupId)
                 .maybeSingle()
             : Promise.resolve({ data: null }),
+          routeId
+            ? supabase
+                .from("pickup_points")
+                .select("*")
+                .eq("route_id", routeId)
+            : supabase.from("pickup_points").select("*"),
+        ]);
+      // The time lists from before runs: only for riders the runs don't cover.
+      const legacyBits = (groupId: string | null) =>
+        Promise.all([
           groupId
             ? supabase
                 .from("departure_slots")
@@ -381,12 +396,6 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 .eq("selection_date", today)
                 .maybeSingle()
             : Promise.resolve({ data: null }),
-          routeId
-            ? supabase
-                .from("pickup_points")
-                .select("*")
-                .eq("route_id", routeId)
-            : supabase.from("pickup_points").select("*"),
           fetchTimeOptionsForGroup(supabase, groupId),
         ]);
       let guessed: { route: string | null; group: string | null } | null = null;
@@ -510,10 +519,24 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
       const groupId = me?.departure_group_id ?? null;
       const fresh = { route: me?.route_id ?? null, group: groupId };
-      const [routeRes, groupRes, slotsRes, selectionRes, pickupsRes, options] =
+      const covered = runsCoverRider(
+        timetable.runs,
+        me?.route_id ?? null,
+        [
+          (me as (Profile & { pickup_point_id?: string | null }) | null)?.pickup_point_id,
+          ...((thisWeekRes.data ?? []) as WeeklyScheduleRow[]).map((row) => row.pickup_point_id),
+          ...((nextWeekRes.data ?? []) as WeeklyScheduleRow[]).map((row) => row.pickup_point_id),
+        ],
+        timetableRes.data?.class_days ?? [],
+      );
+      const [[routeRes, groupRes, pickupsRes], [slotsRes, selectionRes, options]] = await Promise.all([
         guess && guessed?.route === fresh.route && guessed?.group === fresh.group
-          ? await guess
-          : await routeBits(fresh.route, fresh.group);
+          ? guess
+          : routeBits(fresh.route, fresh.group),
+        covered
+          ? Promise.resolve([{ data: null }, { data: null }, { arrival: [] as TimeOption[], departure: [] as TimeOption[] }] as [{ data: null }, { data: null }, { arrival: TimeOption[]; departure: TimeOption[] }])
+          : legacyBits(groupId),
+      ]);
       try {
         if (me) localStorage.setItem(`${ROUTE_KEY}${uid}`, JSON.stringify(fresh));
       } catch {
@@ -567,12 +590,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         .then(({ data }) => data && setEvents(data as LiveEvent[]));
     };
     load();
-    const timer = window.setInterval(load, tripRunning ? 20_000 : 30_000);
-    document.addEventListener("visibilitychange", load);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", load);
-    };
+    return everyWhileVisible(load, tripRunning ? 20_000 : 30_000);
   }, [assignmentId, demo, driverId, onRuns, supabase, today, tripRunning]);
 
   /* ---------------------------------------------------------------- actions */
@@ -694,6 +712,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       router.push("/");
       return;
     }
+    clearOfflineShell();
     await supabase.auth.signOut();
     router.push("/auth/login");
   };
@@ -1252,7 +1271,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 studentId={profile.id}
                 today={today}
                 paid={paid}
-                monthlyFee={route?.price ?? null}
+                monthlyFee={route?.price != null ? monthlyFeeFor(Number(route.price), Boolean(profile.wants_ac)) : null}
                 reference={
                   (profile as Profile & { payment_reference?: string | null })
                     .payment_reference ?? null

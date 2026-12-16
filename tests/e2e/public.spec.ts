@@ -138,9 +138,9 @@ test.describe('public site', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
     await expect(page.getByRole('heading', { name: 'Good morning, Ayesha' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /fee is late/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /fee is due/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
-    await page.getByRole('button', { name: /fee is late/ }).click();
+    await page.getByRole('button', { name: /fee is due/ }).click();
     await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
     await page.getByRole('button', { name: 'Upload payment receipt' }).click();
     await expect(page.getByLabel('Transaction ID')).toBeVisible();

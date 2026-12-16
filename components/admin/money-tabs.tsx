@@ -6,11 +6,12 @@ import Icon from '@/components/ui/icons';
 import { CostBreakdown, MonthTiles, useMonthMoney } from './month-money';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
-import { fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import { isCleanMonth, monthScore, WARN_BELOW, type Strike } from '@/lib/punctuality';
 import { Empty, missingTable, monthLabel, NeedsUpdate, Panel, Pill, pkr, PrivatePhoto, Segmented, shortDate, Stat, timeOf, useAdminId } from './kit';
 import { ghostBtn, input, label, panel } from './ui';
 import { useToaster } from '@/components/ui/toast';
+import { monthlyFee } from '@/lib/onboarding/pricing';
 import { passesAll, receiptChecks, type ReceiptCheck } from '@/lib/admin/receipts';
 import { failText } from '@/lib/offline';
 
@@ -35,7 +36,7 @@ type Receipt = {
   status: 'pending' | 'accepted' | 'rejected';
   review_note: string | null;
   created_at: string;
-  profiles: { full_name: string; fee_status: string | null; payment_reference?: string | null; routes: { name: string; price: number | null } | null } | null;
+  profiles: { full_name: string; fee_status: string | null; payment_reference?: string | null; wants_ac?: boolean | null; routes: { name: string; price: number | null } | null } | null;
 };
 
 /**
@@ -59,7 +60,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   useEffect(() => {
     void supabase
       .from('fee_receipts')
-      .select('id, student_id, fee_month, amount_pkr, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_status, payment_reference, routes(name, price))')
+      .select('id, student_id, fee_month, amount_pkr, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_status, payment_reference, wants_ac, routes(name, price))')
       .order('created_at', { ascending: false })
       .limit(300)
       .then(({ data, error }) => {
@@ -127,7 +128,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       proof_path: row.proof_path,
       status: row.status,
       fee_status: row.profiles?.fee_status ?? null,
-      route_fee: row.profiles?.routes?.price ?? null,
+      route_fee: row.profiles?.routes?.price != null ? monthlyFee(Number(row.profiles.routes.price), Boolean(row.profiles.wants_ac)) : null,
     }));
     return new Map(flat.map((row) => [row.id, receiptChecks(row, flat, thisMonth())]));
   }, [rows]);
@@ -291,7 +292,7 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
   const [note, setNote] = useState('');
   const [needsNote, setNeedsNote] = useState(false);
   const name = receipt.profiles?.full_name ?? 'Student';
-  const price = receipt.profiles?.routes?.price ?? null;
+  const price = receipt.profiles?.routes?.price != null ? monthlyFee(Number(receipt.profiles.routes.price), Boolean(receipt.profiles.wants_ac)) : null;
   const pending = receipt.status === 'pending';
   const reference = receipt.profiles?.payment_reference;
 
@@ -325,7 +326,7 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
             <dl className="grid gap-1 text-[13px]">
               {[
                 ['For', monthLabel(receipt.fee_month)],
-                ['Amount', `${pkr(receipt.amount_pkr)}${price && price !== receipt.amount_pkr ? ` (route fee ${pkr(price)})` : ''}`],
+                ['Amount', `${pkr(receipt.amount_pkr)}${price && price !== receipt.amount_pkr ? ` (monthly fee ${pkr(price)}${receipt.profiles?.wants_ac ? ' with AC' : ''})` : ''}`],
                 ['Transaction', receipt.transaction_id],
                 ...(reference ? [['Look for reference', reference]] : []),
                 ...(receipt.profiles?.routes?.name ? [['Route', receipt.profiles.routes.name]] : []),
@@ -657,7 +658,7 @@ export function CleanMonthTab() {
     };
   }, [month, supabase]);
 
-  const dueDay = settings?.fee_due_day ?? 2;
+  const dueDay = settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day;
   const discount = settings?.clean_month_discount_pkr ?? null;
 
   const list = useMemo(() => {

@@ -223,7 +223,9 @@ test.describe('signed-in staff', () => {
 
   test('Profit by Route opens Accounting, and Accounting opens the unpaid list', async ({ page }) => {
     await page.goto('/admin/dashboard?tab=profit');
-    await page.getByRole('link', { name: /Accounting/ }).click();
+    // The Money menu links to Accounting too.
+    await expect(page.getByRole('link', { name: 'Accounting', exact: true }).first()).toHaveAttribute('href', '/admin/accounting');
+    await page.getByRole('link', { name: /^Accounting\s+\S/ }).click();
     await expect(page).toHaveURL(/\/admin\/accounting$/);
     await page.getByRole('button', { name: 'See who' }).click();
     await expect(page.getByRole('heading', { name: 'Fee collection dashboard' })).toBeVisible();

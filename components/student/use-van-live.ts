@@ -1,5 +1,6 @@
 'use client';
 
+import { everyWhileVisible } from '@/lib/visible-interval';
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Point } from '@/lib/live-van';
@@ -84,10 +85,10 @@ export function useVanLive({
           setNow(Date.now());
         });
     load();
-    const timer = window.setInterval(load, 15_000);
+    const stop = everyWhileVisible(load, 15_000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [active, demo, driverId, supabase]);
 

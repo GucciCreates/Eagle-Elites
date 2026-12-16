@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
@@ -9,7 +10,7 @@ import { shortDate } from '@/components/admin/kit';
 import type { Student, Route, Coaster, Driver, DailyGroup, AssignmentGroup, DailyAssignment } from '@/components/admin/dashboard-types';
 
 /** Admin › Trips › Assignments: pick each route's van and driver for a day and ask riders to confirm seats. */
-export default function AssignmentsTab({ students, routes, coasters, drivers, todayAssignments, assignDate, setAssignDate }: { students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; todayAssignments: DailyAssignment[]; assignDate: string; setAssignDate: (date: string) => void }) {
+export default function AssignmentsTab({ canEdit = true, students, routes, coasters, drivers, todayAssignments, assignDate, setAssignDate }: { canEdit?: boolean; students: Student[]; routes: Route[]; coasters: Coaster[]; drivers: Driver[]; todayAssignments: DailyAssignment[]; assignDate: string; setAssignDate: (date: string) => void }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
@@ -102,7 +103,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
   return (
     <div className="space-y-5">
     <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><EditArea canEdit={canEdit}><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></EditArea></div>
       {todayAssignments.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{todayAssignments.filter((row) => !row.seat_confirmed).map((row) => <p key={row.student_id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm text-zinc-300">{students.find((student) => student.id === row.student_id)?.full_name ?? 'Student'}</p>)}</div>}
       {todayAssignments.length === 0 && <p className="mt-3 text-sm text-zinc-500">Save vehicle assignments for this day to track seat confirmations.</p>}
     </section>
@@ -140,7 +141,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
           </p>
         </div>
       ) : (
-        <div className="space-y-5">
+        <EditArea canEdit={canEdit}><div className="space-y-5">
           {dailyGroups.map((group) => (
             <div
               key={group.route_id}
@@ -227,7 +228,7 @@ export default function AssignmentsTab({ students, routes, coasters, drivers, to
           >
             {savingAssignment ? 'Saving...' : 'Save All Assignments →'}
           </button>
-        </div>
+        </div></EditArea>
       )}
     </div>
     </div>

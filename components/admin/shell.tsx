@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Emblem } from '@/components/brand/logo';
+import Link from 'next/link';
 import Icon, { type IconName } from '@/components/ui/icons';
 
 /*
@@ -9,7 +10,8 @@ import Icon, { type IconName } from '@/components/ui/icons';
  * phones, the page header, and the row of pages inside a section.
  */
 
-export type NavTab = { key: string; label: string; count?: number; urgent?: boolean };
+/** A page of a section; `href` makes it a link to a page of its own (Accounting). */
+export type NavTab = { key: string; label: string; count?: number; urgent?: boolean; href?: string };
 export type NavGroup = { key: string; label: string; icon: IconName; tabs: NavTab[]; attention: number };
 
 const many = (count: number) => (count > 99 ? '99+' : String(count));
@@ -135,6 +137,15 @@ export function AdminSidebar({
                 <ul className="ml-[21px] mt-1 border-l border-zinc-800 pb-1.5 pl-3">
                   {group.tabs.map((tab) => {
                     const on = tab.key === activeTab;
+                    if (tab.href)
+                      return (
+                        <li key={tab.key}>
+                          <Link href={tab.href} className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
+                            <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+                            <Icon name="arrow-right" size={13} />
+                          </Link>
+                        </li>
+                      );
                     return (
                       <li key={tab.key}>
                         <button
@@ -249,6 +260,13 @@ export function SectionTabs({ group, activeTab, onOpenTab, phoneOnly = false, ch
       <nav aria-label={`${group.key} sections`} className="ee-no-bar -mx-4 flex min-w-0 flex-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {group.tabs.map((tab) => {
           const on = tab.key === activeTab;
+          if (tab.href)
+            return (
+              <Link key={tab.key} href={tab.href} className="relative flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-medium text-zinc-400 transition hover:text-white">
+                {tab.label}
+                <Icon name="arrow-right" size={13} />
+              </Link>
+            );
           return (
             <button
               key={tab.key}

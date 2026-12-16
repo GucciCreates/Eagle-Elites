@@ -1,5 +1,6 @@
 'use client';
 
+import { clearOfflineShell, registerOfflineShell } from '@/lib/offline-shell';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import BrandLoader from '@/components/ui/brand-loader';
@@ -81,6 +82,8 @@ export default function DriverDashboard() {
 
   const [mode, setMode] = useState<ScreenMode>('auto');
   const [clockTick, setClockTick] = useState(() => Date.now());
+  // Lets the app open with no signal next time (public/sw.js).
+  useEffect(() => registerOfflineShell(), []);
   useEffect(() => {
     const timer = window.setInterval(() => setClockTick(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -125,6 +128,7 @@ export default function DriverDashboard() {
         return;
       }
       storageSet(ME_KEY, null);
+      clearOfflineShell();
       await supabase.auth.signOut();
       router.replace('/driver/login');
     };
@@ -359,6 +363,7 @@ export default function DriverDashboard() {
     if (waiting && !window.confirm(`${waiting} tap${waiting === 1 ? ' has' : 's have'} not been sent yet. They go out the next time you log in on this phone. Log out anyway?`)) return;
     forget();
     storageSet(ME_KEY, null);
+    clearOfflineShell();
     await supabase.auth.signOut();
     router.replace('/driver/login');
   };

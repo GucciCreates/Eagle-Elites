@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Icon from '@/components/ui/icons';
 import { createClient } from '@/lib/supabase/client';
@@ -119,7 +120,7 @@ function AddVehicle({ routes, onAdd, onClose }: { routes: Route[]; onAdd: (vehic
 }
 
 /** Admin › Drivers & vans › Fleet: every van with today's load, driver, route and safety check. */
-export default function VehiclesTab({
+export default function VehiclesTab({ canEdit = true,
   routes,
   coasters,
   setCoasters,
@@ -128,7 +129,7 @@ export default function VehiclesTab({
   query,
   adding,
   onAdding,
-}: {
+}: { canEdit?: boolean;
   routes: Route[];
   coasters: Coaster[];
   setCoasters: React.Dispatch<React.SetStateAction<Coaster[]>>;
@@ -229,7 +230,7 @@ export default function VehiclesTab({
   const small = 'min-h-9 min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-200';
 
   return (
-    <div className="space-y-4">
+    <EditArea canEdit={canEdit}><div className="space-y-4">
       {adding && <AddVehicle routes={routes} onAdd={addVehicle} onClose={() => onAdding(false)} />}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Kpi value={inService.length} text="Active vans" side={`${running.length} with riders today`} dot="bg-emerald-400" />
@@ -357,6 +358,6 @@ export default function VehiclesTab({
           })}
         </ul>
       )}
-    </div>
+    </div></EditArea>
   );
 }

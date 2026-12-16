@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
@@ -17,7 +18,7 @@ const KIND_LABEL: Record<TimeKind, string> = {
   departure: 'Departure (evening)',
 };
 
-export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
+export default function TimeOptionsTab({ canEdit = true, groups }: { canEdit?: boolean; groups: Group[] }) {
   const [supabase] = useState(() => createClient());
   const [scope, setScope] = useState(''); // '' = all groups
   const [options, setOptions] = useState<TimeOption[]>([]);
@@ -179,7 +180,7 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <EditArea canEdit={canEdit}><div className="grid gap-6 lg:grid-cols-2">
         {(['arrival', 'departure'] as TimeKind[]).map((kind) => {
           const list = listFor(kind);
           return (
@@ -367,7 +368,7 @@ export default function TimeOptionsTab({ groups }: { groups: Group[] }) {
             </div>
           );
         })}
-      </div>
+      </div></EditArea>
     </div>
   );
 }

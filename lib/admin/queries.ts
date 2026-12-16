@@ -1,3 +1,4 @@
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
@@ -7,7 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Student columns the admin screens read (profiles also hold private payment and guardian data). */
 export const ADMIN_STUDENT_COLUMNS =
-  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, fee_due_date, routes!profiles_route_id_fkey(name)';
+  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, fee_due_date, wants_ac, routes!profiles_route_id_fkey(name)';
 
 /** How many days of past departure slots load up front. Older dates load when picked. */
 export const SLOT_HISTORY_DAYS = 14;
@@ -39,19 +40,20 @@ export function mergeUnique<T>(lists: T[][], key: (row: T) => string): T[] {
 }
 
 export async function fetchAdminStudents(supabase: SupabaseClient) {
-  const narrow = await supabase
-    .from('profiles')
-    .select(ADMIN_STUDENT_COLUMNS)
-    .eq('role', 'student')
-    .order('full_name');
+  // A page at a time, so the list never stops at 1,000 riders. Ordered by
+  // name, then id, so no rider is skipped or repeated between pages.
+  const read = (columns: string) =>
+    fetchAll<Record<string, unknown>>((from, to) =>
+      supabase.from('profiles').select(columns).eq('role', 'student').order('full_name').order('id').range(from, to) as unknown as PromiseLike<{
+        data: Record<string, unknown>[] | null;
+        error: { message: string } | null;
+      }>,
+    );
+  const narrow = await read(ADMIN_STUDENT_COLUMNS);
   if (!narrow.error) return narrow;
   // An optional column missing in this project: fall back to the old query
   // rather than showing an empty student list.
-  return supabase
-    .from('profiles')
-    .select('*, routes!profiles_route_id_fkey(name)')
-    .eq('role', 'student')
-    .order('full_name');
+  return read('*, routes!profiles_route_id_fkey(name)');
 }
 
 /** Every open or unread message (so counts stay right) plus the latest closed ones. */

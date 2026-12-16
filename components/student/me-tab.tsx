@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import PasswordInput from '@/components/password-input';
@@ -112,19 +112,45 @@ function IdCard({ profile, routeName, stopName, reference }: { profile: Profile;
   );
 }
 
+type HelpThread = { id: string; message: string; reply: string | null; status: string; created_at: string };
+
+const helpDate = (iso: string) => new Date(iso).toLocaleDateString('en-PK', { day: 'numeric', month: 'short', timeZone: 'Asia/Karachi' });
+
 function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient; demo: boolean; studentId: string; say: Say }) {
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  /** This student's latest messages and the office's replies. */
+  const [threads, setThreads] = useState<HelpThread[]>([]);
+
+  useEffect(() => {
+    if (demo) return;
+    let cancelled = false;
+    void supabase
+      .from('help_messages')
+      .select('id, message, reply, status, created_at')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false })
+      .limit(5)
+      .then(({ data, error }) => {
+        if (!cancelled && !error) setThreads((data ?? []) as HelpThread[]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, studentId, supabase]);
 
   const send = async () => {
     if (!message.trim()) return;
     setSending(true);
-    const { error } = demo ? { error: null } : await supabase.from('help_messages').insert({ student_id: studentId, message: message.trim() });
+    const { data, error } = demo
+      ? { data: null, error: null }
+      : await supabase.from('help_messages').insert({ student_id: studentId, message: message.trim() }).select('id, message, reply, status, created_at').maybeSingle();
     setSending(false);
     if (error) {
       say('error', 'Could not send. Try WhatsApp instead.');
       return;
     }
+    if (data) setThreads((list) => [data as HelpThread, ...list].slice(0, 5));
     setMessage('');
     say('ok', 'Message sent. The office will reply soon.');
   };
@@ -164,6 +190,28 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
           <Glyph name="send" size={21} className={sending ? 'animate-pulse' : ''} />
         </button>
       </form>
+      {threads.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-[13px] font-semibold text-[var(--st-muted)]">Your messages</h3>
+          <ul className="mt-2 space-y-2.5">
+            {threads.map((thread) => (
+              <li key={thread.id} className="rounded-xl border border-[var(--st-line)] bg-[var(--st-raised)] p-3">
+                <p className="flex items-baseline justify-between gap-3 text-xs text-zinc-500">
+                  <span>You · {helpDate(thread.created_at)}</span>
+                  <span className={thread.reply ? 'text-[var(--st-good)]' : ''}>{thread.reply ? 'Replied' : thread.status === 'resolved' ? 'Closed' : 'Waiting for a reply'}</span>
+                </p>
+                <p className="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-zinc-200">{thread.message}</p>
+                {thread.reply && (
+                  <div className="mt-2.5 border-l-2 border-[var(--st-gold)] pl-3">
+                    <p className="text-xs font-semibold text-[var(--st-gold)]">Office</p>
+                    <p className="mt-0.5 whitespace-pre-line break-words text-[14px] leading-5 text-white">{thread.reply}</p>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

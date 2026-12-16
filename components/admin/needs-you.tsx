@@ -6,7 +6,7 @@ import Icon, { type IconName } from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { CALL_BELOW, monthScore, type Strike } from '@/lib/punctuality';
 import { feeTimeliness } from '@/lib/admin/metrics';
-import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
 import { monthPayments, pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
@@ -51,7 +51,7 @@ async function overdueFees(supabase: SupabaseClient, today: string) {
     payments: payments.data ?? [],
     receipts: receipts.error ? [] : (receipts.data ?? []),
     month: month.slice(0, 7),
-    dueDay: settings?.fee_due_day ?? 2,
+    dueDay: settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
     today,
   }).overdue;
 }

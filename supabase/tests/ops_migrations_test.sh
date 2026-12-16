@@ -689,4 +689,39 @@ check "the stop update can run twice" "" "$(sqlfile supabase/migrations/20261216
 check "its undo works" "" "$(sqlfile supabase/rollback/20261216000000_stop_setup_rollback.sql)"
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261216000000_stop_setup.sql)"
 
+echo "--- Fees month by month"
+THISM=$($P -c "select date_trunc('month', (now() at time zone 'Asia/Karachi')::date)::date")
+LASTM=$($P -c "select (date_trunc('month', (now() at time zone 'Asia/Karachi')::date) - interval '1 month')::date")
+RT=70000000-0000-0000-0000-0000000000f1
+F1=f0000000-0000-0000-0000-000000000001; F2=f0000000-0000-0000-0000-000000000002; F3=f0000000-0000-0000-0000-000000000003; F4=f0000000-0000-0000-0000-000000000004
+$P -c "insert into routes (id, name, price) values ('$RT', 'Fee route', 9500);
+  insert into profiles (id, full_name, route_id, fee_status, wants_ac) values
+    ('$F1', 'Paid this month', '$RT', 'paid', false), ('$F2', 'Paid last month', '$RT', 'paid', false),
+    ('$F3', 'Paid ahead', '$RT', 'unpaid', true), ('$F4', 'AC rider', '$RT', 'unpaid', true);
+  insert into fee_payments (student_id, fee_month, amount) values ('$F1', '$THISM', 9500), ('$F2', '$LASTM', 9500);
+  insert into fee_receipts (student_id, fee_month, amount_pkr, transaction_id, status, reviewed_at) values ('$F3', '$THISM', 10000, 'TXFEE1', 'accepted', now());
+  delete from app_settings where key = 'fee_rollover';
+  drop trigger if exists record_profile_fee_payment on profiles;
+  create trigger record_profile_fee_payment after update of fee_status on profiles for each row execute function record_profile_fee_payment();" >/dev/null
+fails "students can't start the monthly reset" "$(as $S1 "select roll_fee_month()")"
+fails "staff can't either (the server does it)" "$(as $A1 "select roll_fee_month()")"
+$P -c "select roll_fee_month()" >/dev/null
+fee() { $P -c "select string_agg(p.fee_status || ':' || coalesce(f.amount::text, '-'), ',' order by p.id) from profiles p left join fee_payments f on f.student_id = p.id and f.fee_month = '$THISM' where p.id in ('$F1', '$F2', '$F3', '$F4')"; }
+check "a new month: paid stays paid only with a payment, a receipt paid ahead counts" "paid:9500,unpaid:-,paid:10000,unpaid:-" "$(fee)"
+check "the reset runs once a month" "true" "$($P -c "select roll_fee_month() ->> 'already'")"
+$P -c "update profiles set fee_status = 'unpaid' where id = '$F1'" >/dev/null
+$P -c "select roll_fee_month()" >/dev/null
+check "and leaves the office's later changes alone" "unpaid" "$($P -c "select fee_status from profiles where id = '$F1'")"
+$P -c "update profiles set fee_status = 'paid' where id = '$F4'" >/dev/null
+check "marking an AC rider paid records route price plus AC" "10000" "$($P -c "select amount from fee_payments where student_id = '$F4' and fee_month = '$THISM'")"
+$P -c "update fee_payments set amount = 7000 where student_id = '$F4' and fee_month = '$THISM'; update profiles set fee_status = 'paid' where id = '$F4'" >/dev/null
+check "a recorded payment is never overwritten" "7000" "$($P -c "select amount from fee_payments where student_id = '$F4' and fee_month = '$THISM'")"
+check "operations staff can't see fee receipts" "0" "$(as $A2 "select count(*) from fee_receipts" | tail -1)"
+check "accounts staff can" "t" "$(as $A3 "select count(*) > 0 from fee_receipts" | tail -1)"
+check "students still see their own" "1" "$(as $F3 "select count(*) from fee_receipts" | tail -1)"
+check "operations staff can't decide receipts" "UPDATE 0" "$(as $A2 "update fee_receipts set status = 'rejected' where student_id = '$F3'" | tail -1)"
+check "the fee update can run twice" "" "$(sqlfile supabase/migrations/20261217000000_fees_and_roles.sql)"
+check "its undo works" "" "$(sqlfile supabase/rollback/20261217000000_fees_and_roles_rollback.sql)"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261217000000_fees_and_roles.sql)"
+
 echo; echo "$pass passed, $fail failed"

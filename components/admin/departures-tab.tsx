@@ -1,5 +1,6 @@
 'use client';
 
+import { EditArea } from './kit';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate } from '@/lib/date/pakistan';
@@ -10,7 +11,7 @@ import { fetchDepartureSlots } from '@/lib/admin/queries';
 import type { Student, DepartureSelection, DepartureGroup, DepartureSlot, SlotDraft } from '@/components/admin/dashboard-types';
 
 /** Admin › Trips › Departures: university groups and the return times riders can pick each day. */
-export default function DeparturesTab({ students, departureSelections, departureGroups, departureSlots, departureStatusError, slotDate, setSlotDate, selectedDepartureIds, setDepartureGroups, setDepartureSlots, slotsLoadedFrom, setSlotsLoadedFrom, logAdminActivity }: { students: Student[]; departureSelections: DepartureSelection[]; departureGroups: DepartureGroup[]; departureSlots: DepartureSlot[]; departureStatusError: string; slotDate: string; setSlotDate: (date: string) => void; selectedDepartureIds: string[]; setDepartureGroups: React.Dispatch<React.SetStateAction<DepartureGroup[]>>; setDepartureSlots: React.Dispatch<React.SetStateAction<DepartureSlot[]>>; slotsLoadedFrom: string; setSlotsLoadedFrom: (date: string) => void; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void> }) {
+export default function DeparturesTab({ canEdit = true, students, departureSelections, departureGroups, departureSlots, departureStatusError, slotDate, setSlotDate, selectedDepartureIds, setDepartureGroups, setDepartureSlots, slotsLoadedFrom, setSlotsLoadedFrom, logAdminActivity }: { canEdit?: boolean; students: Student[]; departureSelections: DepartureSelection[]; departureGroups: DepartureGroup[]; departureSlots: DepartureSlot[]; departureStatusError: string; slotDate: string; setSlotDate: (date: string) => void; selectedDepartureIds: string[]; setDepartureGroups: React.Dispatch<React.SetStateAction<DepartureGroup[]>>; setDepartureSlots: React.Dispatch<React.SetStateAction<DepartureSlot[]>>; slotsLoadedFrom: string; setSlotsLoadedFrom: (date: string) => void; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void> }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
 
@@ -239,7 +240,7 @@ export default function DeparturesTab({ students, departureSelections, departure
           Departure Groups
         </h2>
 
-        <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
+        <EditArea canEdit={canEdit}><div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]">
           <input aria-label="University"
             value={newGroup.university}
             onChange={(event) =>
@@ -281,7 +282,7 @@ export default function DeparturesTab({ students, departureSelections, departure
           >
             {addingGroup ? 'Adding...' : 'Add'}
           </button>
-        </div>
+        </div></EditArea>
 
         {groupSuccess && (
           <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
@@ -333,7 +334,7 @@ export default function DeparturesTab({ students, departureSelections, departure
         </div>
 
         {selectedGroupId && (
-          <div className="space-y-3">
+          <EditArea canEdit={canEdit}><div className="space-y-3">
             {Array.from({ length: 5 }, (_, index) => index + 1).map(
               (slotNumber) => {
                 const draft = slotInputs[slotNumber] ?? {
@@ -437,7 +438,7 @@ export default function DeparturesTab({ students, departureSelections, departure
             >
               {savingSlots ? 'Posting...' : 'Post Slots for This Group →'}
             </button>
-          </div>
+          </div></EditArea>
         )}
       </div>
 
@@ -477,7 +478,7 @@ export default function DeparturesTab({ students, departureSelections, departure
                       </p>
                     </div>
 
-                    <button
+                    <EditArea canEdit={canEdit}><button
                       type="button"
                       onClick={() =>
                         handleToggleDepartureSlotStatus(
@@ -494,7 +495,7 @@ export default function DeparturesTab({ students, departureSelections, departure
                       {slot.status === 'available'
                         ? 'Available'
                         : 'Hidden'}
-                    </button>
+                    </button></EditArea>
                   </div>
                 ))}
             </div>

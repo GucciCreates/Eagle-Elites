@@ -14,6 +14,8 @@ export type Profile = {
   departure_group_id?: string | null;
   phone?: string | null;
   whatsapp_opt_in?: boolean | null;
+  /** AC vehicle: the monthly fee is the route price plus AC_SURCHARGE. */
+  wants_ac?: boolean | null;
 };
 
 export type DepartureGroup = {

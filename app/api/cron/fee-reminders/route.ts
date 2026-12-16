@@ -3,6 +3,8 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { safeEqual } from '@/lib/api/validate';
 import { formatPkr } from '@/lib/money';
+import { monthlyFee } from '@/lib/onboarding/pricing';
+import { rollFeeMonth } from '@/lib/ops/fee-month';
 
 /**
  * Monthly fee reminders, triggered by Vercel Cron (see vercel.json):
@@ -29,6 +31,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, skipped: 'service role key missing' });
   }
 
+  // Before anyone is reminded: last month's "paid" doesn't carry over.
+  const rolled = await rollFeeMonth(service);
+
   const type =
     new URL(request.url).searchParams.get('type') === 'overdue'
       ? 'overdue'
@@ -48,7 +53,7 @@ export async function GET(request: Request) {
   const [{ data: students }, { data: routes }] = await Promise.all([
     service
       .from('profiles')
-      .select('id, phone, full_name, route_id, fee_status, payment_reference')
+      .select('id, phone, full_name, route_id, fee_status, payment_reference, wants_ac')
       .eq('role', 'student')
       .eq('status', 'active')
       .eq('whatsapp_opt_in', true)
@@ -59,14 +64,15 @@ export async function GET(request: Request) {
   const priceByRoute = new Map(
     (routes ?? []).map((route) => [route.id as string, route.price as number]),
   );
-  type Student = Recipient & { route_id: string | null; payment_reference?: string | null };
+  type Student = Recipient & { route_id: string | null; payment_reference?: string | null; wants_ac?: boolean | null };
   const list = (students ?? []) as Student[];
   // The amount and, when the student has one, the reference to put in the
   // transfer note, so the receipt can be matched without asking.
   const amountFor = (r: Recipient) => {
     const student = r as Student;
     const price = priceByRoute.get(student.route_id ?? '');
-    const amount = price ? formatPkr(price) : 'your monthly fee';
+    // Route price plus the AC surcharge for riders in an AC van.
+    const amount = price ? formatPkr(monthlyFee(Number(price), Boolean(student.wants_ac))) : 'your monthly fee';
     return student.payment_reference ? `${amount} (reference ${student.payment_reference})` : amount;
   };
 
@@ -87,5 +93,5 @@ export async function GET(request: Request) {
           (r) => `fee_overdue:${month}:${r.id}`,
         );
 
-  return NextResponse.json({ ok: true, type, month, ...summary });
+  return NextResponse.json({ ok: true, type, month, rolled, ...summary });
 }

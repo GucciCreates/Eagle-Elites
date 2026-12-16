@@ -14,8 +14,10 @@ import { useToaster } from '@/components/ui/toast';
 import { formatPkr } from '@/lib/money';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
-import { monthLabel, Pill, shortDate } from '@/components/admin/kit';
-import { AdminBottomBar, AdminHeader, AdminSidebar, AdminTopBar, SectionTabs } from '@/components/admin/shell';
+import { monthLabel, shortDate, ViewOnlyNote } from '@/components/admin/kit';
+import { DriverList } from '@/components/admin/driver-list';
+import { monthlyFee } from '@/lib/onboarding/pricing';
+import { AdminBottomBar, AdminHeader, AdminSidebar, AdminTopBar, SectionTabs, type NavTab } from '@/components/admin/shell';
 import {
   SLOT_HISTORY_DAYS,
   fetchAdminStudents,
@@ -83,6 +85,9 @@ const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { l
 
 /** Rows the database returns per request at most; a full page may be cut short. */
 const WEEK_PAGE = 1000;
+
+/** Operations pages accounts staff can look at but not change. */
+const VIEW_ONLY_TABS = ['assignments', 'departures', 'vehicles', 'drivers', 'holidays', 'announcements', 'times'];
 
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
@@ -165,6 +170,8 @@ export default function AdminDashboard() {
   const [isTabPending, startTabTransition] = useTransition();
   const [adminReady, setAdminReady] = useState(false);
   const [staffRole, setStaffRole] = useState<StaffRole>('owner');
+  /** Accounts staff see the operations pages but can't change them (the database refuses too). */
+  const canEditOps = staffRole !== 'accounts';
   const [staffName, setStaffName] = useState('Admin');
   const [searching, setSearching] = useState(false);
   const [vanQuery, setVanQuery] = useState('');
@@ -526,7 +533,8 @@ export default function AdminDashboard() {
     const paidByStudent = new Map(feePayments.filter((payment) => payment.fee_month === monthStart).map((payment) => [payment.student_id, payment]));
     const rows = students.filter((student) => student.status === 'active').map((student) => {
       const paid = paidByStudent.get(student.id);
-      const expected = routes.find((route) => route.id === student.route_id)?.price ?? 0;
+      const price = routes.find((route) => route.id === student.route_id)?.price;
+      const expected = price != null ? monthlyFee(Number(price), Boolean(student.wants_ac)) : 0;
       const due = student.fee_due_date ?? `${feeReportMonth}-01`;
       const overdue = student.fee_status !== 'paid' ? Math.max(0, Math.floor((Date.now() - new Date(`${due}T00:00:00`).getTime()) / 86400000)) : 0;
       return [student.full_name, student.email, student.institution ?? '', student.routes?.name ?? '', expected, paid ? paid.amount : 0, paid ? 'Paid' : 'Unpaid', overdue];
@@ -572,7 +580,11 @@ export default function AdminDashboard() {
     short: group.short,
     icon: group.icon as IconName,
     attention: attention[group.key] ?? 0,
-    tabs: group.tabs.filter(canOpen).map((key) => ({ key, label: ADMIN_PAGES[key].label, count: tabCount[key], urgent: URGENT.includes(key) })),
+    tabs: [
+      ...group.tabs.filter(canOpen).map((key): NavTab => ({ key, label: ADMIN_PAGES[key].label, count: tabCount[key], urgent: URGENT.includes(key) })),
+      // The full accounts page: months of fees, expenses and trends.
+      ...(group.key === 'money' && staffRole !== 'operations' ? [{ key: 'accounting', label: 'Accounting', href: '/admin/accounting' }] : []),
+    ],
   }));
   const navGroup = navGroups.find((group) => group.key === activeNavGroup) ?? navGroups[0];
   const pageInfo = ADMIN_PAGES[activeTab] ?? ADMIN_PAGES.overview;
@@ -616,7 +628,7 @@ export default function AdminDashboard() {
       <div className="min-w-0">
         <AdminTopBar onSearch={() => setSearching(true)} theme={theme} onToggleTheme={toggleTheme} onLogout={() => void logout()} />
         <AdminHeader section={navGroup.label} title={pageInfo.title} hint={pageHint} vans={{ active: vansActive, total: inService.length }}>
-          {activeTab === 'vehicles' && (
+          {activeTab === 'vehicles' && canEditOps && (
             <button type="button" onClick={() => setAddingVan(true)} className="order-last flex min-h-10 sm:order-none items-center gap-1.5 rounded-lg bg-yellow-400 px-4 text-[13px] font-semibold text-black">
               <Icon name="plus" size={16} /> Add vehicle
             </button>
@@ -639,7 +651,8 @@ export default function AdminDashboard() {
         {isTabPending && <SectionLoading variant="bar" />}
 
         <div key={activeTab} className="ee-enter">
-        {activeTab === 'times' && <TimeOptionsTab groups={departureGroups} />}
+        {!canEditOps && VIEW_ONLY_TABS.includes(activeTab) && <ViewOnlyNote canEdit={false} />}
+        {activeTab === 'times' && <TimeOptionsTab canEdit={canEditOps} groups={departureGroups} />}
         {activeTab === 'whatsapp' && <WhatsAppTab />}
         {activeTab === 'settings' && (
           <div className="space-y-4">
@@ -741,7 +754,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'drivers' && (
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-            <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+            {canEditOps && <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>
               <div className="mt-4 space-y-3">
@@ -753,17 +766,25 @@ export default function AdminDashboard() {
                 <button type="button" disabled={creatingDriver || !driverForm.fullName.trim() || !driverForm.email.trim()} onClick={() => void handleCreateDriver()} className="rounded-xl bg-yellow-400 px-4 py-3 text-sm font-semibold text-zinc-950 disabled:opacity-50">{creatingDriver ? 'Sending invitation…' : 'Create driver account'}</button>
                 <p className="text-xs text-zinc-500">The invitation link lets the driver set a password securely. No password is stored or shared here.</p>
               </div>
-            </section>
+            </section>}
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="mb-4 text-xl font-semibold text-white">Driver accounts ({drivers.length})</h2>
-              {drivers.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No driver accounts yet. Create an account to assign trips and enable driver attendance.</p> : <div className="space-y-2">{drivers.map((driver) => { const trips = attendanceMonthRows.filter((row) => row.driver_id === driver.id && row.attendance_status !== null).length; const vehicle = coasters.find((item) => item.id === driver.usual_vehicle_id); return <div key={driver.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><div><p className="font-medium text-white">{driver.full_name}</p><p className="text-xs text-zinc-400">{driver.email}{driver.phone ? ` · ${driver.phone}` : ''}{driver.cnic ? ` · CNIC ${driver.cnic}` : ''}</p><p className="mt-1 text-xs text-zinc-500">Usual vehicle: {vehicle?.coaster_number ?? 'Not set'} · {trips} completed trip{trips === 1 ? '' : 's'} this month</p></div><div className="flex items-center gap-2"><Pill tone={driver.active ? 'good' : 'muted'}>{driver.active ? 'Active' : 'Inactive'}</Pill><button type="button" aria-label={`${driver.active ? 'Deactivate' : 'Activate'} ${driver.full_name}`} onClick={() => void handleToggleDriver(driver)} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-semibold text-zinc-300 hover:bg-zinc-800">{driver.active ? 'Deactivate' : 'Activate'}</button></div></div>; })}</div>}
+              <DriverList
+                supabase={supabase}
+                drivers={drivers}
+                coasters={coasters}
+                canEdit={canEditOps}
+                tripsFor={(id) => attendanceMonthRows.filter((row) => row.driver_id === id && row.attendance_status !== null).length}
+                onToggle={(driver) => void handleToggleDriver(driver)}
+                onSaved={(driver) => setDrivers((current) => current.map((item) => (item.id === driver.id ? driver : item)))}
+              />
             </section>
           </div>
         )}
 
-        {activeTab === 'assignments' && <AssignmentsTab students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
+        {activeTab === 'assignments' && <AssignmentsTab canEdit={canEditOps} students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
 
-        {activeTab === 'departures' && <DeparturesTab students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
+        {activeTab === 'departures' && <DeparturesTab canEdit={canEditOps} students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'attendance' && (
           <div className="space-y-6">
@@ -827,11 +848,11 @@ export default function AdminDashboard() {
           </section>
         )}
 
-        {activeTab === 'announcements' && <AnnouncementsTab notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
+        {activeTab === 'announcements' && <AnnouncementsTab canEdit={canEditOps} notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
 
-        {activeTab === 'holidays' && <HolidaysTab holidays={holidays} setHolidays={setHolidays} />}
+        {activeTab === 'holidays' && <HolidaysTab canEdit={canEditOps} holidays={holidays} setHolidays={setHolidays} />}
 
-        {activeTab === 'vehicles' && <VehiclesTab routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} drivers={drivers} query={vanQuery} adding={addingVan} onAdding={setAddingVan} />}
+        {activeTab === 'vehicles' && <VehiclesTab canEdit={canEditOps} routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} drivers={drivers} query={vanQuery} adding={addingVan} onAdding={setAddingVan} />}
 
         {activeTab === 'pricing' && <PricingTab routes={routes} setRoutes={setRoutes} />}
         </div>

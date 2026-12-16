@@ -1,5 +1,6 @@
 'use client';
 
+import { everyWhileVisible } from '@/lib/visible-interval';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import FleetMap, { type MapVan } from '@/components/admin/fleet-map';
@@ -94,8 +95,7 @@ function useVansToday(supabase: SupabaseClient, routes: { id: string; name: stri
         setLoadedAt(Date.now());
       });
     load();
-    const timer = window.setInterval(load, 60_000);
-    return () => window.clearInterval(timer);
+    return everyWhileVisible(load, 60_000);
   }, [supabase]);
 
   const vans = useMemo(() => {

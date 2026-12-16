@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate, weekStartOf } from '@/lib/date/pakistan';
-import { fetchOperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
 import {
   feeTimeliness,
   noShows,
@@ -92,7 +92,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
         })),
         payments: (payments?.data ?? []) as Data['payments'],
         receipts: (receipts?.data ?? []) as Data['receipts'],
-        dueDay: settings?.fee_due_day ?? 2,
+        dueDay: settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
         visits: visits.error && missingTable(visits.error.message) ? null : ((visits.data ?? []) as SiteVisit[]),
       });
       setLoadedMonth(month);
