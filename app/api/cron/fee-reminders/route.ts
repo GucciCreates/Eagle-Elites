@@ -5,12 +5,16 @@ import { safeEqual } from '@/lib/api/validate';
 import { formatPkr } from '@/lib/money';
 import { monthlyFee } from '@/lib/onboarding/pricing';
 import { rollFeeMonth } from '@/lib/ops/fee-month';
+import { dueDateText, feeReminderFor } from '@/lib/ops/fee-reminder-day';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
+import { getPakistanDate } from '@/lib/date/pakistan';
 
 /**
- * Monthly fee reminders, triggered by Vercel Cron (see vercel.json):
- *   1st  -> ?type=due      to active, opted-in students who haven't paid
- *   10th -> ?type=overdue  to the ones still unpaid on the deadline
- * Each student gets each reminder at most once per month.
+ * Fee reminders, every morning (Vercel Cron, see vercel.json). Which one goes
+ * out follows the due day in Setup › Operations (lib/ops/fee-reminder-day):
+ * "due" from the 1st to the due day, "overdue" in the few days after it, to
+ * active, opted-in students who haven't paid. Each student gets each reminder
+ * at most once a month. `?type=due|overdue` sends that one now, for testing.
  */
 export async function GET(request: Request) {
   await connection(); // always run at request time, never prerender
@@ -34,21 +38,12 @@ export async function GET(request: Request) {
   // Before anyone is reminded: last month's "paid" doesn't carry over.
   const rolled = await rollFeeMonth(service);
 
-  const type =
-    new URL(request.url).searchParams.get('type') === 'overdue'
-      ? 'overdue'
-      : 'due';
-
-  const now = new Date();
-  const month = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Karachi',
-    year: 'numeric',
-    month: '2-digit',
-  }).format(now); // "2026-11"
-  const monthName = now.toLocaleDateString('en-PK', {
-    month: 'long',
-    timeZone: 'Asia/Karachi',
-  });
+  const today = getPakistanDate();
+  const month = today.slice(0, 7); // "2026-11"
+  const dueDay = (await fetchOperationsSettings(service))?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day;
+  const asked = new URL(request.url).searchParams.get('type');
+  const type = asked === 'due' || asked === 'overdue' ? asked : feeReminderFor(today, dueDay);
+  if (!type) return NextResponse.json({ ok: true, type: null, month, dueDay, rolled });
 
   const [{ data: students }, { data: routes }] = await Promise.all([
     service
@@ -82,7 +77,7 @@ export async function GET(request: Request) {
           service,
           'fee_due',
           list,
-          (r) => [r.full_name || 'Student', amountFor(r), `10 ${monthName}`],
+          (r) => [r.full_name || 'Student', amountFor(r), dueDateText(today, dueDay)],
           (r) => `fee_due:${month}:${r.id}`,
         )
       : await sendToRecipients(
@@ -93,5 +88,5 @@ export async function GET(request: Request) {
           (r) => `fee_overdue:${month}:${r.id}`,
         );
 
-  return NextResponse.json({ ok: true, type, month, rolled, ...summary });
+  return NextResponse.json({ ok: true, type, month, dueDay, rolled, ...summary });
 }

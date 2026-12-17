@@ -35,6 +35,15 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
   late_return_from: '14:00',
 };
 
+/**
+ * Tomorrow's plan is published at 9:30 PM (vercel.json: 16:30 UTC). The
+ * evening cutoffs must close before it, or riders could still change tomorrow
+ * after their van was planned.
+ */
+export const PLAN_TIME = '21:30';
+export const LATEST_EVENING_CUTOFF = '21:15';
+const evening = (value: string) => (value > LATEST_EVENING_CUTOFF ? LATEST_EVENING_CUTOFF : value);
+
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const clock = (value: unknown, fallback: string) => (typeof value === 'string' && CLOCK.test(value) ? value : fallback);
 
@@ -45,13 +54,13 @@ export function parseOperationsSettings(value: unknown): OperationsSettings {
   const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof OperationsSettings, unknown>>;
   const d = DEFAULT_OPERATIONS_SETTINGS;
   return {
-    skip_cutoff: clock(v.skip_cutoff, d.skip_cutoff),
+    skip_cutoff: evening(clock(v.skip_cutoff, d.skip_cutoff)),
     auto_plan: typeof v.auto_plan === 'boolean' ? v.auto_plan : DEFAULT_OPERATIONS_SETTINGS.auto_plan,
     trip_whatsapp: typeof v.trip_whatsapp === 'boolean' ? v.trip_whatsapp : DEFAULT_OPERATIONS_SETTINGS.trip_whatsapp,
     wait_minutes: wholeIn(v.wait_minutes, 1, 15) ?? DEFAULT_OPERATIONS_SETTINGS.wait_minutes,
     fee_due_day: wholeIn(v.fee_due_day, 1, 28) ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
     clean_month_discount_pkr: wholeIn(v.clean_month_discount_pkr, 1, 100000),
-    pickup_cutoff: clock(v.pickup_cutoff, d.pickup_cutoff),
+    pickup_cutoff: evening(clock(v.pickup_cutoff, d.pickup_cutoff)),
     return_cutoff: clock(v.return_cutoff, d.return_cutoff),
     late_return_cutoff: clock(v.late_return_cutoff, d.late_return_cutoff),
     late_return_from: clock(v.late_return_from, d.late_return_from),

@@ -175,7 +175,7 @@ Punctuality score (migrations `20261204000000_admin_app_v2.sql` and
   call. Seats are never paused automatically.
 - Students appeal once from the app; the office forgives or keeps it.
 - Messages go to students only, never parents. Scores are private.
-- Clean month = a score of 70 or more and the month's fee paid by `fee_due_day` (default 2).
+- Clean month = a score of 70 or more and the month's fee paid by `fee_due_day` (default 10).
   The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
   applied by hand.
 
@@ -262,7 +262,7 @@ The commands use the database in `.env.local`, so they change the live site if t
 
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` on the 1st and 10th of each month. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first starts the new month unpaid (`roll_fee_month`, migration `20261217000000_fees_and_roles.sql`), then sends "fee due" from the 1st to the due day and "fee overdue" in the 3 days after it, following `fee_due_day` in Setup › Operations. Each student gets each reminder once a month. Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
 
 ## Tests
 

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import Icon from '@/components/ui/icons';
 import { paddedTime } from '@/lib/dashboard/student';
-import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, LATEST_EVENING_CUTOFF, PLAN_TIME, type OperationsSettings } from '@/lib/settings/operations';
 import { cutoffSteps } from '@/lib/settings/cutoff-steps';
 import { normalizePkPhone } from '@/lib/phone';
 import { Pill, Switch } from './kit';
@@ -144,6 +144,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
     return { ...form, clean_month_discount_pkr: discountText && discount >= 1 && discount <= 100000 ? Math.round(discount) : null };
   }, [discountText, form]);
   const changed = JSON.stringify(value) !== JSON.stringify(saved);
+  const tooLate = form.skip_cutoff > LATEST_EVENING_CUTOFF || form.pickup_cutoff > LATEST_EVENING_CUTOFF;
 
   const save = async () => {
     setSaving(true);
@@ -161,7 +162,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
         {name}
         <span className="block text-xs text-zinc-400">{hint}</span>
       </span>
-      <input type="time" required aria-label={name} value={form[key]} disabled={!canEdit} onChange={(event) => event.target.value && setForm((current) => ({ ...current, [key]: event.target.value.slice(0, 5) }))} className={`${control} shrink-0`} />
+      <input type="time" required aria-label={name} max={key === 'skip_cutoff' || key === 'pickup_cutoff' ? LATEST_EVENING_CUTOFF : undefined} value={form[key]} disabled={!canEdit} onChange={(event) => event.target.value && setForm((current) => ({ ...current, [key]: event.target.value.slice(0, 5) }))} className={`${control} shrink-0`} />
     </label>
   );
   const rule = (name: string, hint: string, field: ReactNode) => (
@@ -203,6 +204,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
               {clock('late_return_cutoff', 'Later returns today', `Returns from ${formatClock(form.late_return_from)} close at this time`)}
               {clock('late_return_from', 'Later returns start from', 'Returns at or after this time count as “later”')}
             </div>
+            {tooLate && <p role="alert" className="mt-2 text-xs text-amber-200">Tomorrow&rsquo;s plan goes out at {formatClock(PLAN_TIME)}, so &ldquo;not riding&rdquo; and pickup times must close by {formatClock(LATEST_EVENING_CUTOFF)}.</p>}
             {form.late_return_cutoff < form.return_cutoff && <p className="mt-2 text-xs text-amber-200">Later returns close before the early ones. Check the times.</p>}
           </div>
           <div className={`rounded-2xl border p-4 sm:p-5 ${form.auto_plan ? 'border-yellow-400/60 bg-yellow-400/[0.1]' : 'border-zinc-800 bg-zinc-900/80'}`}>
@@ -237,7 +239,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
               )}
               {rule(
                 'Monthly fee due day',
-                'Paid by this day counts as on time',
+                'Paid by this day counts as on time. WhatsApp reminders follow it.',
                 <select aria-label="Monthly fee due day" value={form.fee_due_day} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_due_day: Number(event.target.value) }))} className={`${control} shrink-0`}>
                   {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
                     <option key={day} value={day}>
@@ -262,7 +264,7 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
       {canEdit ? (
         <div className={`${changed ? 'sticky bottom-20 z-30 lg:bottom-4' : ''} flex items-center justify-between gap-4 rounded-2xl border px-4 py-3 ${changed ? 'border-yellow-400/60 bg-zinc-900 shadow-[0_12px_40px_rgba(0,0,0,0.45)]' : 'border-zinc-800 bg-zinc-900/80'}`}>
           <p className="text-[13px] text-zinc-300">{changed ? 'You have changes that aren’t saved yet.' : 'Everything above is saved.'}</p>
-          <button type="button" onClick={() => void save()} disabled={saving || !changed} aria-busy={saving} className="min-h-11 shrink-0 rounded-lg bg-yellow-400 px-5 text-sm font-semibold text-black disabled:opacity-40">
+          <button type="button" onClick={() => void save()} disabled={saving || !changed || tooLate} aria-busy={saving} className="min-h-11 shrink-0 rounded-lg bg-yellow-400 px-5 text-sm font-semibold text-black disabled:opacity-40">
             {saving ? 'Saving…' : 'Save changes'}
           </button>
         </div>
