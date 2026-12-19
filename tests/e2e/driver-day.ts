@@ -6,13 +6,14 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 export const PLACE = { g10: id(1), g11: id(2), f10: id(3), f11: id(4), nust: id(11), fast: id(12) };
 const NAMES: Record<string, string> = { [PLACE.g10]: 'G-10 Markaz', [PLACE.g11]: 'G-11 Markaz, Metro Pillar 42', [PLACE.f10]: 'F-10 Markaz', [PLACE.f11]: 'F-11 Chowk', [PLACE.nust]: 'NUST H-12', [PLACE.fast]: 'FAST-NUCES' };
 
-type Rider = { id: string; student_id: string; name: string; phone: string; route_id: string; pickup_point_id: string; stop_name: string; stop_time: string | null; status: string; confirmed: boolean; walk_on: boolean; van_arrived_at: string | null; boarded_at: string | null; dropped_at: string | null; marked_at: string | null };
+type Rider = { id: string; student_id: string; name: string; gender: 'female' | 'male'; phone: string; route_id: string; pickup_point_id: string; stop_name: string; stop_time: string | null; status: string; confirmed: boolean; walk_on: boolean; van_arrived_at: string | null; boarded_at: string | null; dropped_at: string | null; marked_at: string | null };
 
 const at = (minutesAgo: number) => new Date(Date.parse(E2E_NOW) - minutesAgo * 60_000).toISOString();
 let people = 100;
+const WOMEN = ['Maha Noor', 'Ayesha Khan', 'Zainab Raza', 'Nida Farooq', 'Sara Malik'];
 const rider = (name: string, stop: string, campus: string, time: string | null, confirmed = true, status = 'booked'): Rider => {
   people += 1;
-  return { id: id(people), student_id: id(people + 500), name, phone: `03001234${people}`, route_id: campus, pickup_point_id: stop, stop_name: NAMES[stop], stop_time: time, status, confirmed, walk_on: false, van_arrived_at: null, boarded_at: null, dropped_at: null, marked_at: null };
+  return { id: id(people), student_id: id(people + 500), name, gender: WOMEN.includes(name) ? 'female' : 'male', phone: `03001234${people}`, route_id: campus, pickup_point_id: stop, stop_name: NAMES[stop], stop_time: time, status, confirmed, walk_on: false, van_arrived_at: null, boarded_at: null, dropped_at: null, marked_at: null };
 };
 /** The office's pins, near where these sectors are. */
 const PIN: Record<string, [number, number]> = { [PLACE.g10]: [33.6785, 73.0155], [PLACE.g11]: [33.6689, 72.998], [PLACE.f10]: [33.6932, 73.0043], [PLACE.f11]: [33.6835, 72.9865] };

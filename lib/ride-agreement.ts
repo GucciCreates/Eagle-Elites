@@ -4,16 +4,11 @@
  * numbers come from the operations settings. Bump RIDE_AGREEMENT_VERSION
  * when the wording changes so everyone is asked again.
  */
-export const RIDE_AGREEMENT_VERSION = 2;
+export const RIDE_AGREEMENT_VERSION = 3;
 
-export type AgreementSettings = { waitMinutes: number; cutoff: string; feeDueDay: number };
+export type AgreementSettings = { waitMinutes: number; cutoff: string; graceDays: number };
 
-export const ordinal = (day: number) => {
-  const tail = day % 100 >= 11 && day % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th';
-  return `${day}${tail}`;
-};
-
-export function rideRules({ waitMinutes, cutoff, feeDueDay }: AgreementSettings) {
+export function rideRules({ waitMinutes, cutoff, graceDays }: AgreementSettings) {
   return [
     {
       title: 'Be at your stop on time',
@@ -28,8 +23,8 @@ export function rideRules({ waitMinutes, cutoff, feeDueDay }: AgreementSettings)
       text: 'Everyone starts each month at 100 points. If the van was more than 5 minutes late you lose nothing, and you can appeal once each time you lose points. Under 50, the office calls you.',
     },
     {
-      title: 'Pay by the due date',
-      text: `The month’s fee is due by the ${ordinal(feeDueDay)}. Put your payment reference in the transfer so we can match it.`,
+      title: 'Ride first, pay every month',
+      text: `Your fee day is the day you start: start on the 15th and you pay on the 15th of every month. You have ${graceDays === 0 ? 'that day' : `${graceDays} day${graceDays === 1 ? '' : 's'} after it`} to pay. If a fee stays unpaid, the office can pause your rides. Put your payment reference in the transfer.`,
     },
     {
       title: 'Ride safely and respectfully',

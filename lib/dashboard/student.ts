@@ -16,6 +16,17 @@ export type Profile = {
   whatsapp_opt_in?: boolean | null;
   /** AC vehicle: the monthly fee is the route price plus AC_SURCHARGE. */
   wants_ac?: boolean | null;
+  requested_route_id?: string | null;
+  pickup_area?: string | null;
+  guardian_relation?: string | null;
+  gender?: 'female' | 'male' | null;
+  payment_reference?: string | null;
+  waitlisted?: boolean | null;
+  applied_at?: string | null;
+  approved_at?: string | null;
+  fee_start_date?: string | null;
+  fee_due_date?: string | null;
+  fee_extended_until?: string | null;
 };
 
 export type DepartureGroup = {

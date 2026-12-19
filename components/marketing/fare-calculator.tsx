@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
 import Icon from '@/components/ui/icons';
 import { whatsappLink } from '@/lib/brand';
-import { AC_SURCHARGE, RESERVATION_FEE, amountDue, formatPkr } from '@/lib/onboarding/pricing';
+import { AC_SURCHARGE, formatPkr, monthlyFee } from '@/lib/onboarding/pricing';
 import { campusLabel, routeEnds } from '@/lib/public/coverage';
 import { formatTime12 } from '@/lib/time-options';
 import type { LiveRoute } from '@/lib/public/landing-data';
@@ -21,8 +21,8 @@ function routeParts(name: string) {
 
 /**
  * Monthly fares: pick a route on the left (a swipeable row of pills on
- * phones) and the receipt beside it shows times, the AC choice and the exact
- * first payment. Pricing rules live in lib/onboarding/pricing.
+ * phones) and the receipt beside it shows times, the AC choice and what
+ * they pay each month. Pricing rules live in lib/onboarding/pricing.
  */
 export default function FaresBoard({ routes, heading }: { routes: LiveRoute[]; heading: ReactNode }) {
   const [pickedId, setPickedId] = useState(routes[0]?.id);
@@ -96,7 +96,7 @@ function Line({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-/** Times, AC choice, the fees and the exact first payment for one route, with Reserve. */
+/** Times, AC choice, and the monthly total for one route, with Reserve. */
 function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: boolean; onToggleAc: () => void }) {
   const full = route.seatsLeft === 0;
   const times = route.times;
@@ -134,12 +134,12 @@ function Receipt({ route, wantsAc, onToggleAc }: { route: LiveRoute; wantsAc: bo
         <dl className="ee-mono mt-5 space-y-2 border-t border-dashed border-[#15110a]/30 pt-4 text-[14px]" aria-live="polite">
           <Line label="Monthly fare" amount={route.price} />
           {wantsAc && <Line label="AC upgrade" amount={AC_SURCHARGE} />}
-          <Line label="One-time reservation" amount={RESERVATION_FEE} />
           <div className="!mt-4 flex items-baseline justify-between gap-4 border-t border-dashed border-[#15110a]/30 pt-4 text-[17px] font-semibold">
-            <dt>First payment due</dt>
-            <dd className="whitespace-nowrap text-[19px]">{formatPkr(amountDue(route.price, wantsAc))}</dd>
+            <dt>You pay each month</dt>
+            <dd className="whitespace-nowrap text-[19px]">{formatPkr(monthlyFee(route.price, wantsAc))}</dd>
           </div>
         </dl>
+        <p className="mt-2 text-[14px] leading-5 text-[#5b5240]">No reservation fee and nothing to pay at sign-up. You ride first, then pay every month on the date you started.</p>
 
         {/* data-page-cta: the phone's bottom Reserve bar steps aside while this is on screen. */}
         <div className="mt-5 grid gap-2" data-page-cta>

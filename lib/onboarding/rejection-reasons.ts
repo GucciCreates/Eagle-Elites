@@ -8,34 +8,16 @@ export type RejectionReason = {
 /** One-click reasons for the admin; `fix` tells the student what to do. */
 export const REJECTION_REASONS: RejectionReason[] = [
   {
-    code: 'proof_unclear',
-    label: 'Proof unclear',
-    message: 'The payment screenshot is blurry or cut off.',
-    fix: 'Upload a clear, full screenshot or PDF of the transfer.',
-  },
-  {
-    code: 'amount_mismatch',
-    label: 'Wrong amount',
-    message: 'The amount paid does not match the amount due.',
-    fix: 'Pay the remaining balance and upload proof of both transfers.',
-  },
-  {
-    code: 'payment_not_found',
-    label: 'Payment not received',
-    message: 'We could not find this payment in our account.',
-    fix: 'Check the transaction ID and that it was sent to the account shown.',
-  },
-  {
-    code: 'duplicate_transaction',
-    label: 'Duplicate transaction ID',
-    message: 'This transaction ID was already used on another application.',
-    fix: 'Enter the transaction ID of your own transfer.',
+    code: 'cnic_mismatch',
+    label: 'CNIC does not match',
+    message: 'The name or number on the CNIC does not match your details.',
+    fix: 'Correct your name or CNIC number, or send photos of the right card.',
   },
   {
     code: 'details_invalid',
     label: 'Details incorrect',
     message: 'Some of your profile details are missing or incorrect.',
-    fix: 'Check your enrolment number, phone and institution.',
+    fix: 'Check your CNIC number, phone numbers and guardian details.',
   },
   {
     code: 'route_unavailable',

@@ -174,7 +174,6 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
       {field}
     </label>
   );
-  const nth = (day: number) => `${day}${day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'}`;
 
   if (loading)
     return (
@@ -238,12 +237,12 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
                 </select>,
               )}
               {rule(
-                'Monthly fee due day',
-                'Paid by this day counts as on time. WhatsApp reminders follow it.',
-                <select aria-label="Monthly fee due day" value={form.fee_due_day} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_due_day: Number(event.target.value) }))} className={`${control} shrink-0`}>
-                  {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
-                    <option key={day} value={day}>
-                      {nth(day)} of month
+                'Days to pay a fee',
+                'After each student’s own fee date. Then they show as Unpaid in Money › Fees.',
+                <select aria-label="Days to pay a fee" value={form.fee_grace_days} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_grace_days: Number(event.target.value) }))} className={`${control} shrink-0`}>
+                  {Array.from({ length: 16 }, (_, index) => index).map((days) => (
+                    <option key={days} value={days}>
+                      {days === 0 ? 'Same day' : `${days} day${days === 1 ? '' : 's'}`}
                     </option>
                   ))}
                 </select>,

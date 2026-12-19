@@ -1,5 +1,6 @@
 'use client';
 
+import { seatingCount } from '@/lib/seating';
 import { EditArea } from './kit';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -154,6 +155,7 @@ export default function AssignmentsTab({ canEdit = true, students, routes, coast
                   </h3>
                   <p className="text-xs text-zinc-400">
                     {group.students.length} student{group.students.length === 1 ? '' : 's'} on this route
+                    {seatingCount(group.students) && ` · ${seatingCount(group.students)}`}
                   </p>
                 </div>
               </div>

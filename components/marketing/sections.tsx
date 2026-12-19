@@ -14,8 +14,8 @@ const REGISTRATION = BRAND.registration.replace('SECP Registered · ', '');
 const STEPS = [
   { title: 'Create account', body: 'With Google in one tap, or your email.' },
   { title: 'Pick route & stop', body: 'Your campus, nearest stop and AC.' },
-  { title: 'Upload bank receipt', body: 'Transfer the first payment and send us the receipt.' },
-  { title: 'Seat confirmed', body: `Usually within ${EXPECTED_REVIEW_HOURS} business hours, once the team has checked your payment.` },
+  { title: 'Add CNIC photos', body: 'Yours and your father’s or guardian’s, from your phone.' },
+  { title: 'Seat confirmed', body: `Usually within ${EXPECTED_REVIEW_HOURS} business hours, once the office has checked them. Ride first, then pay each month.` },
 ];
 
 /** Facts a parent or rider can check. */

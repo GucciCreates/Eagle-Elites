@@ -10,6 +10,8 @@ import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton } from 
 import { LeavingCard } from '@/components/student/insights';
 import { PASSWORD_MIN_LENGTH, validateNewPassword } from '@/lib/auth/form';
 import { BRAND, CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
+import { getPakistanDate } from '@/lib/date/pakistan';
+import { feeState } from '@/lib/fees';
 import { initials } from '@/lib/student/trip-live';
 import type { Profile } from '@/lib/dashboard/student';
 
@@ -54,7 +56,7 @@ export default function MeTab({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         <HelpCard supabase={supabase} demo={demo} studentId={profile.id} say={say} />
         <PasswordCard supabase={supabase} demo={demo} say={say} />
-        <LeavingCard supabase={supabase} demo={demo} studentId={profile.id} say={say} />
+        {profile.status === 'active' && <LeavingCard supabase={supabase} demo={demo} studentId={profile.id} say={say} />}
         <GhostButton onClick={onLogout} className="st-rise-4 w-full text-[var(--st-bad-text)]">
           <Icon name="logout" size={18} /> Log out
         </GhostButton>
@@ -66,7 +68,7 @@ export default function MeTab({
 /** The rider's card: who they are, whether they ride and have paid, and where. */
 function IdCard({ profile, routeName, stopName, reference }: { profile: Profile; routeName: string | null; stopName: string | null; reference: string | null }) {
   const active = profile.status === 'active';
-  const paid = profile.fee_status === 'paid';
+  const owes = feeState(profile, getPakistanDate(), 0).owed > 0;
   const details = [
     { label: 'Campus', value: profile.institution ?? 'Not set' },
     { label: 'Route', value: routeName ?? 'Not assigned yet' },
@@ -84,11 +86,11 @@ function IdCard({ profile, routeName, stopName, reference }: { profile: Profile;
           <h2 className="line-clamp-2 text-[20px] font-bold leading-tight tracking-tight">{profile.full_name}</h2>
           <p
             className={`mt-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium ${
-              active && paid ? 'border-emerald-400/50 bg-[var(--st-good-soft)] text-[var(--st-good-text)]' : paid || active ? 'border-yellow-300/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'
+              active && !owes ? 'border-emerald-400/50 bg-[var(--st-good-soft)] text-[var(--st-good-text)]' : active ? 'border-yellow-300/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'
             }`}
           >
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-current" />
-            {active ? 'Active rider' : 'Not riding yet'} · {paid ? 'Fees paid' : 'Fee due'}
+            {active ? `Active rider · ${owes ? 'Fee due' : 'Fees up to date'}` : 'Not riding yet'}
           </p>
         </div>
       </div>

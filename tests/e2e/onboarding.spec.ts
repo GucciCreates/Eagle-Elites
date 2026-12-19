@@ -8,18 +8,19 @@ const APPLICANT: Row = {
   id: 'u1', full_name: 'Ayesha Khan', email: 'ayesha@example.test', role: 'student', status: 'incomplete',
   payment_reference: 'EE-7K3P9', amount_due: null, applied_at: null, requested_route_id: null, wants_ac: false,
 };
-const PAYING: Row = { ...APPLICANT, status: 'payment_pending', amount_due: 9000, requested_route_id: 'r2', routes: { name: 'Rawalpindi → H-11 / NUST' } };
-const WAITING: Row = {
-  ...PAYING, status: 'pending', applied_at: '2026-12-09T05:05:00Z', institution: 'NUST', pickup_area: 'Saddar',
-  cnic_last4: '01-235678-001', phone: '+923001234567', whatsapp_opt_in: true, payment_transaction_id: 'TX-100200',
+const JOINING: Row = {
+  ...APPLICANT, status: 'payment_pending', amount_due: 8000, requested_route_id: 'r2', routes: { name: 'Rawalpindi → H-11 / NUST' }, institution: 'NUST', pickup_area: 'Saddar',
+  phone: '+923001234567', whatsapp_opt_in: true, gender: 'female', guardian_name: 'Khalid Khan', guardian_relation: 'Father', guardian_phone: '+923007654321',
 };
+const REJECTED: Row = { ...JOINING, status: 'rejected', applied_at: '2026-12-09T05:05:00Z', rejection_code: 'details_invalid', rejected_reason: 'Your guardian’s number does not work.', departure_group_id: 'g2', pickup_point_id: 'p2' };
 
 /** The signed-in applicant's own row, kept up to date as the pages save to it. */
 async function applicant(page: Page, row: Row) {
   const me = { ...row };
   const saved: Row[] = [];
   const uploads: string[] = [];
-  let reads = 0;
+  const cnics: string[] = [];
+  const docs: Row[] = [];
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
   await page.route('**/rest/v1/profiles*', async (route) => {
     const method = route.request().method();
@@ -30,7 +31,6 @@ async function applicant(page: Page, row: Row) {
       Object.assign(me, change);
       return route.fulfill({ status: 204, headers: cors });
     }
-    reads += 1;
     const single = (route.request().headers().accept ?? '').includes('vnd.pgrst.object');
     return route.fulfill({ json: single ? me : [me], headers: cors });
   });
@@ -38,7 +38,23 @@ async function applicant(page: Page, row: Row) {
     if (route.request().method() !== 'OPTIONS') uploads.push(new URL(route.request().url()).pathname);
     return route.fulfill({ json: { Key: 'ok', Id: 'ok' }, headers: cors });
   });
-  return { me, saved, uploads, reads: () => reads };
+  // The two functions students send their CNIC through, as the database answers them.
+  await page.route('**/rest/v1/rpc/save_cnic', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ headers: cors });
+    const { p_cnic } = route.request().postDataJSON() as { p_cnic: string };
+    if (p_cnic === '11111-1111111-1') return route.fulfill({ status: 409, json: { code: '23505', message: 'This CNIC already has an account. Log in to it, or message the office.' }, headers: cors });
+    cnics.push(p_cnic);
+    return route.fulfill({ json: p_cnic, headers: cors });
+  });
+  await page.route('**/rest/v1/rpc/submit_document', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ headers: cors });
+    const { p_kind, p_path } = route.request().postDataJSON() as { p_kind: string; p_path: string };
+    docs.splice(0, docs.length, ...docs.filter((doc) => doc.kind !== p_kind), { id: p_kind, student_id: 'u1', kind: p_kind, path: p_path, status: 'pending', reason: null });
+    if (docs.filter((doc) => doc.kind !== 'uni_card' && doc.status !== 'rejected').length === 4) Object.assign(me, { status: 'pending', applied_at: '2026-12-09T06:00:00Z' });
+    return route.fulfill({ json: me.status, headers: cors });
+  });
+  await page.route('**/rest/v1/student_documents*', (route) => route.fulfill({ json: docs, headers: cors }));
+  return { me, saved, uploads, cnics, docs };
 }
 
 test.beforeEach(async ({ context }) => {
@@ -47,7 +63,7 @@ test.beforeEach(async ({ context }) => {
 
 test('step 2: campus picks the route, the summary adds up, and times are left to the dashboard', async ({ page }) => {
   const errors = trackErrors(page);
-  const { saved } = await applicant(page, APPLICANT);
+  const { saved, cnics } = await applicant(page, APPLICANT);
   await page.goto('/onboarding/profile');
   const summary = page.getByRole('region', { name: 'Your seat summary' });
   await expect(summary).toContainText('Choose your campus and route');
@@ -61,39 +77,53 @@ test('step 2: campus picks the route, the summary adds up, and times are left to
   await expect(page.getByLabel('Route', { exact: true })).toHaveValue('r2');
   await expect(page.getByText('Only 3 seats left')).toBeVisible();
   await page.getByLabel('Pickup area').selectOption({ label: 'Saddar' });
-  await page.getByRole('switch', { name: /AC vehicle/ }).click();
   await expect(page.getByText('Morning pickup')).toHaveCount(0);
   await expect(page.getByText(/choose your pickup and return times in your dashboard/)).toBeVisible();
   await expect(summary).toContainText('Saddar');
-  await expect(summary).toContainText('PKR 9,500'); // 8,000 + 500 AC + 1,000 reservation
+  await expect(summary).toContainText('Nothing to pay now');
+  await expect(summary).not.toContainText('PKR');
   await expect(summary).toContainText('Draft saved');
 
   // Half-way through, the page is closed and opened again: everything is still there.
   await page.reload();
-  await expect(summary).toContainText('PKR 9,500');
+  await expect(summary).toContainText('Saddar');
   await expect(page.getByLabel('Pickup area')).toHaveValue('p2');
 
   await page.getByRole('button', { name: /^Continue to student/ }).click();
-  await page.getByLabel('Enrolment number').fill('01-235678-001');
-  await page.getByLabel('Mobile number', { exact: true }).fill('0300 1234567');
-  await page.getByLabel('Name', { exact: true }).fill('Khalid Khan');
-  await page.getByLabel('Their mobile number').fill('0300 7654321');
-  await page.getByLabel('Relation').selectOption('Father');
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await page.getByLabel('Your CNIC number').fill('1111111111111');
+  await expect(page.getByLabel('Your CNIC number')).toHaveValue('11111-1111111-1');
+  await page.getByLabel('Your mobile number').fill('0300 1234567');
+  await page.getByLabel('Father’s name').fill('Khalid Khan');
+  await page.getByLabel('Father’s mobile number').fill('0300 1234567');
+  const open = page.getByRole('button', { name: 'Open my dashboard' });
+  await open.click();
   await expect(page.getByText('Please read and accept the ride rules.')).toBeVisible();
+  await expect(page.getByText('Choose Female or Male.')).toBeVisible();
+  await expect(page.getByText(/This is your own number/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Female' }).click();
+  await page.getByLabel('Father’s mobile number').fill('0300 7654321');
   await page.getByLabel(/I have read the ride rules/).check();
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/payment$/);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/join-form.png`, animations: 'disabled', fullPage: true });
+  // One account per CNIC.
+  await open.click();
+  await expect(page.getByText(/This CNIC already has an account/)).toBeVisible();
+  expect(saved).toHaveLength(0);
+  await page.getByLabel('Your CNIC number').fill('6110112345671');
+  await open.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole('region', { name: 'Your boarding pass' })).toBeVisible();
 
+  expect(cnics).toEqual(['61101-1234567-1']);
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({
     status: 'payment_pending', user_type: 'student', institution: 'NUST', departure_group_id: 'g2', requested_route_id: 'r2',
-    wants_ac: true, pickup_point_id: 'p2', pickup_area: 'Saddar', preferred_morning: null, preferred_evening: null,
-    cnic_last4: '01-235678-001', phone: '+923001234567', guardian_name: 'Khalid Khan', guardian_phone: '+923007654321', guardian_relation: 'Father',
+    wants_ac: false, gender: 'female', pickup_point_id: 'p2', pickup_area: 'Saddar', preferred_morning: null, preferred_evening: null,
+    phone: '+923001234567', guardian_name: 'Khalid Khan', guardian_phone: '+923007654321', guardian_relation: 'Father',
   });
   // The draft is cleared once it's submitted.
   expect(await page.evaluate(() => localStorage.getItem('ee:onboarding:profile:u1'))).toBeNull();
-  expect(errors).toEqual([]);
+  // Only the refused CNIC (409) is logged.
+  expect(errors.filter((error) => !/409/.test(error))).toEqual([]);
 });
 
 test('step 2 starts with the route picked on the landing page', async ({ page }) => {
@@ -109,103 +139,132 @@ test('step 2 starts with the route picked on the landing page', async ({ page })
   await page.goto('/onboarding/profile');
   await expect(page.getByLabel('Campus', { exact: true })).toHaveValue('NUST');
   await expect(page.getByLabel('Route', { exact: true })).toHaveValue('r2');
-  await expect(page.getByRole('switch', { name: /AC vehicle/ })).toBeChecked();
+  await expect(page.getByRole('region', { name: 'Your seat summary' })).toContainText('AC vehicle');
 });
 
-test('step 3: the receipt is dropped, shrunk, uploaded and submitted', async ({ page }) => {
+test('CNIC photos: each saves by itself, one can be sent back, and approval opens the dashboard', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const errors = trackErrors(page);
-  const { saved, uploads, me } = await applicant(page, PAYING);
+  const { me, uploads, docs } = await applicant(page, JOINING);
+  // The old payment link leads here too.
   await page.goto('/onboarding/payment');
-  await expect(page.getByRole('region', { name: 'First payment due' })).toContainText('PKR 9,000');
-  await expect(page.getByRole('button', { name: 'Copy reference code' })).toBeVisible();
-  await expect(page.getByText('PK31 MEZN 0098 3701 1450 7755')).toBeVisible();
-  await page.getByRole('tab', { name: /Easypaisa/ }).click();
-  await expect(page.getByRole('tabpanel')).toContainText('Open Easypaisa');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const pass = page.getByRole('region', { name: 'Your boarding pass' });
+  await expect(pass).toContainText('Locked');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/join-home.png`, animations: 'disabled', fullPage: true });
 
-  const submit = page.getByRole('button', { name: 'Submit payment proof' });
-  await submit.click();
-  await expect(page.getByText(/Enter the transaction ID from your bank receipt/)).toBeVisible();
-  await page.getByLabel('Transaction ID').fill('TX-100200');
-  await submit.click();
-  await expect(page.getByText(/Please add a screenshot or PDF/)).toBeVisible();
+  const photo = { name: 'card.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') };
+  const own = page.getByRole('region', { name: 'Your CNIC' });
+  await own.locator('input[type=file]').first().setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no') });
+  await expect(own.getByRole('alert')).toBeVisible();
+  for (const label of ['Your CNIC, front', 'Your CNIC, back', 'Father’s CNIC, front', 'Father’s CNIC, back']) {
+    await page.locator(`input[aria-label="${label}"]`).setInputFiles(photo);
+    await expect(page.getByRole('button', { name: `${label}: Saved` })).toBeVisible();
+  }
+  expect(uploads).toHaveLength(4);
+  expect(uploads[0]).toMatch(/\/student-documents\/u1\/cnic_front-\d+\.pdf$/);
+  await expect(page.getByText('The office is checking your photos')).toBeVisible();
+  await expect(pass).toContainText('4 of 4');
+  await expect(pass).toContainText('Being checked');
 
-  // The wrong kind of file is refused; a big photo is made smaller.
-  await page.getByLabel('Payment receipt').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no') });
-  await expect(page.getByText(/Choose a photo \(JPG, PNG, WebP\) or a PDF/)).toBeVisible();
-  const big = await page.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 900;
-    canvas.height = 700;
-    const ctx = canvas.getContext('2d')!;
-    const pixels = ctx.createImageData(900, 700);
-    for (let i = 0; i < pixels.data.length; i += 1) pixels.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
-    ctx.putImageData(pixels, 0, 0);
-    return canvas.toDataURL('image/png').split(',')[1];
-  });
-  const original = Buffer.from(big, 'base64');
-  expect(original.length).toBeGreaterThan(400 * 1024);
-  const drop = await page.evaluateHandle((data) => {
-    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([bytes], 'receipt.png', { type: 'image/png' }));
-    return transfer;
-  }, big);
-  await page.getByText('Drop your file here, or choose it.').dispatchEvent('drop', { dataTransfer: drop });
-  await expect(page.getByText('receipt.jpg')).toBeVisible();
-  await expect(page.getByText('Ready')).toBeVisible();
-  await page.getByRole('button', { name: 'Remove file' }).click();
-  await page.getByLabel('Payment receipt').setInputFiles({ name: 'receipt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
-  await expect(page.getByText('receipt.pdf')).toBeVisible();
+  // Week stays locked, and Pay asks for nothing yet.
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('button', { name: 'Pay', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Fee status' })).toContainText('Nothing to pay now');
+  await expect(page.getByRole('button', { name: 'Submit fee' })).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Home', exact: true }).click();
 
-  me.applied_at = '2026-12-09T06:00:00Z';
-  await submit.click();
-  await expect(page).toHaveURL(/\/onboarding\/pending$/);
-  expect(uploads).toHaveLength(1);
-  expect(uploads[0]).toMatch(/\/payment-proofs\/u1\/payment-proof-\d+\.pdf$/);
-  expect(saved).toEqual([{ payment_transaction_id: 'TX-100200', payment_proof_url: expect.stringMatching(/^u1\/payment-proof-\d+\.pdf$/), status: 'pending' }]);
+  // The office sends one back: only that one asks again.
+  Object.assign(docs.find((doc) => doc.kind === 'guardian_back')!, { status: 'rejected', reason: 'The photo is blurry. Please take it again.' });
+  me.status = 'payment_pending';
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText('One photo needs another try')).toBeVisible();
+  await expect(page.getByText('The photo is blurry. Please take it again.')).toBeVisible();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/join-retake.png`, animations: 'disabled', fullPage: true });
+  await page.locator('input[aria-label="Father’s CNIC, back"]').setInputFiles(photo);
+  await expect(page.getByText('The office is checking your photos')).toBeVisible();
+
+  Object.assign(me, { status: 'active', route_id: 'r2', fee_start_date: '2026-12-10', fee_due_date: '2026-12-10', approved_at: '2026-12-09T06:01:00Z' });
+  await page.clock.fastForward(31_000);
+  await expect(pass).toContainText('Ready to ride');
+  await expect(page.getByText(/You can ride from 10 December/)).toBeVisible();
+  await expect(page.locator('section', { hasText: 'You’re in!' })).toHaveCSS('opacity', '1');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/join-gold.png`, animations: 'disabled', fullPage: true });
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Open my dashboard' }).click();
+  await expect(pass).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test('step 4: shows what was sent, checks every 30 seconds and opens the dashboard once approved', async ({ page }) => {
-  const { me, reads } = await applicant(page, WAITING);
-  await page.goto('/onboarding/pending');
-  await expect(page.getByRole('heading', { name: 'We’re verifying your payment' })).toBeVisible();
-  await expect(page.getByText('PKR 9,000 · Ref EE-7K3P9 · Dec 9, 10:05 AM PKT')).toBeVisible();
-  await expect(page.getByText('Pending approval')).toBeVisible();
+test('a fee is submitted online or in cash, then waits for approval', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { uploads } = await applicant(page, { ...JOINING, status: 'active', route_id: 'r2', wants_ac: true, fee_status: 'unpaid', fee_start_date: '2026-12-08', fee_due_date: '2026-12-08', approved_at: '2026-12-07T06:00:00Z' });
+  const receipts: Row[] = [{ id: 'old', student_id: 'u1', fee_month: '2026-12-01', amount_pkr: 100, method: 'online', paid_to: null, paid_on: '2026-12-08', transaction_id: 'TX-WRONG', status: 'rejected', review_note: 'The amount is wrong.', created_at: '2026-12-08T06:00:00Z' }];
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+  let sent: Row | null = null;
+  await page.route('**/rest/v1/fee_receipts*', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: receipts, headers: cors });
+    sent = route.request().postDataJSON() as Row;
+    return route.fulfill({ status: 201, json: { id: 'new', status: 'pending', review_note: null, created_at: '2026-12-09T06:00:00Z', ...sent }, headers: cors });
+  });
+  await page.goto('/dashboard');
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Pay', exact: true }).click();
+  const status = page.getByRole('region', { name: 'Fee status' });
+  await expect(status).toContainText('PKR 8,500');
+  await expect(status).toContainText('Unpaid');
+  await expect(status).toContainText('Joined on7 December');
+  await expect(status).toContainText('Pay by 11 December');
+  await expect(status).toContainText('The amount is wrong.');
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pay-unpaid.png`, animations: 'disabled', fullPage: true });
+  await status.getByRole('button', { name: 'Submit again' }).click();
 
-  await page.getByRole('button', { name: 'Check my details' }).click();
-  await expect(page.locator('#sent-details')).toContainText('TX-100200');
-  await expect(page.locator('#sent-details').getByRole('link')).toHaveAttribute('href', /wa\.me\/.*EE-7K3P9/);
+  const form = page.getByRole('region', { name: 'Submit fee' });
+  await expect(form.getByRole('button', { name: /December 2026/ })).toHaveAttribute('aria-pressed', 'true');
+  const send = form.getByRole('button', { name: 'Submit fee' });
+  await send.click();
+  await expect(form.getByText(/Enter the transaction ID/)).toBeVisible();
+  await form.getByLabel('Transaction ID').fill('TX-100200');
+  await send.click();
+  await expect(form.getByText(/Attach the slip/)).toBeVisible();
+  if (process.env.SHOT) await form.screenshot({ path: `${process.env.SHOT}/pay-online.png`, animations: 'disabled' });
 
-  const before = reads();
-  await page.clock.fastForward(30_000);
-  await expect.poll(reads).toBeGreaterThan(before);
-
-  me.status = 'active';
-  await page.clock.fastForward(30_000);
-  await expect(page).toHaveURL(/\/dashboard$/);
+  await form.getByRole('button', { name: 'Cash' }).click();
+  await send.click();
+  await expect(form.getByText('Write the name of the person you gave the cash to.')).toBeVisible();
+  await form.getByLabel('Who did you give the cash to?').fill('Ahmed Raza');
+  await form.getByLabel('Date you paid').fill('2026-12-08');
+  if (process.env.SHOT) await form.screenshot({ path: `${process.env.SHOT}/pay-cash.png`, animations: 'disabled' });
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+  await send.click();
+  await expect(status).toContainText('Waiting for approval');
+  await expect(status).toContainText('Cash to Ahmed Raza');
+  await expect(status.getByRole('button')).toHaveCount(0);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/pay-waiting.png`, animations: 'disabled', fullPage: true });
+  expect(sent).toEqual({ student_id: 'u1', fee_month: '2026-12-01', amount_pkr: 8500, method: 'cash', paid_to: 'Ahmed Raza', paid_on: '2026-12-08', transaction_id: null, proof_path: null });
+  expect(uploads).toEqual([]);
 });
 
 test('a rejected application says why, and can be fixed and resubmitted', async ({ page }) => {
-  const { saved } = await applicant(page, { ...WAITING, status: 'rejected', rejection_code: 'details_invalid', rejected_reason: 'Your enrolment number has a digit missing.', departure_group_id: 'g2', pickup_point_id: 'p2' });
+  const { saved } = await applicant(page, REJECTED);
   await page.goto('/onboarding/pending');
-  await expect(page.getByText('Your enrolment number has a digit missing.')).toBeVisible();
-  await expect(page.getByText(/What to do: Check your enrolment number/)).toBeVisible();
+  await expect(page.getByText('Your guardian’s number does not work.')).toBeVisible();
   await page.getByRole('link', { name: 'Fix and resubmit' }).click();
   await expect(page.getByText('Your previous answers are filled in below.')).toBeVisible();
   await expect(page.getByLabel('Campus', { exact: true })).toHaveValue('NUST');
   await page.getByRole('button', { name: /^Continue to student/ }).click();
-  await page.getByLabel('Enrolment number').fill('01-235678-0012');
+  await expect(page.getByRole('radio', { name: 'Female' })).toBeChecked();
+  await page.getByLabel('Your CNIC number').fill('6110112345671');
+  await page.getByLabel('Father’s mobile number').fill('0300 7654322');
   await page.getByLabel(/I have read the ride rules/).check();
-  await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await expect(page).toHaveURL(/\/onboarding\/payment$/);
-  expect(saved[0]).toMatchObject({ status: 'payment_pending', cnic_last4: '01-235678-0012', pickup_point_id: 'p2' });
+  await page.getByRole('button', { name: 'Open my dashboard' }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(saved[0]).toMatchObject({ status: 'payment_pending', guardian_phone: '+923007654322', pickup_point_id: 'p2' });
 });
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  for (const [path, row] of [['/onboarding/profile', APPLICANT], ['/onboarding/payment', PAYING], ['/onboarding/pending', WAITING]] as const) {
+  for (const [path, row] of [['/onboarding/profile', APPLICANT], ['/onboarding/pending', REJECTED]] as const) {
     test(`${path} fits, and you can log out`, async ({ page }) => {
       await applicant(page, row);
       await page.goto(path);

@@ -15,7 +15,10 @@ const students = [
 ].map(([id, full_name, institution, status, fee_status], i) => ({
   id, full_name, institution, status, fee_status, role: 'student', email: `${id}@example.test`,
   route_id: `r${(i % 3) + 1}`, phone: `0300123456${i}`, cnic_last4: `12${i}4`, whatsapp_opt_in: true,
-  created_at: '2026-11-01T08:00:00Z', applied_at: '2026-11-20T08:00:00Z', payment_reference: `EE-TEST${i}`, amount_due: 10500,
+  gender: i % 2 ? 'male' : 'female', guardian_name: 'Khalid Khan', guardian_relation: 'Father', guardian_phone: '+923007654321',
+  // Paid until later this month, or owing since the 1st (status paid / unpaid).
+  ...(status === 'active' ? { fee_start_date: '2026-11-01', fee_due_date: fee_status === 'paid' ? '2027-01-01' : `${today.slice(0, 7)}-01`, fee_extended_until: null } : {}),
+  created_at: '2026-11-01T08:00:00Z', applied_at: '2026-11-20T08:00:00Z', payment_reference: `EE-TEST${i}`, amount_due: 9500,
 }));
 
 const data = {
@@ -78,8 +81,12 @@ const data = {
     { id: 'l1', driver_id: 'u1', start_date: '2026-12-20', end_date: '2026-12-21', reason: 'Family wedding', status: 'pending', created_at: '2026-12-01T08:00:00Z', drivers: { full_name: 'Imran Ali', phone: '03001112223' } },
   ],
   fee_receipts: [
-    { id: 'f1', student_id: 's2', fee_month: `${today.slice(0, 7)}-01`, amount_pkr: 8000, transaction_id: 'TX-0000-TEST', proof_path: null, status: 'pending', review_note: null, created_at: `${today}T05:00:00Z`, profiles: { full_name: 'Bilal Ahmed', fee_status: 'unpaid', routes: { name: 'Rawalpindi → H-11 / NUST', price: 8000 } } },
+    { id: 'f1', student_id: 's2', fee_month: `${today.slice(0, 7)}-01`, amount_pkr: 8000, method: 'online', paid_to: null, paid_on: today, transaction_id: 'TX-0000-TEST', proof_path: null, status: 'pending', review_note: null, created_at: `${today}T05:00:00Z`, profiles: { full_name: 'Bilal Ahmed', fee_due_date: `${today.slice(0, 7)}-01`, routes: { name: 'Rawalpindi → H-11 / NUST', price: 8000 } } },
   ],
+  student_cnics: [],
+  student_documents: ['cnic_front', 'cnic_back', 'guardian_front', 'guardian_back'].map((kind) => ({
+    id: `d-${kind}`, student_id: 's4', kind, path: `s4/${kind}.jpg`, status: 'pending', reason: null,
+  })),
   student_strikes: [
     { id: 'k1', student_id: 's2', strike_date: today, kind: 'no_show', points: 1, note: null, auto: true, status: 'appealed', appeal_reason: 'I told the driver on the phone', decision_note: null, created_at: `${today}T03:00:00Z`, profiles: { full_name: 'Bilal Ahmed', phone: '03001234561' } },
     { id: 'k2', student_id: 's3', strike_date: today, kind: 'kept_waiting', points: 0.5, note: 'Van waited 6 min', auto: true, status: 'active', appeal_reason: null, decision_note: null, created_at: `${today}T03:00:00Z`, profiles: { full_name: 'Hira Malik', phone: '03001234562' } },

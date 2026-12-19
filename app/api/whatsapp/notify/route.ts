@@ -6,6 +6,7 @@ import {
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { apiError, isIsoDate, isUuid, text } from '@/lib/api/validate';
+import { documentLabel, type DocumentKind } from '@/lib/onboarding/documents';
 import { normalizePkPhone } from '@/lib/phone';
 import { notifyAssignments } from '@/lib/whatsapp/assignment';
 
@@ -61,6 +62,12 @@ function formatDate(date: string) {
     month: 'short',
     timeZone: 'Asia/Karachi',
   });
+}
+
+/** "Father’s CNIC, front: The photo is blurry." for photos the office sent back. */
+async function photosToRetake(service: NonNullable<ReturnType<typeof createServiceClient>>, studentId: string, relation: string | null) {
+  const { data } = await service.from('student_documents').select('kind, reason').eq('student_id', studentId).eq('status', 'rejected');
+  return (data ?? []).map((doc) => `${documentLabel(doc.kind as DocumentKind, relation)}: ${doc.reason ?? 'please send it again'}`).join(' ');
 }
 
 export async function POST(request: Request) {
@@ -142,12 +149,13 @@ export async function POST(request: Request) {
       // sends auth emails), so rejection is WhatsApp + log only.
       const { data } = await service
         .from('profiles')
-        .select('id, phone, full_name, whatsapp_opt_in, rejected_reason')
+        .select('id, phone, full_name, whatsapp_opt_in, rejected_reason, guardian_relation')
         .eq('id', body.studentId)
         .maybeSingle();
       const recipients = data?.whatsapp_opt_in ? [data as Recipient] : [];
       const reason =
         (data?.rejected_reason as string | null) ||
+        (await photosToRetake(service, body.studentId, data?.guardian_relation as string | null)) ||
         'Please check your application.';
       summary = await sendToRecipients(
         service,

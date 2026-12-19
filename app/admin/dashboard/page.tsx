@@ -9,21 +9,20 @@ import { createClient } from '@/lib/supabase/client';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import dynamic from 'next/dynamic';
 import SectionLoading from '@/components/section-loading';
-import { notifyWhatsApp } from '@/lib/whatsapp/client';
 import { useToaster } from '@/components/ui/toast';
-import { formatPkr } from '@/lib/money';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
-import { monthLabel, shortDate, ViewOnlyNote } from '@/components/admin/kit';
+import { shortDate, ViewOnlyNote } from '@/components/admin/kit';
 import { DriverList } from '@/components/admin/driver-list';
-import { monthlyFee } from '@/lib/onboarding/pricing';
+import { feeState } from '@/lib/fees';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
 import { AdminBottomBar, AdminHeader, AdminSidebar, AdminTopBar, SectionTabs, type NavTab } from '@/components/admin/shell';
 import {
   SLOT_HISTORY_DAYS,
   fetchAdminStudents,
   fetchAnnouncements,
   fetchDepartureSlots,
-  fetchFeePayments,
+  fetchFeeFields,
   fetchHelpMessages,
   shiftIsoDate,
 } from '@/lib/admin/queries';
@@ -44,7 +43,6 @@ import type {
   DepartureSlot,
   DailyAssignment,
   WeeklyPlanRow,
-  FeePayment,
 } from '@/components/admin/dashboard-types';
 
 // Tabs that live in their own files download only when an admin opens them.
@@ -52,7 +50,6 @@ const PaymentSettingsTab = dynamic(() => import('@/components/admin/payment-sett
 const TimeOptionsTab = dynamic(() => import('@/components/admin/time-options-tab'), { loading: () => <SectionLoading /> });
 const WhatsAppTab = dynamic(() => import('@/components/admin/whatsapp-tab'), { loading: () => <SectionLoading /> });
 const ApplicationsTab = dynamic(() => import('@/components/admin/applications-tab'), { loading: () => <SectionLoading variant="admin" /> });
-const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
 const SignupsTab = dynamic(() => import('@/components/admin/signups-tab'), { loading: () => <SectionLoading variant="admin" /> });
@@ -80,6 +77,7 @@ const AnnouncementsTab = dynamic(() => import('@/components/admin/announcements-
 const OverviewTab = dynamic(() => import('@/components/admin/overview-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const AssignmentsTab = dynamic(() => import('@/components/admin/assignments-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const DeparturesTab = dynamic(() => import('@/components/admin/departures-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const FeesTab = dynamic(() => import('@/components/admin/fees-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const StudentsTab = dynamic(() => import('@/components/admin/students-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { loading: () => <SectionLoading variant="admin" /> });
 
@@ -118,7 +116,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   'extra-rides': { label: 'Extra rides', title: 'Extra ride requests', hint: 'Riders asking for a seat on another day' },
   schedule: { label: 'Weekly schedule', title: 'Week at a glance', hint: 'Riders expected on each route, day by day' },
   students: { label: 'Students', title: 'Students directory', hint: '' },
-  applications: { label: 'Applications', title: 'New applications', hint: 'Check the details and the payment, then approve' },
+  applications: { label: 'Applications', title: 'New applications', hint: 'Check the CNIC photos, then approve with the first riding day' },
   signups: { label: 'Unfinished signups', title: 'Unfinished sign-ups', hint: 'People who started joining but haven’t finished' },
   messages: { label: 'Messages', title: 'Help inbox', hint: 'Questions and problems sent by riders' },
   punctuality: { label: 'Scores', title: 'Scores and appeals', hint: 'No-shows, late cancels and riders asking for a second look' },
@@ -128,7 +126,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   leave: { label: 'Leave', title: 'Leave requests', hint: 'Days off drivers have asked for' },
   performance: { label: 'Performance', title: 'Driver ratings', hint: 'On-time trips, rider ratings and fuel, driver by driver' },
   receipts: { label: 'Receipts', title: 'Receipt verification & analytics', hint: 'Check fee receipts, match transactions and see the margins' },
-  fees: { label: 'Fees', title: 'Fee ledger', hint: 'Who has paid this month, and who hasn’t' },
+  fees: { label: 'Fees', title: 'Student fees', hint: 'Who has paid, who is due, and who is past their days to pay' },
   expenses: { label: 'Expenses', title: 'Van costs', hint: 'Fuel, repairs and everything else the vans cost' },
   profit: { label: 'Profit', title: 'Route margins', hint: 'What each route earns after its costs' },
   'clean-month': { label: 'Clean month', title: 'Clean-month discounts', hint: 'Riders with a clean record who paid on time' },
@@ -186,7 +184,7 @@ export default function AdminDashboard() {
   });
   const [studentRouteFilter, setStudentRouteFilter] = useState('all');
   const [studentPage, setStudentPage] = useState(0);
-  const [savingFeeStudent, setSavingFeeStudent] = useState<string | null>(null);
+  const [feeGraceDays, setFeeGraceDays] = useState(DEFAULT_OPERATIONS_SETTINGS.fee_grace_days);
   const [selectedDepartureIds, setSelectedDepartureIds] = useState<string[]>([]);
   const [departureSelections, setDepartureSelections] = useState<DepartureSelection[]>([]);
   const [attendanceDate, setAttendanceDate] = useState(() => typeof window === 'undefined' ? '' : getPakistanDate());
@@ -203,13 +201,10 @@ export default function AdminDashboard() {
   const [weeklyAssignments, setWeeklyAssignments] = useState<DailyAssignment[]>([]);
   const [weeklyPlan, setWeeklyPlan] = useState<WeeklyPlanRow[]>([]);
   const [todayAssignments, setTodayAssignments] = useState<DailyAssignment[]>([]);
-  const [feePayments, setFeePayments] = useState<FeePayment[]>([]);
-  const [feeSearch, setFeeSearch] = useState('');
 
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
 
-  const [feeReportMonth, setFeeReportMonth] = useState(() => typeof window === 'undefined' ? '' : getPakistanDate().slice(0, 7));
   const [departureGroups, setDepartureGroups] = useState<DepartureGroup[]>([]);
   const [departureSlots, setDepartureSlots] = useState<DepartureSlot[]>([]);
   // Earliest slot date loaded so far; older dates are fetched when an admin picks them.
@@ -282,6 +277,8 @@ export default function AdminDashboard() {
           .select('student_id, slot_id, selection_date')
           .eq('selection_date', getPakistanDate()),
       ]);
+
+      void fetchOperationsSettings(supabase).then((settings) => settings && setFeeGraceDays(settings.fee_grace_days));
 
       // One look at admin_users for both "is this an admin?" and the staff role.
       // staff_role arrives with the admin-operations update; until then everyone is an owner.
@@ -431,16 +428,6 @@ export default function AdminDashboard() {
     });
   }, [adminReady, assignDate, supabase]);
 
-  // Fee payments are only shown on the Fees tab: load them when it opens.
-  useEffect(() => {
-    if (!adminReady || !feeReportMonth || activeTab !== 'fees') return;
-    let cancelled = false;
-    void fetchFeePayments(supabase, feeReportMonth).then(({ data }) => {
-      if (!cancelled && data) setFeePayments(data as FeePayment[]);
-    });
-    return () => { cancelled = true; };
-  }, [activeTab, adminReady, feeReportMonth, supabase]);
-
   // A slot date older than what's loaded: fetch just that day.
   useEffect(() => {
     if (!adminReady || !slotDate || !slotsLoadedFrom || slotDate >= slotsLoadedFrom) return;
@@ -479,18 +466,10 @@ export default function AdminDashboard() {
 
   const universities = uniqueOptions([...departureGroups.map((group) => group.university), ...students.map((student) => student.institution)]);
 
-  const handleMarkStudentPaid = async (studentId: string) => {
-    setSavingFeeStudent(studentId);
-    const { error } = await supabase.from('profiles').update({ fee_status: 'paid' }).eq('id', studentId);
-    if (error) say('error', `Couldn’t record payment: ${error.message}`);
-    else {
-      const student = students.find((item) => item.id === studentId);
-      void logAdminActivity('Marked student as paid', { student_id: studentId, student_name: student?.full_name });
-      setStudents((current) => current.map((student) => student.id === studentId ? { ...student, fee_status: 'paid' } : student));
-      const { data } = await fetchFeePayments(supabase, feeReportMonth);
-      if (data) setFeePayments(data as FeePayment[]);
-    }
-    setSavingFeeStudent(null);
+  /** After a payment, more time or an approval: these students' fee dates again. */
+  const refreshFees = async (ids: string[]) => {
+    const fresh = new Map((await fetchFeeFields(supabase, ids)).map((row) => [row.id, row]));
+    setStudents((current) => current.map((student) => ({ ...student, ...(fresh.get(student.id) ?? {}) })));
   };
 
   const handleCreateDriver = async () => {
@@ -522,36 +501,8 @@ export default function AdminDashboard() {
     else setDrivers((current) => current.map((item) => item.id === driver.id ? { ...item, active: !driver.active } : item));
   };
 
-  const handleFeeReminders = async (studentIds: string[]) => {
-    if (!studentIds.length) return;
-    const result = await notifyWhatsApp({ event: 'announcement_students', studentIds, title: 'Monthly fee reminder', message: `Our records show your ${feeReportMonth} transport fee is unpaid. Please contact Eagles Elite if you have already paid.` });
-    sayWhatsApp(result);
-  };
-
-  const downloadMonthlyInvoice = () => {
-    const monthStart = `${feeReportMonth}-01`;
-    const paidByStudent = new Map(feePayments.filter((payment) => payment.fee_month === monthStart).map((payment) => [payment.student_id, payment]));
-    const rows = students.filter((student) => student.status === 'active').map((student) => {
-      const paid = paidByStudent.get(student.id);
-      const price = routes.find((route) => route.id === student.route_id)?.price;
-      const expected = price != null ? monthlyFee(Number(price), Boolean(student.wants_ac)) : 0;
-      const due = student.fee_due_date ?? `${feeReportMonth}-01`;
-      const overdue = student.fee_status !== 'paid' ? Math.max(0, Math.floor((Date.now() - new Date(`${due}T00:00:00`).getTime()) / 86400000)) : 0;
-      return [student.full_name, student.email, student.institution ?? '', student.routes?.name ?? '', expected, paid ? paid.amount : 0, paid ? 'Paid' : 'Unpaid', overdue];
-    });
-    const csv = [['Student', 'Email', 'University', 'Route', 'Expected PKR', 'Collected PKR', 'Status', 'Days overdue'], ...rows]
-      .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `eagles-elite-fees-${feeReportMonth}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const unpaidCount = students.filter(
-    (student) => student.fee_status !== 'paid',
-  ).length;
+  // Past their own fee date and the days to pay: the Unpaid list in Money › Fees.
+  const unpaidCount = students.filter((student) => student.status === 'active' && feeState(student, getPakistanDate(), feeGraceDays).state === 'overdue').length;
   const openMessages = helpMessages.filter(
     (message) => message.status === 'open',
   ).length;
@@ -588,7 +539,7 @@ export default function AdminDashboard() {
   }));
   const navGroup = navGroups.find((group) => group.key === activeNavGroup) ?? navGroups[0];
   const pageInfo = ADMIN_PAGES[activeTab] ?? ADMIN_PAGES.overview;
-  const pageHint = activeTab === 'students' ? `${students.length} registered student${students.length === 1 ? '' : 's'} · ${unpaidCount} unpaid` : pageInfo.hint;
+  const pageHint = activeTab === 'students' ? `${students.length} registered student${students.length === 1 ? '' : 's'} · ${unpaidCount} past the days to pay` : pageInfo.hint;
 
   const toggleTheme = () =>
     setTheme((current) => {
@@ -667,7 +618,7 @@ export default function AdminDashboard() {
         {activeTab === 'performance' && <DriverPerformanceTab />}
         {activeTab === 'leave' && <LeaveTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'receipts' && staffRole !== 'operations' && (
-          <ReceiptsTab onPaid={(id) => setStudents((list) => list.map((student) => (student.id === id ? { ...student, fee_status: 'paid' } : student)))} />
+          <ReceiptsTab onPaid={(id) => void refreshFees([id])} />
         )}
         {activeTab === 'expenses' && <ExpensesTab canEdit />}
         {activeTab === 'clean-month' && staffRole !== 'operations' && <CleanMonthTab />}
@@ -736,18 +687,19 @@ export default function AdminDashboard() {
           </section>
         )}
 
-        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} setFeePayments={setFeePayments} feeReportMonth={feeReportMonth} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
+        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} onFees={refreshFees} canSeeCnic={canEditOps} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
 
         {activeTab === 'applications' && (
           <ApplicationsTab
             applications={applications}
-            onRemove={(ids) =>
-              setApplications((prev) => prev.filter((a) => !ids.includes(a.id)))
-            }
+            onDecided={(id) => {
+              setApplications((prev) => prev.filter((app) => app.id !== id));
+              void refreshFees([id]);
+            }}
             routes={routes}
             groups={departureGroups}
-            allTransactions={students as unknown as { id: string; payment_transaction_id: string | null }[]}
-            onWhatsApp={(result) => sayWhatsApp(result)}
+            canDecide={canEditOps}
+            onWhatsApp={sayWhatsApp}
             onActivity={(action, details) => void logAdminActivity(action, details)}
           />
         )}
@@ -807,35 +759,14 @@ export default function AdminDashboard() {
         )}
 
         {activeTab === 'fees' && (
-          <div className="space-y-5">
-            {(() => {
-              const monthKey = `${feeReportMonth}-01`;
-              const monthPayments = feePayments.filter((payment) => payment.fee_month === monthKey);
-              const paidIds = new Set(monthPayments.map((payment) => payment.student_id));
-              const activeStudents = students.filter((student) => student.status === 'active');
-              const expected = activeStudents.reduce((sum, student) => sum + (routes.find((route) => route.id === student.route_id)?.price ?? 0), 0);
-              const collected = monthPayments.reduce((sum, payment) => sum + Number(payment.amount), 0);
-              const unpaid = activeStudents.filter((student) => !paidIds.has(student.id));
-              const visibleUnpaid = unpaid.filter((student) => `${student.full_name} ${student.email} ${student.institution ?? ''}`.toLowerCase().includes(feeSearch.toLowerCase()));
-              const overdueDays = (student: Student) => {
-                const due = student.fee_due_date ?? `${feeReportMonth}-01`;
-                return Math.max(0, Math.floor((Date.now() - new Date(`${due}T00:00:00`).getTime()) / 86400000));
-              };
-              return <>
-                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
-                  <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Monthly collection</p><h2 className="mt-1 text-xl font-semibold text-white">Fee collection dashboard</h2><p className="mt-1 text-sm text-zinc-400">Expected fees are calculated from active route assignments.</p></div><label className="text-xs text-zinc-400">Month<input type="month" value={feeReportMonth} onChange={(event) => setFeeReportMonth(event.target.value)} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label></div>
-                  <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Expected</p><p className="mt-1 text-2xl font-bold text-white">{formatPkr(expected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Collected this month</p><p className={`mt-1 text-2xl font-bold ${collected ? 'text-emerald-300' : 'text-white'}`}>{formatPkr(collected)}</p></div><div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><p className="text-xs text-zinc-500">Unpaid</p><p className="mt-1 text-2xl font-bold text-amber-200">{unpaid.length} students</p></div></div>
-                  <div className="mt-4 flex flex-wrap gap-2"><button type="button" onClick={downloadMonthlyInvoice} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950">Export monthly invoice CSV</button><button type="button" onClick={() => void handleFeeReminders(unpaid.map((student) => student.id))} disabled={!unpaid.length} className="rounded-xl border border-zinc-700 px-4 py-2.5 text-sm font-semibold text-zinc-200 disabled:opacity-40">WhatsApp unpaid students</button></div>
-                  {feeReportMonth !== getPakistanDate().slice(0, 7) && <p className="mt-3 text-xs text-zinc-500">Historical months are read-only. Payment updates are recorded in the current month.</p>}
-                </section>
-                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Unpaid students ({unpaid.length})</h2><p className="text-sm text-zinc-400">Days overdue are counted from the due date, or the first of the selected month.</p></div><input aria-label="Search unpaid students" value={feeSearch} onChange={(event) => setFeeSearch(event.target.value)} placeholder="Search unpaid students" className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-600" /></div>
-                  <div className="space-y-3">{visibleUnpaid.map((student) => <article key={student.id} className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium text-white">{student.full_name}</p><p className="text-xs text-zinc-400">{student.institution ?? 'University not set'} · {student.routes?.name ?? 'No route'} · PKR {(routes.find((route) => route.id === student.route_id)?.price ?? 0).toLocaleString()}</p><p className={`mt-1 text-xs ${overdueDays(student) > 0 ? 'text-red-300' : 'text-amber-200'}`}>{overdueDays(student)} days overdue</p></div><div className="flex gap-2"><button type="button" onClick={() => void handleFeeReminders([student.id])} className="rounded-lg border border-emerald-700/60 px-3 py-2 text-xs font-semibold text-emerald-200">WhatsApp reminder</button><button type="button" disabled={savingFeeStudent === student.id || feeReportMonth !== getPakistanDate().slice(0, 7)} onClick={() => void handleMarkStudentPaid(student.id)} className="rounded-lg bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-40">{savingFeeStudent === student.id ? 'Saving…' : 'Mark paid'}</button></div></div>{student.payment_proof_url && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-yellow-300">View payment proof</summary><div className="mt-3 max-w-xl"><ProofViewer value={student.payment_proof_url} label={`${student.full_name} payment proof`} /></div></details>}</article>)}{visibleUnpaid.length === 0 && <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">No unpaid students match this search.</p>}</div>
-                </section>
-                <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5"><h2 className="mb-3 text-xl font-semibold text-white">Payment history by student</h2><ul className="divide-y divide-zinc-800 sm:hidden">{feePayments.slice(0, 100).map((payment) => <li key={payment.student_id + payment.fee_month} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</p><p className="text-xs text-zinc-500">{monthLabel(payment.fee_month)} · recorded {shortDate(getPakistanDate(new Date(payment.recorded_at)))}</p></div><p className="shrink-0 text-sm text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</p></li>)}</ul><div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[34rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Fee month</th><th className="pb-2">Amount</th><th className="pb-2">Recorded</th></tr></thead><tbody className="divide-y divide-zinc-800">{feePayments.slice(0, 100).map((payment) => <tr key={payment.student_id + payment.fee_month}><td className="py-2.5 text-zinc-200">{students.find((student) => student.id === payment.student_id)?.full_name ?? 'Student'}</td><td className="py-2.5 text-zinc-300">{monthLabel(payment.fee_month)}</td><td className="py-2.5 text-emerald-300">PKR {Number(payment.amount).toLocaleString()}</td><td className="py-2.5 text-zinc-400">{shortDate(getPakistanDate(new Date(payment.recorded_at)))}</td></tr>)}</tbody></table></div>{feePayments.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">No monthly payment history yet.</p>}</section>
-              </>;
-            })()}
-          </div>
+          <FeesTab
+            students={students}
+            routes={routes}
+            graceDays={feeGraceDays}
+            onChanged={refreshFees}
+            onWhatsApp={sayWhatsApp}
+            onActivity={(action, details) => void logAdminActivity(action, details)}
+          />
         )}
 
         {activeTab === 'messages' && <MessagesTab helpMessages={helpMessages} setHelpMessages={setHelpMessages} openMessages={openMessages} unreadMessages={unreadMessages} logAdminActivity={logAdminActivity} />}

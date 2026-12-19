@@ -8,7 +8,9 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { freshness, osmLink } from '@/lib/live-van';
 import { campusOf, type Campus } from '@/lib/map/places';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
-import { monthPayments, todayTrips } from '@/lib/admin/today-data';
+import { todayTrips } from '@/lib/admin/today-data';
+import { feeState, type FeeFields } from '@/lib/fees';
+import { monthlyFee } from '@/lib/onboarding/pricing';
 import { Pill, pkr, timeOf } from './kit';
 import { panel } from './ui';
 
@@ -272,7 +274,7 @@ export function RouteMoney({
   onOpenTab,
 }: {
   supabase: SupabaseClient;
-  students: { id: string; institution: string | null; route_id: string | null; status?: string }[];
+  students: (FeeFields & { id: string; institution: string | null; route_id: string | null; status?: string; wants_ac?: boolean | null })[];
   routes: { id: string; price: number }[];
   onOpenTab: (tab: string) => void;
 }) {
@@ -280,7 +282,7 @@ export function RouteMoney({
 
   useEffect(() => {
     const month = `${getPakistanDate().slice(0, 7)}-01`;
-    void Promise.all([monthPayments(supabase, month), supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000)]).then(([paid, spent]) => {
+    void Promise.all([supabase.from('fee_payments').select('student_id, amount').gte('paid_on', month).limit(10000), supabase.from('vehicle_expenses').select('amount_pkr').gte('expense_date', month).limit(10000)]).then(([paid, spent]) => {
       const byStudent = new Map<string, number>();
       for (const row of paid.data ?? []) byStudent.set(row.student_id, (byStudent.get(row.student_id) ?? 0) + Number(row.amount ?? 0));
       setMoney({ paid: byStudent, spent: (spent.data ?? []).reduce((sum, row) => sum + Number(row.amount_pkr ?? 0), 0) });
@@ -292,13 +294,15 @@ export function RouteMoney({
     const paid = money?.paid ?? new Map<string, number>();
     const riders = students.filter((student) => student.status === 'active');
     const byCampus = new Map<string, { label: string; collected: number; due: number }>();
+    const today = getPakistanDate();
     let paidRiders = 0;
     for (const rider of riders) {
       const campus = campusOf(rider.institution)?.label ?? rider.institution ?? 'Campus not set';
       const entry = byCampus.get(campus) ?? { label: campus, collected: 0, due: 0 };
       const amount = paid.get(rider.id) ?? 0;
-      if (amount > 0) paidRiders += 1;
-      else entry.due += price.get(rider.route_id ?? '') ?? 0;
+      const { owed } = feeState(rider, today, 0);
+      if (owed === 0) paidRiders += 1;
+      entry.due += owed * monthlyFee(price.get(rider.route_id ?? '') ?? 0, Boolean(rider.wants_ac));
       entry.collected += amount;
       byCampus.set(campus, entry);
     }
@@ -320,7 +324,7 @@ export function RouteMoney({
           Route health &amp; monthly money
         </h2>
         <button type="button" onClick={() => onOpenTab('fees')} className="-mt-1 min-h-8 shrink-0 rounded-md px-2 text-xs font-medium text-yellow-300 hover:bg-white/[0.04]">
-          Fee ledger →
+          Fees →
         </button>
       </div>
       {!money ? (
@@ -328,7 +332,7 @@ export function RouteMoney({
       ) : (
         <>
           <p className="ee-mono mt-2 text-base font-semibold text-white">
-            {compact(summary.collected)} collected · {summary.paidShare}% paid
+            {compact(summary.collected)} collected · {summary.paidShare}% paid up
           </p>
           <ul className="mt-3 grid gap-2">
             {summary.campuses.map((campus) => (

@@ -21,7 +21,7 @@ const nextMonth = (iso: string) => {
   return date.toISOString().slice(0, 10);
 };
 
-/** Money › Profit by route: fees recorded minus van costs, per route, per month. */
+/** Money › Profit by route: fees received minus van costs, per route, per month. */
 export function ProfitTab() {
   const [supabase] = useState(() => createClient());
   const months = useMemo(() => monthsBack(3), []);
@@ -32,7 +32,7 @@ export function ProfitTab() {
     let cancelled = false;
     void Promise.all([
       supabase.from('routes').select('id, name').order('name'),
-      supabase.from('fee_payments').select('student_id, amount').eq('fee_month', month).limit(10000),
+      supabase.from('fee_payments').select('student_id, amount').gte('paid_on', month).lt('paid_on', nextMonth(month)).limit(10000),
       supabase.from('profiles').select('id, route_id').eq('role', 'student').limit(10000),
       supabase.from('vehicle_expenses').select('coaster_id, amount_pkr').gte('expense_date', month).lt('expense_date', nextMonth(month)).limit(10000),
       supabase.from('coasters').select('id, default_route_id'),
@@ -58,7 +58,7 @@ export function ProfitTab() {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Stat label="Fees recorded" value={data ? pkr(total.revenue) : '…'} tone="text-emerald-300" icon="wallet" />
+        <Stat label="Fees received" value={data ? pkr(total.revenue) : '…'} tone="text-emerald-300" icon="wallet" />
         <Stat label="Van costs" value={data ? pkr(total.costs) : '…'} icon="fuel" />
         <Stat label="Left over" value={data ? pkr(total.revenue - total.costs) : '…'} tone={total.revenue - total.costs < 0 ? 'text-red-300' : 'text-white'} icon="chart" />
       </div>
@@ -66,7 +66,7 @@ export function ProfitTab() {
         id="profit-title"
         eyebrow="Owner and accounts"
         title="Profit by route"
-        hint="Fees recorded for the month, minus fuel, repairs and other costs of each route's usual van. Salaries and rent aren't taken off here; they are in Accounting."
+        hint="Fees received in the month, minus fuel, repairs and other costs of each route's usual van. Salaries and rent aren't taken off here; they are in Accounting."
         action={<Segmented label="Month" value={month} onChange={setMonth} options={months.map((key) => ({ key, label: monthLabel(key).split(' ')[0] }))} />}
       >
         {!data ? (

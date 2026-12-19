@@ -1,5 +1,6 @@
 'use client';
 
+import { genderWord } from '@/lib/seating';
 import { useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { Toast as SharedToast, type ToastMessage } from '@/components/ui/toast';
@@ -127,4 +128,10 @@ export function Tick({ rider, onToggle }: { rider: ShiftRider; onToggle: () => v
       {here ? 'Present' : out ? 'Not coming' : 'Absent'}
     </button>
   );
+}
+
+/** Female / Male beside a rider's name, for seating. */
+export function GenderTag({ gender }: { gender?: string | null }) {
+  const word = genderWord(gender);
+  return word && <span className="ml-1 inline-block whitespace-nowrap rounded-full border border-[var(--d-line)] px-2 align-[2px] text-[12px] font-semibold leading-[1.5] text-[var(--d-muted)]">{word}</span>;
 }

@@ -28,6 +28,7 @@ MIGRATIONS=(
   20261215000000_score
   20261216000000_stop_setup
   20261217000000_fees_and_roles
+  20261221000000_cnic_and_own_fee_dates
 )
 
 psql -q -v ON_ERROR_STOP=1 -d postgres -f supabase/tests/ops_stub_schema.sql >/dev/null

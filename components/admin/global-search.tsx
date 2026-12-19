@@ -229,7 +229,7 @@ function Detail({ hit, supabase, onBack, onOpenTab }: { hit: Hit; supabase: Supa
           <>
             <Fact label="Status">{hit.item.status ?? '—'}</Fact>
             <Fact label="Fee">
-              <Pill tone={hit.item.fee_status === 'paid' ? 'good' : 'bad'}>{hit.item.fee_status === 'paid' ? 'Paid' : 'Unpaid'}</Pill>
+              <Pill tone={hit.item.fee_status === 'paid' ? 'good' : 'bad'}>{hit.item.fee_status === 'paid' ? 'Paid' : 'Due'}</Pill>
             </Fact>
             <Fact label="Score this month">
               {score === null ? '…' : <Pill tone={scoreTone(score)}>{score}</Pill>}

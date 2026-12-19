@@ -11,7 +11,7 @@ import { card } from './ui';
 const STEP_TONE: Record<SignupStep, string> = {
   confirm_email: 'bg-zinc-800 text-zinc-300',
   profile: 'bg-sky-400/10 text-sky-200',
-  payment: 'bg-yellow-300/10 text-yellow-200',
+  photos: 'bg-yellow-300/10 text-yellow-200',
 };
 
 const ago = (iso: string, nowMs: number) => {
@@ -59,7 +59,7 @@ export default function SignupsTab() {
   };
 
   const site = typeof window === 'undefined' ? '' : window.location.origin;
-  const counts = (rows ?? []).reduce<Record<SignupStep, number>>((all, row) => ({ ...all, [row.step]: all[row.step] + 1 }), { confirm_email: 0, profile: 0, payment: 0 });
+  const counts = (rows ?? []).reduce<Record<SignupStep, number>>((all, row) => ({ ...all, [row.step]: all[row.step] + 1 }), { confirm_email: 0, profile: 0, photos: 0 });
 
   return (
     <div className="space-y-6">

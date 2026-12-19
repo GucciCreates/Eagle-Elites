@@ -5,7 +5,7 @@ import { sendDailySummary, sendScoreNotices, sendWeeklyDigest } from '@/lib/ops/
 import { planDay } from '@/lib/ops/publish-plan';
 import { publishRunDay } from '@/lib/runs/day';
 import { createServiceClient } from '@/lib/supabase/service';
-import { rollFeeMonth } from '@/lib/ops/fee-month';
+import { refreshFeeStatus } from '@/lib/ops/fee-month';
 
 /**
  * Publishes tomorrow's plan every evening (Vercel Cron, see vercel.json:
@@ -22,8 +22,8 @@ export async function GET(request: Request) {
   }
   const service = createServiceClient();
   if (!service) return NextResponse.json({ ok: true, skipped: 'service role key missing' });
-  // Daily, so a new month's fees start unpaid even if the 1st's job was missed.
-  await rollFeeMonth(service);
+  // Also in the morning job, so a missed run heals itself.
+  await refreshFeeStatus(service);
 
   const { data: settings } = await service.from('app_settings').select('value').eq('key', 'operations').maybeSingle();
   const autoPlan = (settings?.value as { auto_plan?: boolean } | undefined)?.auto_plan !== false;

@@ -12,8 +12,9 @@
  * sample run, because the run goes.
  */
 import { createInterface } from 'node:readline/promises';
+import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
-import { ACCOUNTS, buildDemoData, DEMO_DOMAIN, fixedIds, LOGINS } from './data.mjs';
+import { ACCOUNTS, buildDemoData, DEMO_DOMAIN, DEMO_PHOTOS, fixedIds, LOGINS } from './data.mjs';
 
 const command = process.argv[2];
 const skipQuestions = process.argv.includes('--yes');
@@ -26,6 +27,7 @@ const OWNED = [
   ['seat_pauses', 'student_id'], ['extra_ride_requests', 'student_id'], ['ride_ratings', 'student_id'], ['student_strikes', 'student_id'],
   ['fee_receipts', 'student_id'], ['fee_payments', 'student_id'], ['payments', 'student_id'], ['departure_selections', 'student_id'],
   ['help_messages', 'student_id'], ['whatsapp_messages', 'student_id'], ['ride_agreements', 'student_id'], ['bookings', 'student_id'],
+  ['student_documents', 'student_id'], ['student_cnics', 'student_id'],
   ['incidents', 'reporter_id'], ['trip_events', 'driver_id'], ['van_locations', 'driver_id'], ['vehicle_checks', 'driver_id'],
   ['driver_leave_requests', 'driver_id'], ['vehicle_expenses', 'recorded_by'], ['vehicle_expenses', 'driver_id'], ['expenses', 'created_by'],
 ];
@@ -34,7 +36,7 @@ const FIXED = [['notifications', 'notification'], ['expenses', 'expense'], ['tim
 /** Removed last: people's rows point at them. */
 const FIXED_LAST = [['coasters', 'coaster'], ['departure_groups', 'group']];
 const ACCOUNT_TABLES = ['profiles', 'drivers', 'admin_users'];
-const FILE_BUCKETS = ['fee-receipts', 'payment-proofs', 'appeal-evidence', 'expense-receipts'];
+const FILE_BUCKETS = ['fee-receipts', 'payment-proofs', 'appeal-evidence', 'expense-receipts', 'student-documents'];
 
 const fail = (message) => {
   console.error(`\n${message}`);
@@ -227,6 +229,15 @@ async function addDemo(db, password) {
   }
   // Every new account gets an empty student profile; staff don't need one.
   await removeRows(db, 'profiles', 'id', ACCOUNTS.filter((account) => ['admin', 'driver'].includes(account.kind)).map((account) => ids[account.key]));
+
+  // The applicants' CNIC photos: the logo stands in for a card.
+  const picture = readFileSync(new URL('../../public/brand/emblem.png', import.meta.url));
+  for (const account of ACCOUNTS.filter((item) => item.kind === 'applicant')) {
+    for (const kind of DEMO_PHOTOS) {
+      const { error } = await db.storage.from('student-documents').upload(`${ids[account.key]}/sample-${kind}.png`, picture, { contentType: 'image/png' });
+      if (error) throw new Error(`Could not save the sample photos: ${error.message}`);
+    }
+  }
 
   let saved = 0;
   for (const { table, rows, onConflict } of buildDemoData({ now: new Date(), ids, routes })) {

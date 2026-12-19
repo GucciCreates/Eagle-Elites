@@ -71,14 +71,14 @@ export default function PaymentSettingsTab() {
       return;
     }
     setForm((prev) => ({ ...prev, iban }));
-    say('ok', 'Payment details saved. Students will see them on the payment step.');
+    say('ok', 'Payment details saved. Students see them in Pay.');
   };
 
   return (
     <div className={card}>
       <h2 className="text-lg font-semibold text-white">Payment details</h2>
       <p className="mt-1 text-sm text-zinc-400">
-        Shown to students on the onboarding payment step.
+        Shown to students in their Pay tab.
       </p>
 
       {loading ? (

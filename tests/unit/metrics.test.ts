@@ -66,33 +66,33 @@ describe('noShows', () => {
 });
 
 describe('feeTimeliness', () => {
+  const start = { fee_start_date: '2026-10-05', fee_due_date: '2026-12-05' };
   const students = [
-    { id: 'a', full_name: 'Ali' },
-    { id: 'b', full_name: 'Sara' },
-    { id: 'c', full_name: 'Omar' },
-    { id: 'd', full_name: 'Hina' },
+    { id: 'a', full_name: 'Ali', ...start },
+    { id: 'b', full_name: 'Sara', ...start },
+    { id: 'c', full_name: 'Omar', ...start },
+    { id: 'd', full_name: 'Hina', ...start, fee_start_date: '2026-10-09', fee_due_date: '2026-12-09' },
+    { id: 'e', full_name: 'New', fee_start_date: '2027-01-02', fee_due_date: '2027-01-02' },
   ];
 
-  it('uses the earlier of the office record and an accepted receipt', () => {
+  it('counts each rider from their own fee date and the days to pay', () => {
     const result = feeTimeliness({
       students,
       payments: [
-        { student_id: 'a', recorded_at: '2026-11-28T06:00:00Z' }, // paid early
-        { student_id: 'b', recorded_at: '2026-12-06T06:00:00Z' }, // recorded late…
-        { student_id: 'c', recorded_at: '2026-12-08T06:00:00Z' }, // …and really late
+        { student_id: 'a', period_start: '2026-12-05', paid_on: '2026-12-08' },
+        { student_id: 'b', period_start: '2026-12-05', paid_on: '2026-12-09' },
       ],
-      receipts: [{ student_id: 'b', created_at: '2026-12-02T10:00:00Z' }], // …but sent on time
       month: '2026-12',
-      dueDay: 2,
+      graceDays: 3,
       today: '2026-12-10',
     });
-    expect(result.rows.map((row) => row.state)).toEqual(['on_time', 'on_time', 'late', 'overdue']);
-    expect(result).toMatchObject({ due: '2026-12-02', onTime: 2, late: 1, overdue: 1, notDue: 0, lateShare: 0.5 });
+    expect(result.rows.map((row) => [row.id, row.state])).toEqual([['a', 'on_time'], ['b', 'late'], ['c', 'overdue'], ['d', 'not_due']]);
+    expect(result).toMatchObject({ onTime: 1, late: 1, overdue: 1, notDue: 1, lateShare: 2 / 3 });
   });
 
-  it('does not call anyone late before the due day', () => {
-    const result = feeTimeliness({ students, payments: [], receipts: [], month: '2026-12', dueDay: 10, today: '2026-12-05' });
-    expect(result).toMatchObject({ notDue: 4, overdue: 0, lateShare: null });
+  it('does not call anyone late while the office has given more time', () => {
+    const result = feeTimeliness({ students: [{ ...students[2], fee_extended_until: '2026-12-20' }], payments: [], month: '2026-12', graceDays: 3, today: '2026-12-15' });
+    expect(result).toMatchObject({ notDue: 1, overdue: 0, lateShare: null });
   });
 });
 

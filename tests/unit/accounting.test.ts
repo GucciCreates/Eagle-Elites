@@ -7,10 +7,15 @@ describe('accounting sums', () => {
   const riders = [{ id: 'a', route_id: 'r1', wants_ac: true }, { id: 'b', route_id: 'r1', wants_ac: false }, { id: 'c', route_id: 'r2' }];
 
   it('expects the AC fee and counts what was really paid that month', () => {
-    expect(routeRevenue(route, riders, [{ student_id: 'a', amount: '10000.00', fee_month: '2026-11-01' }])).toEqual({ expected: 19500, collected: 10000, students: 2, paid: 1, unpaid: 1 });
+    expect(routeRevenue(route, riders, [{ student_id: 'a', amount: '10000.00', fee_month: '2026-11-01', paid_on: '2026-11-03' }])).toEqual({ expected: 19500, collected: 10000, students: 2, paid: 1, unpaid: 1 });
   });
-  it('adds a month from its payments only', () => {
-    const payments = [{ student_id: 'a', amount: 10000, fee_month: '2026-11-01' }, { student_id: 'b', amount: 9500, fee_month: '2026-12-01' }];
+  it('counts money in the month it arrived, and who paid by the fee that was due', () => {
+    const late = { student_id: 'b', amount: 9500, fee_month: '2026-10-01', paid_on: '2026-11-02' };
+    const due = { student_id: 'a', amount: 10000, fee_month: '2026-11-01', paid_on: '2026-10-30' };
+    expect(routeRevenue(route, riders, [late], [due])).toMatchObject({ collected: 9500, paid: 1, unpaid: 1 });
+  });
+  it('adds a month from the money that arrived in it', () => {
+    const payments = [{ student_id: 'a', amount: 10000, fee_month: '2026-12-01', paid_on: '2026-11-30' }, { student_id: 'b', amount: 9500, fee_month: '2026-11-01', paid_on: '2026-12-01' }];
     expect(collectedIn(payments, '2026-11-01')).toBe(10000);
   });
   it('counts van fuel and office fuel once, and splits shared costs between routes', () => {

@@ -15,9 +15,13 @@ GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO authenticated, anon, service_role;
 
 CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
-CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int);
+CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int, seat_capacity int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid, fee_status text DEFAULT 'unpaid', wants_ac boolean NOT NULL DEFAULT false);
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid, fee_status text DEFAULT 'unpaid', wants_ac boolean NOT NULL DEFAULT false,
+  created_at timestamp DEFAULT now(), coaster_number text, driver_name text, driver_contact text, applied_at timestamp, approved_at timestamp, rejected_reason text,
+  payment_transaction_id text, payment_proof_url text, requested_route_id uuid, amount_due int, payment_reference text, guardian_name text, guardian_phone text,
+  guardian_relation text, student_id_card_path text, rejection_code text, waitlisted boolean NOT NULL DEFAULT false, resubmission_count int NOT NULL DEFAULT 0, fee_due_date date);
+CREATE FUNCTION public.new_payment_reference() RETURNS text LANGUAGE sql VOLATILE AS $$ SELECT 'EE-' || upper(substr(md5(gen_random_uuid()::text), 1, 6)) $$;
 CREATE TABLE public.coasters (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), coaster_number text, seat_capacity int NOT NULL DEFAULT 28);
 CREATE TABLE public.drivers (id uuid PRIMARY KEY, full_name text, active boolean DEFAULT true, usual_vehicle_id uuid, phone text);
 CREATE TABLE public.daily_assignments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, assignment_date date, driver_id uuid, coaster_id uuid, attendance_status text, driver_name text, driver_contact text, route_id uuid, created_at timestamptz DEFAULT now(), seat_confirmed boolean DEFAULT false, confirmed_at timestamptz, attendance_marked_by uuid, attendance_marked_at timestamptz, UNIQUE (student_id, assignment_date));

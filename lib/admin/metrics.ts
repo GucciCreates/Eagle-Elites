@@ -3,7 +3,8 @@
  * no-shows and late fees. Pure functions over rows the page reads from
  * Supabase, so the rules live in one tested place.
  */
-import { getPakistanDate, getPakistanDateForWeekday } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate, getPakistanDateForWeekday } from '@/lib/date/pakistan';
+import { feeDayIn, type FeeFields } from '@/lib/fees';
 
 /* ------------------------------------------------------------------ */
 /* Months                                                              */
@@ -31,7 +32,7 @@ const inMonth = (day: string | null, month: string) => Boolean(day && day.slice(
 
 export type SignupPerson = { status: string | null; applied_at?: string | null; created_at?: string | null };
 
-/** How far an account got: 0 started, 1 reached payment, 2 applied, 3 approved. */
+/** How far an account got: 0 started, 1 sent their details, 2 applied, 3 approved. */
 export function signupStage(person: SignupPerson) {
   switch (person.status) {
     case 'incomplete':
@@ -48,8 +49,8 @@ export function signupStage(person: SignupPerson) {
 }
 
 export const FUNNEL_STEPS = [
-  { key: 'started', label: 'Started sign-up', stuck: 'Stopped before paying' },
-  { key: 'payment', label: 'Reached payment', stuck: 'Stopped at payment' },
+  { key: 'started', label: 'Started sign-up', stuck: 'Stopped at the form' },
+  { key: 'photos', label: 'Sent details', stuck: 'CNIC photos missing' },
   { key: 'applied', label: 'Sent application', stuck: 'Waiting for the office' },
   { key: 'approved', label: 'Approved', stuck: '' },
 ] as const;
@@ -136,49 +137,48 @@ export function noShows(strikes: MissRow[], month: string, rides: number) {
 /* Late fees                                                           */
 /* ------------------------------------------------------------------ */
 
-export type FeeStudent = { id: string; full_name: string | null };
-export type FeeState = 'on_time' | 'late' | 'overdue' | 'not_due';
+export type FeeStudent = FeeFields & { id: string; full_name: string | null };
+export type FeeTiming = 'on_time' | 'late' | 'overdue' | 'not_due';
 
 /**
- * Each active rider's fee for a month. Paid means the office recorded it or
- * accepted their receipt, whichever came first, so a rider who sent a receipt
- * on time isn't late because the office checked it later. Late is after the
- * fee due day from Settings, the same rule as Clean Month.
+ * Each active rider's fee that came due in a month, on their own date. Late is
+ * after the days to pay from Settings, the same rule as Clean Month. An
+ * accepted receipt counts from the day the rider sent it.
  */
 export function feeTimeliness({
   students,
   payments,
-  receipts,
   month,
-  dueDay,
+  graceDays,
   today,
 }: {
   students: FeeStudent[];
-  payments: { student_id: string; recorded_at: string }[];
-  receipts: { student_id: string; created_at: string }[];
+  payments: { student_id: string; period_start: string | null; paid_on: string | null }[];
   month: string;
-  dueDay: number;
+  graceDays: number;
   today: string;
 }) {
-  const due = `${month}-${String(dueDay).padStart(2, '0')}`;
-  const paidOn = new Map<string, string>();
-  for (const row of [
-    ...payments.map((payment) => ({ id: payment.student_id, at: pkDay(payment.recorded_at) })),
-    ...receipts.map((receipt) => ({ id: receipt.student_id, at: pkDay(receipt.created_at) })),
-  ]) {
-    if (!row.at) continue;
-    const seen = paidOn.get(row.id);
-    if (!seen || row.at < seen) paidOn.set(row.id, row.at);
-  }
-  const rows = students.map((student) => {
-    const day = paidOn.get(student.id) ?? null;
-    const state: FeeState = day ? (day <= due ? 'on_time' : 'late') : today > due ? 'overdue' : 'not_due';
-    return { id: student.id, name: student.full_name || 'Student', paidOn: day, state };
+  const paid = new Map(payments.map((payment) => [payment.student_id, payment]));
+  const rows = students.flatMap((student): { id: string; name: string; due: string; paidOn: string | null; state: FeeTiming }[] => {
+    const day = student.fee_start_date ? feeDayIn(student.fee_start_date, month) : null;
+    // Joined later than this month, or no fee date yet.
+    if (!day || day < (student.fee_start_date as string)) return [];
+    const payment = paid.get(student.id);
+    const name = student.full_name || 'Student';
+    if (payment) {
+      const paidOn = payment.paid_on;
+      const state: FeeTiming = paidOn && paidOn > addDays(payment.period_start ?? day, graceDays) ? 'late' : 'on_time';
+      return [{ id: student.id, name, due: day, paidOn, state }];
+    }
+    // Paid ahead without a payment on record for this month.
+    if (student.fee_due_date && student.fee_due_date > day) return [];
+    const extra = student.fee_due_date === day ? student.fee_extended_until : null;
+    const payBy = [addDays(day, graceDays), extra ?? ''].sort()[1];
+    return [{ id: student.id, name, due: day, paidOn: null, state: today > payBy ? 'overdue' : 'not_due' }];
   });
-  const count = (state: FeeState) => rows.filter((row) => row.state === state).length;
+  const count = (state: FeeTiming) => rows.filter((row) => row.state === state).length;
   const settled = count('on_time') + count('late') + count('overdue');
   return {
-    due,
     onTime: count('on_time'),
     late: count('late'),
     overdue: count('overdue'),

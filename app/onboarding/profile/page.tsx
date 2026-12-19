@@ -5,19 +5,17 @@ import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
 import OnboardingShell from '@/components/onboarding/onboarding-shell';
-import FilePicker from '@/components/onboarding/file-picker';
 import SeatSummary from '@/components/onboarding/seat-summary';
-import { GroupTitle, Segmented, SelectRow, SwitchCard, cardClass } from '@/components/onboarding/fields';
+import { GroupTitle, Segmented, SelectRow, cardClass } from '@/components/onboarding/fields';
 import Icon from '@/components/ui/icons';
 import { normalizePkPhone } from '@/lib/phone';
-import { AC_SURCHARGE, amountDue, formatPkr } from '@/lib/onboarding/pricing';
+import { RELATIONS, formatCnic, normalizeCnic, relationPossessive } from '@/lib/cnic';
 import { campusForRoute, onlyDepartment, routeForCampus } from '@/lib/onboarding/campus-choice';
 import { routesToCampus } from '@/lib/public/campus-routes';
 import { seatBadge } from '@/lib/public/seats';
 import { canSaveDrafts, clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
-import { uploadPath } from '@/lib/upload/compress';
 import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
 import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
@@ -41,7 +39,8 @@ type Form = {
   userType: 'student' | 'faculty';
   university: string;
   departmentId: string;
-  idNumber: string;
+  cnic: string;
+  gender: '' | 'female' | 'male';
   phone: string;
   whatsappOptIn: boolean;
   guardianName: string;
@@ -58,12 +57,13 @@ const EMPTY: Form = {
   userType: 'student',
   university: '',
   departmentId: '',
-  idNumber: '',
+  cnic: '',
+  gender: '',
   phone: '',
   whatsappOptIn: true,
   guardianName: '',
   guardianPhone: '',
-  guardianRelation: '',
+  guardianRelation: 'Father',
   routeId: '',
   wantsAc: false,
   pickupPointId: '',
@@ -95,8 +95,6 @@ export default function OnboardingProfile() {
     reason: string | null;
     code: string | null;
   } | null>(null);
-  const [existingIdCard, setExistingIdCard] = useState<string | null>(null);
-  const [idCardFile, setIdCardFile] = useState<File | null>(null);
 
   const [groups, setGroups] = useState<DepartureGroup[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -110,7 +108,8 @@ export default function OnboardingProfile() {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
-  useSaveDraft(userId ? `profile:${userId}` : null, { form, stage }, ready);
+  // The CNIC number is never kept on the device.
+  useSaveDraft(userId ? `profile:${userId}` : null, { form: { ...form, cnic: undefined }, stage }, ready);
 
   useEffect(() => {
     const init = async () => {
@@ -130,6 +129,7 @@ export default function OnboardingProfile() {
         { data: pointRows, error: pointError },
         { data: zoneRows, error: zoneError },
         { data: availRows, error: availabilityError },
+        { data: cnicRow, error: cnicError },
       ] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
         supabase
@@ -148,20 +148,18 @@ export default function OnboardingProfile() {
           .eq('active', true)
           .order('sort_order'),
         supabase.rpc('route_availability'),
+        supabase.from('student_cnics').select('cnic').eq('student_id', uid).maybeSingle(),
       ]);
 
       const queryError =
-        profileError ?? groupError ?? routeError ?? pointError ?? zoneError ?? availabilityError;
+        profileError ?? groupError ?? routeError ?? pointError ?? zoneError ?? availabilityError ?? cnicError;
       if (queryError) throw queryError;
 
       if (
         profile &&
-        ['pending', 'active'].includes(profile.status) &&
-        profile.applied_at
+        (profile.status === 'active' || (profile.status === 'pending' && profile.applied_at))
       ) {
-        router.push(
-          profile.status === 'active' ? '/dashboard' : '/onboarding/pending',
-        );
+        router.push('/dashboard');
         return;
       }
 
@@ -205,12 +203,13 @@ export default function OnboardingProfile() {
           userType: profile.user_type === 'faculty' ? 'faculty' : 'student',
           university: group?.university ?? '',
           departmentId: profile.departure_group_id ?? '',
-          idNumber: profile.cnic_last4 ?? '',
+          cnic: (cnicRow as { cnic: string } | null)?.cnic ?? '',
+          gender: profile.gender ?? '',
           phone: phoneForField(profile.phone),
           whatsappOptIn: profile.whatsapp_opt_in ?? true,
           guardianName: profile.guardian_name ?? '',
           guardianPhone: phoneForField(profile.guardian_phone),
-          guardianRelation: profile.guardian_relation ?? '',
+          guardianRelation: profile.guardian_relation || 'Father',
           routeId: profile.requested_route_id ?? '',
           wantsAc: Boolean(profile.wants_ac),
           pickupPointId: profile.pickup_point_id ?? '',
@@ -221,12 +220,11 @@ export default function OnboardingProfile() {
             reason: profile.rejected_reason,
             code: profile.rejection_code,
           });
-        setExistingIdCard(profile.student_id_card_path ?? null);
       }
       const draft = loadDraft<{ form: Form; stage: 'details' | 'route' }>(
         `profile:${uid}`,
       );
-      if (draft?.form) next = { ...next, ...draft.form };
+      if (draft?.form) next = { ...next, ...draft.form, cnic: next.cnic };
       if (draft?.stage) setStage(draft.stage);
       // Start with the route they picked on the landing page, if any.
       const picked = loadPickedRoute();
@@ -271,7 +269,6 @@ export default function OnboardingProfile() {
   const isStudent = form.userType === 'student';
   const campusRoutes = form.university ? routesToCampus(form.university, routes) : [];
   const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));
-  const samePrice = routes.every((r) => r.price === routes[0].price);
   const seatsLeft = route ? (availability[route.id]?.seats_left ?? null) : null;
   const pickup =
     routePoints.find((p) => p.id === form.pickupPointId)?.name ??
@@ -302,21 +299,18 @@ export default function OnboardingProfile() {
     setErrors((prev) => ({ ...prev, university: undefined, departmentId: undefined, routeId: undefined }));
   };
 
+  const relation = relationPossessive(form.guardianRelation);
+
   const validateDetails = (): Errors => {
     const e: Errors = {};
-    const id = form.idNumber.trim();
-    if (id.length < 3)
-      e.idNumber = isStudent
-        ? 'Enter your enrolment number as shown on your student card.'
-        : 'Enter your employee or faculty code.';
-    else if (!/^[A-Za-z0-9\-/ ]+$/.test(id))
-      e.idNumber = 'Use only letters, numbers, dashes or slashes.';
-    if (!normalizePkPhone(form.phone))
-      e.phone = 'Enter a Pakistani mobile number, e.g. 0300 1234567.';
-    if (form.guardianPhone && !normalizePkPhone(form.guardianPhone))
-      e.guardianPhone = 'Enter a valid number, e.g. 0300 1234567.';
-    if (form.guardianPhone && !form.guardianName.trim())
-      e.guardianName = 'Add the parent or guardian’s name.';
+    if (!normalizeCnic(form.cnic)) e.cnic = 'Enter all 13 digits of your CNIC or B-Form number.';
+    const phone = normalizePkPhone(form.phone);
+    if (!phone) e.phone = 'Enter a Pakistani mobile number, e.g. 0300 1234567.';
+    if (!form.gender) e.gender = 'Choose Female or Male.';
+    if (form.guardianName.trim().length < 3) e.guardianName = `Enter your ${relation.toLowerCase()} full name.`;
+    const guardianPhone = normalizePkPhone(form.guardianPhone);
+    if (!guardianPhone) e.guardianPhone = 'Enter a valid number, e.g. 0300 1234567.';
+    else if (guardianPhone === phone) e.guardianPhone = `This is your own number. Enter your ${relation.toLowerCase()} number.`;
     return e;
   };
 
@@ -357,7 +351,7 @@ export default function OnboardingProfile() {
       if (value) setOps(value);
     });
   }, [supabase]);
-  const rules = rideRules({ waitMinutes: ops.wait_minutes, cutoff: formatClock(ops.skip_cutoff), feeDueDay: ops.fee_due_day });
+  const rules = rideRules({ waitMinutes: ops.wait_minutes, cutoff: formatClock(ops.skip_cutoff), graceDays: ops.fee_grace_days });
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -374,15 +368,14 @@ export default function OnboardingProfile() {
     if (!userId) return;
     setLoading(true);
     try {
-      let idCardPath = existingIdCard;
-      if (idCardFile) {
-        const path = uploadPath(userId, 'student-id', idCardFile);
-        const { error: uploadError } = await supabase.storage
-          .from('payment-proofs')
-          .upload(path, idCardFile, { contentType: idCardFile.type });
-        if (uploadError) throw uploadError;
-        idCardPath = path;
+      // First, so a CNIC that already has an account stops here, before anything is sent.
+      const { error: cnicError } = await supabase.rpc('save_cnic', { p_cnic: form.cnic });
+      if (cnicError?.code === '23505') {
+        setErrors({ cnic: cnicError.message });
+        focusFirstError();
+        return;
       }
+      if (cnicError) throw cnicError;
       const group = groups.find((g) => g.id === form.departmentId);
       const point = routePoints.find((p) => p.id === form.pickupPointId);
       const guardianPhone = normalizePkPhone(form.guardianPhone);
@@ -390,12 +383,12 @@ export default function OnboardingProfile() {
         user_type: form.userType,
         institution: group?.university ?? '',
         departure_group_id: form.departmentId,
-        cnic_last4: form.idNumber.trim(),
+        gender: form.gender,
         phone: `+${normalizePkPhone(form.phone)}`,
         whatsapp_opt_in: form.whatsappOptIn,
-        guardian_name: form.guardianName.trim() || null,
-        guardian_phone: guardianPhone ? `+${guardianPhone}` : null,
-        guardian_relation: form.guardianRelation || null,
+        guardian_name: form.guardianName.trim(),
+        guardian_phone: `+${guardianPhone}`,
+        guardian_relation: form.guardianRelation,
         requested_route_id: form.routeId,
         wants_ac: form.wantsAc,
         pickup_point_id: point?.id ?? null,
@@ -407,7 +400,6 @@ export default function OnboardingProfile() {
         // Asked on this form until Dec 2026; times are now picked day by day in the dashboard.
         preferred_morning: null,
         preferred_evening: null,
-        student_id_card_path: idCardPath,
         status: 'payment_pending',
       };
       const { error: updateError } = await supabase
@@ -419,7 +411,7 @@ export default function OnboardingProfile() {
       await supabase.from('ride_agreements').upsert({ student_id: userId, version: RIDE_AGREEMENT_VERSION }, { onConflict: 'student_id,version', ignoreDuplicates: true });
       clearDraft(`profile:${userId}`);
       clearPickedRoute();
-      router.push('/onboarding/payment');
+      router.push('/dashboard');
     } catch (err) {
       setError(
         friendlyOnboardingError(
@@ -462,7 +454,6 @@ export default function OnboardingProfile() {
     return (
       <option key={r.id} value={r.id}>
         {r.name}
-        {samePrice ? '' : ` · ${formatPkr(r.price)}`}
         {left != null && left <= 0 ? ' · Full' : ''}
       </option>
     );
@@ -581,25 +572,12 @@ export default function OnboardingProfile() {
                 )}
               </div>
 
-              <SwitchCard
-                checked={form.wantsAc}
-                onChange={(value) => set('wantsAc', value)}
-                icon={<Icon name="snow" size={24} />}
-                title={<>Upgrade to an AC vehicle <span className="whitespace-nowrap">(+ {formatPkr(AC_SURCHARGE)} a month)</span></>}
-                note="Air-conditioned ride, morning and evening."
-              />
-
               <p className="flex items-start gap-2.5 text-[14.5px] leading-6 text-zinc-300">
                 <Icon name="clock" size={19} className="mt-0.5 shrink-0 text-yellow-300" />
-                You’ll choose your pickup and return times in your dashboard, once your seat is confirmed.
+                You’ll choose your pickup and return times in your dashboard.
               </p>
 
               <div>
-                {route && (
-                  <p className="mb-3 flex items-baseline justify-between gap-4 text-[15px] text-zinc-300 lg:hidden">
-                    First payment <span className="ee-mono text-lg font-semibold text-white">{formatPkr(amountDue(route.price, form.wantsAc))}</span>
-                  </p>
-                )}
                 <SubmitButton loading={false} loadingText="">
                   Continue to {isStudent ? 'student' : 'your'} <span className="max-sm:hidden">& guardian </span>details
                 </SubmitButton>
@@ -609,18 +587,20 @@ export default function OnboardingProfile() {
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               <div className="grid gap-5 sm:grid-cols-2">
                 <Field
-                  id="idNumber"
-                  label={isStudent ? 'Enrolment number' : 'Employee / faculty code'}
-                  value={form.idNumber}
-                  onChange={(e) => set('idNumber', e.target.value)}
-                  error={errors.idNumber}
+                  id="cnic"
+                  label="Your CNIC number"
+                  inputMode="numeric"
                   autoComplete="off"
-                  placeholder={isStudent ? 'e.g. 01-235678-001' : 'e.g. FAC-2024-045'}
-                  hint={isStudent ? 'As printed on your student card.' : undefined}
+                  value={form.cnic}
+                  onChange={(e) => set('cnic', formatCnic(e.target.value))}
+                  error={errors.cnic}
+                  valid={!errors.cnic && Boolean(normalizeCnic(form.cnic))}
+                  placeholder="61101-1234567-1"
+                  hint="Under 18? Use your B-Form number."
                 />
                 <Field
                   id="phone"
-                  label="Mobile number"
+                  label="Your mobile number"
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
@@ -631,6 +611,26 @@ export default function OnboardingProfile() {
                 />
               </div>
 
+              <div>
+                <p className="mb-1.5 text-sm font-medium text-zinc-200">I am</p>
+                <div role="radiogroup" aria-label="I am" aria-describedby={errors.gender ? 'gender-error' : undefined} className="grid grid-cols-2 gap-3">
+                  {(['female', 'male'] as const).map((option, index) => (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.gender === option}
+                      aria-invalid={errors.gender && index === 0 ? true : undefined}
+                      onClick={() => set('gender', option)}
+                      className={`min-h-12 rounded-xl border text-[15px] font-semibold transition ${form.gender === option ? 'border-yellow-400 bg-yellow-400/15 text-yellow-100' : `${errors.gender ? 'border-red-500/60' : 'border-zinc-800 hover:border-zinc-600'} bg-[#0b1018] text-zinc-200`}`}
+                    >
+                      {option === 'female' ? 'Female' : 'Male'}
+                    </button>
+                  ))}
+                </div>
+                {errors.gender ? <p id="gender-error" className="mt-1.5 text-[13px] text-red-300">{errors.gender}</p> : <p className="mt-1.5 text-[13px] text-zinc-400">Helps the driver with seating.</p>}
+              </div>
+
               <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-[#0b1018] px-4 py-3.5 text-[14.5px] leading-6 text-zinc-300">
                 <input type="checkbox" checked={form.whatsappOptIn} onChange={(e) => set('whatsappOptIn', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-yellow-400" />
                 <span>
@@ -639,15 +639,18 @@ export default function OnboardingProfile() {
               </label>
 
               <fieldset className="border-t border-zinc-800 pt-5">
-                <legend className="sr-only">Parent or guardian (recommended)</legend>
-                <p aria-hidden="true" className="text-[15px] font-semibold text-white">
-                  Parent or guardian <span className="font-normal text-zinc-400">(recommended)</span>
-                </p>
+                <legend className="sr-only">Parent or guardian</legend>
+                <p aria-hidden="true" className="text-[15px] font-semibold text-white">Parent or guardian</p>
                 <p className="mb-4 mt-1 text-[13.5px] text-zinc-400">Only used to reach someone in an emergency or about the ride.</p>
-                <div className="grid gap-5 sm:grid-cols-2">
+                <SelectRow id="guardianRelation" label="Relation" value={form.guardianRelation} onChange={(value) => set('guardianRelation', value)}>
+                  {RELATIONS.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </SelectRow>
+                <div className="mt-5 grid gap-5 sm:grid-cols-2">
                   <Field
                     id="guardianName"
-                    label="Name"
+                    label={`${relation} name`}
                     value={form.guardianName}
                     autoComplete="off"
                     onChange={(e) => set('guardianName', e.target.value)}
@@ -655,7 +658,7 @@ export default function OnboardingProfile() {
                   />
                   <Field
                     id="guardianPhone"
-                    label="Their mobile number"
+                    label={`${relation} mobile number`}
                     type="tel"
                     inputMode="tel"
                     autoComplete="off"
@@ -665,28 +668,7 @@ export default function OnboardingProfile() {
                     placeholder="0300 1234567"
                   />
                 </div>
-                <div className="mt-5">
-                  <SelectRow id="guardianRelation" label="Relation" value={form.guardianRelation} onChange={(value) => set('guardianRelation', value)}>
-                    <option value="">Select…</option>
-                    {['Father', 'Mother', 'Guardian', 'Sibling', 'Spouse', 'Other'].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </SelectRow>
-                </div>
               </fieldset>
-
-              {isStudent && (
-                <div className="border-t border-zinc-800 pt-5">
-                  <FilePicker
-                    label="Student ID card (optional)"
-                    file={idCardFile}
-                    onChange={setIdCardFile}
-                    onError={setError}
-                    existingLabel={existingIdCard ? 'uploaded' : null}
-                    hint="Speeds up verification. Stored privately; only our admin team can see it."
-                  />
-                </div>
-              )}
 
               <div className={`rounded-xl border ${errors.agreement ? 'border-red-400/60' : 'border-zinc-800'} bg-[#0b1018]`}>
                 <details className="group [&_summary::-webkit-details-marker]:hidden">
@@ -722,9 +704,10 @@ export default function OnboardingProfile() {
               <div className="flex gap-3">
                 <button type="button" onClick={() => setStage('route')} className="ee-btn ee-btn-secondary">Back</button>
                 <div className="flex-1">
-                  <SubmitButton loading={loading} loadingText="Saving…">Continue to payment</SubmitButton>
+                  <SubmitButton loading={loading} loadingText="Saving…">Open my dashboard</SubmitButton>
                 </div>
               </div>
+              <p className="text-center text-[13.5px] text-zinc-400">Nothing to pay now. Next: CNIC photos, in your dashboard.</p>
             </form>
           )}
         </div>

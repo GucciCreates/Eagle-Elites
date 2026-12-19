@@ -11,8 +11,8 @@ describe('signupStep', () => {
     expect(signupStep(user('a'), undefined)).toBe('profile');
     expect(signupStep(user('a'), { id: 'a', role: 'student', status: 'incomplete' })).toBe('profile');
   });
-  it('is the payment step after the form', () => {
-    expect(signupStep(user('a'), { id: 'a', role: 'student', status: 'payment_pending' })).toBe('payment');
+  it('is the CNIC photos after the form', () => {
+    expect(signupStep(user('a'), { id: 'a', role: 'student', status: 'payment_pending' })).toBe('photos');
   });
   it('is done once the application is in, and ignores non-riders', () => {
     for (const status of ['pending', 'active', 'rejected']) expect(signupStep(user('a'), { id: 'a', role: 'student', status })).toBeNull();
@@ -62,7 +62,7 @@ describe('reminderText', () => {
     expect(text).toContain('https://example.test/auth/login');
   });
   it('fits the step', () => {
-    expect(reminderText('payment', null, 'https://x.test')).toMatch(/payment receipt/);
+    expect(reminderText('photos', null, 'https://x.test')).toMatch(/CNIC/);
     expect(reminderText('confirm_email', null, 'https://x.test')).toMatch(/confirmation email/);
   });
 });

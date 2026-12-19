@@ -42,7 +42,7 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 
 ### 3. Fees (student, then admin, 3 min)
 
-1. Student: the red banner says this month's fee is late. Tap **Pay › Upload payment receipt**, choose any picture, type a transaction ID, and send.
+1. Student: the red banner says this month's fee is due. Tap **Pay › Submit fee**, choose **Online** (transaction ID and any picture) or **Cash** (who took it), and send. It then shows **Waiting for approval**.
 2. Admin: **Money › Receipts**. The app has already checked the amount, the month and whether that ID was used before. Press **Accept & mark paid**.
 3. Student: refresh. **Fees paid.**
 4. Admin: **Money › Profit**, then **Accounting** at the bottom of that page: the whole month with salaries and rent.
@@ -65,7 +65,7 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 
 ## Questions to ask the owner
 
-- **When is the fee due?** The website says by the 10th. The dashboards count it late after the 2nd. Pick one; the office date is in **Setup › Operations**.
+- **Who may take cash fees?** Students write the name themselves. If only a few people may, we can make it a list to pick from.
 - How much is the clean-month discount? It's blank for now.
 - The real stops and pickup times for each campus.
 - **The daily runs:** how many morning and return runs, which campuses share one, and the time at each stop. These go in **Setup › Runs**. The sample times are invented, so don't keep them.

@@ -8,14 +8,14 @@ import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import TransitHero from '@/components/marketing/transit-hero';
 import { BRAND, CONTACTS, WHATSAPP_GENERAL, siteUrl } from '@/lib/brand';
-import { formatPkr, EXPECTED_REVIEW_HOURS, RESERVATION_FEE, AC_SURCHARGE } from '@/lib/onboarding/pricing';
+import { formatPkr, EXPECTED_REVIEW_HOURS, AC_SURCHARGE } from '@/lib/onboarding/pricing';
 import { fareSummary } from '@/lib/public/fare-summary';
 import type { LandingData } from '@/lib/public/landing-data';
 
 const FAQ = [
   {
     q: 'What do I pay on my first booking?',
-    a: `Your route’s monthly fee, plus a one-time ${formatPkr(RESERVATION_FEE)} reservation fee. AC vehicles add ${formatPkr(AC_SURCHARGE)} a month. The fare receipt above shows your exact first payment.`,
+    a: `Nothing when you sign up, and no reservation fee. You ride first: the monthly fee is due on the day you start, with a few days to pay it. AC vehicles add ${formatPkr(AC_SURCHARGE)} a month.`,
   },
   {
     q: 'How do I track the van live?',
@@ -23,11 +23,15 @@ const FAQ = [
   },
   {
     q: 'When are monthly fees due?',
-    a: 'A reminder goes out on the 1st of each month and the fee is due by the 10th. Opted-in riders get both reminders on WhatsApp.',
+    a: 'On the date you started. If your first ride is on the 15th, you pay on the 15th of every month. Your dashboard shows how long you’re paid for, and riders who opted in get a WhatsApp reminder three days before.',
+  },
+  {
+    q: 'What do I need to sign up?',
+    a: 'Your CNIC number, your mobile, and your father’s, mother’s or guardian’s name and mobile. Then, in your dashboard, photos of your CNIC and theirs, front and back. A B-Form works if you’re under 18. Only our office can see the photos.',
   },
   {
     q: 'Does applying guarantee my seat?',
-    a: `No. Your seat is confirmed once the team verifies your payment, usually within ${EXPECTED_REVIEW_HOURS} business hours. If a route is full you can join its waitlist.`,
+    a: `Your seat is held once your CNIC photos are in, and confirmed when the office has checked them, usually within ${EXPECTED_REVIEW_HOURS} business hours. If a route is full you can join its waitlist.`,
   },
   {
     q: 'Can I switch pickup times?',
@@ -69,7 +73,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
       id="fares-title"
       eyebrow="Transparent pricing"
       title="Clear monthly fares. Zero hidden charges."
-      body={flatFare && routes.length > 1 ? 'The same monthly fare to every campus. Pick yours to see your exact first payment.' : 'One monthly fare per route. Pick yours to see your exact first payment.'}
+      body={flatFare && routes.length > 1 ? 'The same monthly fare to every campus. Pick yours to see what you pay each month.' : 'One monthly fare per route. Pick yours to see what you pay each month.'}
     />
   );
 

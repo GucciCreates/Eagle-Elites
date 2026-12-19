@@ -8,6 +8,9 @@ import { monthLabel, Pill, pkr, PrivatePhoto } from '@/components/admin/kit';
 import type { Route, Student } from '@/components/admin/dashboard-types';
 import { addDays, getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { paddedTime } from '@/lib/dashboard/student';
+import { formatCnic } from '@/lib/cnic';
+import { feeDate, feeState } from '@/lib/fees';
+import { DOCUMENT_BUCKET, documentLabel, type StudentDocument } from '@/lib/onboarding/documents';
 import { normalizePkPhone } from '@/lib/phone';
 import { monthScore, scoreTone, type Strike } from '@/lib/punctuality';
 import { rideStreak, type RideDay } from '@/lib/student/streak';
@@ -18,27 +21,31 @@ const one = <T,>(value: T | T[] | null | undefined) => (Array.isArray(value) ? (
 type Van = { coaster_number: string; vehicle_type: string | null };
 type Trip = { driver_id: string | null; driver_name: string | null; coasters: Van | Van[] | null };
 type Day = { day_of_week: string; morning_departure: string | null; evening_departure: string | null; pickup_points: { name: string } | { name: string }[] | null };
-type Receipt = { fee_month: string; amount_pkr: number; transaction_id: string | null; proof_path: string | null; status: 'pending' | 'accepted' | 'rejected' };
+type Receipt = { fee_month: string; amount_pkr: number; method: 'online' | 'cash'; paid_to: string | null; transaction_id: string | null; proof_path: string | null; status: 'pending' | 'accepted' | 'rejected' };
 type Extra = {
   trip: Trip | null;
   events: Parameters<typeof vanStatus>[0];
   week: Day[];
   receipt: Receipt | null;
   payment: { fee_month: string; amount: number } | null;
+  cnic: string | null;
+  docs: StudentDocument[];
   score: number;
   streak: number;
 };
 
 /** Everything the office asks about one rider, in one request each. */
-async function loadRider(supabase: SupabaseClient, id: string): Promise<Extra> {
+async function loadRider(supabase: SupabaseClient, id: string, canSeeCnic: boolean): Promise<Extra> {
   const today = getPakistanDate();
-  const [trip, week, receipt, payment, strikes, rides] = await Promise.all([
+  const [trip, week, receipt, payment, strikes, rides, cnic, docs] = await Promise.all([
     supabase.from('daily_assignments').select('driver_id, driver_name, coasters(coaster_number, vehicle_type)').eq('student_id', id).eq('assignment_date', today).maybeSingle(),
     supabase.from('weekly_schedules').select('day_of_week, morning_departure, evening_departure, pickup_points(name)').eq('student_id', id).eq('week_start', getPakistanWeekStart()),
-    supabase.from('fee_receipts').select('fee_month, amount_pkr, transaction_id, proof_path, status').eq('student_id', id).order('created_at', { ascending: false }).limit(1),
+    supabase.from('fee_receipts').select('fee_month, amount_pkr, method, paid_to, transaction_id, proof_path, status').eq('student_id', id).order('created_at', { ascending: false }).limit(1),
     supabase.from('fee_payments').select('fee_month, amount').eq('student_id', id).order('fee_month', { ascending: false }).limit(1),
     supabase.from('student_strikes').select('strike_date, points, status').eq('student_id', id).gte('strike_date', addDays(today, -120)),
     supabase.from('daily_assignments').select('assignment_date, attendance_status').eq('student_id', id).gte('assignment_date', addDays(today, -120)).lte('assignment_date', today).limit(200),
+    canSeeCnic ? supabase.from('student_cnics').select('cnic').eq('student_id', id).maybeSingle() : null,
+    canSeeCnic ? supabase.from('student_documents').select('id, kind, path, status, reason').eq('student_id', id) : null,
   ]);
   const ride = (trip.data ?? null) as unknown as Trip | null;
   const events = ride?.driver_id ? await supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('driver_id', ride.driver_id).eq('trip_date', today) : null;
@@ -50,6 +57,8 @@ async function loadRider(supabase: SupabaseClient, id: string): Promise<Extra> {
     week: (week.data ?? []) as unknown as Day[],
     receipt: ((receipt.data ?? [])[0] as Receipt | undefined) ?? null,
     payment: ((payment.data ?? [])[0] as Extra['payment'] | undefined) ?? null,
+    cnic: (cnic?.data as { cnic: string } | null)?.cnic ?? null,
+    docs: (docs?.data ?? []) as StudentDocument[],
     score: monthScore(strikeRows, today),
     streak: rideStreak(rideDays, strikeRows, today),
   };
@@ -87,6 +96,7 @@ export default function RiderCard({
   rider,
   department,
   canSeeMoney,
+  canSeeCnic,
   onClose,
   onSave,
   routes,
@@ -96,26 +106,27 @@ export default function RiderCard({
   rider: Student;
   department: string | null;
   canSeeMoney: boolean;
+  canSeeCnic: boolean;
   onClose: () => void;
   /** Saves the changes; false keeps the form open. */
-  onSave: (changes: Pick<Student, 'institution' | 'route_id' | 'fee_status'>) => Promise<boolean>;
+  onSave: (changes: Pick<Student, 'institution' | 'route_id' | 'gender'>) => Promise<boolean>;
   routes: Route[];
   startEditing: boolean;
 }) {
   const [extra, setExtra] = useState<Extra | null>(null);
   const [editing, setEditing] = useState(startEditing);
-  const [form, setForm] = useState({ institution: rider.institution, route_id: rider.route_id, fee_status: rider.fee_status });
+  const [form, setForm] = useState<Pick<Student, 'institution' | 'route_id' | 'gender'>>({ institution: rider.institution, route_id: rider.route_id, gender: rider.gender ?? null });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    void loadRider(supabase, rider.id).then((value) => {
+    void loadRider(supabase, rider.id, canSeeCnic).then((value) => {
       if (!cancelled) setExtra(value);
     });
     return () => {
       cancelled = true;
     };
-  }, [rider.id, supabase]);
+  }, [canSeeCnic, rider.id, supabase]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
@@ -132,6 +143,7 @@ export default function RiderCard({
   const shortClock = (time: string | null) => (time ? paddedTime(time) : '—');
   const days = WEEK.filter((day) => day !== 'Saturday' || extra?.week.some((row) => row.day_of_week === day));
   const receipt = extra?.receipt ?? null;
+  const fee = feeState(rider, getPakistanDate(), 0);
   const field = 'w-full min-h-11 rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-sm text-white';
 
   return (
@@ -155,7 +167,7 @@ export default function RiderCard({
             <RiderAvatar name={name} big />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold text-white">{name}</p>
-              <p className="truncate text-xs text-zinc-400">{[rider.institution, department, rider.cnic_last4 && `#${rider.cnic_last4}`].filter(Boolean).join(' · ') || rider.email}</p>
+              <p className="truncate text-xs text-zinc-400">{[rider.gender && (rider.gender === 'female' ? 'Female' : 'Male'), rider.institution, department, rider.cnic_last4 && `#${rider.cnic_last4}`].filter(Boolean).join(' · ') || rider.email}</p>
             </div>
             <Pill tone={rider.status === 'active' ? 'good' : rider.status === 'pending' ? 'warn' : 'muted'}>{rider.status === 'active' ? 'Active rider' : (rider.status ?? 'Unknown')}</Pill>
           </div>
@@ -188,10 +200,11 @@ export default function RiderCard({
                 </select>
               </label>
               <label className="block text-xs text-zinc-400">
-                Fee status
-                <select value={form.fee_status} onChange={(event) => setForm({ ...form, fee_status: event.target.value })} className={`mt-1.5 ${field}`}>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="paid">Paid</option>
+                Female / Male
+                <select value={form.gender ?? ''} onChange={(event) => setForm({ ...form, gender: (event.target.value || null) as Student['gender'] })} className={`mt-1.5 ${field}`}>
+                  <option value="">Not said yet</option>
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
                 </select>
               </label>
             </form>
@@ -252,7 +265,13 @@ export default function RiderCard({
               </Section>
 
               {canSeeMoney && (
-                <Section title="Latest fee">
+                <Section title="Fees">
+                  {rider.status === 'active' && rider.fee_due_date && (
+                    <p className="mb-2 text-sm text-zinc-200">
+                      {fee.paidUntil ? `Paid until ${feeDate(fee.paidUntil, getPakistanDate())}. ` : ''}
+                      {fee.owed > 0 ? `Due since ${feeDate(rider.fee_due_date, getPakistanDate())}.` : `Next fee ${feeDate(rider.fee_due_date, getPakistanDate())}.`}
+                    </p>
+                  )}
                   <div className={`${box} flex items-center gap-3`}>
                     {receipt?.proof_path && <PrivatePhoto supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${name}’s receipt`} />}
                     <div className="min-w-0 flex-1">
@@ -261,7 +280,7 @@ export default function RiderCard({
                           <p className="text-sm font-medium text-white">
                             {monthLabel(receipt?.fee_month ?? extra.payment!.fee_month)} · <span className="ee-mono">{pkr(Number(receipt?.amount_pkr ?? extra.payment!.amount))}</span>
                           </p>
-                          <p className="mt-0.5 truncate text-xs text-zinc-400">{receipt?.transaction_id ? `TXN ${receipt.transaction_id}` : 'Recorded by the office'}</p>
+                          <p className="mt-0.5 truncate text-xs text-zinc-400">{receipt?.method === 'cash' ? `Cash to ${receipt.paid_to}` : receipt?.transaction_id ? `TXN ${receipt.transaction_id}` : 'Recorded by the office'}</p>
                         </>
                       ) : (
                         <p className="text-sm text-zinc-400">No payment on record</p>
@@ -271,6 +290,32 @@ export default function RiderCard({
                       <Pill tone={receipt.status === 'accepted' ? 'good' : receipt.status === 'pending' ? 'warn' : 'bad'}>{receipt.status === 'accepted' ? 'Verified ✓' : receipt.status === 'pending' ? 'Checking' : 'Rejected'}</Pill>
                     ) : (
                       extra.payment && <Pill tone="good">Paid ✓</Pill>
+                    )}
+                  </div>
+                </Section>
+              )}
+
+              {(rider.guardian_name || extra.cnic || extra.docs.length > 0) && (
+                <Section title="Guardian and CNIC">
+                  <div className={`${box} space-y-2 text-sm text-zinc-200`}>
+                    {rider.guardian_name && (
+                      <p className="break-words">
+                        {rider.guardian_relation || 'Guardian'}: {rider.guardian_name}
+                        {rider.guardian_phone && (
+                          <>
+                            {' · '}
+                            <a href={`tel:${rider.guardian_phone}`} className="text-yellow-300 underline-offset-4 hover:underline">{rider.guardian_phone}</a>
+                          </>
+                        )}
+                      </p>
+                    )}
+                    {extra.cnic && <p>CNIC <span className="ee-mono">{formatCnic(extra.cnic)}</span></p>}
+                    {extra.docs.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {extra.docs.map((doc) => (
+                          <PrivatePhoto key={doc.id} supabase={supabase} bucket={DOCUMENT_BUCKET} path={doc.path} label={`${documentLabel(doc.kind, rider.guardian_relation, 'Student’s')}, ${name}`} />
+                        ))}
+                      </div>
                     )}
                   </div>
                 </Section>
@@ -314,7 +359,7 @@ export default function RiderCard({
               <button
                 type="button"
                 onClick={() => {
-                  setForm({ institution: rider.institution, route_id: rider.route_id, fee_status: rider.fee_status });
+                  setForm({ institution: rider.institution, route_id: rider.route_id, gender: rider.gender ?? null });
                   setEditing(true);
                 }}
                 className="min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500"

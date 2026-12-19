@@ -28,6 +28,10 @@ export const pakistanDate = (now = new Date()) => new Intl.DateTimeFormat('en-CA
 const isWorkday = (iso) => WORKDAYS.includes(weekdayOf(iso));
 /** "2026-12-09", "07:10" (Pakistan) → a UTC timestamp, plus some minutes. */
 const at = (iso, time, plusMinutes = 0) => new Date(new Date(`${iso}T${time}:00+05:00`).getTime() + plusMinutes * 60_000).toISOString();
+/** The same day `back` months earlier. Only used for days 1 to 28. */
+const monthsBefore = (iso, back) => `${monthStart(iso, back).slice(0, 8)}${iso.slice(8, 10)}`;
+/** A fee day every month has. */
+const feeDay = (iso) => (Number(iso.slice(8, 10)) > 28 ? `${iso.slice(0, 8)}28` : iso);
 const monthStart = (iso, back = 0) => {
   const [y, m] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 10);
@@ -163,6 +167,11 @@ const APPLICANTS = [
   { key: 'applicant2', name: 'Umer Farooq', campus: 'nust', area: 'Bahria Town', hoursAgo: 26, ac: false },
 ];
 
+const WOMEN = new Set(['Ayesha', 'Mahnoor', 'Hira', 'Sana', 'Eman', 'Iqra', 'Areeba', 'Maryam', 'Noor', 'Kinza', 'Rabia', 'Anum', 'Zoya', 'Laiba']);
+const genderOf = (name) => (WOMEN.has(name.split(' ')[0]) ? 'female' : 'male');
+/** Days until each unpaid rider's fee was due: just due, waiting for a check, past the days to pay. */
+const UNPAID_SINCE = { student: -1, rider4: -2, rider16: -2 };
+
 const person = (entry) => ({ ...entry, email: entry.email ?? `${entry.key}@${DEMO_DOMAIN}` });
 
 /** Every account the script creates, in a fixed order. */
@@ -184,6 +193,8 @@ export function pickRoutes(routes) {
   );
 }
 
+export const DEMO_PHOTOS = ['cnic_front', 'cnic_back', 'guardian_front', 'guardian_back'];
+
 /* ---------- rows ---------- */
 
 /**
@@ -202,7 +213,9 @@ export function buildDemoData({ now, ids, routes }) {
   const coasterIds = fixedIds('coaster');
   const riders = RIDERS.map((rider, index) => {
     const van = VANS[rider.van];
-    return { ...person(rider), index, id: ids[rider.key], van, coasterId: coasterIds[rider.van], driverId: ids[van.driver], runs: rider.runs ?? USUAL_RUNS[rider.van], route: route[van.campus], institution: CAMPUS[van.campus].institution };
+    // Paid up to a day in the next four weeks, or owing since a few days ago.
+    const due = feeDay(addDays(today, rider.paid ? 4 + ((index * 5) % 20) : (UNPAID_SINCE[rider.key] ?? -9)));
+    return { ...person(rider), index, due, start: monthsBefore(due, 3), id: ids[rider.key], van, coasterId: coasterIds[rider.van], driverId: ids[van.driver], runs: rider.runs ?? USUAL_RUNS[rider.van], route: route[van.campus], institution: CAMPUS[van.campus].institution };
   });
   const byKey = Object.fromEntries(riders.map((rider) => [rider.key, rider]));
   const driverOf = (key) => DRIVERS.find((driver) => driver.key === key);
@@ -211,7 +224,6 @@ export function buildDemoData({ now, ids, routes }) {
   const history = [];
   for (let day = addDays(today, -1); history.length < 20; day = addDays(day, -1)) if (isWorkday(day)) history.unshift(day);
 
-  const thisMonth = monthStart(today);
   const pause = { start: addDays(week, 7), end: addDays(week, 9) };
 
   const groups = [{ id: GROUP_ID, university: 'Air University', department: 'BS Computer Science', description: 'Sample group for demonstrations.', active: false }];
@@ -258,6 +270,7 @@ export function buildDemoData({ now, ids, routes }) {
     role: 'student', user_type: 'student', fee_status: 'unpaid', route_id: null, requested_route_id: null, pickup_point_id: null, pickup_area: null,
     preferred_morning: null, preferred_evening: null, departure_group_id: null, whatsapp_opt_in: false, wants_ac: false,
     approved_at: null, payment_transaction_id: null, guardian_name: null, guardian_phone: null, guardian_relation: null,
+    gender: null, fee_start_date: null, fee_due_date: null,
   };
   const profiles = [
     ...riders.map((rider) => ({
@@ -266,7 +279,8 @@ export function buildDemoData({ now, ids, routes }) {
       route_id: rider.route.id, pickup_point_id: stopId(rider.stop), pickup_area: rider.stop,
       preferred_morning: `${rider.morning}:00`, preferred_evening: '16:30:00',
       departure_group_id: GROUP_ID,
-      created_at: ago(24 * 100), applied_at: ago(24 * 99), approved_at: ago(24 * 98),
+      gender: genderOf(rider.name), fee_start_date: rider.start, fee_due_date: rider.due,
+      created_at: at(addDays(rider.start, -3), '10:00'), applied_at: at(addDays(rider.start, -3), '10:20'), approved_at: at(addDays(rider.start, -1), '12:00'),
       guardian_name: 'Parent (sample)', guardian_phone: '03000000201', guardian_relation: 'Father',
     })),
     ...APPLICANTS.map((applicant, i) => ({
@@ -274,12 +288,12 @@ export function buildDemoData({ now, ids, routes }) {
       institution: CAMPUS[applicant.campus].institution, phone: `030000000${90 + i}`, cnic_last4: String(1090 + i),
       requested_route_id: route[applicant.campus].id, departure_group_id: GROUP_ID, pickup_area: applicant.area, preferred_morning: '08:40:00', preferred_evening: '16:30:00',
       wants_ac: applicant.ac, created_at: ago(applicant.hoursAgo + 2), applied_at: ago(applicant.hoursAgo),
-      payment_transaction_id: `DEMO-APP-${i + 1}`,
+      gender: genderOf(applicant.name),
       guardian_name: 'Parent (sample)', guardian_phone: '03000000202', guardian_relation: 'Mother',
     })),
   ];
 
-  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 2 }));
+  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 3 }));
   const timetables = riders.map((rider) => ({ student_id: rider.id, class_days: WORKDAYS }));
 
   /* Weekly plans: plain times in the past weeks, runs in this week and the next.
@@ -388,20 +402,25 @@ export function buildDemoData({ now, ids, routes }) {
   /* Money. */
   const payments = [];
   const receipts = [];
+  const sent = { method: 'online', paid_to: null, proof_path: null, reviewed_at: null };
   for (const rider of riders) {
     for (let back = 3; back >= 1; back -= 1) {
-      const month = monthStart(today, back);
-      payments.push({ student_id: rider.id, fee_month: month, amount: rider.route.price, recorded_at: at(addDays(month, rider.index % 4), '11:00') });
+      const from = monthsBefore(rider.due, back);
+      const paidOn = [addDays(from, rider.index % 4), today].sort()[0];
+      const month = monthStart(from);
+      payments.push({ student_id: rider.id, fee_month: month, period_start: from, amount: rider.route.price, paid_on: paidOn, recorded_at: at(paidOn, '00:30') });
       if (rider.key === 'student') {
-        receipts.push({ student_id: rider.id, fee_month: month, amount_pkr: rider.route.price, transaction_id: `DEMO-${month.slice(0, 7)}-01`, status: 'accepted', created_at: at(month, '10:00'), reviewed_at: at(month, '11:00') });
+        receipts.push({ ...sent, student_id: rider.id, fee_month: month, amount_pkr: rider.route.price, transaction_id: `DEMO-${month.slice(0, 7)}-01`, paid_on: paidOn, status: 'accepted', created_at: at(paidOn, '00:10'), reviewed_at: at(paidOn, '00:30') });
       }
     }
-    if (rider.paid) {
-      const paidAt = at(addDays(thisMonth, rider.index % 3), '11:00');
-      payments.push({ student_id: rider.id, fee_month: thisMonth, amount: rider.route.price, recorded_at: past(paidAt) ? paidAt : ago(1) });
-    }
   }
-  receipts.push({ student_id: byKey.rider4.id, fee_month: thisMonth, amount_pkr: byKey.rider4.route.price, transaction_id: 'DEMO-THIS-04', status: 'pending', created_at: ago(5), reviewed_at: null });
+  receipts.push({ ...sent, student_id: byKey.rider4.id, fee_month: monthStart(byKey.rider4.due), amount_pkr: byKey.rider4.route.price, transaction_id: 'DEMO-THIS-04', paid_on: today, status: 'pending', created_at: ago(5) });
+  receipts.push({ ...sent, student_id: byKey.rider16.id, fee_month: monthStart(byKey.rider16.due), amount_pkr: byKey.rider16.route.price, method: 'cash', paid_to: 'Sajid Mehmood', transaction_id: null, paid_on: addDays(today, -1), status: 'pending', created_at: ago(3) });
+
+  // The applicants' CNIC photos are a placeholder picture, saved by run.mjs.
+  const applicantIds = APPLICANTS.map((applicant) => ids[applicant.key]);
+  const cnics = [...riders.map((rider) => rider.id), ...applicantIds].map((id, i) => ({ student_id: id, cnic: `00000-${String(1000001 + i)}-0` }));
+  const documents = applicantIds.flatMap((id) => DEMO_PHOTOS.map((kind) => ({ student_id: id, kind, path: `${id}/sample-${kind}.png`, status: 'pending' })));
 
   const spend = [];
   coasters.forEach((van, v) => {
@@ -481,6 +500,8 @@ export function buildDemoData({ now, ids, routes }) {
     { table: 'drivers', rows: drivers },
     // Supabase made an empty profile for each account already.
     { table: 'profiles', rows: profiles, onConflict: 'id' },
+    { table: 'student_cnics', rows: cnics },
+    { table: 'student_documents', rows: documents },
     { table: 'ride_agreements', rows: agreements },
     { table: 'student_timetables', rows: timetables },
     { table: 'runs', rows: runs },

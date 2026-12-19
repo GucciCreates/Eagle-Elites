@@ -1,9 +1,9 @@
 /**
- * People who opened an account but never sent an application: where each one
+ * People who opened an account but never finished an application: where each one
  * stopped, and a reminder in plain words. The office sends reminders by hand
  * (WhatsApp or email from its own phone), or resends the confirmation email.
  */
-export type SignupStep = 'confirm_email' | 'profile' | 'payment';
+export type SignupStep = 'confirm_email' | 'profile' | 'photos';
 
 export type SignupUser = {
   id: string;
@@ -30,7 +30,7 @@ export type UnfinishedSignup = {
 export const STEP_LABEL: Record<SignupStep, string> = {
   confirm_email: 'Has not confirmed their email',
   profile: 'Started the rider form',
-  payment: 'Reached the payment step',
+  photos: 'CNIC photos missing',
 };
 
 /** Where a sign-up stopped, or null once the application is in (or it isn't a rider). */
@@ -38,7 +38,7 @@ export function signupStep(user: SignupUser, profile: SignupProfile | undefined)
   if (profile?.role && profile.role !== 'student') return null;
   if (!user.email_confirmed_at) return 'confirm_email';
   if (!profile || !profile.status || profile.status === 'incomplete') return 'profile';
-  if (profile.status === 'payment_pending') return 'payment';
+  if (profile.status === 'payment_pending') return 'photos';
   return null;
 }
 
@@ -90,8 +90,8 @@ export function latestReminders(rows: { details?: Record<string, unknown> | null
 export function reminderText(step: SignupStep, name: string | null, site: string) {
   const hello = name ? `Assalam o Alaikum ${name.split(/\s+/)[0]}` : 'Assalam o Alaikum';
   const login = `${site}/auth/login`;
-  if (step === 'payment') {
-    return `${hello}, this is Eagles Elite. Your van seat sign-up is one step from done: add your payment receipt at ${login} and we'll review it. Reply here if you need help.`;
+  if (step === 'photos') {
+    return `${hello}, this is Eagles Elite. Your van seat sign-up is one step from done: add the CNIC photos in your dashboard at ${login} and we'll check them. Reply here if you need help.`;
   }
   if (step === 'confirm_email') {
     return `${hello}, this is Eagles Elite. You started signing up for a van seat. Please open the confirmation email we sent (check spam too), then finish at ${login}. Reply here if it didn't arrive.`;

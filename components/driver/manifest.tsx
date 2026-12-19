@@ -6,6 +6,7 @@ import RiderRow from '@/components/driver/rider-row';
 import type { SheetActions } from '@/components/driver/shift-sheet';
 import { paddedTime } from '@/lib/dashboard/student';
 import { boardsAt, currentStep, headcount, isPresent, presentCount, ridersAt, riding, ridingCount, stopProgress, stopShort, type Place, type Shift } from '@/lib/driver/trip-flow';
+import { seatingCount, womenInFront } from '@/lib/seating';
 import { campusLabel } from '@/lib/public/coverage';
 
 /** The day's shifts side by side: look at any of them, in any order. */
@@ -36,11 +37,18 @@ export function ShiftPills({ shifts, picked, nowId, onPick }: { shifts: Shift[];
 export default function Manifest({ shift, here, actions }: { shift: Shift; here: Place | null; actions: SheetActions }) {
   const booked = ridingCount(shift);
   const present = presentCount(shift);
+  const seating = seatingCount(shift.riders.filter(riding));
   return (
     <div className="px-5 pb-4 pt-4">
       <p className="text-[19px] font-bold leading-snug">
         {booked} booked <Dot /> <span className="text-[var(--d-gold-text)]">{present} Present</span> <Dot /> <span className={booked > present ? 'text-[var(--d-bad-text)]' : 'text-[var(--d-gold-text)]'}>{booked - present} Absent</span>
       </p>
+      {seating && (
+        <p className="mt-1 text-[15px] font-semibold">
+          {seating}
+          {womenInFront(shift.riders.filter(riding)) && <span className="font-normal text-[var(--d-muted)]"> · Women in the front rows, please</span>}
+        </p>
+      )}
       <p className="mt-1 text-[14.5px] text-[var(--d-muted)]">Tap any rider to mark Absent</p>
       <ol aria-label="Stops in order" className="mt-4">
         {shift.places.map((place, index) => (

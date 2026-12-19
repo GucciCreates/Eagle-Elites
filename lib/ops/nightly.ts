@@ -163,9 +163,9 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
     countOf(service.from('student_strikes').select('id', { count: 'exact', head: true }).gte('strike_date', from).gt('points', 0)),
     service.from('ride_ratings').select('stars').gte('trip_date', from).limit(10000),
     countOf(service.from('trip_events').select('id', { count: 'exact', head: true }).gte('trip_date', from).eq('kind', 'problem')),
-    service.from('fee_payments').select('amount').gte('recorded_at', since).limit(10000),
+    service.from('fee_payments').select('amount').gte('paid_on', from).limit(10000),
     service.from('vehicle_expenses').select('amount_pkr').gte('expense_date', from).limit(10000),
-    countOf(service.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').neq('fee_status', 'paid')),
+    countOf(service.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'student').eq('status', 'active').lte('fee_due_date', today)),
     countOf(service.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
     service.from('help_messages').select('message').gte('created_at', since).limit(2000),
   ]);

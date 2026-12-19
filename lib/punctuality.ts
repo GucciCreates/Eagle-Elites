@@ -4,6 +4,7 @@
  * (20261204000000_admin_app_v2.sql, 20261215000000_score.sql) records what
  * happened in student_strikes; these helpers turn it into the score.
  */
+import { addDays } from '@/lib/date/pakistan';
 
 export type StrikeKind = 'no_show' | 'kept_waiting' | 'late_cancel' | 'missed_return' | 'other';
 export type StrikeStatus = 'active' | 'appealed' | 'forgiven' | 'kept';
@@ -69,13 +70,10 @@ export function canAppeal(strike: Pick<Strike, 'status' | 'points' | 'appeal_rea
   return strike.status === 'active' && Number(strike.points) > 0 && !strike.appeal_reason;
 }
 
-/** A month is "clean" with a score of WARN_BELOW or more and that month's fee paid by the due day. */
-export function isCleanMonth(rows: Counted[], month: string, paidOn: string | null, dueDay: number) {
-  const prefix = month.slice(0, 7);
-  if (monthScore(rows, month) < WARN_BELOW || !paidOn) return false;
-  // Paid before the month started, or by the due day of that month.
-  if (paidOn.slice(0, 7) < prefix) return true;
-  return paidOn.slice(0, 7) === prefix && Number(paidOn.slice(8, 10)) <= dueDay;
+/** A month is "clean" with a score of WARN_BELOW or more and the fee due that month paid within the days to pay. */
+export function isCleanMonth(rows: Counted[], month: string, payment: { period_start: string | null; paid_on: string | null } | null, graceDays: number) {
+  if (monthScore(rows, month) < WARN_BELOW || !payment?.paid_on) return false;
+  return payment.paid_on <= addDays(payment.period_start ?? month, graceDays);
 }
 
 /** Why the points were lost, in the rider's words. */

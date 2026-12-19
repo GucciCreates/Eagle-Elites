@@ -1,7 +1,7 @@
 import Icon from '@/components/ui/icons';
 
 /** The same four stops the landing page promises. */
-const STEPS = ['Account', 'Route & details', 'Payment', 'Verified'];
+const STEPS = ['Account', 'Route & details', 'CNIC photos', 'Verified'];
 
 /**
  * 4-step joining progress; `current` is 1-based. Green ticks behind you, gold
@@ -16,7 +16,6 @@ export default function Stepper({ current, captions = false }: { current: number
           const step = index + 1;
           const done = step < current;
           const active = step === current;
-          const label = active && step === 4 ? 'Verification' : name;
           return (
             <li
               key={name}
@@ -45,7 +44,7 @@ export default function Stepper({ current, captions = false }: { current: number
                         : 'max-lg:sr-only'
                   }
                 >
-                  {step}. {label}
+                  {step}. {name}
                   {done && <span className="sr-only"> (done)</span>}
                 </span>
               </span>

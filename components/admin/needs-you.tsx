@@ -5,9 +5,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { CALL_BELOW, monthScore, type Strike } from '@/lib/punctuality';
-import { feeTimeliness } from '@/lib/admin/metrics';
+import { feeState, type FeeFields } from '@/lib/fees';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
-import { monthPayments, pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
+import { pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
@@ -32,28 +32,14 @@ type Item = { key: string; tab: string; icon: IconName; count: number; one: stri
 /** How many cards show before "Show all" (two rows on a computer). */
 const FIRST = 6;
 
-/**
- * Active riders whose fee for this month isn't in yet, after the due day
- * (Settings). Same rule as Insights › Late fees: a recorded payment or an
- * accepted receipt counts.
- */
+/** Active riders past their own fee date and the days to pay: the Unpaid list in Money › Fees. */
 async function overdueFees(supabase: SupabaseClient, today: string) {
-  const month = `${today.slice(0, 7)}-01`;
-  const [riders, payments, receipts, settings] = await Promise.all([
-    supabase.from('profiles').select('id, full_name').eq('role', 'student').eq('status', 'active').limit(5000),
-    monthPayments(supabase, month),
-    supabase.from('fee_receipts').select('student_id, created_at').eq('fee_month', month).eq('status', 'accepted').limit(5000),
+  const [riders, settings] = await Promise.all([
+    supabase.from('profiles').select('fee_status, fee_start_date, fee_due_date, fee_extended_until').eq('role', 'student').eq('status', 'active').lte('fee_due_date', today).limit(5000),
     fetchOperationsSettings(supabase),
   ]);
-  if (riders.error || payments.error) return 0;
-  return feeTimeliness({
-    students: riders.data ?? [],
-    payments: payments.data ?? [],
-    receipts: receipts.error ? [] : (receipts.data ?? []),
-    month: month.slice(0, 7),
-    dueDay: settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
-    today,
-  }).overdue;
+  const graceDays = settings?.fee_grace_days ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days;
+  return ((riders.data ?? []) as FeeFields[]).filter((rider) => feeState(rider, today, graceDays).state === 'overdue').length;
 }
 
 /**
@@ -191,7 +177,7 @@ export default function NeedsYou({
     { key: 'apps', tab: 'applications', icon: 'users', count: applications, one: 'new application', many: 'new applications', tone: 'info', action: 'Approve' },
     { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info', action: 'Reply' },
     { key: 'leave', tab: 'leave', icon: 'calendar', count: counts.leave, one: 'driver leave request', many: 'driver leave requests', tone: 'warn', action: canDecideLeave && leaves.length > 0 ? 'Decide here' : 'See dates' },
-    { key: 'overdue', tab: 'fees', icon: 'wallet', count: counts.overdue, one: 'rider’s fee past the due day', many: 'riders’ fees past the due day', tone: 'warn', action: 'See who' },
+    { key: 'overdue', tab: 'fees', icon: 'wallet', count: counts.overdue, one: 'unpaid fee past the days to pay', many: 'unpaid fees past the days to pay', tone: 'warn', action: 'See who' },
     { key: 'appeals', tab: 'punctuality', icon: 'flag', count: counts.appeals, one: 'score appeal', many: 'score appeals', tone: 'warn', action: 'Decide' },
     { key: 'risk', tab: 'punctuality', icon: 'phone', count: counts.risk, one: `student with a score under ${CALL_BELOW} to call`, many: `students with a score under ${CALL_BELOW} to call`, tone: 'bad', action: 'See who' },
     { key: 'extras', tab: 'extra-rides', icon: 'seat', count: counts.extras, one: 'student waiting for an extra ride', many: 'students waiting for an extra ride', tone: 'info', action: 'Find a seat' },

@@ -9,8 +9,8 @@ export type OperationsSettings = {
   trip_whatsapp: boolean;
   /** Minutes the van waits at a stop after the driver taps "I'm here". */
   wait_minutes: number;
-  /** A month's fee is on time when paid by this day of the month. */
-  fee_due_day: number;
+  /** Days a student has to pay after their own due date (ride first, pay later). */
+  fee_grace_days: number;
   /** Discount for a clean month (score 70 or more, fee on time); null until the owner decides. */
   clean_month_discount_pkr: number | null;
   /** The day before a ride, pickup times can be chosen or changed until this time. */
@@ -27,7 +27,7 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
   auto_plan: true,
   trip_whatsapp: true,
   wait_minutes: 3,
-  fee_due_day: 10,
+  fee_grace_days: 3,
   clean_month_discount_pkr: null,
   pickup_cutoff: '21:00',
   return_cutoff: '10:00',
@@ -58,7 +58,7 @@ export function parseOperationsSettings(value: unknown): OperationsSettings {
     auto_plan: typeof v.auto_plan === 'boolean' ? v.auto_plan : DEFAULT_OPERATIONS_SETTINGS.auto_plan,
     trip_whatsapp: typeof v.trip_whatsapp === 'boolean' ? v.trip_whatsapp : DEFAULT_OPERATIONS_SETTINGS.trip_whatsapp,
     wait_minutes: wholeIn(v.wait_minutes, 1, 15) ?? DEFAULT_OPERATIONS_SETTINGS.wait_minutes,
-    fee_due_day: wholeIn(v.fee_due_day, 1, 28) ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
+    fee_grace_days: wholeIn(v.fee_grace_days, 0, 15) ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days,
     clean_month_discount_pkr: wholeIn(v.clean_month_discount_pkr, 1, 100000),
     pickup_cutoff: evening(clock(v.pickup_cutoff, d.pickup_cutoff)),
     return_cutoff: clock(v.return_cutoff, d.return_cutoff),

@@ -3,6 +3,8 @@
 import Icon from '@/components/ui/icons';
 import type { createClient } from '@/lib/supabase/client';
 import dynamic from 'next/dynamic';
+import { getPakistanDate } from '@/lib/date/pakistan';
+import { feeState } from '@/lib/fees';
 import { useCallback, useEffect, useState } from 'react';
 import NeedsYou from '@/components/admin/needs-you';
 import { clearSharedRequests } from '@/lib/admin/shared-request';
@@ -40,7 +42,7 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
   const routeSummaries = routes.map((route) => {
     const routeStudents = students.filter((student) => student.route_id === route.id);
     const activeStudents = routeStudents.filter((student) => student.status === 'active').length;
-    const unpaidStudents = routeStudents.filter((student) => student.fee_status !== 'paid').length;
+    const unpaidStudents = routeStudents.filter((student) => student.status === 'active' && feeState(student, getPakistanDate(), 0).owed > 0).length;
     const routeAssignments = todayAssignments.filter((assignment) =>
       (assignment.route_id ?? assignment.profiles?.route_id) === route.id,
     );

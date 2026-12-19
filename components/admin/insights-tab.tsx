@@ -28,16 +28,15 @@ type Data = {
   people: Person[];
   planned: PlannedDay[];
   strikes: MissRow[];
-  payments: { student_id: string; recorded_at: string }[];
-  receipts: { student_id: string; created_at: string }[];
-  dueDay: number;
+  payments: { student_id: string; period_start: string | null; paid_on: string | null }[];
+  graceDays: number;
   /** null until the site_visits update is applied. */
   visits: SiteVisit[] | null;
 };
 
 /** Accounts with a start date when the table records one, otherwise without. */
 async function loadPeople(supabase: ReturnType<typeof createClient>) {
-  const base = 'id, full_name, status, applied_at';
+  const base = 'id, full_name, status, applied_at, fee_start_date, fee_due_date, fee_extended_until';
   const withStart = await supabase.from('profiles').select(`${base}, created_at`).eq('role', 'student').limit(5000);
   if (!withStart.error) return (withStart.data ?? []) as Person[];
   const plain = await supabase.from('profiles').select(base).eq('role', 'student').limit(5000);
@@ -75,13 +74,10 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
         .gte('strike_date', first)
         .lt('strike_date', next)
         .limit(5000),
-      canSeeMoney ? supabase.from('fee_payments').select('student_id, recorded_at').eq('fee_month', first).limit(5000) : null,
-      canSeeMoney
-        ? supabase.from('fee_receipts').select('student_id, created_at').eq('fee_month', first).eq('status', 'accepted').limit(5000)
-        : null,
+      canSeeMoney ? supabase.from('fee_payments').select('student_id, period_start, paid_on').eq('fee_month', first).limit(5000) : null,
       fetchOperationsSettings(supabase),
       supabase.from('site_visits').select('visit_day, step, visit_id').gte('visit_day', first).lt('visit_day', next).limit(50000),
-    ]).then(([people, planned, strikes, payments, receipts, settings, visits]) => {
+    ]).then(([people, planned, strikes, payments, settings, visits]) => {
       if (cancelled) return;
       setData({
         people,
@@ -91,8 +87,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
           name: row.profiles?.full_name,
         })),
         payments: (payments?.data ?? []) as Data['payments'],
-        receipts: (receipts?.data ?? []) as Data['receipts'],
-        dueDay: settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day,
+        graceDays: settings?.fee_grace_days ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days,
         visits: visits.error && missingTable(visits.error.message) ? null : ((visits.data ?? []) as SiteVisit[]),
       });
       setLoadedMonth(month);
@@ -111,7 +106,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
     const signups = signupsIn(data.people, month);
     const misses = noShows(data.strikes, month, plannedRides(data.planned, month, upTo));
     const active = data.people.filter((person) => person.status === 'active');
-    const fees = feeTimeliness({ students: active, payments: data.payments, receipts: data.receipts, month, dueDay: data.dueDay, today });
+    const fees = feeTimeliness({ students: active, payments: data.payments, month, graceDays: data.graceDays, today });
     const before = data.visits ? visitFunnel(data.visits, month, signups.started) : null;
     return { funnel, signups, misses, fees, before };
   }, [data, month, today, upTo]);
@@ -254,9 +249,9 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
           {canSeeMoney && (
             <Panel
               id="late-fees-title"
-              eyebrow={`Due by ${shortDate(numbers.fees.due)} · riding students`}
+              eyebrow="Each student’s own fee date · riding students"
               title="Late fees"
-              hint="Paid means the office recorded it or accepted the rider’s receipt, whichever came first. The due day comes from Setup › Operations."
+              hint="Paid means the office recorded it or accepted the rider’s receipt, whichever came first. Days to pay come from Setup › Operations."
             >
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat label="On time" value={numbers.fees.onTime} tone={numbers.fees.onTime ? 'text-emerald-200' : 'text-white'} />

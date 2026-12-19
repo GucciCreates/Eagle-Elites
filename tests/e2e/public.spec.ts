@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { horizontalOverflow, trackErrors } from './helpers';
 
 test.describe('public site', () => {
-  test('landing page shows live fares, and picking a route shows its first payment', async ({ page }) => {
+  test('landing page shows live fares, and picking a route shows its monthly total', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to campus, handled.');
@@ -21,7 +21,8 @@ test.describe('public site', () => {
     const receipt = fares.locator('dl[aria-live="polite"]');
     await expect(receipt).toContainText('PKR 11,000');
     await expect(receipt).toContainText('PKR 500'); // AC
-    await expect(receipt).toContainText('PKR 12,500'); // + 1,000 reservation
+    await expect(receipt).toContainText('PKR 11,500');
+    await expect(fares).toContainText('No reservation fee')
     await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 
     // The office's times: general ones for Air Uni; NUST also gets its own 6:30.
@@ -72,11 +73,11 @@ test.describe('public site', () => {
     await page.goto('/campus/nust');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to NUST, handled.');
     await expect(page.getByRole('heading', { name: 'Fares to NUST' })).toBeVisible();
-    // Only the NUST route, with its first payment and the office's times.
+    // Only the NUST route, with its fee and the office's times.
     const fares = page.locator('#campus-fares');
     await expect(fares.getByRole('radio', { name: /H-11 \/ NUST/ })).toBeChecked();
     await expect(fares.getByRole('radio', { name: /Air Uni/ })).toHaveCount(0);
-    await expect(fares.locator('dl[aria-live="polite"]')).toContainText('PKR 9,000'); // 8,000 + 1,000 reservation
+    await expect(fares.locator('dl[aria-live="polite"]')).toContainText('PKR 8,000');
     await expect(fares).toContainText('6:30 AM');
     // Other campuses, not this one.
     await expect(page.getByRole('link', { name: /Air University/ })).toBeVisible();
@@ -138,11 +139,11 @@ test.describe('public site', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
     await expect(page.getByRole('heading', { name: 'Good morning, Ayesha' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /fee is due/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pay your fee by/ })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
-    await page.getByRole('button', { name: /fee is due/ }).click();
+    await page.getByRole('button', { name: /Pay your fee by/ }).click();
     await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
-    await page.getByRole('button', { name: 'Upload payment receipt' }).click();
+    await page.getByRole('button', { name: 'Submit fee' }).click();
     await expect(page.getByLabel('Transaction ID')).toBeVisible();
     expect(errors).toEqual([]);
   });

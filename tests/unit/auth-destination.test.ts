@@ -39,7 +39,7 @@ describe('destinationFor', () => {
 
   it('sends returning students to the step that matches their status', async () => {
     const { client, inserted } = fakeSupabase({ profiles: { id: 'u1', role: 'student', status: 'payment_pending', full_name: 'A' } });
-    expect(await destinationFor(client, user(), 'student')).toEqual({ ok: true, path: '/onboarding/payment' });
+    expect(await destinationFor(client, user(), 'student')).toEqual({ ok: true, path: '/dashboard' });
     expect(inserted).toEqual([]);
   });
 

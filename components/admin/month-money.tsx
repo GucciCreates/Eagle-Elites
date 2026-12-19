@@ -8,7 +8,7 @@ import { panel } from './ui';
 
 type MonthMoney = { collected: number; costs: ReturnType<typeof monthCosts> };
 
-/** Fees recorded and costs for one month ("2026-12-01"). Asks again when `version` changes. */
+/** Fees received and costs for one month ("2026-12-01"). Asks again when `version` changes. */
 export function useMonthMoney(supabase: SupabaseClient, month: string, version: number) {
   const [data, setData] = useState<MonthMoney | null>(null);
   useEffect(() => {
@@ -16,7 +16,7 @@ export function useMonthMoney(supabase: SupabaseClient, month: string, version: 
     const [year, number] = month.split('-').map(Number);
     const next = new Date(Date.UTC(year, number, 1)).toISOString().slice(0, 10);
     void Promise.all([
-      supabase.from('fee_payments').select('amount').eq('fee_month', month).limit(10000),
+      supabase.from('fee_payments').select('amount').gte('paid_on', month).lt('paid_on', next).limit(10000),
       supabase.from('vehicle_expenses').select('kind, amount_pkr').gte('expense_date', month).lt('expense_date', next).limit(10000),
       // Accounting stores the month as "December 2026".
       supabase.from('expenses').select('category, amount').eq('month', monthLabel(month)).limit(10000),
@@ -52,7 +52,7 @@ export function MonthTiles({ money, month, pending }: { money: MonthMoney | null
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <Tile label={`${name} collected`} value={money ? pkr(money.collected) : '…'}>
-        Fees recorded so far
+        Fees received so far
       </Tile>
       <Tile label="Waiting to be checked" value={pkr(pending.amount)}>
         {pending.count > 0 ? <Pill tone="warn">{`${pending.count} receipt${pending.count === 1 ? '' : 's'}`}</Pill> : 'Nothing waiting'}

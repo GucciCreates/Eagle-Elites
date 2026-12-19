@@ -1,13 +1,8 @@
-// Mirrors public.onboarding_amount_due() in the onboarding_v2 migration.
+/** Mirrors public.onboarding_amount_due(): there is no reservation fee. */
 export const AC_SURCHARGE = 500;
-export const RESERVATION_FEE = 1000;
 
 export function monthlyFee(routePrice: number, wantsAc: boolean) {
   return routePrice + (wantsAc ? AC_SURCHARGE : 0);
-}
-
-export function amountDue(routePrice: number, wantsAc: boolean) {
-  return monthlyFee(routePrice, wantsAc) + RESERVATION_FEE;
 }
 
 export { formatPkr } from '@/lib/money';

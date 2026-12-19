@@ -17,7 +17,9 @@ import HomeTab, {
   type Tomorrow,
 } from "@/components/student/home-tab";
 import WeekTab from "@/components/student/week-tab";
-import PayTab, { type FeeReceipt } from "@/components/student/pay-tab";
+import { joinedOn } from "@/lib/fees";
+import PayTab, { type FeePaid, type FeeReceipt } from "@/components/student/pay-tab";
+import JoinHome, { LockedCard } from "@/components/student/join-home";
 import MeTab from "@/components/student/me-tab";
 import RecordCard from "@/components/student/record-card";
 import DepartureSlots from "@/components/student/departure-slots";
@@ -32,6 +34,7 @@ import { useVanLive } from "@/components/student/use-van-live";
 import {
   AgreementCard,
   DriverCard,
+  GenderCard,
   SafetyCard,
 } from "@/components/student/safety";
 import { ExtraRidesCard } from "@/components/student/extra-rides";
@@ -57,6 +60,7 @@ import { fetchRuns, runsCoverRider } from "@/lib/runs/timetable";
 import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
 import { activeRide, rateableRide, runLive } from "@/lib/student/run-rides";
 import { monthlyFee as monthlyFeeFor } from "@/lib/onboarding/pricing";
+import { feeDate, feeState } from "@/lib/fees";
 import { clearOfflineShell, registerOfflineShell } from "@/lib/offline-shell";
 import {
   activeLeg,
@@ -79,7 +83,6 @@ import {
   type DepartureSlot,
   type Holiday,
   type Notification,
-  type Payment,
   type PickupPoint,
   type Profile,
   type WeeklySchedule,
@@ -155,6 +158,9 @@ function demoData(today: string) {
       phone: "+923000000142",
       whatsapp_opt_in: true,
       payment_reference: "EE-NUST-402",
+      gender: "female",
+      fee_start_date: addDays(today, -32),
+      fee_due_date: addDays(today, -1),
     } as Profile,
     route: { name: "Rawalpindi → H-11 / NUST", price: 9500 },
     assignment: todayRow
@@ -184,13 +190,12 @@ function demoData(today: string) {
     ],
     payments: [
       {
-        id: "demo-pay-1",
+        fee_month: monthStart(addDays(today, -32)),
+        period_start: addDays(today, -32),
         amount: 9500,
-        month: "November 2026",
-        status: "paid",
-        paid_at: now,
+        paid_on: addDays(today, -31),
       },
-    ] as Payment[],
+    ] as FeePaid[],
     notifications: [
       {
         id: "demo-note",
@@ -239,7 +244,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [thisWeek, setThisWeek] = useState<WeeklySchedule[]>([]);
   const [nextWeek, setNextWeek] = useState<WeeklySchedule[]>([]);
   const [pickupPoints, setPickupPoints] = useState<PickupPoint[]>([]);
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const [payments, setPayments] = useState<FeePaid[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [classDays, setClassDays] = useState<string[]>([]);
@@ -284,6 +289,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [seenBeforeOpen, setSeenBeforeOpen] = useState("");
   const [toast, setToast] = useState<StudentToast | null>(null);
   const toastId = useRef(0);
+  // Approved while they were watching: the pass turns gold before the dashboard opens.
+  const [approvedHere, setApprovedHere] = useState(false);
 
   const daysOff = useDaysOff(supabase, profile?.id ?? null, demo);
   // Rides on the office's runs; with none, the older daily list below is used.
@@ -432,10 +439,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         schedules(getPakistanWeekStart(0)),
         schedules(getNextWeekStart()),
         supabase
-          .from("payments")
-          .select("*")
+          .from("fee_payments")
+          .select("fee_month, period_start, amount, paid_on")
           .eq("student_id", uid)
-          .order("created_at", { ascending: false }),
+          .order("fee_month", { ascending: false })
+          .limit(12),
         supabase
           .from("notifications")
           .select("*")
@@ -455,7 +463,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         supabase
           .from("fee_receipts")
           .select(
-            "id, fee_month, amount_pkr, transaction_id, status, review_note, created_at",
+            "id, fee_month, amount_pkr, method, paid_to, paid_on, transaction_id, status, review_note, created_at",
           )
           .eq("student_id", uid)
           .order("created_at", { ascending: false })
@@ -484,8 +492,10 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       const me = profileRes.data as Profile | null;
       if (me) {
         const next = getPostLoginPath(me.status);
-        if (next !== "/dashboard") {
-          router.push(next);
+        // Never sent the form (the old default status): that comes first.
+        const unsent = me.status === "pending" && !me.applied_at;
+        if (next !== "/dashboard" || unsent) {
+          router.push(unsent ? "/onboarding/profile" : next);
           return;
         }
         setProfile(me);
@@ -496,7 +506,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         setThisWeek(fromScheduleRows(thisWeekRes.data as WeeklyScheduleRow[]));
       if (nextWeekRes.data)
         setNextWeek(fromScheduleRows(nextWeekRes.data as WeeklyScheduleRow[]));
-      if (paymentsRes.data) setPayments(paymentsRes.data as Payment[]);
+      if (paymentsRes.data) setPayments(paymentsRes.data as FeePaid[]);
       if (newsRes.data) setNotifications(newsRes.data as Notification[]);
       const savedSeen = readsRes.error ? null : readsRes.data?.seen_at;
       if (savedSeen) setSeenAt((local) => latestSeen(local, savedSeen));
@@ -518,7 +528,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         );
 
       const groupId = me?.departure_group_id ?? null;
-      const fresh = { route: me?.route_id ?? null, group: groupId };
+      // Before approval the route is the one they asked for.
+      const fresh = { route: me?.route_id ?? me?.requested_route_id ?? null, group: groupId };
       const covered = runsCoverRider(
         timetable.runs,
         me?.route_id ?? null,
@@ -707,6 +718,32 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     return true;
   };
 
+  /** The application moved on while the page was open. */
+  const joinStatus = useCallback(
+    (status: string, startDate?: string | null) => {
+      if (status === "rejected") {
+        router.push("/onboarding/pending");
+        return;
+      }
+      setProfile((current) => current && { ...current, status, fee_start_date: startDate ?? current.fee_start_date });
+      setApprovedHere(status === "active");
+    },
+    [router],
+  );
+
+  const saveAc = async (wants: boolean) => {
+    if (!profile) return;
+    const { error } = demo
+      ? { error: null }
+      : await supabase.from("profiles").update({ wants_ac: wants }).eq("id", profile.id);
+    if (error) {
+      say("error", "Could not save. Try again.");
+      return;
+    }
+    setProfile({ ...profile, wants_ac: wants });
+    say("ok", wants ? "AC vehicle added" : "Standard vehicle");
+  };
+
   const logout = async () => {
     if (demo) {
       router.push("/");
@@ -783,12 +820,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const holidayOn = (date: string) =>
     holidays.find((holiday) => holiday.date === date) ?? null;
   const pauseToday = daysOff.pausedOn(today);
-  const thisMonth = monthStart(today);
+  // Joining: the form is in, the photos or the office's yes are still to come.
+  const joining = !demo && (profile.status !== "active" || approvedHere);
+  const fee = feeState(profile, today, daysOff.feeGraceDays);
+  const feeMonth = monthStart(fee.due ?? today);
+  const feePause = daysOff.pauses.find((pause) => pause.office_hold === "fee") ?? null;
   const liveReceipt = receipts.find(
     (receipt) =>
-      receipt.fee_month === thisMonth && receipt.status !== "rejected",
+      receipt.fee_month === feeMonth && receipt.status !== "rejected",
   );
-  const paid = profile.fee_status === "paid";
+  const owes = !joining && (fee.state === "due" || fee.state === "overdue");
   const unread = countUnread(notifications, seenAt);
   const isSunday = weekdayOf(today) === "Sunday";
 
@@ -883,6 +924,24 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         }
       : holidayToday
         ? { title: "No service today", text: holidayToday.reason }
+        : pauseToday?.office_hold === "start"
+          ? {
+              title: `Your rides start on ${feeDate(addDays(pauseToday.end_date, 1))}`,
+              text: "Pick your times in My week, so your seat is ready for the first day.",
+              action: { label: "Pick my times", onClick: () => setTab("week") },
+            }
+        : pauseToday?.office_hold === "fee"
+          ? {
+              title: "Your rides are paused",
+              text: "Your fee isn’t paid yet. Rides start again once it is.",
+              tone: "paused" as const,
+              icon: "wallet" as const,
+              action: { label: "Pay now", onClick: () => setTab("pay") },
+              secondary: {
+                label: "Call the office",
+                href: `tel:+${CONTACTS[0].e164}`,
+              },
+            }
         : pauseToday
           ? {
               title: "Your seat is paused",
@@ -923,7 +982,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     text: tomorrowHoliday
       ? `No service: ${tomorrowHoliday.reason}`
       : tomorrowPaused
-        ? "Seat paused"
+        ? tomorrowPaused.office_hold === "start"
+          ? `Rides start ${feeDate(addDays(tomorrowPaused.end_date, 1))}`
+          : "Seat paused"
         : tomorrowRow
           ? null
           : "No ride planned",
@@ -956,17 +1017,28 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     classDays.includes(weekdayOf(tomorrow)) &&
     pickupOpen(tomorrow, `${today} ${now}`, daysOff.cutoffs);
 
-  const feeLate = Number(today.slice(8, 10)) > daysOff.feeDueDay;
   const banner: Banner | null = !profile.route_id
     ? null
-    : !paid && !liveReceipt
+    : feePause && !liveReceipt
       ? {
-          // Red only once the due day has passed.
-          tone: feeLate ? "red" : "gold",
+          tone: "red",
           icon: "wallet",
-          text: feeLate
-            ? "This month’s fee is late"
-            : "This month’s fee is due",
+          text: pauseToday?.office_hold === "fee" ? "Rides paused until your fee is paid" : "Your fee isn’t paid: rides pause tomorrow",
+          action: "Pay",
+          onAction: () => setTab("pay"),
+        }
+      : fee.state !== "paid" && !liveReceipt
+      ? {
+          // Red only once the days to pay have passed.
+          tone: fee.state === "overdue" ? "red" : "gold",
+          icon: "wallet",
+          text: !fee.due || !fee.payBy
+            ? "Your monthly fee is due"
+            : fee.state === "overdue"
+              ? `Your fee was due by ${feeDate(fee.payBy)}`
+              : fee.state === "due"
+                ? `Pay your fee by ${feeDate(fee.payBy)}`
+                : `${fee.paidUntil ? "Next" : "First"} fee due ${feeDate(fee.due)}`,
           action: "Pay",
           onAction: () => setTab("pay"),
         }
@@ -1003,7 +1075,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     timeZone: "UTC",
   });
   const title = {
-    home: `Good ${now < "12:00" ? "morning" : now < "17:00" ? "afternoon" : "evening"}, ${profile.full_name.split(" ")[0] || "there"}`,
+    home: joining ? `Welcome, ${profile.full_name.split(" ")[0] || "there"}` : `Good ${now < "12:00" ? "morning" : now < "17:00" ? "afternoon" : "evening"}, ${profile.full_name.split(" ")[0] || "there"}`,
     week: "My Week",
     pay: "Fee & Receipts",
     me: "Rider Profile",
@@ -1049,7 +1121,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               >
                 <Icon name={item.icon} size={20} />
                 {item.label}
-                {item.key === "pay" && !paid && !liveReceipt && (
+                {item.key === "pay" && owes && !liveReceipt && (
                   <span
                     className="ml-auto h-2 w-2 rounded-full bg-red-400"
                     aria-hidden="true"
@@ -1128,7 +1200,24 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
             key={tab}
             className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:pb-10 lg:pt-3"
           >
-            {tab === "home" && (
+            {joining && tab === "home" && (
+              <JoinHome
+                supabase={supabase}
+                profile={profile}
+                routeName={route?.name ?? null}
+                onStatus={joinStatus}
+                onOpen={() => window.location.reload()}
+                say={say}
+              />
+            )}
+            {joining && tab === "week" && (
+              <LockedCard
+                title="My week opens with your seat"
+                text="Once the office says yes, you pick your pickup and return times here."
+                onHome={() => setTab("home")}
+              />
+            )}
+            {!joining && tab === "home" && (
               <HomeTab
                 banner={banner}
                 ride={ride}
@@ -1178,6 +1267,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onPlanDays={() => setTab("week")}
                 waitMinutes={daysOff.waitMinutes}
                 belowTrip={
+                  <>
+                  {!profile.gender && (
+                    <GenderCard
+                      supabase={supabase}
+                      demo={demo}
+                      studentId={profile.id}
+                      onSaved={(gender) => setProfile({ ...profile, gender })}
+                      say={say}
+                    />
+                  )}
                   <AgreementCard
                     supabase={supabase}
                     demo={demo}
@@ -1185,10 +1284,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     settings={{
                       waitMinutes: daysOff.waitMinutes,
                       cutoff: formatClock(daysOff.cutoff),
-                      feeDueDay: daysOff.feeDueDay,
+                      graceDays: daysOff.feeGraceDays,
                     }}
                     say={say}
                   />
+                  </>
                 }
                 side={
                   <>
@@ -1228,7 +1328,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 }
               />
             )}
-            {tab === "week" && (
+            {!joining && tab === "week" && (
               <WeekTab
                 supabase={supabase}
                 demo={demo}
@@ -1270,24 +1370,24 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 demo={demo}
                 studentId={profile.id}
                 today={today}
-                paid={paid}
+                student={profile}
+                joining={joining}
+                pausedForFee={Boolean(feePause)}
+                joinedOn={joinedOn(profile)}
+                onAc={saveAc}
                 monthlyFee={route?.price != null ? monthlyFeeFor(Number(route.price), Boolean(profile.wants_ac)) : null}
-                reference={
-                  (profile as Profile & { payment_reference?: string | null })
-                    .payment_reference ?? null
-                }
+                reference={profile.payment_reference ?? null}
                 settings={paymentSettings}
                 receipts={receipts}
                 receiptsReady={receiptsReady}
                 payments={payments}
-                feeDueDay={daysOff.feeDueDay}
+                graceDays={daysOff.feeGraceDays}
                 cleanMonth={
                   // Only a money reward belongs on Pay; the score is on Home.
                   score === null || !daysOff.cleanDiscount
                     ? null
                     : {
                         score,
-                        dueDay: daysOff.feeDueDay,
                         discount: daysOff.cleanDiscount,
                       }
                 }
@@ -1303,10 +1403,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 demo={demo}
                 profile={profile}
                 routeName={route?.name ?? null}
-                reference={
-                  (profile as Profile & { payment_reference?: string | null })
-                    .payment_reference ?? null
-                }
+                reference={profile.payment_reference ?? null}
                 stopName={
                   (todayRow ?? nextWeek[0] ?? thisWeek[0])?.pickup_points
                     ?.name ?? null
@@ -1356,7 +1453,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               >
                 <Icon name={item.icon} size={23} />
                 {item.label}
-                {item.key === "pay" && !paid && !liveReceipt && (
+                {item.key === "pay" && owes && !liveReceipt && (
                   <span
                     className="absolute right-[calc(50%-1.15rem)] top-2.5 h-2 w-2 rounded-full bg-red-400"
                     aria-hidden="true"

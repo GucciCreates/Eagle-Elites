@@ -1,3 +1,4 @@
+import type { Gender } from '@/lib/seating';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 import { paddedTime } from '@/lib/dashboard/student';
 import { campusLabel, routeEnds } from '@/lib/public/coverage';
@@ -18,6 +19,7 @@ export type ShiftRider = {
   id: string;
   studentId: string;
   name: string;
+  gender?: Gender;
   phone: string | null;
   stopKey: string | null;
   campusKey: string | null;
@@ -62,7 +64,7 @@ export const OTHER_STOP = 'other';
 
 type DayStop = { kind: 'stop' | 'campus'; time: string | null; pickup_point_id: string | null; route_id: string | null; name: string | null; latitude: number | null; longitude: number | null };
 type DayRider = {
-  id: string; student_id: string; name: string | null; phone: string | null; route_id: string | null; pickup_point_id: string | null;
+  id: string; student_id: string; name: string | null; gender?: Gender; phone: string | null; route_id: string | null; pickup_point_id: string | null;
   stop_time: string | null; status: RiderStatus; confirmed: boolean; walk_on: boolean; van_arrived_at: string | null; dropped_at: string | null;
 };
 export type DayTrip = {
@@ -126,6 +128,7 @@ export function shiftsFromRuns(trips: DayTrip[], events: TripEvent[]): Shift[] {
         id: rider.id,
         studentId: rider.student_id,
         name: rider.name?.trim() || 'Student',
+        gender: rider.gender ?? null,
         phone: rider.phone,
         stopKey: keyOf.get(rider.pickup_point_id ?? '') ?? rider.pickup_point_id,
         campusKey: rider.route_id,
@@ -143,7 +146,7 @@ export function shiftsFromRuns(trips: DayTrip[], events: TripEvent[]): Shift[] {
 
 /** One rider on the older daily list, already in pickup order. */
 export type DailyRider = {
-  studentId: string; name: string; phone: string | null; stop: string | null; morningTime: string | null; eveningTime: string | null;
+  studentId: string; name: string; gender?: Gender; phone: string | null; stop: string | null; morningTime: string | null; eveningTime: string | null;
   confirmed: boolean; attendance: 'present' | 'absent' | null; cancelled: boolean; arrivedAt: string | null;
 };
 
@@ -161,7 +164,7 @@ export function shiftsFromDailyList(riders: DailyRider[], van: { id: string | nu
   const at = (leg: TripLeg, kind: string) => events.find((event) => event.leg === leg && event.kind === kind)?.created_at ?? null;
   const gateTime = earliest(riders.map((rider) => rider.eveningTime));
   const base = { source: 'day' as const, coasterId: van.id, coasterNumber: van.number, seats: van.seats };
-  const person = (rider: DailyRider) => ({ id: rider.studentId, studentId: rider.studentId, name: rider.name, phone: rider.phone, stopKey: rider.stop, campusKey: DAY_CAMPUS, confirmed: rider.confirmed, walkOn: false, droppedAt: null });
+  const person = (rider: DailyRider) => ({ id: rider.studentId, studentId: rider.studentId, name: rider.name, gender: rider.gender ?? null, phone: rider.phone, stopKey: rider.stop, campusKey: DAY_CAMPUS, confirmed: rider.confirmed, walkOn: false, droppedAt: null });
   const morning: Shift = {
     ...base,
     id: 'day-morning',

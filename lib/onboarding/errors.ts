@@ -10,6 +10,7 @@ export function friendlyOnboardingError(
     return 'That pickup point isn’t on the route you picked. Please choose a pickup point again.';
   if (/not allowed to change your account status/i.test(message))
     return 'Your application has already been submitted. Refresh the page to see its status.';
+  if (/CNIC|photo|details first|message the office/i.test(message) && message.length < 160) return message;
   if (/time option|not an allowed time/i.test(message))
     return 'Please choose one of the listed times.';
   if (/payload too large|exceeded the maximum allowed size/i.test(message))

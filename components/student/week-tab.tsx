@@ -410,6 +410,7 @@ function MyRides({
               runs={runs}
               holiday={holidays.find((holiday) => holiday.date === date) ?? null}
               off={offOn(date)}
+              pausedText={officePause(daysOff.pausedOn(date))}
               expanded={date === openDate}
               onExpand={() => pick(date)}
               autoAdd={date === addDate}
@@ -447,6 +448,7 @@ function DayRow({
   runs,
   holiday,
   off,
+  pausedText = null,
   expanded,
   onExpand,
   autoAdd = false,
@@ -471,6 +473,8 @@ function DayRow({
   holiday: Holiday | null;
   /** Booked, but the rider isn't travelling: paused seat or a day marked "not riding". */
   off: 'paused' | 'skipped' | null;
+  /** Why the office closed the day: rides not started yet, or an unpaid fee. */
+  pausedText?: string | null;
   /** Show both times as a timeline; the other days are one line each. */
   expanded: boolean;
   onExpand: () => void;
@@ -642,7 +646,7 @@ function DayRow({
         </div>
       ) : off && !expanded ? (
         <button type="button" onClick={onExpand} aria-expanded="false" className="st-press w-full text-left">
-          <DayLine title={title} text={off === 'paused' ? 'Paused (no pickup/return)' : 'Not riding'} pill={<Pill tone="partial">{off === 'paused' ? 'Seat paused' : 'Seat freed'}</Pill>} />
+          <DayLine title={title} text={off === 'paused' ? (pausedText ?? 'Paused (no pickup/return)') : 'Not riding'} pill={<Pill tone="partial">{off === 'paused' ? (pausedText ? 'Closed' : 'Seat paused') : 'Seat freed'}</Pill>} />
         </button>
       ) : saved && !expanded && !open ? (
         <button type="button" onClick={onExpand} aria-expanded="false" className="st-press flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left">
@@ -856,6 +860,9 @@ function withCurrent(open: TimeOption[], all: TimeOption[], current: string | un
 
 /* ---------------------------------------------------------------- days off */
 
+const officePause = (pause: SeatPause | null) =>
+  pause?.office_hold === 'start' ? 'Your rides haven’t started yet' : pause?.office_hold === 'fee' ? 'Paused by the office until the fee is paid' : null;
+
 /** "Taking days off?": skip single days, pause the seat for longer, copy this week. */
 function DaysOffCard({ daysOff, holidays, copyWeek, say }: { daysOff: DaysOff; holidays: Holiday[]; copyWeek: CopyWeek | null; say: Say }) {
   const canCopy = copyWeek && copyWeek.count > 0;
@@ -971,7 +978,7 @@ function PauseSeat({ daysOff, say }: { daysOff: DaysOff; say: Say }) {
                     {daysBetween(pause.start_date, pause.end_date)} days{pause.reason ? ` · ${pause.reason}` : ''}
                   </p>
                 </div>
-                {(!started || pause.end_date >= daysOff.earliest) && (
+                {!pause.office_hold && (!started || pause.end_date >= daysOff.earliest) && (
                   <button
                     type="button"
                     onClick={() => void stop(pause)}

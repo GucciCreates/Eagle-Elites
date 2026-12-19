@@ -31,18 +31,21 @@ type Receipt = {
   student_id: string;
   fee_month: string;
   amount_pkr: number;
-  transaction_id: string;
+  method: 'online' | 'cash';
+  paid_to: string | null;
+  paid_on: string | null;
+  transaction_id: string | null;
   proof_path: string | null;
   status: 'pending' | 'accepted' | 'rejected';
   review_note: string | null;
   created_at: string;
-  profiles: { full_name: string; fee_status: string | null; payment_reference?: string | null; wants_ac?: boolean | null; routes: { name: string; price: number | null } | null } | null;
+  profiles: { full_name: string; fee_due_date: string | null; payment_reference?: string | null; wants_ac?: boolean | null; routes: { name: string; price: number | null } | null } | null;
 };
 
 /**
- * Money › Receipts: payment screenshots students send from the Pay tab.
- * Accepting this month's receipt marks the student paid, the same as
- * "Mark paid" in Fees (which records the payment).
+ * Money › Receipts: payments students send from the Pay tab, online or cash.
+ * Accepting one records the payment for its month, on the day it was paid,
+ * and moves the student's fee date on.
  */
 export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }) {
   const [supabase] = useState(() => createClient());
@@ -60,7 +63,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   useEffect(() => {
     void supabase
       .from('fee_receipts')
-      .select('id, student_id, fee_month, amount_pkr, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_status, payment_reference, wants_ac, routes(name, price))')
+      .select('id, student_id, fee_month, amount_pkr, method, paid_to, paid_on, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_due_date, payment_reference, wants_ac, routes(name, price))')
       .order('created_at', { ascending: false })
       .limit(300)
       .then(({ data, error }) => {
@@ -94,28 +97,19 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       if (!quiet) say('warn', 'Someone already decided this receipt. Reload to see it.');
       return false;
     }
-    let paidText = '';
-    let tone: 'ok' | 'warn' = 'ok';
-    if (status === 'accepted' && receipt.fee_month === thisMonth() && receipt.profiles?.fee_status !== 'paid') {
-      const { error: paidError } = await supabase.from('profiles').update({ fee_status: 'paid' }).eq('id', receipt.student_id);
-      paidText = paidError ? ' Could not mark them paid; use Fees.' : ' Marked paid for this month.';
-      if (paidError) tone = 'warn';
-      if (!paidError) onPaid?.(receipt.student_id);
-    } else if (status === 'accepted' && receipt.fee_month !== thisMonth()) {
-      paidText = ` ${monthLabel(receipt.fee_month)} is not this month: record it in Accounting if needed.`;
-    }
+    if (status === 'accepted') onPaid?.(receipt.student_id);
     setBusy(null);
     setVersion((value) => value + 1);
     setOpenId(null);
     setRows((list) =>
       list.map((row) =>
         row.id === receipt.id
-          ? { ...row, status, review_note: note.trim() || null, profiles: row.profiles && status === 'accepted' && receipt.fee_month === thisMonth() ? { ...row.profiles, fee_status: 'paid' } : row.profiles }
+          ? { ...row, status, review_note: note.trim() || null }
           : row,
       ),
     );
-    if (!quiet) say(tone, `${status === 'accepted' ? 'Accepted.' : 'Rejected. The student can send a new one.'}${paidText}`);
-    return tone === 'ok';
+    if (!quiet) say('ok', status === 'accepted' ? `Accepted. ${monthLabel(receipt.fee_month)} is paid.` : 'Rejected. The student can send a new one.');
+    return true;
   };
 
   const checksFor = useMemo(() => {
@@ -124,13 +118,15 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       student_id: row.student_id,
       fee_month: row.fee_month,
       amount_pkr: row.amount_pkr,
+      method: row.method,
+      paid_to: row.paid_to,
       transaction_id: row.transaction_id,
       proof_path: row.proof_path,
       status: row.status,
-      fee_status: row.profiles?.fee_status ?? null,
+      due_date: row.profiles?.fee_due_date ?? null,
       route_fee: row.profiles?.routes?.price != null ? monthlyFee(Number(row.profiles.routes.price), Boolean(row.profiles.wants_ac)) : null,
     }));
-    return new Map(flat.map((row) => [row.id, receiptChecks(row, flat, thisMonth())]));
+    return new Map(flat.map((row) => [row.id, receiptChecks(row, flat)]));
   }, [rows]);
 
   const [batchOpen, setBatchOpen] = useState(false);
@@ -160,7 +156,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
         <section aria-labelledby="receipts-title" className={`${panel} p-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 id="receipts-title" className="text-[15px] font-semibold text-white">
-              {view === 'pending' ? `Pending student transfers (${pending.length})` : 'Checked receipts'}
+              {view === 'pending' ? `Payments to check (${pending.length})` : 'Checked receipts'}
             </h2>
             <Segmented label="Receipts" value={view} onChange={(next) => { setView(next); setOpenId(null); }} options={[{ key: 'pending', label: 'To check' }, { key: 'done', label: 'Checked' }]} />
           </div>
@@ -244,6 +240,7 @@ const CHECK_BADGE: Record<ReceiptCheck['key'], [pass: string | null, fail: strin
   month: [null, 'Other month'],
   photo: [null, 'No screenshot'],
   unpaid: [null, 'Already paid'],
+  cash: [null, 'Cash: confirm it'],
 };
 const sentAt = (iso: string) => `${shortDate(iso)}, ${timeOf(iso)}`;
 
@@ -264,7 +261,7 @@ function ReceiptRow({ receipt, checks, on, onOpen }: { receipt: Receipt; checks:
           )}
         </span>
         <span className="mt-1 block text-xs text-zinc-400">
-          TXN <span className="ee-mono">{receipt.transaction_id}</span> · {sentAt(receipt.created_at)}
+          {receipt.method === 'cash' ? <>Cash to <span className="text-zinc-200">{receipt.paid_to}</span></> : <>TXN <span className="ee-mono">{receipt.transaction_id}</span></>} · {sentAt(receipt.created_at)}
         </span>
         {receipt.status === 'pending' && (
           <span className="mt-2.5 flex flex-wrap gap-1.5">
@@ -327,13 +324,14 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
               {[
                 ['For', monthLabel(receipt.fee_month)],
                 ['Amount', `${pkr(receipt.amount_pkr)}${price && price !== receipt.amount_pkr ? ` (monthly fee ${pkr(price)}${receipt.profiles?.wants_ac ? ' with AC' : ''})` : ''}`],
-                ['Transaction', receipt.transaction_id],
-                ...(reference ? [['Look for reference', reference]] : []),
+                ...(receipt.method === 'cash' ? [['Cash paid to', receipt.paid_to ?? '—']] : [['Transaction', receipt.transaction_id ?? '—']]),
+                ...(receipt.paid_on ? [['Paid on', shortDate(receipt.paid_on)]] : []),
+                ...(reference && receipt.method !== 'cash' ? [['Look for reference', reference]] : []),
                 ...(receipt.profiles?.routes?.name ? [['Route', receipt.profiles.routes.name]] : []),
               ].map(([term, value]) => (
                 <div key={term} className="flex justify-between gap-3">
                   <dt className="shrink-0 text-zinc-400">{term}</dt>
-                  <dd className={`min-w-0 break-words text-right text-white ${term === 'For' || term === 'Route' ? '' : 'ee-mono'}`}>{value}</dd>
+                  <dd className={`min-w-0 break-words text-right text-white ${['For', 'Route', 'Cash paid to', 'Paid on'].includes(term) ? '' : 'ee-mono'}`}>{value}</dd>
                 </div>
               ))}
             </dl>
@@ -349,7 +347,7 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2 text-xs text-zinc-400">Find the transaction in the bank app too. The checks can&apos;t see the bank.</p>
+                  <p className="mt-2 text-xs text-zinc-400">{receipt.method === 'cash' ? 'Accept only once the cash is with the office.' : <>Find the transaction in the bank app too. The checks can&apos;t see the bank.</>}</p>
                 </div>
                 <div>
                   <label className="sr-only" htmlFor="receipt-note">
@@ -376,7 +374,7 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
                 </div>
                 <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2.5">
                   <button type="button" disabled={busy} onClick={() => onReview('accepted', note)} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-sm font-semibold text-emerald-950 disabled:opacity-50">
-                    <Icon name="check" size={16} /> {receipt.fee_month === thisMonth() ? 'Accept & mark paid' : 'Accept'}
+                    <Icon name="check" size={16} /> Accept & mark paid
                   </button>
                   <button type="button" disabled={busy} onClick={() => (note.trim().length < 3 ? setNeedsNote(true) : onReview('rejected', note))} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/10 px-3 text-sm font-semibold text-red-200 disabled:opacity-50">
                     <Icon name="close" size={15} /> Reject
@@ -614,12 +612,12 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
 /* Clean month                                                         */
 /* ------------------------------------------------------------------ */
 
-type Payment = { student_id: string; fee_month: string; recorded_at: string };
+type Payment = { student_id: string; period_start: string | null; paid_on: string | null };
 type StudentRow = { id: string; full_name: string; routes: { name: string } | null };
 
 /**
  * Money › Clean month: students with a score of 70 or more who paid that
- * month's fee by the due day. The discount itself is applied by the office.
+ * month's fee within the days to pay. The discount itself is applied by the office.
  */
 export function CleanMonthTab() {
   const [supabase] = useState(() => createClient());
@@ -640,7 +638,7 @@ export function CleanMonthTab() {
     const end = shiftMonth(month, 1);
     void Promise.all([
       supabase.from('profiles').select('id, full_name, routes(name)').eq('role', 'student').eq('status', 'active').order('full_name').limit(2000),
-      supabase.from('fee_payments').select('student_id, fee_month, recorded_at').eq('fee_month', month),
+      supabase.from('fee_payments').select('student_id, period_start, paid_on').eq('fee_month', month),
       supabase.from('student_strikes').select('student_id, strike_date, points, status').gte('strike_date', month).lt('strike_date', end),
     ]).then(([studentRes, paymentRes, strikeRes]) => {
       if (cancelled) return;
@@ -658,17 +656,17 @@ export function CleanMonthTab() {
     };
   }, [month, supabase]);
 
-  const dueDay = settings?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day;
+  const graceDays = settings?.fee_grace_days ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days;
   const discount = settings?.clean_month_discount_pkr ?? null;
 
   const list = useMemo(() => {
-    const paid = new Map(payments.map((payment) => [payment.student_id, payment.recorded_at.slice(0, 10)]));
+    const paid = new Map(payments.map((payment) => [payment.student_id, payment]));
     return students.map((student) => {
       const own = strikes.filter((strike) => strike.student_id === student.id);
-      const paidOn = paid.get(student.id) ?? null;
-      return { ...student, score: monthScore(own, month), paidOn, clean: isCleanMonth(own, month, paidOn, dueDay) };
+      const payment = paid.get(student.id) ?? null;
+      return { ...student, score: monthScore(own, month), paidOn: payment?.paid_on ?? null, clean: isCleanMonth(own, month, payment, graceDays) };
     });
-  }, [dueDay, month, payments, strikes, students]);
+  }, [graceDays, month, payments, strikes, students]);
 
   if (ready === false) return <NeedsUpdate what="Clean-month list" />;
   const clean = list.filter((row) => row.clean);
@@ -697,7 +695,7 @@ export function CleanMonthTab() {
       )}
       <Panel
         id="clean-title"
-        eyebrow={`Fee paid by the ${dueDay}${dueDay === 1 ? 'st' : dueDay === 2 ? 'nd' : dueDay === 3 ? 'rd' : 'th'} · score ${WARN_BELOW} or more`}
+        eyebrow={`Fee paid within ${graceDays} day${graceDays === 1 ? '' : 's'} of their own date · score ${WARN_BELOW} or more`}
         title="Clean month"
         hint="Apply the discount on next month's fee by hand. Nothing here changes fees automatically."
         action={

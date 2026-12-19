@@ -1,16 +1,6 @@
 import Icon from '@/components/ui/icons';
-import { AC_SURCHARGE, RESERVATION_FEE, amountDue, formatPkr, monthlyFee } from '@/lib/onboarding/pricing';
 
-function Line({ label, amount }: { label: string; amount: string }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4">
-      <dt className="text-[15px]">{label}</dt>
-      <dd className="ee-mono whitespace-nowrap text-[15px] font-medium">{amount}</dd>
-    </div>
-  );
-}
-
-/** The cream card that follows the rider through step 2: their ride, and what the first payment is made of. */
+/** The cream card that follows the rider through step 2: their ride, and what happens next. */
 export default function SeatSummary({
   route,
   wantsAc,
@@ -18,7 +8,7 @@ export default function SeatSummary({
   full,
   saved,
 }: {
-  route: { name: string; price: number } | null;
+  route: { name: string } | null;
   wantsAc: boolean;
   pickup: string;
   full: boolean;
@@ -40,18 +30,17 @@ export default function SeatSummary({
             <div className="mt-4 rounded-xl bg-[#e6dcc0] px-4 py-3">
               <p className="text-[16px] font-semibold leading-6">{route.name}</p>
               <p className="mt-0.5 text-[14px] leading-5 text-[#4a4231]">{pickup || 'Pickup area not chosen yet'}</p>
-              <p className="mt-1 text-[14px] leading-5 text-[#4a4231]">{wantsAc ? 'AC vehicle' : 'Standard vehicle'}</p>
+              {wantsAc && <p className="mt-1 text-[14px] leading-5 text-[#4a4231]">AC vehicle</p>}
             </div>
-            <dl aria-live="polite" className="mt-4 space-y-2.5">
-              <Line label="Monthly fare" amount={formatPkr(route.price)} />
-              {wantsAc && <Line label="AC upgrade" amount={formatPkr(AC_SURCHARGE)} />}
-              <Line label="Reservation fee (one-time)" amount={formatPkr(RESERVATION_FEE)} />
-              <div className="!mt-4 flex items-baseline justify-between gap-4 border-t border-dashed border-[#15110a]/35 pt-4">
-                <dt className="text-[16px] font-bold">Total first payment</dt>
-                <dd className="ee-mono whitespace-nowrap text-[21px] font-bold">{formatPkr(amountDue(route.price, wantsAc))}</dd>
-              </div>
-            </dl>
-            <p className="mt-2 text-[14px] leading-5 text-[#4a4231]">Then {formatPkr(monthlyFee(route.price, wantsAc))} a month.</p>
+            <ol className="mt-4 space-y-2 text-[14.5px] leading-5">
+              {['Fill in this form', 'Add your CNIC photos in your dashboard', 'The office checks them and confirms your seat', 'Ride first, pay your monthly fee after'].map((step, index) => (
+                <li key={step} className="flex gap-2.5">
+                  <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#15110a] text-[12px] font-bold text-yellow-300">{index + 1}</span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 border-t border-dashed border-[#15110a]/35 pt-4 text-[16px] font-bold">Nothing to pay now</p>
             {full && (
               <p className="mt-3 rounded-lg border border-[#8a5a00]/40 bg-[#f3dfa8] px-3 py-2 text-[14px] leading-5">
                 This route is full. You’ll join the waitlist, and we’ll confirm your seat before your month starts.
@@ -59,7 +48,7 @@ export default function SeatSummary({
             )}
           </>
         ) : (
-          <p className="mt-4 rounded-xl bg-[#e6dcc0] px-4 py-5 text-[15px] leading-6">Choose your campus and route to see your exact first payment.</p>
+          <p className="mt-4 rounded-xl bg-[#e6dcc0] px-4 py-5 text-[15px] leading-6">Choose your campus and route to get started. Nothing to pay now.</p>
         )}
       </div>
     </section>

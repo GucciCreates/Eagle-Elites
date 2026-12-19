@@ -97,7 +97,8 @@ export default function WhatsAppTab() {
         <h2 className="text-lg font-semibold text-white">WhatsApp alerts</h2>
         <p className="mt-1 text-sm text-zinc-400">
           Opted-in students get WhatsApp messages when their application is
-          approved, before fees are due (1st) and on the deadline (10th), when a
+          approved, three days before their own fee date and the day after it if
+          it isn&apos;t paid, when a
           holiday is added, when their vehicle/driver is assigned, and for
           announcements you choose to send.
         </p>

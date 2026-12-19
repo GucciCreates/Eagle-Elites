@@ -88,7 +88,7 @@ describe('weeklyDigest', () => {
     expect(message).not.toMatch(/\n/);
     expect(message).toContain('120 rides, 3 no-shows, points lost 2 times.');
     expect(message).toContain('Rating 4.5★ from 40.');
-    expect(message).toContain('Everyone has paid.');
+    expect(message).toContain('No fees are due.');
     expect(message).toContain('1 student said they are leaving');
   });
 });

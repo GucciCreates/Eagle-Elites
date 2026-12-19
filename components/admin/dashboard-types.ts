@@ -21,7 +21,15 @@ export type Student = {
   pickup_area?: string | null;
   payment_proof_url?: string | null;
   phone?: string | null;
+  gender?: 'female' | 'male' | null;
+  guardian_name?: string | null;
+  guardian_phone?: string | null;
+  guardian_relation?: string | null;
+  /** The first riding day; fees repeat on it every month. */
+  fee_start_date?: string | null;
+  /** The first day not paid for yet. */
   fee_due_date?: string | null;
+  fee_extended_until?: string | null;
   coaster_number?: string;
   driver_name?: string;
   driver_contact?: string;
@@ -89,4 +97,4 @@ export type AssignmentGroup = {
 };
 export type DailyAssignment = { id: string; student_id: string; assignment_date: string; route_id?: string | null; coaster_id: string | null; driver_id: string | null; seat_confirmed: boolean; profiles?: { full_name: string; route_id: string | null } | null; coasters?: { coaster_number: string; seat_capacity: number } | null };
 export type WeeklyPlanRow = { student_id: string; week_start: string; day_of_week: string; profiles?: { full_name: string; route_id: string | null; routes?: { name: string } | null } | null; pickup_points?: { name: string } | null };
-export type FeePayment = { student_id: string; fee_month: string; amount: number; recorded_at: string };
+export type FeePayment = { student_id: string; fee_month: string; /** The fee day it pays from. */ period_start: string | null; /** The day the money arrived. */ paid_on: string | null; amount: number; recorded_at: string };

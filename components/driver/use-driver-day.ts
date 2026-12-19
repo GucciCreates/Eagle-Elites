@@ -62,7 +62,7 @@ export async function fetchShifts(supabase: SupabaseClient, driverId: string, da
   if (!rows.length) return { shifts: [], error: null };
   const { data: stopRows, error: stopsError } = await stopsCall;
   if (stopsError) return { shifts: [], error: stopsError.message };
-  const stops = (stopRows ?? []) as { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null; phone?: string | null }[];
+  const stops = (stopRows ?? []) as { student_id: string; full_name: string; pickup_point: string | null; morning_time: string | null; evening_time: string | null; phone?: string | null; gender?: DailyRider['gender'] }[];
   const rank = new Map(stops.map((stop, index) => [stop.student_id, index]));
   const riders = [...rows]
     .sort((a, b) => (rank.get(a.student_id) ?? 999) - (rank.get(b.student_id) ?? 999))
@@ -71,6 +71,7 @@ export async function fetchShifts(supabase: SupabaseClient, driverId: string, da
       return {
         studentId: row.student_id,
         name: stop?.full_name ?? 'Student',
+        gender: stop?.gender ?? null,
         phone: stop?.phone ?? null,
         stop: stop?.pickup_point ?? null,
         morningTime: stop?.morning_time ?? null,

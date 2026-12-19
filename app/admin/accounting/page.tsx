@@ -30,6 +30,7 @@ type Student = {
   route_id: string | null;
   status: string;
   wants_ac: boolean | null;
+  fee_start_date: string | null;
 };
 
 type TabKey = 'overview' | 'routes' | 'expenses' | 'trends';
@@ -161,9 +162,9 @@ export default function AccountingDashboard() {
         supabase.from('routes').select('id, name, price'),
         fetchAll<Expense>((a, b) => supabase.from('expenses').select('*').in('month', labels).order('expense_date', { ascending: false }).order('id').range(a, b)),
         fetchAll<Student>((a, b) =>
-          supabase.from('profiles').select('id, full_name, fee_status, route_id, status, wants_ac').eq('role', 'student').eq('status', 'active').order('id').range(a, b),
+          supabase.from('profiles').select('id, full_name, fee_status, route_id, status, wants_ac, fee_start_date').eq('role', 'student').eq('status', 'active').order('id').range(a, b),
         ),
-        fetchAll<Payment>((a, b) => supabase.from('fee_payments').select('student_id, amount, fee_month').gte('fee_month', from).lt('fee_month', until).order('id').range(a, b)),
+        fetchAll<Payment>((a, b) => supabase.from('fee_payments').select('student_id, amount, fee_month, paid_on').gte('paid_on', from).lt('paid_on', until).order('id').range(a, b)),
         fetchAll<VanRow>((a, b) => supabase.from('vehicle_expenses').select('id, kind, amount_pkr, expense_date, note').gte('expense_date', from).lt('expense_date', until).order('id').range(a, b)),
       ]);
 
@@ -256,14 +257,18 @@ export default function AccountingDashboard() {
     view === 'monthly'
       ? vanCosts.filter((v) => v.expense_date >= selectedIso && v.expense_date < nextMonth(selectedIso || '2000-01-01'))
       : vanCosts.filter((v) => v.expense_date >= week.start && v.expense_date <= week.end);
-  const monthPayments = payments.filter((p) => p.fee_month === feeMonth);
-  const paidIds = new Set(monthPayments.map((p) => p.student_id));
+  const monthPayments = payments.filter((p) => p.paid_on.slice(0, 7) === feeMonth.slice(0, 7));
+  // Who has paid the fee that came due this month; money counts when it arrived.
+  const dueFees = payments.filter((p) => p.fee_month === feeMonth);
+  const paidIds = new Set(dueFees.map((p) => p.student_id));
+  // Students whose first fee comes after this month aren't expected to pay yet.
+  const payers = students.filter((s) => paidIds.has(s.id) || !(feeMonth === monthIsos[0] && s.fee_start_date && s.fee_start_date >= nextMonth(feeMonth)));
 
   // Revenue calculations
   const getRouteRevenue = (routeId: string) => {
     const route = routes.find((r) => r.id === routeId);
     return route
-      ? routeRevenue(route, students, monthPayments)
+      ? routeRevenue(route, payers, monthPayments, dueFees)
       : { expected: 0, collected: 0, students: 0, paid: 0, unpaid: 0 };
   };
 
@@ -275,8 +280,8 @@ export default function AccountingDashboard() {
   const costs = periodCosts(filteredVan, filteredExpenses, routes.map((r) => r.id));
   const totalExpenses = costs.total;
   const netProfit = totalCollected - totalExpenses;
-  const leakage = Math.max(0, totalExpected - totalCollected);
-  const unpaidCount = students.filter((s) => !paidIds.has(s.id)).length;
+  const leakage = Math.max(0, totalExpected - dueFees.reduce((sum, p) => sum + Number(p.amount), 0));
+  const unpaidCount = payers.filter((s) => !paidIds.has(s.id)).length;
 
   // Expenses by category: the van log and the office's list, counted once.
   const expensesByCategory = costs.lines

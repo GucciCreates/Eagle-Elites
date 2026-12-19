@@ -4,17 +4,16 @@ import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { safeEqual } from '@/lib/api/validate';
 import { formatPkr } from '@/lib/money';
 import { monthlyFee } from '@/lib/onboarding/pricing';
-import { rollFeeMonth } from '@/lib/ops/fee-month';
-import { dueDateText, feeReminderFor } from '@/lib/ops/fee-reminder-day';
-import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
-import { getPakistanDate } from '@/lib/date/pakistan';
+import { refreshFeeStatus } from '@/lib/ops/fee-month';
+import { feeDate, feeReminderFor, REMIND_DAYS, type FeeFields } from '@/lib/fees';
+import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 
 /**
- * Fee reminders, every morning (Vercel Cron, see vercel.json). Which one goes
- * out follows the due day in Setup › Operations (lib/ops/fee-reminder-day):
- * "due" from the 1st to the due day, "overdue" in the few days after it, to
- * active, opted-in students who haven't paid. Each student gets each reminder
- * at most once a month. `?type=due|overdue` sends that one now, for testing.
+ * Fee reminders, every morning (Vercel Cron, see vercel.json). Each student is
+ * reminded on their own date: three days before the fee is due, and the day
+ * after it if nothing has come in. The send log keeps each reminder to once per
+ * due date. `?type=due|overdue` sends that one now to everyone with a fee due,
+ * for testing.
  */
 export async function GET(request: Request) {
   await connection(); // always run at request time, never prerender
@@ -35,31 +34,26 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: true, skipped: 'service role key missing' });
   }
 
-  // Before anyone is reminded: last month's "paid" doesn't carry over.
-  const rolled = await rollFeeMonth(service);
-
+  const refreshed = await refreshFeeStatus(service);
   const today = getPakistanDate();
-  const month = today.slice(0, 7); // "2026-11"
-  const dueDay = (await fetchOperationsSettings(service))?.fee_due_day ?? DEFAULT_OPERATIONS_SETTINGS.fee_due_day;
   const asked = new URL(request.url).searchParams.get('type');
-  const type = asked === 'due' || asked === 'overdue' ? asked : feeReminderFor(today, dueDay);
-  if (!type) return NextResponse.json({ ok: true, type: null, month, dueDay, rolled });
+  const only = asked === 'due' || asked === 'overdue' ? asked : null;
 
   const [{ data: students }, { data: routes }] = await Promise.all([
     service
       .from('profiles')
-      .select('id, phone, full_name, route_id, fee_status, payment_reference, wants_ac')
+      .select('id, phone, full_name, route_id, payment_reference, wants_ac, fee_due_date, fee_extended_until')
       .eq('role', 'student')
       .eq('status', 'active')
       .eq('whatsapp_opt_in', true)
-      .neq('fee_status', 'paid'),
+      .lte('fee_due_date', addDays(today, REMIND_DAYS)),
     service.from('routes').select('id, price'),
   ]);
 
   const priceByRoute = new Map(
     (routes ?? []).map((route) => [route.id as string, route.price as number]),
   );
-  type Student = Recipient & { route_id: string | null; payment_reference?: string | null; wants_ac?: boolean | null };
+  type Student = Recipient & FeeFields & { route_id: string | null; payment_reference?: string | null; wants_ac?: boolean | null };
   const list = (students ?? []) as Student[];
   // The amount and, when the student has one, the reference to put in the
   // transfer note, so the receipt can be matched without asking.
@@ -71,22 +65,11 @@ export async function GET(request: Request) {
     return student.payment_reference ? `${amount} (reference ${student.payment_reference})` : amount;
   };
 
-  const summary =
-    type === 'due'
-      ? await sendToRecipients(
-          service,
-          'fee_due',
-          list,
-          (r) => [r.full_name || 'Student', amountFor(r), dueDateText(today, dueDay)],
-          (r) => `fee_due:${month}:${r.id}`,
-        )
-      : await sendToRecipients(
-          service,
-          'fee_overdue',
-          list,
-          (r) => [r.full_name || 'Student', amountFor(r)],
-          (r) => `fee_overdue:${month}:${r.id}`,
-        );
+  const due = list.filter((student) => (only ? only === 'due' : feeReminderFor(student, today) === 'due'));
+  const overdue = list.filter((student) => (only ? only === 'overdue' : feeReminderFor(student, today) === 'overdue'));
+  const dueDate = (r: Recipient) => (r as Student).fee_due_date as string;
+  const sentDue = await sendToRecipients(service, 'fee_due', due, (r) => [r.full_name || 'Student', amountFor(r), feeDate(dueDate(r), today)], (r) => `fee_due:${dueDate(r)}:${r.id}`);
+  const sentOverdue = await sendToRecipients(service, 'fee_overdue', overdue, (r) => [r.full_name || 'Student', amountFor(r)], (r) => `fee_overdue:${dueDate(r)}:${r.id}`);
 
-  return NextResponse.json({ ok: true, type, month, dueDay, rolled, ...summary });
+  return NextResponse.json({ ok: true, date: today, refreshed, due: sentDue, overdue: sentOverdue });
 }

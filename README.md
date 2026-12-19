@@ -118,7 +118,16 @@ What each piece does:
 
 - **Pause my seat** (`seat_pauses`): a student is left out of the daily plan for a date range (up to 120 days, starting tomorrow, or the day after once the cutoff has passed). Starting a pause frees unmarked seats in that range. A pause does **not** change the monthly fee.
 - **Rate the ride** (`ride_ratings`): stars, issue tags and a note for a trip in the last 3 days that the student was on. The driver and vehicle are filled in by the database. Only admins can read ratings; drivers cannot.
-- **Payment receipts** (`fee_receipts` and the private `fee-receipts` storage bucket): a student sends the transaction ID and a screenshot for a month's fee. Receipts wait as *pending*; admin review comes with the admin update. Fee amounts and rules are unchanged.
+- **Payment receipts** (`fee_receipts` and the private `fee-receipts` storage bucket): a student submits a month's fee as **online** (transaction ID and slip) or **cash** (who took it, slip optional), with the date paid. It waits as *pending* until accounts staff accept or reject it in Money › Receipts; accepting records the payment.
+
+### CNIC sign-up and own fee dates
+
+`20261221000000_cnic_and_own_fee_dates.sql` (rollback in `supabase/rollback/`):
+
+- **Sign-up** asks for a CNIC number, mobile, Female / Male, and a parent or guardian's name, relation and mobile. No payment and no reservation fee.
+- **CNIC photos** (`student_documents`, private `student-documents` bucket) are added from the student dashboard: own and guardian's, front and back, plus an optional uni card. Full numbers are in `student_cnics`, one account per CNIC. Only the student, owners and operations staff can read either.
+- **Review:** each photo is accepted or sent back on its own (`review_document`). Approval sets the first riding day (`fee_start_date`).
+- **Fees** follow that day (`fee_due_date`, `lib/fees.ts`). `fee_grace_days` is the days to pay. Nothing stops by itself: the office gives more time or pauses rides (`pause_rides_for_fee`) in Money › Fees. Paying in full lifts the pause.
 
 ### Announcement read state
 
@@ -175,7 +184,7 @@ Punctuality score (migrations `20261204000000_admin_app_v2.sql` and
   call. Seats are never paused automatically.
 - Students appeal once from the app; the office forgives or keeps it.
 - Messages go to students only, never parents. Scores are private.
-- Clean month = a score of 70 or more and the month's fee paid by `fee_due_day` (default 10).
+- Clean month = a score of 70 or more and the fee that came due that month paid within `fee_grace_days` (default 3) of the student's own fee date.
   The discount (`clean_month_discount_pkr`) stays blank until the owner sets it, and is
   applied by hand.
 
@@ -262,7 +271,7 @@ The commands use the database in `.env.local`, so they change the live site if t
 
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first starts the new month unpaid (`roll_fee_month`, migration `20261217000000_fees_and_roles.sql`), then sends "fee due" from the 1st to the due day and "fee overdue" in the 3 days after it, following `fee_due_day` in Setup › Operations. Each student gets each reminder once a month. Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first marks students whose own fee date has arrived as unpaid (`refresh_fee_status`, migration `20261221000000_cnic_and_own_fee_dates.sql`), then sends "fee due" three days before that date and "fee overdue" the day after it if nothing was paid (not while the office has given more time). Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
 
 ## Tests
 

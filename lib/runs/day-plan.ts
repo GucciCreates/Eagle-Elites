@@ -9,7 +9,7 @@ import { hhmm, nearestRun, riderTime, runOptions } from './timetable';
  * tests all see the same day. The database has the last word when publishing.
  */
 
-export type DayStudent = { id: string; full_name: string | null; route_id: string | null; pickup_point_id: string | null };
+export type DayStudent = { id: string; full_name: string | null; gender?: string | null; route_id: string | null; pickup_point_id: string | null };
 export type DayPick = { student_id: string; pickup_point_id: string | null; morning_departure: string | null; evening_departure: string | null; morning_run_id?: string | null; evening_run_id?: string | null };
 export type DayTripRow = { id: string; run_id: string; leg: TripLeg; name: string; starts_at: string | null; coaster_id: string | null; driver_id: string | null; started_at: string | null; finished_at: string | null };
 export type DayRideRow = { student_id: string; leg: TripLeg; run_id: string; trip_id: string | null; status: string; walk_on: boolean; stop_name: string | null; stop_time: string | null };
@@ -35,7 +35,7 @@ export type DayInput = {
   campuses: { id: string; name: string }[];
 };
 
-export type DayRider = { id: string; name: string; stop: string; time: string | null; off: boolean; status: string; tripId: string | null; walkOn: boolean };
+export type DayRider = { id: string; name: string; gender?: string | null; stop: string; time: string | null; off: boolean; status: string; tripId: string | null; walkOn: boolean };
 export type DayVan = { id: string; number: string; seats: number; usualDriverId: string | null; out: boolean };
 export type DayDriver = { id: string; name: string; away: boolean };
 export type DayTrip = { id: string; runId: string; vanId: string | null; driverId: string | null; startedAt: string | null; finishedAt: string | null };
@@ -106,7 +106,7 @@ export function buildRunDay(input: DayInput): RunDay {
         seen.add(`${student.id}:${leg}`);
         choices.push({ studentId: student.id, runId: run.id, stopId, campusId });
         const placed = ride?.run_id === run.id ? ride : undefined;
-        add(run.id, { id: student.id, name: person(student.id), stop: stopName.get(stopId ?? '') ?? 'Stop not set', time, off: off.has(student.id) || placed?.status === 'skipped', status: placed?.status ?? 'booked', tripId: placed?.trip_id ?? null, walkOn: false });
+        add(run.id, { id: student.id, name: person(student.id), gender: student.gender ?? null, stop: stopName.get(stopId ?? '') ?? 'Stop not set', time, off: off.has(student.id) || placed?.status === 'skipped', status: placed?.status ?? 'booked', tripId: placed?.trip_id ?? null, walkOn: false });
         continue;
       }
       // Already on a van that day (a driver added them, or an older plan): nothing to fix.
@@ -121,7 +121,7 @@ export function buildRunDay(input: DayInput): RunDay {
   for (const ride of input.rides) {
     if (seen.has(`${ride.student_id}:${ride.leg}`) || !students.has(ride.student_id) || !ride.trip_id) continue;
     if (!ride.walk_on && loose.some((item) => item.studentId === ride.student_id && item.legs.some((need) => need.leg === ride.leg))) continue;
-    add(ride.run_id, { id: ride.student_id, name: person(ride.student_id), stop: ride.stop_name ?? 'Stop not set', time: hhmm(ride.stop_time), off: ride.status === 'skipped', status: ride.status, tripId: ride.trip_id, walkOn: ride.walk_on });
+    add(ride.run_id, { id: ride.student_id, name: person(ride.student_id), gender: students.get(ride.student_id)?.gender ?? null, stop: ride.stop_name ?? 'Stop not set', time: hhmm(ride.stop_time), off: ride.status === 'skipped', status: ride.status, tripId: ride.trip_id, walkOn: ride.walk_on });
   }
 
   const picked = new Set(input.picks.map((pick) => pick.student_id));

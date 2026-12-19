@@ -52,6 +52,9 @@ test.describe('driver app', () => {
     expect(here).toEqual([['next', 3], ['here', 3]]);
 
     // One tap marks absent, another takes it back. Nothing is saved until the van leaves.
+    // Women and men ride in the same van: the tag helps with seating.
+    await expect(stop.getByText('Female').first()).toBeVisible();
+    await expect(stop.getByText('Male', { exact: true }).first()).toBeVisible();
     await stop.getByRole('button', { name: 'Zainab Raza: Present. Tap to mark absent' }).click();
     await expect(stop.getByText('5 / 6 On Board')).toBeVisible();
     await stop.getByRole('button', { name: 'Zainab Raza: Absent. Tap to mark present' }).click();

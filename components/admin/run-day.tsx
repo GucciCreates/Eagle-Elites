@@ -7,6 +7,7 @@ import { adminApi } from '@/lib/admin/api';
 import { expected, type DayRider, type LooseRider, type RunDay } from '@/lib/runs/day-plan';
 import { runStart, samePlace, vanClashes } from '@/lib/runs/plan';
 import type { TripLeg } from '@/lib/ops/trip-messages';
+import { genderWord, seatingCount } from '@/lib/seating';
 import { formatTime12 } from '@/lib/time-options';
 import { Empty, Panel, Pill } from './kit';
 import { ghostBtn, input } from './ui';
@@ -226,6 +227,7 @@ function RunOfDayCard({
   onPlace: (studentId: string, vanId: string) => void;
 }) {
   const need = expected(run.riders);
+  const runSeating = seatingCount(run.riders.filter((rider) => expected([rider]) > 0));
   const seatsOf = (vanId: string) => day.vans.find((van) => van.id === vanId)?.seats ?? 0;
   const seats = picks.reduce((sum, pick) => sum + seatsOf(pick.vanId), 0);
   const start = runStart(run);
@@ -251,7 +253,8 @@ function RunOfDayCard({
 
       <ul aria-label={`Vans on ${run.name}`} className="mt-3 grid gap-2">
         {picks.map((pick) => {
-          const mine = run.riders.filter((rider) => pick.tripId && rider.tripId === pick.tripId && !rider.off).length;
+          const mine = run.riders.filter((rider) => pick.tripId && rider.tripId === pick.tripId && expected([rider]) > 0);
+          const seating = seatingCount(mine);
           const name = day.vans.find((van) => van.id === pick.vanId)?.number ?? 'Van';
           return (
             <li key={pick.key} className="flex flex-wrap items-center gap-2 rounded-xl bg-zinc-950/60 p-2">
@@ -293,7 +296,7 @@ function RunOfDayCard({
               {pick.locked ? (
                 <Pill tone="info">{day.trips.find((trip) => trip.id === pick.tripId)?.finishedAt ? 'Finished' : 'On the road'}</Pill>
               ) : pick.tripId ? (
-                <span className="ee-mono px-1 text-xs text-zinc-400" title="Riders in this van">{mine}/{seatsOf(pick.vanId)}</span>
+                <span className="ee-mono px-1 text-xs text-zinc-400" title="Riders in this van">{mine.length}/{seatsOf(pick.vanId)}</span>
               ) : (
                 <Pill tone="warn">Not published</Pill>
               )}
@@ -302,6 +305,7 @@ function RunOfDayCard({
                   <Icon name="close" size={15} />
                 </button>
               )}
+              {seating && <p className="basis-full px-1.5 pb-0.5 text-xs text-zinc-300">{seating}</p>}
             </li>
           );
         })}
@@ -313,6 +317,7 @@ function RunOfDayCard({
         </button>
       )}
 
+      {runSeating && <p className="mt-3 text-xs text-zinc-300">Riding: {runSeating}</p>}
       <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-zinc-400">
         {stops.map((stop) => (
           <span key={stop.name} className={stop.riders ? 'text-zinc-200' : 'text-zinc-500'}>
@@ -338,6 +343,7 @@ function RiderList({ run, day, picks, places, canEdit, onPlace }: { run: RunOfDa
           <li key={rider.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
             <span className={rider.off ? 'text-zinc-500 line-through' : 'text-zinc-200'}>
               {rider.name}
+              {genderWord(rider.gender) && <span className="ml-2 text-xs text-zinc-400">{genderWord(rider.gender)}</span>}
               <span className="block text-xs text-zinc-500">
                 {rider.stop}
                 {rider.time && ` · ${formatTime12(rider.time)}`}

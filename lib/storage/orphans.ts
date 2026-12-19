@@ -6,6 +6,7 @@ export type StoredFile = { path: string; createdAt: string | null };
 /** Where each private upload bucket's files are recorded. */
 export const UPLOAD_BUCKETS: { bucket: string; refs: { table: string; column: string }[] }[] = [
   { bucket: 'fee-receipts', refs: [{ table: 'fee_receipts', column: 'proof_path' }] },
+  { bucket: 'student-documents', refs: [{ table: 'student_documents', column: 'path' }] },
   { bucket: 'expense-receipts', refs: [{ table: 'vehicle_expenses', column: 'receipt_path' }] },
   {
     bucket: 'payment-proofs',

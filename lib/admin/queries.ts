@@ -1,3 +1,5 @@
+import type { Student } from '@/components/admin/dashboard-types';
+import { nextMonth } from '@/lib/admin/accounting';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -8,14 +10,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Student columns the admin screens read (profiles also hold private payment and guardian data). */
 export const ADMIN_STUDENT_COLUMNS =
-  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, fee_due_date, wants_ac, routes!profiles_route_id_fkey(name)';
+  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, gender, guardian_name, guardian_phone, guardian_relation, fee_start_date, fee_due_date, fee_extended_until, wants_ac, routes!profiles_route_id_fkey(name)';
 
 /** How many days of past departure slots load up front. Older dates load when picked. */
 export const SLOT_HISTORY_DAYS = 14;
 /** Resolved, already-read help messages kept on screen (open or unread ones always load). */
 export const CLOSED_MESSAGE_LIMIT = 100;
 export const ANNOUNCEMENT_LIMIT = 100;
-export const PAYMENT_HISTORY_LIMIT = 100;
 
 /** ISO date `days` before `isoDate` (both YYYY-MM-DD). */
 export function shiftIsoDate(isoDate: string, days: number) {
@@ -97,26 +98,28 @@ export function fetchDepartureSlots(supabase: SupabaseClient, from: string, to?:
   return query.order('slot_date', { ascending: false }).order('slot_number', { ascending: true });
 }
 
-type FeePaymentRow = { student_id: string; fee_month: string; amount: number; recorded_at: string };
+type FeePaymentRow = { student_id: string; fee_month: string; period_start: string | null; paid_on: string | null; amount: number; recorded_at: string };
 
-/** Payments for one fee month (YYYY-MM) plus the latest entries for the history table. */
+/** Payments received in one calendar month (YYYY-MM), newest first. */
 export async function fetchFeePayments(supabase: SupabaseClient, month: string) {
-  const columns = 'student_id, fee_month, amount, recorded_at';
-  const [forMonth, recent] = await Promise.all([
-    supabase.from('fee_payments').select(columns).eq('fee_month', `${month}-01`),
+  const { data, error } = await fetchAll<FeePaymentRow>((from, to) =>
     supabase
       .from('fee_payments')
-      .select(columns)
-      .order('fee_month', { ascending: false })
-      .order('recorded_at', { ascending: false })
-      .limit(PAYMENT_HISTORY_LIMIT),
-  ]);
-  const error = forMonth.error ?? recent.error;
-  if (error) return { data: null, error };
-  // History first so the table keeps its newest-first order.
-  const rows = mergeUnique(
-    [(recent.data ?? []) as FeePaymentRow[], (forMonth.data ?? []) as FeePaymentRow[]],
-    (row) => `${row.student_id}:${row.fee_month}`,
+      .select('student_id, fee_month, period_start, paid_on, amount, recorded_at')
+      .gte('paid_on', `${month}-01`)
+      .lt('paid_on', nextMonth(month))
+      .order('paid_on', { ascending: false })
+      .order('id')
+      .range(from, to),
   );
-  return { data: rows, error: null };
+  return error ? { data: null, error } : { data, error: null };
+}
+
+/** These students' fee dates and status, after a payment, more time or an approval. */
+export async function fetchFeeFields(supabase: SupabaseClient, ids: string[]) {
+  const { data } = await supabase
+    .from('profiles')
+    .select('id, status, route_id, fee_status, fee_start_date, fee_due_date, fee_extended_until, routes!profiles_route_id_fkey(name)')
+    .in('id', ids);
+  return (data ?? []) as unknown as Partial<Student>[];
 }

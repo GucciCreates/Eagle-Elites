@@ -16,10 +16,6 @@ export const todayTrips = (supabase: SupabaseClient, today: string) =>
       .limit(5000),
   );
 
-/** Fee payments recorded for a month ("2026-12-01"): Needs you and the money strip. */
-export const monthPayments = (supabase: SupabaseClient, month: string) =>
-  sharedRequest(`payments:${month}`, () => supabase.from('fee_payments').select('student_id, amount, recorded_at').eq('fee_month', month).limit(10000));
-
 /** How many payment receipts wait to be checked: Needs you and the money strip. */
 export const pendingReceiptCount = (supabase: SupabaseClient) =>
   sharedRequest('receipts:pending', () => supabase.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending'));

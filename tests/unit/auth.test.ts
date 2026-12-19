@@ -13,8 +13,8 @@ import { getPostLoginPath } from '@/lib/auth/post-login-path';
 describe('sign-in routing by application status', () => {
   it.each([
     ['active', '/dashboard'],
-    ['payment_pending', '/onboarding/payment'],
-    ['pending', '/onboarding/pending'],
+    ['payment_pending', '/dashboard'],
+    ['pending', '/dashboard'],
     ['rejected', '/onboarding/pending'],
     ['incomplete', '/onboarding/profile'],
     [null, '/onboarding/profile'],

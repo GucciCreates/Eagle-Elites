@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlan, type PlanInput } from '@/lib/ops/plan';
 import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, parseCoordinates, shouldSend } from '@/lib/live-van';
-import { ordinal, rideRules } from '@/lib/ride-agreement';
+import { rideRules } from '@/lib/ride-agreement';
 import { feeAmount, feeOwed, parseFee, studentFeeNote } from '@/lib/extra-day-fee';
 
 const plan: PlanInput = {
@@ -95,14 +95,10 @@ describe('live van', () => {
 
 describe('ride agreement', () => {
   it('uses the office settings', () => {
-    const rules = rideRules({ waitMinutes: 3, cutoff: '9:00 PM', feeDueDay: 2 });
+    const rules = rideRules({ waitMinutes: 3, cutoff: '9:00 PM', graceDays: 4 });
     expect(rules[0].text).toContain('3 minutes');
     expect(rules[1].text).toContain('9:00 PM');
-    expect(rules[3].text).toContain('2nd');
-  });
-
-  it('writes ordinals', () => {
-    expect([1, 2, 3, 4, 11, 12, 13, 21, 22].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd']);
+    expect(rules[3].text).toContain('4 days');
   });
 });
 

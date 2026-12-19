@@ -1,19 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Starts the month's fees: students marked paid with nothing recorded for the
- * new month go back to unpaid (roll_fee_month in 20261217000000_fees_and_roles.sql).
- * It runs once a month however often it is called, so the daily and monthly
- * jobs both call it and a missed day heals itself. Never throws.
+ * Turns "paid" into "unpaid" for students whose fee date has arrived
+ * (refresh_fee_status in 20261221000000_cnic_and_own_fee_dates.sql). Safe to
+ * run any time, so the morning and evening jobs both call it and a missed run
+ * heals itself. Returns how many changed; never throws.
  */
-export async function rollFeeMonth(service: SupabaseClient): Promise<Record<string, unknown> | null> {
+export async function refreshFeeStatus(service: SupabaseClient): Promise<number | null> {
   try {
-    const { data, error } = await service.rpc('roll_fee_month');
+    const { data, error } = await service.rpc('refresh_fee_status');
     if (error) {
-      console.info('[cron] fee month not rolled:', error.message);
+      console.info('[cron] fee status not refreshed:', error.message);
       return null;
     }
-    return (data ?? null) as Record<string, unknown> | null;
+    return typeof data === 'number' ? data : 0;
   } catch {
     return null;
   }

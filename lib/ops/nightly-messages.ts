@@ -82,7 +82,7 @@ export function weeklyDigest(week: WeekNumbers) {
     week.ratings ? `Rating ${week.avgRating?.toFixed(1)}★ from ${week.ratings}.` : 'No ride ratings.',
     week.problems ? `${week.problems} road problem${week.problems === 1 ? '' : 's'} reported.` : '',
     `Money: ${pkrShort(week.collected)} in, ${pkrShort(week.spent)} van costs.`,
-    week.unpaid ? `${week.unpaid} student${week.unpaid === 1 ? '' : 's'} still unpaid.` : 'Everyone has paid.',
+    week.unpaid ? `${week.unpaid} student${week.unpaid === 1 ? '' : 's'} with a fee due.` : 'No fees are due.',
     week.waitingApplications ? `${week.waitingApplications} application${week.waitingApplications === 1 ? '' : 's'} waiting.` : '',
     week.leaving ? `${week.leaving} student${week.leaving === 1 ? '' : 's'} said they are leaving, see Messages.` : '',
   ];

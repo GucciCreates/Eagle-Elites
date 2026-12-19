@@ -240,3 +240,27 @@ export function AgreementCard({ supabase, demo, studentId, settings, say }: { su
     </section>
   );
 }
+
+/** Asked once, on top of Home, of riders who joined before sign-up had it. */
+export function GenderCard({ supabase, demo, studentId, onSaved, say }: { supabase: SupabaseClient; demo: boolean; studentId: string; onSaved: (gender: 'female' | 'male') => void; say: Say }) {
+  const [busy, setBusy] = useState(false);
+  const choose = async (gender: 'female' | 'male') => {
+    setBusy(true);
+    const { error } = demo ? { error: null } : await supabase.from('profiles').update({ gender }).eq('id', studentId);
+    setBusy(false);
+    if (error) return say('error', 'Could not save. Please try again.');
+    onSaved(gender);
+    say('ok', 'Thanks, saved');
+  };
+  return (
+    <section aria-labelledby="gender-title" className="st-card st-rise-2 p-4">
+      <h2 id="gender-title" className="text-[16px] font-semibold">One quick question: are you…</h2>
+      <p className="mt-0.5 text-[13.5px] text-[var(--st-muted)]">Helps your driver with seating.</p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {(['female', 'male'] as const).map((gender) => (
+          <GhostButton key={gender} disabled={busy} onClick={() => void choose(gender)}>{gender === 'female' ? 'Female' : 'Male'}</GhostButton>
+        ))}
+      </div>
+    </section>
+  );
+}

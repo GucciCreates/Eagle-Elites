@@ -690,6 +690,7 @@ check "its undo works" "" "$(sqlfile supabase/rollback/20261216000000_stop_setup
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261216000000_stop_setup.sql)"
 
 echo "--- Fees month by month"
+check "the own-dates update is undone first" "" "$(sqlfile supabase/rollback/20261221000000_cnic_and_own_fee_dates_rollback.sql)"
 THISM=$($P -c "select date_trunc('month', (now() at time zone 'Asia/Karachi')::date)::date")
 LASTM=$($P -c "select (date_trunc('month', (now() at time zone 'Asia/Karachi')::date) - interval '1 month')::date")
 RT=70000000-0000-0000-0000-0000000000f1
@@ -723,5 +724,117 @@ check "operations staff can't decide receipts" "UPDATE 0" "$(as $A2 "update fee_
 check "the fee update can run twice" "" "$(sqlfile supabase/migrations/20261217000000_fees_and_roles.sql)"
 check "its undo works" "" "$(sqlfile supabase/rollback/20261217000000_fees_and_roles_rollback.sql)"
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261217000000_fees_and_roles.sql)"
+
+echo "--- Fees on each student's own date"
+check "the own-dates update applies" "" "$(sqlfile supabase/migrations/20261221000000_cnic_and_own_fee_dates.sql)"
+day() { $P -c "select ('$TODAY'::date + ($1))::date"; }
+NEXTM=$($P -c "select ('$THISM'::date + interval '1 month')::date")
+check "students already riding keep the 1st" "$THISM $NEXTM paid" "$($P -c "select fee_start_date || ' ' || fee_due_date || ' ' || fee_status from profiles where id = '$F3'")"
+check "month-end dates: the 31st falls on the last day, then back" "2027-02-28 2027-03-31 2027-04-30" "$($P -c "select fee_day_in('2027-01-31', '2027-02-01') || ' ' || fee_day_in('2027-01-31', '2027-03-01') || ' ' || fee_day_in('2027-01-31', '2027-04-01')")"
+G1=e0000000-0000-0000-0000-000000000001; G2=e0000000-0000-0000-0000-000000000002; G3=e0000000-0000-0000-0000-000000000003; G4=e0000000-0000-0000-0000-000000000004; G5=e0000000-0000-0000-0000-000000000005
+$P -c "insert into profiles (id, full_name, status, route_id, requested_route_id, wants_ac) values
+  ('$G1', 'Own date', 'pending', '$RT', '$RT', false), ('$G2', 'Two behind', 'pending', '$RT', '$RT', false), ('$G3', 'New one', 'incomplete', null, null, false), ('$G4', 'Copycat', 'incomplete', null, null, false), ('$G5', 'Next in line', 'incomplete', null, null, false)" >/dev/null
+fees() { $P -c "select fee_start_date || ' ' || fee_due_date || ' ' || fee_status from profiles where id = '$1'"; }
+plus() { $P -c "select fee_day_in('$1'::date, (date_trunc('month', '$1'::date::timestamp) + interval '$2 month')::date)"; }
+holds() { $P -c "select string_agg(start_date || '>' || end_date || ':' || office_hold, ',') from seat_pauses where student_id = '$1' and office_hold is not null and end_date >= '$TODAY'"; }
+D2A=$(day "-2")
+check "operations staff approve with a start date" "UPDATE 1" "$(as $A2 "update profiles set status = 'active', fee_start_date = '$D2A' where id = '$G1'" | tail -1)"
+check "the first payment is due on that day" "$D2A $D2A unpaid" "$(fees $G1)"
+fails "operations staff can't record payments" "$(as $A2 "select record_fee_payment('$G1')")"
+fails "students can't either" "$(as $G1 "select record_fee_payment('$G1')")"
+check "students can't move their own dates" "$D2A $D2A unpaid" "$(as $G1 "update profiles set fee_due_date = '2030-01-01', fee_start_date = '2030-01-01', fee_status = 'paid' where id = '$G1'" >/dev/null; fees $G1)"
+check "accounts staff record it; the next date is one month on" "$(plus $D2A 1)" "$(as $A3 "select record_fee_payment('$G1')" | tail -1)"
+check "paid late, still the same day of the month" "$D2A $(plus $D2A 1) paid" "$(fees $G1)"
+check "the payment is the route price, dated today" "9500 $TODAY $D2A" "$($P -c "select amount || ' ' || paid_on || ' ' || period_start from fee_payments where student_id = '$G1'")"
+check "paying ahead moves it another month, with the amount given" "$(plus $D2A 2)" "$(as $A3 "select record_fee_payment('$G1', 9000)" | tail -1)"
+check "students see their own payments" "2" "$(as $G1 "select count(*) from fee_payments" | tail -1)"
+check "and nobody else's" "0" "$(as $G2 "select count(*) from fee_payments" | tail -1)"
+BACK=$(day "-40")
+as $A1 "update profiles set status = 'active', fee_start_date = '$BACK' where id = '$G2'" >/dev/null
+check "accounts staff give more time" "UPDATE 1" "$(as $A3 "update profiles set fee_extended_until = '$TOMORROW' where id = '$G2'" | tail -1)"
+fails "operations staff can't" "$(as $A2 "update profiles set fee_extended_until = '$TODAY' where id = '$G2'")"
+fails "operations staff can't move a riding student's fee date" "$(as $A2 "update profiles set fee_start_date = '$TODAY' where id = '$G2'")"
+fails "rides can't be paused when nothing is due" "$(as $A3 "select pause_rides_for_fee('$G1')")"
+fails "students can't pause others" "$(as $G1 "select pause_rides_for_fee('$G2')")"
+check "the office pauses rides from tomorrow" "$TOMORROW" "$(as $A3 "select pause_rides_for_fee('$G2')" | tail -1)"
+check "the plan leaves them out from tomorrow, not today" "false true" "$($P -c "select is_day_off('$G2', '$TODAY') || ' ' || is_day_off('$G2', '$TOMORROW')")"
+fails "only once" "$(as $A3 "select pause_rides_for_fee('$G2')")"
+fails "the student can't remove it" "$(as $G2 "delete from seat_pauses where student_id = '$G2'")"
+fails "or end it early" "$(as $G2 "update seat_pauses set end_date = '$TOMORROW' where student_id = '$G2'")"
+as $A3 "select record_fee_payment('$G2')" >/dev/null
+check "one of two months paid: still paused" "$TOMORROW>$(day 121):fee" "$(holds $G2)"
+check "and more time is cleared" "t" "$($P -c "select fee_extended_until is null from profiles where id = '$G2'")"
+as $A3 "select record_fee_payment('$G2')" >/dev/null
+check "all paid: rides start again by themselves" "" "$(holds $G2)"
+check "a due day that arrives turns paid into unpaid" "unpaid" "$($P -c "update profiles set fee_due_date = '$TOMORROW' where id = '$G1'; update profiles set fee_status = 'paid', fee_due_date = fee_due_date where id = '$G1'; alter table profiles disable trigger profiles_fee_due_date_guard; update profiles set fee_due_date = '$TODAY' where id = '$G1'; alter table profiles enable trigger profiles_fee_due_date_guard; select refresh_fee_status() is null; select fee_status from profiles where id = '$G1'" | tail -1)"
+fails "students can't run the daily check" "$(as $G1 "select refresh_fee_status()")"
+$P -c "insert into fee_receipts (id, student_id, fee_month, amount_pkr, transaction_id) values ('0f000000-0000-0000-0000-000000000001', '$F2', '$THISM', 9500, 'OWNDATE1')" >/dev/null
+as $A3 "update fee_receipts set status = 'accepted' where id = '0f000000-0000-0000-0000-000000000001'" >/dev/null
+check "accepting a receipt records it and moves the date" "$THISM $NEXTM paid" "$(fees $F2)"
+cash() { echo "insert into fee_receipts (student_id, fee_month, amount_pkr, method, paid_to, paid_on) values ('$G4', '$THISM', 9500, 'cash', $1, $2)"; }
+fails "cash needs who took it" "$(as $G4 "$(cash NULL "'$TODAY'")")"
+fails "and the date it was paid" "$(as $G4 "$(cash "'Ahmed Raza'" NULL)")"
+fails "which can't be in the future" "$(as $G4 "$(cash "'Ahmed Raza'" "'$TOMORROW'")")"
+fails "online needs a transaction ID" "$(as $G4 "insert into fee_receipts (student_id, fee_month, amount_pkr) values ('$G4', '$THISM', 9500)")"
+check "a cash payment can be sent" "INSERT 0 1" "$(as $G4 "$(cash "'Ahmed Raza'" "'$(day -2)'")" | tail -1)"
+as $A3 "update fee_receipts set status = 'accepted' where student_id = '$G4'" >/dev/null
+check "accepted cash counts on the day it was paid" "$(day -2)" "$($P -c "select paid_on from fee_payments where student_id = '$G4'")"
+$P -c "delete from fee_payments where student_id = '$G4'; delete from fee_receipts where student_id = '$G4'" >/dev/null
+check "removing a payment makes it due again" "$THISM $THISM unpaid" "$($P -c "delete from fee_payments where student_id = '$F2' and fee_month = '$THISM'" >/dev/null; fees $F2)"
+check "marking paid by hand still works" "$THISM $NEXTM paid" "$($P -c "update profiles set fee_status = 'paid' where id = '$F2'" >/dev/null; fees $F2)"
+
+echo "--- Sign-up with CNIC photos"
+onb() { as "$1" "update profiles set $2 where id = '$1'" | tail -1; }
+onb $G3 "gender = 'female', guardian_name = 'Ahmed Khan', guardian_relation = 'Father', guardian_phone = '+923001234567', requested_route_id = '$RT'" >/dev/null
+fails "a CNIC has 13 digits" "$(as $G3 "select save_cnic('12345')")"
+check "the CNIC is tidied up" "61101-1234567-1" "$(as $G3 "select save_cnic('6110112345671')" | tail -1)"
+fails "one account per CNIC" "$(as $G4 "select save_cnic('61101-1234567-1')")"
+fails "no photos before the details are sent" "$(as $G3 "select submit_document('cnic_front', '$G3/a.jpg')")"
+onb $G3 "status = 'payment_pending'" >/dev/null
+check "the first payment has no reservation fee" "9500" "$($P -c "select amount_due from profiles where id = '$G3'")"
+onb $G3 "wants_ac = true" >/dev/null
+check "choosing AC adds 500" "10000" "$($P -c "select amount_due from profiles where id = '$G3'")"
+fails "students can't skip the photos" "$(as $G3 "update profiles set status = 'pending' where id = '$G3'")"
+fails "a photo must be the student's own" "$(as $G3 "select submit_document('cnic_front', '$G4/a.jpg')")"
+send() { as $G3 "select submit_document('$1', '$G3/$1-$2.jpg')" | tail -1; }
+$P -c "update routes set seat_capacity = (select seats_taken from route_availability() where route_id = '$RT') + 1 where id = '$RT'" >/dev/null
+send cnic_front 1 >/dev/null; send cnic_back 1 >/dev/null; send uni_card 1 >/dev/null
+check "three of four: still the student's turn" "payment_pending" "$(send guardian_front 1)"
+check "the last one sends it to the office" "pending" "$(send guardian_back 1)"
+check "and holds the last seat" "0 false" "$($P -c "select a.seats_left || ' ' || p.waitlisted from route_availability() a, profiles p where a.route_id = '$RT' and p.id = '$G3'")"
+check "drivers can't see CNICs" "0" "$(as $D1 "select (select count(*) from student_cnics) + (select count(*) from student_documents)" | tail -1)"
+check "nor accounts staff" "0" "$(as $A3 "select (select count(*) from student_cnics) + (select count(*) from student_documents)" | tail -1)"
+check "nor other students" "0" "$(as $G4 "select (select count(*) from student_cnics) + (select count(*) from student_documents)" | tail -1)"
+check "operations staff can" "1 5" "$(as $A2 "select (select count(*) from student_cnics) || ' ' || (select count(*) from student_documents)" | tail -1)"
+fails "nobody writes photos around the rules" "$(as $G3 "update student_documents set status = 'accepted'")"
+DOC=$($P -c "select id from student_documents where student_id = '$G3' and kind = 'cnic_back'")
+APPLIED=$($P -c "select applied_at from profiles where id = '$G3'")
+fails "students can't check photos" "$(as $G3 "select review_document('$DOC', '$G3/cnic_back-1.jpg', true)")"
+fails "asking again needs a reason" "$(as $A2 "select review_document('$DOC', '$G3/cnic_back-1.jpg', false, '')")"
+check "the office asks for one photo again" "payment_pending" "$(as $A2 "select review_document('$DOC', '$G3/cnic_back-1.jpg', false, 'Too blurry')" | tail -1)"
+check "the seat is still held" "0" "$($P -c "select seats_left from route_availability() where route_id = '$RT'")"
+check "a new photo sends it back, same place in the queue" "pending t false" "$(send cnic_back 2) $($P -c "select (applied_at = '$APPLIED') || ' ' || waitlisted from profiles where id = '$G3'" | sed 's/^true/t/')"
+fails "the old photo can't be judged any more" "$(as $A2 "select review_document('$DOC', '$G3/cnic_back-1.jpg', true)")"
+onb $G5 "gender = 'male', guardian_name = 'B', guardian_relation = 'Father', guardian_phone = '1', requested_route_id = '$RT'" >/dev/null
+as $G5 "select save_cnic('6110100000002')" >/dev/null; onb $G5 "status = 'payment_pending'" >/dev/null
+for k in cnic_front cnic_back guardian_front guardian_back; do as $G5 "select submit_document('$k', '$G5/$k.jpg')" >/dev/null; done
+check "a full route puts the next one on the waitlist" "pending true" "$($P -c "select status || ' ' || waitlisted from profiles where id = '$G5'")"
+as $A1 "update profiles set status = 'rejected', rejected_reason = 'Wrong name' where id = '$G5'" >/dev/null
+onb $G5 "guardian_name = 'Bilal', status = 'payment_pending'" >/dev/null
+check "fixing the details after a rejection sends it again" "pending 1" "$($P -c "select status || ' ' || resubmission_count from profiles where id = '$G5'")"
+START=$(day 5)
+as $A2 "update profiles set status = 'active', route_id = '$RT', approved_at = now(), fee_start_date = '$START' where id = '$G3'" >/dev/null
+check "approved: every photo counts as accepted" "5" "$($P -c "select count(*) from student_documents where student_id = '$G3' and status = 'accepted'")"
+check "rides open on the first day, not before" "$TODAY>$(day 4):start" "$(holds $G3)"
+check "a later start moves the opening day" "$TODAY>$(day 6):start" "$(as $A1 "update profiles set fee_start_date = '$(day 7)' where id = '$G3'" >/dev/null; holds $G3)"
+check "paying before the first day works" "$(plus $(day 7) 1)" "$(as $A3 "select record_fee_payment('$G3')" | tail -1)"
+check "Female / Male can't be changed afterwards" "female" "$(onb $G3 "gender = 'male', wants_ac = false" >/dev/null; $P -c "select gender from profiles where id = '$G3' and wants_ac")"
+check "an existing student can choose once" "male" "$(onb $G1 "gender = 'male'" >/dev/null; onb $G1 "gender = 'female'" >/dev/null; $P -c "select gender from profiles where id = '$G1'")"
+$P -c "update profiles set gender = 'female' where id = '$S2'" >/dev/null
+check "drivers see the tag" "t" "$($P -c "insert into daily_assignments (student_id, assignment_date, driver_id) values ('$S2', '$TODAY'::date + 40, '$D1')" >/dev/null; as $D1 "select bool_and(gender = 'female') from driver_trip_stops('$TODAY'::date + 40)" | tail -1)"
+check "the own-dates update can run twice" "" "$(sqlfile supabase/migrations/20261221000000_cnic_and_own_fee_dates.sql)"
+check "nothing changes the second time" "$(day 7) $(plus $(day 7) 1) paid" "$(fees $G3)"
+check "its undo works" "" "$(sqlfile supabase/rollback/20261221000000_cnic_and_own_fee_dates_rollback.sql)"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261221000000_cnic_and_own_fee_dates.sql)"
 
 echo; echo "$pass passed, $fail failed"

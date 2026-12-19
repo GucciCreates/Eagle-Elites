@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import Icon from '@/components/ui/icons';
 import BottomSheet from '@/components/driver/bottom-sheet';
-import { CountPill, MainButton, tickLabel } from '@/components/driver/kit';
+import { GenderTag, CountPill, MainButton, tickLabel } from '@/components/driver/kit';
 import Manifest, { ShiftPills } from '@/components/driver/manifest';
 import RiderRow from '@/components/driver/rider-row';
 import { paddedTime } from '@/lib/dashboard/student';
@@ -269,7 +269,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
         <ul aria-label="Getting off here" className="flex flex-wrap gap-2 border-t border-[var(--d-hair)] px-5 py-4">
           {riders.map((rider) => (
             <li key={rider.id} className="rounded-full bg-[var(--d-raised)] px-3.5 py-2 text-[15.5px] font-medium">
-              {rider.name}
+              {rider.name} <GenderTag gender={rider.gender} />
             </li>
           ))}
         </ul>
@@ -366,7 +366,7 @@ function GateTile({ rider, onToggle, onRemove }: { rider: ShiftRider; onToggle: 
       onClick={rider.walkOn ? onRemove : onToggle}
       className="d-press flex min-h-[54px] w-full items-center justify-between gap-2 rounded-2xl border border-[var(--d-line)] px-3 py-1.5 text-left"
     >
-      <span className="min-w-0 text-[15.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{rider.name}</span>
+      <span className="min-w-0 text-[15.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{rider.name} <GenderTag gender={rider.gender} /></span>
       {rider.walkOn ? (
         <span className="shrink-0 text-[13.5px] font-semibold text-[var(--d-muted)]">Remove</span>
       ) : here ? (

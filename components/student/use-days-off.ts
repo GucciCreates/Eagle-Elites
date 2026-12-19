@@ -6,7 +6,7 @@ import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
 import type { Cutoffs } from '@/lib/schedule-cutoffs';
 
-export type SeatPause = { id: string; start_date: string; end_date: string; reason: string | null };
+export type SeatPause = { id: string; start_date: string; end_date: string; reason: string | null; office_hold?: 'fee' | 'start' | null };
 type Result = { ok: true } | { ok: false; error: string };
 
 const missing = (message?: string) => /does not exist|schema cache|could not find/i.test(message ?? '');
@@ -22,7 +22,7 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
   const [today] = useState(() => getPakistanDate());
   const [cutoff, setCutoff] = useState(DEFAULT_OPERATIONS_SETTINGS.skip_cutoff);
   const [waitMinutes, setWaitMinutes] = useState(DEFAULT_OPERATIONS_SETTINGS.wait_minutes);
-  const [feeDueDay, setFeeDueDay] = useState(DEFAULT_OPERATIONS_SETTINGS.fee_due_day);
+  const [feeGraceDays, setFeeGraceDays] = useState(DEFAULT_OPERATIONS_SETTINGS.fee_grace_days);
   const [cleanDiscount, setCleanDiscount] = useState<number | null>(DEFAULT_OPERATIONS_SETTINGS.clean_month_discount_pkr);
   const [cutoffs, setCutoffs] = useState<Cutoffs>({
     pickup_cutoff: DEFAULT_OPERATIONS_SETTINGS.pickup_cutoff,
@@ -40,12 +40,12 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
     void Promise.all([
       fetchOperationsSettings(supabase),
       supabase.from('ride_skips').select('skip_date').eq('student_id', studentId).gt('skip_date', today),
-      supabase.from('seat_pauses').select('id, start_date, end_date, reason').eq('student_id', studentId).gte('end_date', today).order('start_date'),
+      supabase.from('seat_pauses').select('id, start_date, end_date, reason, office_hold').eq('student_id', studentId).gte('end_date', today).order('start_date'),
     ]).then(([settings, skipRes, pauseRes]) => {
       if (settings) {
         setCutoff(settings.skip_cutoff);
         setWaitMinutes(settings.wait_minutes);
-        setFeeDueDay(settings.fee_due_day);
+        setFeeGraceDays(settings.fee_grace_days);
         setCleanDiscount(settings.clean_month_discount_pkr);
         setCutoffs({
           pickup_cutoff: settings.pickup_cutoff,
@@ -117,7 +117,7 @@ export function useDaysOff(supabase: SupabaseClient, studentId: string | null, d
     return { ok: true };
   };
 
-  return { today, cutoff, cutoffs, waitMinutes, feeDueDay, cleanDiscount, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
+  return { today, cutoff, cutoffs, waitMinutes, feeGraceDays, cleanDiscount, earliest, skips, pauses, skipsReady, pausesReady, pausedOn, toggleSkip, addPause, stopPause };
 }
 
 export type DaysOff = ReturnType<typeof useDaysOff>;

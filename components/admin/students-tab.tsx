@@ -13,12 +13,12 @@ import { Pill } from '@/components/admin/kit';
 import { panel } from '@/components/admin/ui';
 import Icon from '@/components/ui/icons';
 import { uniqueOptions } from '@/lib/admin/unique-options';
-import { fetchFeePayments } from '@/lib/admin/queries';
-import type { Student, Route, DepartureGroup, FeePayment } from '@/components/admin/dashboard-types';
+import { feeState } from '@/lib/fees';
+import type { Student, Route, DepartureGroup } from '@/components/admin/dashboard-types';
 const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 
 /** Admin › People › Students: search, filter, edit riders and mark fees paid in bulk. */
-export default function StudentsTab({ students, routes, departureGroups, universities, studentRouteFilter, setStudentRouteFilter, studentPage, setStudentPage, setStudents, setFeePayments, feeReportMonth, logAdminActivity, vanOf, canSeeMoney }: { students: Student[]; routes: Route[]; departureGroups: DepartureGroup[]; universities: string[]; studentRouteFilter: string; setStudentRouteFilter: (route: string) => void; studentPage: number; setStudentPage: React.Dispatch<React.SetStateAction<number>>; setStudents: React.Dispatch<React.SetStateAction<Student[]>>; setFeePayments: React.Dispatch<React.SetStateAction<FeePayment[]>>; feeReportMonth: string; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void>; /** Today's van number for each rider who has one. */ vanOf: Map<string, string>; canSeeMoney: boolean }) {
+export default function StudentsTab({ students, routes, departureGroups, universities, studentRouteFilter, setStudentRouteFilter, studentPage, setStudentPage, setStudents, onFees, logAdminActivity, vanOf, canSeeMoney, canSeeCnic }: { students: Student[]; routes: Route[]; departureGroups: DepartureGroup[]; universities: string[]; studentRouteFilter: string; setStudentRouteFilter: (route: string) => void; studentPage: number; setStudentPage: React.Dispatch<React.SetStateAction<number>>; setStudents: React.Dispatch<React.SetStateAction<Student[]>>; /** Reads these students' fee dates again. */ onFees: (ids: string[]) => Promise<void>; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void>; /** Today's van number for each rider who has one. */ vanOf: Map<string, string>; canSeeMoney: boolean; /** Operations staff and owners only. */ canSeeCnic: boolean }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
 
@@ -85,9 +85,9 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     const groupA = departureGroups.find((item) => item.id === a.departure_group_id);
     const groupB = departureGroups.find((item) => item.id === b.departure_group_id);
     const value = (student: Student, group: DepartureGroup | undefined) => ({
-      name: riderName(student), enrollment: student.cnic_last4 ?? '', university: student.institution ?? group?.university ?? '',
+      name: riderName(student), university: student.institution ?? group?.university ?? '',
       department: group?.department ?? '', pickup: student.pickup_area ?? '', fee: student.fee_status ?? '', route: student.routes?.name ?? '',
-    })[studentSort as 'name' | 'enrollment' | 'university' | 'department' | 'pickup' | 'fee' | 'route'];
+    })[studentSort as 'name' | 'university' | 'department' | 'pickup' | 'fee' | 'route'];
     const compared = String(value(a, groupA)).localeCompare(String(value(b, groupB)), undefined, { numeric: true, sensitivity: 'base' });
     return studentSortDirection === 'asc' ? compared : -compared;
   });
@@ -106,7 +106,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
     visibleStudents.length > 0 &&
     visibleStudents.every((student) => selectedStudentIds.includes(student.id));
 
-  const saveRider = async (student: Student, changes: Pick<Student, 'institution' | 'route_id' | 'fee_status'>) => {
+  const saveRider = async (student: Student, changes: Pick<Student, 'institution' | 'route_id' | 'gender'>) => {
     const { error } = await supabase.from('profiles').update(changes).eq('id', student.id);
     if (error) {
       // The form stays open with the changes.
@@ -122,23 +122,22 @@ export default function StudentsTab({ students, routes, departureGroups, univers
   const handleMarkSelectedPaid = async () => {
     if (!selectedStudentIds.length) return;
     setBulkUpdatingFees(true);
-    const { error } = await supabase
-      .from('profiles')
-      .update({ fee_status: 'paid' })
-      .in('id', selectedStudentIds);
-    if (error) {
-      say('error', `Couldn’t update fees: ${error.message}`);
-    } else {
-      const selected = new Set(selectedStudentIds);
-      setStudents((prev) =>
-        prev.map((student) =>
-          selected.has(student.id) ? { ...student, fee_status: 'paid' } : student,
-        ),
-      );
-      say('ok', `Marked ${selectedStudentIds.length} student${selectedStudentIds.length === 1 ? '' : 's'} as paid.`);
-      void logAdminActivity('Marked students as paid', { count: selectedStudentIds.length, student_ids: selectedStudentIds });
-      const { data: paymentRows } = await fetchFeePayments(supabase, feeReportMonth);
-      if (paymentRows) setFeePayments(paymentRows as FeePayment[]);
+    // One month each, and only for students who owe one.
+    const owing = students.filter((student) => selectedStudentIds.includes(student.id) && feeState(student, getPakistanDate(), 0).owed > 0);
+    const done: string[] = [];
+    let problem = '';
+    for (const student of owing) {
+      const { error } = await supabase.rpc('record_fee_payment', { p_student: student.id });
+      if (error) problem = error.message;
+      else done.push(student.id);
+    }
+    if (problem) say('error', `Couldn’t update fees: ${problem}`);
+    else say('ok', done.length ? `Recorded one month’s fee for ${done.length} student${done.length === 1 ? '' : 's'}.` : 'None of these students have a fee due.');
+    if (done.length) {
+      void logAdminActivity('Marked students as paid', { count: done.length, student_ids: done });
+      await onFees(done);
+    }
+    if (!problem) {
       setSelectedStudentIds([]);
       setStudentPage(0);
     }
@@ -182,7 +181,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
               setStudentPage(0);
               setSelectedStudentIds([]);
             }}
-            placeholder="Search name, enrolment no., stop…"
+            placeholder="Search name, email, stop…"
             className={`${select} w-full !pl-9`}
           />
         </label>
@@ -206,7 +205,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
         </select>
         <select aria-label="Filter by fee status" value={studentFeeFilter} onChange={filter(setStudentFeeFilter)} className={`${select} flex-1 basis-32 sm:max-w-44`}>
           <option value="all">Fee status: All</option>
-          <option value="unpaid">Unpaid ({unpaid})</option>
+          <option value="unpaid">Due ({unpaid})</option>
           <option value="paid">Paid ({students.length - unpaid})</option>
         </select>
         <button type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-700 px-3 text-[13px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white">
@@ -241,7 +240,6 @@ export default function StudentsTab({ students, routes, departureGroups, univers
           </select>
           <select aria-label="Sort students" value={studentSort} onChange={(event) => setStudentSort(event.target.value)} className={`${select} flex-1 basis-40 sm:max-w-56`}>
             <option value="name">Sort: Name</option>
-            <option value="enrollment">Sort: Enrolment no.</option>
             <option value="university">Sort: Campus</option>
             <option value="department">Sort: Department</option>
             <option value="pickup">Sort: Pickup area</option>
@@ -356,7 +354,8 @@ export default function StudentsTab({ students, routes, departureGroups, univers
 
         {rider && (
           <div className="min-w-0 xl:self-stretch">
-            <RiderCard key={rider.id} supabase={supabase} rider={rider} department={departmentOf.get(rider.departure_group_id ?? '') ?? null} canSeeMoney={canSeeMoney} routes={routes} startEditing={openRider?.edit ?? false} onClose={closeRider} onSave={(changes) => saveRider(rider, changes)} />
+            <RiderCard key={rider.id} supabase={supabase} rider={rider} department={departmentOf.get(rider.departure_group_id ?? '') ?? null} canSeeMoney={canSeeMoney}
+          canSeeCnic={canSeeCnic} routes={routes} startEditing={openRider?.edit ?? false} onClose={closeRider} onSave={(changes) => saveRider(rider, changes)} />
             {rider.payment_proof_url && canSeeMoney && (
               <details className={`${panel} mt-4 hidden p-4 xl:block`}>
                 <summary className="cursor-pointer text-xs font-medium text-yellow-300">Payment proof from sign-up</summary>

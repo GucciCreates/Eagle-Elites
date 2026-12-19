@@ -58,12 +58,55 @@ test.describe('signed-in staff', () => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
     await openAdmin(page, 'Money', /^Fees/);
-    await expect(page.getByRole('heading', { name: 'Fee collection dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Student fees' })).toBeVisible();
     await openAdmin(page, 'Riders', /^Messages/);
     await expect(page.getByRole('heading', { name: 'Help Messages' })).toBeVisible();
     await openAdmin(page, 'Setup', /^Announcements/);
     await expect(page.getByText('Winter timings')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('office checks each CNIC photo, then approves with a first riding day', async ({ page }) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+    const reviews: Record<string, unknown>[] = [];
+    const changes: Record<string, unknown>[] = [];
+    await page.route('**/rest/v1/rpc/review_document', (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ headers: cors });
+      reviews.push(route.request().postDataJSON());
+      return route.fulfill({ json: 'pending', headers: cors });
+    });
+    await page.route('**/rest/v1/profiles*', (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      changes.push(route.request().postDataJSON());
+      return route.fulfill({ json: [{ id: 's4' }], headers: cors });
+    });
+    await page.goto('/admin/dashboard');
+    await openAdmin(page, 'Riders', /^Applications/);
+    await expect(page.getByText('Usman Tariq').first()).toBeVisible();
+    await expect(page.getByText(/Khalid Khan/).first()).toBeVisible();
+    const card = page.getByRole('article', { name: 'Usman Tariq' });
+    const good = card.getByRole('button', { name: /looks good/ });
+    await expect(good).toHaveCount(4);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-photos.png`, animations: 'disabled', fullPage: true });
+    for (let i = 0; i < 4; i += 1) await good.nth(i).click();
+    await expect(card.getByLabel(/First day they can ride/)).toHaveValue('2026-12-10');
+    await card.getByLabel('Route').selectOption('r2');
+    await card.getByRole('button', { name: /^Approve/ }).click();
+    await expect.poll(() => changes.length).toBe(1);
+    expect(changes[0]).toMatchObject({ status: 'active', route_id: 'r2', fee_start_date: '2026-12-10' });
+    await expect(card).toHaveCount(0);
+  });
+
+  test('office Fees lists who is past the days to pay, and can pause or give time', async ({ page }) => {
+    await page.goto('/admin/dashboard');
+    await openAdmin(page, 'Money', /^Fees/);
+    await expect(page.getByText('Bilal Ahmed').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pause rides/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /more time/i }).first()).toBeVisible();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-fees.png`, animations: 'disabled', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-fees-phone.png`, animations: 'disabled', fullPage: true });
   });
 
   test('admin sections: Today inbox and the Riders, Drivers & vans, Money and Setup tabs open', async ({ page }) => {
@@ -148,7 +191,7 @@ test.describe('signed-in staff', () => {
 
   test('rider sees a low score on Home and can appeal', async ({ page }) => {
     const day = E2E_TODAY;
-    const rider = { id: 'u1', full_name: 'Sana Iqbal', email: 'sana@example.test', phone: '03001234567', institution: 'NUST', role: 'student', status: 'active', fee_status: 'paid', route_id: 'r2', departure_group_id: null, whatsapp_opt_in: true };
+    const rider = { id: 'u1', full_name: 'Sana Iqbal', email: 'sana@example.test', phone: '03001234567', institution: 'NUST', role: 'student', status: 'active', fee_status: 'paid', gender: 'female', fee_start_date: '2026-11-15', fee_due_date: '2026-12-15', route_id: 'r2', departure_group_id: null, whatsapp_opt_in: true };
     await page.route(/\/rest\/v1\/profiles/, (route) =>
       route.fulfill({ json: (route.request().headers().accept ?? '').includes('pgrst.object') ? rider : [rider] }),
     );
@@ -193,7 +236,7 @@ test.describe('signed-in staff', () => {
     const dialog = page.getByRole('dialog', { name: 'Search' });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('bilal');
     await dialog.getByRole('button', { name: /Bilal Ahmed/ }).click();
-    await expect(dialog.getByText('Unpaid')).toBeVisible();
+    await expect(dialog.getByText('Due', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Open in Students' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -228,7 +271,7 @@ test.describe('signed-in staff', () => {
     await page.getByRole('link', { name: /^Accounting\s+\S/ }).click();
     await expect(page).toHaveURL(/\/admin\/accounting$/);
     await page.getByRole('button', { name: 'See who' }).click();
-    await expect(page.getByRole('heading', { name: 'Fee collection dashboard' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Student fees' })).toBeVisible();
   });
 
   test('accounting page loads', async ({ page }) => {
