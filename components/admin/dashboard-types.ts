@@ -38,8 +38,37 @@ export type Student = {
 };
 
 export type Route = { id: string; name: string; price: number };
-export type Coaster = { id: string; coaster_number: string; vehicle_type?: string; seat_capacity?: number; maintenance_status?: string; default_route_id?: string | null; /** Its own home route, and its sector if it always goes to the same one (Setup › Routes & shifts). */ home_route_id?: string | null; sector_id?: string | null };
-export type Driver = { id: string; email: string; full_name: string; phone: string | null; cnic?: string | null; usual_vehicle_id?: string | null; active: boolean };
+export type Coaster = {
+  id: string;
+  coaster_number: string;
+  vehicle_type?: string;
+  seat_capacity?: number;
+  maintenance_status?: string;
+  default_route_id?: string | null;
+  /** Its own home route, and its sector if it always goes to the same one (Setup › Routes & shifts). */
+  home_route_id?: string | null;
+  sector_id?: string | null;
+  /** Version 3: where this van waits between shifts. */
+  standby_home_route_id?: string | null;
+  standby_sector_id?: string | null;
+  standby_label?: string | null;
+  standby_lat?: number | null;
+  standby_lng?: number | null;
+};
+export type Driver = {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  cnic?: string | null;
+  usual_vehicle_id?: string | null;
+  standby_home_route_id?: string | null;
+  standby_sector_id?: string | null;
+  standby_label?: string | null;
+  standby_lat?: number | null;
+  standby_lng?: number | null;
+  active: boolean;
+};
 export type HelpMessage = {
   id: string;
   message: string;

@@ -312,7 +312,11 @@ export default function AdminDashboard() {
         fetchAdminStudents(supabase),
         supabase.from('routes').select('*'),
         supabase.from('coasters').select('*'),
-        supabase.from('drivers').select('id, email, full_name, phone, cnic, usual_vehicle_id, active').order('full_name'),
+        (async () => {
+          const res = await supabase.from('drivers').select('id, email, full_name, phone, cnic, usual_vehicle_id, standby_home_route_id, standby_sector_id, standby_label, standby_lat, standby_lng, active').order('full_name');
+          if (!res.error) return res;
+          return supabase.from('drivers').select('id, email, full_name, phone, cnic, usual_vehicle_id, active').order('full_name');
+        })(),
         fetchHelpMessages(supabase),
         supabase.from('holidays').select('*').order('date'),
         supabase

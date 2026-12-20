@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Coaster, Driver } from './dashboard-types';
 import { Pill } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
+import { standbyText } from '@/lib/board/standby';
 import { failText } from '@/lib/offline';
 import { useToaster } from '@/components/ui/toast';
 
@@ -28,13 +29,33 @@ export function DriverList({
 }) {
   const say = useToaster();
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ phone: '', vehicle: '' });
+  const [draft, setDraft] = useState({ phone: '', vehicle: '', standby: '', standbyLabel: '' });
+  const [board, setBoard] = useState<{ homeRoutes: { id: string; name: string }[]; sectors: { id: string; name: string }[] }>({ homeRoutes: [], sectors: [] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    void Promise.all([
+      supabase.from('home_routes').select('id, name').eq('active', true).order('name'),
+      supabase.from('sectors').select('id, name').eq('active', true).order('sort_order'),
+    ]).then(([homeRoutes, sectors]) => {
+      if (!homeRoutes.error && !sectors.error) setBoard({ homeRoutes: homeRoutes.data ?? [], sectors: sectors.data ?? [] });
+    });
+  }, [supabase]);
+
+  const placeNames = {
+    homeRoute: (id: string) => board.homeRoutes.find((item) => item.id === id)?.name,
+    sector: (id: string) => board.sectors.find((item) => item.id === id)?.name,
+  };
+
   const open = (driver: Driver) => {
     setEditing(driver.id);
-    setDraft({ phone: driver.phone ?? '', vehicle: driver.usual_vehicle_id ?? '' });
+    setDraft({
+      phone: driver.phone ?? '',
+      vehicle: driver.usual_vehicle_id ?? '',
+      standby: driver.standby_home_route_id ? `route:${driver.standby_home_route_id}` : driver.standby_sector_id ? `sector:${driver.standby_sector_id}` : '',
+      standbyLabel: driver.standby_label ?? '',
+    });
     setError('');
   };
 
@@ -42,8 +63,15 @@ export function DriverList({
     const phone = draft.phone.trim();
     if (phone && !/^[+\d][\d\s-]{6,19}$/.test(phone)) return setError('Type a phone number like 0300 1234567.');
     setSaving(true);
-    const changes = { phone: phone || null, usual_vehicle_id: draft.vehicle || null };
-    const { data, error: saveError } = await supabase.from('drivers').update(changes).eq('id', driver.id).select('id');
+    const standby_home_route_id = draft.standby.startsWith('route:') ? draft.standby.slice(6) : null;
+    const standby_sector_id = draft.standby.startsWith('sector:') ? draft.standby.slice(7) : null;
+    const standby_label = draft.standbyLabel.trim() || null;
+    const changes = { phone: phone || null, usual_vehicle_id: draft.vehicle || null, standby_home_route_id, standby_sector_id, standby_label };
+    let { data, error: saveError } = await supabase.from('drivers').update(changes).eq('id', driver.id).select('id');
+    // Fallback if standby migration hasn't been applied yet and standby wasn't touched.
+    if (saveError && /standby_/i.test(saveError.message) && !standby_home_route_id && !standby_sector_id && !standby_label) {
+      ({ data, error: saveError } = await supabase.from('drivers').update({ phone: phone || null, usual_vehicle_id: draft.vehicle || null }).eq('id', driver.id).select('id'));
+    }
     setSaving(false);
     if (saveError || !data?.length) return setError(saveError ? failText('Couldn’t save', saveError.message) : 'Your role can’t change drivers.');
     onSaved({ ...driver, ...changes });
@@ -59,6 +87,10 @@ export function DriverList({
       {drivers.map((driver) => {
         const trips = tripsFor(driver.id);
         const vehicle = coasters.find((item) => item.id === driver.usual_vehicle_id);
+        const standby = standbyText(
+          { homeRouteId: driver.standby_home_route_id, sectorId: driver.standby_sector_id, label: driver.standby_label },
+          placeNames,
+        );
         return (
           <li key={driver.id} className="rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -70,7 +102,9 @@ export function DriverList({
                   {driver.cnic ? ` · CNIC ${driver.cnic}` : ''}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Usual vehicle: {vehicle?.coaster_number ?? 'Not set'} · {trips} completed trip{trips === 1 ? '' : 's'} this month
+                  Usual vehicle: {vehicle?.coaster_number ?? 'Not set'}
+                  {standby ? ` · Standby: ${standby}` : ''}
+                  {' · '}{trips} completed trip{trips === 1 ? '' : 's'} this month
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -114,6 +148,32 @@ export function DriverList({
                       </option>
                     ))}
                   </select>
+                </div>
+                {(board.homeRoutes.length > 0 || board.sectors.length > 0) && (
+                  <div>
+                    <label className={label} htmlFor={`driver-standby-${driver.id}`}>
+                      Standby location
+                    </label>
+                    <select id={`driver-standby-${driver.id}`} value={draft.standby} onChange={(event) => setDraft({ ...draft, standby: event.target.value })} className={input}>
+                      <option value="">Not set</option>
+                      {board.homeRoutes.length > 0 && (
+                        <optgroup label="Home routes">
+                          {board.homeRoutes.map((item) => <option key={item.id} value={`route:${item.id}`}>{item.name}</option>)}
+                        </optgroup>
+                      )}
+                      {board.sectors.length > 0 && (
+                        <optgroup label="Campus sectors">
+                          {board.sectors.map((item) => <option key={item.id} value={`sector:${item.id}`}>{item.name}</option>)}
+                        </optgroup>
+                      )}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className={label} htmlFor={`driver-standby-note-${driver.id}`}>
+                    Standby spot note
+                  </label>
+                  <input id={`driver-standby-note-${driver.id}`} type="text" maxLength={120} value={draft.standbyLabel} onChange={(event) => setDraft({ ...draft, standbyLabel: event.target.value })} placeholder="e.g. Barrier 2, Taxila Chowk" className={input} />
                 </div>
                 {error && (
                   <p role="alert" className="text-sm text-red-300 sm:col-span-2">

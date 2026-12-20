@@ -1,4 +1,5 @@
 import type { TripLeg } from '@/lib/ops/trip-messages';
+import { compareByProximity, standbyHint, standbyProximity, type GeoPoint, type StandbyPlace } from './standby';
 
 /**
  * Which van takes whom on one shift. Pure, so the board, the nightly job and
@@ -40,6 +41,8 @@ export type BoardList = {
   gate: string | null;
   /** First stop to gate, in minutes. */
   minutes: number;
+  /** Where this shift starts (first pickup stop in morning, campus gate in evening). */
+  originPoint?: GeoPoint | null;
   stops: ListStop[];
   /** Everyone who needs a seat. */
   riders: BoardRider[];
@@ -47,7 +50,16 @@ export type BoardList = {
 /** `points` empty = everyone on that list. */
 export type Load = { runId: string; points: string[] | null };
 export type VanPlan = { vanId: string; driverId: string; runId: string; loads: Load[]; started?: boolean };
-export type PoolVan = { id: string; number: string; seats: number; driverId: string | null; homeRouteId: string | null; sectorId: string | null };
+export type PoolVan = {
+  id: string;
+  number: string;
+  seats: number;
+  driverId: string | null;
+  homeRouteId: string | null;
+  sectorId: string | null;
+  /** Version 3: where this van (or its usual driver) waits between shifts. */
+  standby?: StandbyPlace | null;
+};
 /** A van tied up by something else that day. */
 export type Busy = { vanId: string; driverId: string; from: number; to: number; list?: BoardList };
 
@@ -199,6 +211,12 @@ export type Rules = {
   /** Fewer students than this join a nearby home route, if its van has room. */
   small: number;
   near: (homeRouteA: string, homeRouteB: string) => boolean;
+  /** Version 3: optional standby lookups for distance & plain-English labels. */
+  minutesToSector?: (homeRouteId: string, sectorId: string) => number | undefined;
+  homeRouteName?: (homeRouteId: string) => string | undefined;
+  sectorName?: (sectorId: string) => string | undefined;
+  pointOf?: (place: StandbyPlace) => GeoPoint | null;
+  targetPointOf?: (list: BoardList) => GeoPoint | null;
 };
 
 export type ShiftPlan = { vans: VanPlan[]; fixes: Fix[] };
@@ -245,6 +263,22 @@ export function suggestShift({ lists: every, pool, busy, base, rules, own }: { l
         !vans.some((used) => used.vanId === item.id || used.driverId === item.driverId) &&
         !busy.some((other) => (other.vanId === item.id || other.driverId === item.driverId) && clashes(other, list)),
     );
+  const rankedFree = (list: BoardList, preferSpare = true) => {
+    const withProx = free(list).map((item) => ({ item, prox: standbyProximity(item, list, busy, rules) }));
+    withProx.sort((a, b) => compareByProximity(a.item, b.item, a.prox, b.prox, preferSpare));
+    return withProx;
+  };
+  const closestFit = (list: BoardList, needSeats: number, preferSpare = true) => {
+    const ranked = rankedFree(list, preferSpare);
+    const fits = ranked.find(({ item }) => item.seats >= needSeats);
+    if (fits) return fits;
+    // None fits all seats alone: pick the largest, breaking ties by closest standby.
+    return [...ranked].sort((a, b) => b.item.seats - a.item.seats || compareByProximity(a.item, b.item, a.prox, b.prox, preferSpare))[0] ?? null;
+  };
+  const withHint = (baseText: string, prox: ReturnType<typeof standbyProximity>) => {
+    const hint = standbyHint(prox);
+    return hint ? `${baseText} (${hint})` : baseText;
+  };
   const add = (item: PoolVan, list: BoardList, points: string[] | null = null) => vans.push({ vanId: item.id, driverId: item.driverId!, runId: list.runId, loads: [{ runId: list.runId, points }] });
   const spare = (item: VanPlan) => seatsOf(item.vanId) - (seat(vans, lists, seatsOf).taken.get(item.vanId) ?? 0);
   const shortOf = (list: BoardList) => seat(vans, lists, seatsOf).short.get(list.runId) ?? 0;
@@ -278,14 +312,16 @@ export function suggestShift({ lists: every, pool, busy, base, rules, own }: { l
 
   for (const list of bySize) {
     const total = list.riders.length;
-    // No van of its own free.
+    // No van of its own free: pick closest free van with enough seats.
     if (!vans.some((item) => covers(item, list.runId))) {
-      const options = free(list).sort((a, b) => Number(Boolean(a.homeRouteId)) - Number(Boolean(b.homeRouteId)) || byRoom(a, b));
+      const ranked = rankedFree(list, true);
       const host = neighbours(list).find(({ room }) => room >= total);
-      const pick = options.find((item) => item.seats >= total) ?? (host ? undefined : [...options].sort((a, b) => b.seats - a.seats)[0]);
+      const fitting = ranked.find(({ item }) => item.seats >= total);
+      const pick = fitting ?? (host ? undefined : [...ranked].sort((a, b) => b.item.seats - a.item.seats || compareByProximity(a.item, b.item, a.prox, b.prox, true))[0]);
       if (pick) {
-        add(pick, list);
-        say('other', list, `${list.name} has no van of its own free. ${num(pick.id)} (${pick.seats} seats) is.`);
+        add(pick.item, list);
+        const hint = standbyHint(pick.prox);
+        say('other', list, `${list.name} has no van of its own free. ${num(pick.item.id)} (${pick.item.seats} seats${hint ? `, ${hint}` : ''}) is.`);
       } else if (host) {
         host.item.loads = [...(host.item.loads.some((load) => load.runId === host.item.runId) ? [] : [{ runId: host.item.runId, points: null }]), ...host.item.loads, { runId: list.runId, points: null }];
         say('join', list, `No van is free for ${list.name}. ${num(host.item.vanId)} from ${routeOf(host.item)} has room for all ${total}.`);
@@ -301,26 +337,27 @@ export function suggestShift({ lists: every, pool, busy, base, rules, own }: { l
       const mine = vans.filter((item) => covers(item, list.runId));
       const only = mine.length === 1 && !mine[0].started && mine[0].loads.every((load) => load.runId === list.runId) ? mine[0] : null;
 
-      const bigger = only && free(list).filter((item) => item.seats >= total).sort((a, b) => Number(Boolean(a.homeRouteId)) - Number(Boolean(b.homeRouteId)) || byRoom(a, b))[0];
+      const bigger = only ? rankedFree(list, true).find(({ item }) => item.seats >= total) ?? null : null;
       if (only && bigger) {
         vans.splice(vans.indexOf(only), 1);
-        add(bigger, list);
-        say('bigger', list, `${students(total)} on ${list.name}, and ${num(only.vanId)} has ${seatsOf(only.vanId)} seats. Use ${bigger.number} (${bigger.seats} seats) instead.`);
+        add(bigger.item, list);
+        const hint = standbyHint(bigger.prox);
+        say('bigger', list, `${students(total)} on ${list.name}, and ${num(only.vanId)} has ${seatsOf(only.vanId)} seats. Use ${bigger.item.number} (${bigger.item.seats} seats${hint ? `, ${hint}` : ''}) instead.`);
         continue;
       }
 
-      const options = free(list).sort(byRoom);
-      const second = options.find((item) => item.seats >= short) ?? options[options.length - 1];
+      const second = closestFit(list, short, false);
       if (second) {
-        const split = only ? splitStops(list, seatsOf(only.vanId), second.seats) : null;
+        const split = only ? splitStops(list, seatsOf(only.vanId), second.item.seats) : null;
         if (split && only) {
           only.loads = [{ runId: list.runId, points: split.first }];
-          add(second, list, split.second);
+          add(second.item, list, split.second);
           const names = list.stops.filter((stop) => split.second.includes(stop.id) && at(list, stop.id) > 0).map((stop) => stop.name);
-          say('second', list, `${students(total)} on ${list.name}, and ${num(only.vanId)} has ${seatsOf(only.vanId)} seats. Add ${second.number} for ${names.join(', ')}.`);
+          say('second', list, `${students(total)} on ${list.name}, and ${num(only.vanId)} has ${seatsOf(only.vanId)} seats. Add ${withHint(second.item.number, second.prox)} for ${names.join(', ')}.`);
         } else {
-          add(second, list);
-          say('second', list, `${students(short)} on ${list.name} ${short === 1 ? 'has' : 'have'} no seat. Add ${second.number} (${second.seats} seats).`);
+          add(second.item, list);
+          const hint = standbyHint(second.prox);
+          say('second', list, `${students(short)} on ${list.name} ${short === 1 ? 'has' : 'have'} no seat. Add ${second.item.number} (${second.item.seats} seats${hint ? `, ${hint}` : ''}).`);
         }
         continue;
       }

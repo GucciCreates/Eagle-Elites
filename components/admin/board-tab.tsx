@@ -7,6 +7,7 @@ import { useToaster } from '@/components/ui/toast';
 import { adminApi } from '@/lib/admin/api';
 import { copyText, shiftState, stopNameOf, toSaved, vanLoads, type BoardShift, type SavedVan, type ShiftState, type VanLoad } from '@/lib/board/day';
 import { lateVans, seat, vansAtStops, vansFromStops, type BoardList, type VanPlan } from '@/lib/board/plan';
+import { compareByProximity, standbyProximity } from '@/lib/board/standby';
 import { addDays, getPakistanDate, getPakistanTime, weekdayOf } from '@/lib/date/pakistan';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 import type { RunDay } from '@/lib/runs/day-plan';
@@ -246,7 +247,10 @@ function VanCard({ load, shift, day, sector }: { load: { van: VanPlan | null; ri
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h4 className="truncate text-[15px] font-semibold text-white">{van ? <><Icon name="bus" size={16} className="mr-1.5 inline text-yellow-300" /><span className="ee-mono">{van.number}</span></> : 'No van'}</h4>
-          <p className="mt-0.5 truncate text-xs text-zinc-400">{load.van ? (driver?.name ?? 'Driver not set') : 'Choose one with “Change vans”'}</p>
+          <p className="mt-0.5 truncate text-xs text-zinc-400">
+            {load.van ? (driver?.name ?? 'Driver not set') : 'Choose one with “Change vans”'}
+            {load.van && van?.standbyLabel && <span className="text-zinc-500"> · Standby: {van.standbyLabel}</span>}
+          </p>
         </div>
         {load.van ? <span className={`ee-mono text-sm tabular-nums ${full ? 'text-amber-200' : 'text-zinc-300'}`}>{load.riders.length}/{seats}</span> : <Pill tone="bad">{load.riders.length}</Pill>}
       </div>
@@ -311,10 +315,28 @@ function VanEditor({ shift, day, busy, onRoad, onClose, onSave }: { shift: Board
   const [choice, setChoice] = useState<Choice>(() => new Map(lists.map((list) => [list.runId, vansAtStops(shift.vans, list)])));
   const [drivers, setDrivers] = useState<Record<string, string>>(() => Object.fromEntries(shift.vans.map((van) => [van.vanId, van.driverId])));
   const [every, setEvery] = useState(false);
-  const pool = day.vans.map((van) => ({ id: van.id, number: van.number, seats: van.seats, driverId: van.usualDriverId, homeRouteId: null, sectorId: null }));
+  const pool = day.vans.map((van) => ({
+    id: van.id,
+    number: van.number,
+    seats: van.seats,
+    driverId: van.usualDriverId,
+    homeRouteId: van.homeRouteId ?? null,
+    sectorId: van.sectorId ?? null,
+    standby: van.standby ?? null,
+  }));
   const seatsOf = (id: string) => pool.find((van) => van.id === id)?.seats ?? 0;
   const numberOf = (id: string) => pool.find((van) => van.id === id)?.number ?? 'Van';
   const driverOf = (id: string) => drivers[id] ?? day.drivers.find((driver) => driver.id === day.vans.find((van) => van.id === id)?.usualDriverId && !driver.away)?.id ?? '';
+  const near = () => false;
+  const sortedVansFor = (list: BoardList) =>
+    [...day.vans].sort((a, b) => {
+      if (a.out !== b.out) return Number(a.out) - Number(b.out);
+      const pa = pool.find((item) => item.id === a.id)!;
+      const pb = pool.find((item) => item.id === b.id)!;
+      const proxA = standbyProximity(pa, list, [], { small: 0, near });
+      const proxB = standbyProximity(pb, list, [], { small: 0, near });
+      return compareByProximity(pa, pb, proxA, proxB, false);
+    });
   // Keep each van's own list where it still takes someone from it, so its trip stays the same one.
   const vans = vansFromStops(lists, choice, pool, driverOf).map((van) => {
     const before = shift.vans.find((item) => item.vanId === van.vanId);
@@ -341,7 +363,11 @@ function VanEditor({ shift, day, busy, onRoad, onClose, onSave }: { shift: Board
           <>
             <option value="">No van</option>
             {inUse.map((value) => <option key={value} value={value}>{value.split('+').map(numberOf).join(' and ')}</option>)}
-            {day.vans.map((van) => <option key={van.id} value={van.id} disabled={van.out}>{van.number} · {van.seats} seats{van.out ? ' (out of service)' : ''}</option>)}
+            {sortedVansFor(list).map((van) => (
+              <option key={van.id} value={van.id} disabled={van.out}>
+                {van.number} · {van.seats} seats{van.standbyLabel ? ` · Standby: ${van.standbyLabel}` : ''}{van.out ? ' (out of service)' : ''}
+              </option>
+            ))}
           </>
         );
         return (
@@ -381,7 +407,7 @@ function VanEditor({ shift, day, busy, onRoad, onClose, onSave }: { shift: Board
                 <span className={`ee-mono text-xs ${taken >= seatsOf(van.vanId) ? 'text-amber-200' : 'text-zinc-400'}`}>{taken}/{seatsOf(van.vanId)}</span>
                 <select aria-label={`Driver of ${numberOf(van.vanId)}`} value={driverOf(van.vanId)} onChange={(event) => setDrivers((current) => ({ ...current, [van.vanId]: event.target.value }))} className={`${input} min-w-0 flex-1 basis-40`}>
                   <option value="">Choose a driver…</option>
-                  {day.drivers.map((driver) => <option key={driver.id} value={driver.id} disabled={driver.away}>{driver.name}{driver.away ? ' (on leave)' : ''}</option>)}
+                  {day.drivers.map((driver) => <option key={driver.id} value={driver.id} disabled={driver.away}>{driver.name}{driver.standbyLabel ? ` · Standby: ${driver.standbyLabel}` : ''}{driver.away ? ' (on leave)' : ''}</option>)}
                 </select>
               </li>
             );

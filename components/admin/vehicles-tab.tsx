@@ -11,6 +11,7 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { Empty, Pill } from '@/components/admin/kit';
 import { vanStatus } from '@/components/admin/today-board';
 import { input, label, panel } from '@/components/admin/ui';
+import { standbyText } from '@/lib/board/standby';
 import type { Route, Coaster, DailyAssignment, Driver } from '@/components/admin/dashboard-types';
 
 const STATUS_LABEL: Record<string, string> = { active: 'Active', maintenance: 'In maintenance', retired: 'Retired' };
@@ -195,6 +196,20 @@ export default function VehiclesTab({ canEdit = true,
     else setCoasters((current) => current.map((item) => (item.id === vehicle.id ? { ...item, ...changes } : item)));
   };
 
+  const standbyValueOf = (van: Coaster) =>
+    van.standby_home_route_id ? `route:${van.standby_home_route_id}` : van.standby_sector_id ? `sector:${van.standby_sector_id}` : '';
+
+  const changeStandby = (van: Coaster, value: string) => {
+    const standby_home_route_id = value.startsWith('route:') ? value.slice(6) : null;
+    const standby_sector_id = value.startsWith('sector:') ? value.slice(7) : null;
+    void handleUpdateVehicle(van, { standby_home_route_id, standby_sector_id });
+  };
+
+  const placeNames = {
+    homeRoute: (id: string) => board.homeRoutes.find((item) => item.id === id)?.name,
+    sector: (id: string) => board.sectors.find((item) => item.id === id)?.name,
+  };
+
   const cards = coasters.map((van) => {
     const riders = todayAssignments.filter((row) => row.coaster_id === van.id);
     const driverId = riders.find((row) => row.driver_id)?.driver_id ?? null;
@@ -213,6 +228,14 @@ export default function VehiclesTab({ canEdit = true,
               : { tone: 'warn', text: 'No driver yet' };
     const seats = van.seat_capacity ?? 28;
     const routeId = riders.find((row) => row.route_id)?.route_id ?? van.default_route_id;
+    const standby = standbyText(
+      {
+        homeRouteId: van.standby_home_route_id ?? driver?.standby_home_route_id ?? null,
+        sectorId: van.standby_sector_id ?? driver?.standby_sector_id ?? null,
+        label: van.standby_label ?? driver?.standby_label ?? null,
+      },
+      placeNames,
+    );
     return {
       van,
       state,
@@ -222,6 +245,7 @@ export default function VehiclesTab({ canEdit = true,
       usual: driver !== null && driver.id !== driverId,
       status,
       route: routes.find((route) => route.id === routeId)?.name ?? null,
+      standby,
       check: checks?.find((check) => check.coaster_id === van.id || (driverId !== null && check.driver_id === driverId)) ?? null,
     };
   });
@@ -233,7 +257,7 @@ export default function VehiclesTab({ canEdit = true,
   const words = query.trim().toLocaleLowerCase();
   const rank = { bad: 0, info: 1, good: 2, warn: 3, muted: 4 } as const;
   const shown = cards
-    .filter((card) => !words || [card.van.coaster_number, typeName(card.van.vehicle_type), card.status.text, STATUS_LABEL[card.state], card.route, card.driver?.full_name].some((value) => value?.toLocaleLowerCase().includes(words)))
+    .filter((card) => !words || [card.van.coaster_number, typeName(card.van.vehicle_type), card.status.text, STATUS_LABEL[card.state], card.route, card.driver?.full_name, card.standby].some((value) => value?.toLocaleLowerCase().includes(words)))
     .sort((a, b) => Number(a.state === 'retired') - Number(b.state === 'retired') || rank[a.status.tone] - rank[b.status.tone] || a.van.coaster_number.localeCompare(b.van.coaster_number, undefined, { numeric: true }));
   const small = 'min-h-9 min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-200';
 
@@ -253,7 +277,7 @@ export default function VehiclesTab({ canEdit = true,
         <Empty>No vans match “{query.trim()}”.</Empty>
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {shown.map(({ van, state, riders, seats, driver, usual, status, route, check }) => {
+          {shown.map(({ van, state, riders, seats, driver, usual, status, route, standby, check }) => {
             const share = Math.round((riders / Math.max(seats, 1)) * 100);
             const bad = check ? CHECK_NAMES.filter(([key]) => !check[key]).map(([, name]) => name) : [];
             return (
@@ -312,23 +336,49 @@ export default function VehiclesTab({ canEdit = true,
                     checks !== null && riders > 0 && <span className="shrink-0 rounded-full border border-zinc-700 px-2.5 py-0.5 text-xs text-zinc-400">Not checked yet</span>
                   )}
                 </div>
+                {standby && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-400">
+                    <Icon name="pin" size={13} className="shrink-0 text-yellow-300/80" />
+                    <span className="truncate">Standby: <span className="text-zinc-200">{standby}</span></span>
+                  </p>
+                )}
 
                 <div className="mt-auto pt-3.5">
                   <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-3.5">
-                    {board.homeRoutes.length > 0 && (
+                    {(board.homeRoutes.length > 0 || board.sectors.length > 0) && (
                       <div className="grid w-full grid-cols-2 gap-2">
-                        <label className="min-w-0 text-xs text-zinc-400">
-                          Home route
-                          <select aria-label={`${van.coaster_number} home route`} value={van.home_route_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { home_route_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
-                            <option value="">None (spare)</option>
-                            {board.homeRoutes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                          </select>
-                        </label>
-                        <label className="min-w-0 text-xs text-zinc-400">
-                          Goes to
-                          <select aria-label={`${van.coaster_number} sector`} value={van.sector_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { sector_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
-                            <option value="">Any sector</option>
-                            {board.sectors.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        {board.homeRoutes.length > 0 && (
+                          <label className="min-w-0 text-xs text-zinc-400">
+                            Home route
+                            <select aria-label={`${van.coaster_number} home route`} value={van.home_route_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { home_route_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
+                              <option value="">None (spare)</option>
+                              {board.homeRoutes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        {board.sectors.length > 0 && (
+                          <label className="min-w-0 text-xs text-zinc-400">
+                            Goes to
+                            <select aria-label={`${van.coaster_number} sector`} value={van.sector_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { sector_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
+                              <option value="">Any sector</option>
+                              {board.sectors.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        <label className="col-span-2 min-w-0 text-xs text-zinc-400">
+                          Standby location
+                          <select aria-label={`${van.coaster_number} standby location`} value={standbyValueOf(van)} onChange={(event) => changeStandby(van, event.target.value)} className={`${small} mt-1 w-full`}>
+                            <option value="">Default (home route / driver standby)</option>
+                            {board.homeRoutes.length > 0 && (
+                              <optgroup label="Home routes">
+                                {board.homeRoutes.map((item) => <option key={item.id} value={`route:${item.id}`}>{item.name}</option>)}
+                              </optgroup>
+                            )}
+                            {board.sectors.length > 0 && (
+                              <optgroup label="Campus sectors">
+                                {board.sectors.map((item) => <option key={item.id} value={`sector:${item.id}`}>{item.name}</option>)}
+                              </optgroup>
+                            )}
                           </select>
                         </label>
                       </div>
@@ -372,6 +422,21 @@ export default function VehiclesTab({ canEdit = true,
                           onBlur={(event) => {
                             const value = Math.max(1, Math.round(Number(event.target.value) || 1));
                             if (value !== seats) void handleUpdateVehicle(van, { seat_capacity: value });
+                          }}
+                          className={`${small} mt-1 w-full`}
+                        />
+                      </label>
+                      <label className="col-span-2 text-xs text-zinc-400">
+                        Standby spot note (optional)
+                        <input
+                          aria-label={`${van.coaster_number} standby spot`}
+                          type="text"
+                          maxLength={120}
+                          defaultValue={van.standby_label ?? ''}
+                          placeholder="e.g. Barrier 2 parking, E-9 gate"
+                          onBlur={(event) => {
+                            const next = event.target.value.trim() || null;
+                            if (next !== (van.standby_label ?? null)) void handleUpdateVehicle(van, { standby_label: next });
                           }}
                           className={`${small} mt-1 w-full`}
                         />

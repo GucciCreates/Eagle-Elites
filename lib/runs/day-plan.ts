@@ -2,6 +2,7 @@ import type { TripLeg } from '@/lib/ops/trip-messages';
 import { isoWeekday } from '@/lib/schedule-cutoffs';
 import { buildBoard, toSaved, type Board, type BoardInput, type SavedVan } from '@/lib/board/day';
 import type { BoardRider } from '@/lib/board/plan';
+import { resolveStandby, standbyText, type GeoPoint, type StandbyPlace } from '@/lib/board/standby';
 import { runProblems, runsOn, suggestVans, type Run, type RunChoice, type Van } from './plan';
 import { hhmm, nearestRun, riderTime, runOptions } from './timetable';
 
@@ -29,19 +30,50 @@ export type DayInput = {
   rides: DayRideRow[];
   /** The older daily list that day (it also follows each rider's morning run). */
   daily: { student_id: string; coaster_id: string | null; driver_id: string | null }[];
-  coasters: { id: string; coaster_number: string; seat_capacity: number | null; maintenance_status: string | null; home_route_id?: string | null; sector_id?: string | null }[];
-  drivers: { id: string; full_name: string; usual_vehicle_id: string | null }[];
+  coasters: {
+    id: string;
+    coaster_number: string;
+    seat_capacity: number | null;
+    maintenance_status: string | null;
+    home_route_id?: string | null;
+    sector_id?: string | null;
+    standby_home_route_id?: string | null;
+    standby_sector_id?: string | null;
+    standby_label?: string | null;
+    standby_lat?: number | null;
+    standby_lng?: number | null;
+  }[];
+  drivers: {
+    id: string;
+    full_name: string;
+    usual_vehicle_id: string | null;
+    standby_home_route_id?: string | null;
+    standby_sector_id?: string | null;
+    standby_label?: string | null;
+    standby_lat?: number | null;
+    standby_lng?: number | null;
+  }[];
   awayDriverIds: Iterable<string>;
   extras: { id: string; student_id: string; note: string | null }[];
-  stops: { id: string; name: string }[];
+  stops: { id: string; name: string; latitude?: number | null; longitude?: number | null }[];
   campuses: { id: string; name: string }[];
   /** The sector board; null before its database update. */
   board?: BoardInput | null;
 };
 
 export type DayRider = { id: string; name: string; photoPath?: string | null; stopId?: string | null; campusId?: string | null; gender?: string | null; stop: string; time: string | null; off: boolean; status: string; tripId: string | null; walkOn: boolean };
-export type DayVan = { id: string; number: string; seats: number; usualDriverId: string | null; out: boolean };
-export type DayDriver = { id: string; name: string; away: boolean };
+export type DayVan = {
+  id: string;
+  number: string;
+  seats: number;
+  usualDriverId: string | null;
+  out: boolean;
+  homeRouteId?: string | null;
+  sectorId?: string | null;
+  standby?: StandbyPlace | null;
+  standbyLabel?: string | null;
+};
+export type DayDriver = { id: string; name: string; away: boolean; standby?: StandbyPlace | null; standbyLabel?: string | null };
 export type DayTrip = { id: string; runId: string; vanId: string | null; driverId: string | null; startedAt: string | null; finishedAt: string | null; /** Students the driver counted inside before leaving. */ headcount: number | null };
 /** Booked the day without a run that can take them, or asked for an extra day. */
 export type LooseRider = {
@@ -148,11 +180,44 @@ export function buildRunDay(input: DayInput): RunDay {
     .map((run) => ({ ...run, riders: (riders.get(run.id) ?? []).sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99') || byName(a, b)) }));
 
   const driverOf = new Map(input.drivers.filter((driver) => driver.usual_vehicle_id).map((driver) => [driver.usual_vehicle_id!, driver]));
+  const homeRouteNames = new Map((input.board?.homeRoutes ?? []).map((route) => [route.id, route.name]));
+  const sectorNames = new Map((input.board?.sectors ?? []).map((sector) => [sector.id, sector.name]));
+  const placeNames = { homeRoute: (id: string) => homeRouteNames.get(id), sector: (id: string) => sectorNames.get(id) };
+  const toStandby = (row?: { standby_home_route_id?: string | null; standby_sector_id?: string | null; standby_label?: string | null; standby_lat?: number | null; standby_lng?: number | null } | null): StandbyPlace | null =>
+    row
+      ? {
+          homeRouteId: row.standby_home_route_id ?? null,
+          sectorId: row.standby_sector_id ?? null,
+          label: row.standby_label ?? null,
+          lat: row.standby_lat ?? null,
+          lng: row.standby_lng ?? null,
+        }
+      : null;
+
   const vans: DayVan[] = input.coasters
     .filter((coaster) => coaster.maintenance_status !== 'retired')
-    .map((coaster) => ({ id: coaster.id, number: coaster.coaster_number, seats: coaster.seat_capacity ?? DEFAULT_SEATS, usualDriverId: driverOf.get(coaster.id)?.id ?? null, out: (coaster.maintenance_status ?? 'active') !== 'active' }))
+    .map((coaster) => {
+      const usualDriver = driverOf.get(coaster.id) ?? null;
+      const standby = resolveStandby(toStandby(coaster), toStandby(usualDriver));
+      return {
+        id: coaster.id,
+        number: coaster.coaster_number,
+        seats: coaster.seat_capacity ?? DEFAULT_SEATS,
+        usualDriverId: usualDriver?.id ?? null,
+        out: (coaster.maintenance_status ?? 'active') !== 'active',
+        homeRouteId: coaster.home_route_id ?? null,
+        sectorId: coaster.sector_id ?? null,
+        standby,
+        standbyLabel: standbyText(standby, placeNames),
+      };
+    })
     .sort((a, b) => a.number.localeCompare(b.number));
-  const drivers: DayDriver[] = input.drivers.map((driver) => ({ id: driver.id, name: driver.full_name, away: away.has(driver.id) })).sort(byName);
+  const drivers: DayDriver[] = input.drivers
+    .map((driver) => {
+      const standby = resolveStandby(toStandby(driver));
+      return { id: driver.id, name: driver.full_name, away: away.has(driver.id), standby, standbyLabel: standbyText(standby, placeNames) };
+    })
+    .sort(byName);
   const trips: DayTrip[] = input.trips.map((trip) => ({ id: trip.id, runId: trip.run_id, vanId: trip.coaster_id, driverId: trip.driver_id, startedAt: trip.started_at, finishedAt: trip.finished_at, headcount: trip.headcount ?? null }));
 
   const older = input.daily
@@ -175,11 +240,27 @@ export function buildRunDay(input: DayInput): RunDay {
       id: rider.id, name: rider.name, photoPath: rider.photoPath ?? null, stopId: rider.stopId ?? null, campusId: rider.campusId ?? null, time: rider.time, vanId: trips.find((trip) => trip.id === rider.tripId)?.vanId ?? null,
     }))]));
     const home = new Map(input.coasters.map((coaster) => [coaster.id, coaster]));
+    const stopCoords = new Map<string, GeoPoint>();
+    for (const stop of input.stops) {
+      if (typeof stop.latitude === 'number' && typeof stop.longitude === 'number' && Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude)) {
+        stopCoords.set(stop.id, { lat: stop.latitude, lng: stop.longitude });
+      }
+    }
     board = buildBoard({
       date: input.date, input: input.board, runs, riders: needSeats, trips,
       // Every van, for its seats; only one whose usual driver is working can be suggested.
-      pool: vans.map((van) => ({ id: van.id, number: van.number, seats: van.seats, driverId: free.find((item) => item.id === van.id)?.driverId ?? null, homeRouteId: home.get(van.id)?.home_route_id ?? null, sectorId: home.get(van.id)?.sector_id ?? null })),
+      pool: vans.map((van) => ({
+        id: van.id,
+        number: van.number,
+        seats: van.seats,
+        driverId: free.find((item) => item.id === van.id)?.driverId ?? null,
+        homeRouteId: home.get(van.id)?.home_route_id ?? null,
+        sectorId: home.get(van.id)?.sector_id ?? null,
+        standby: van.standby ?? null,
+      })),
       working: new Set([...vans.filter((van) => !van.out).map((van) => van.id), ...drivers.filter((driver) => !driver.away).map((driver) => driver.id)]),
+      stopCoords,
+      campusNames: campusName,
     });
     board.shifts.forEach((shift) => shift.lists.forEach((list) => onBoard.add(list.runId)));
   }

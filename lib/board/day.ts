@@ -1,8 +1,10 @@
 import type { Run } from '@/lib/runs/plan';
 import { runStart, runWindow } from '@/lib/runs/plan';
+import { campusOf } from '@/lib/map/places';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 import { isoWeekday } from '@/lib/schedule-cutoffs';
 import { planDay, seat, type BoardList, type BoardRider, type Busy, type Fix, type PoolVan, type VanPlan } from './plan';
+import type { GeoPoint, StandbyPlace } from './standby';
 
 /** The sector board for one day: each shift, who is going, and in which van. */
 
@@ -46,7 +48,7 @@ const fromSaved = (vans: SavedVan[]): VanPlan[] => vans.map((van) => ({ vanId: v
 
 export type DayTripOn = { id: string; runId: string; vanId: string | null; driverId: string | null; startedAt: string | null };
 
-export function buildBoard({ date, input, runs, riders, trips, pool, working }: {
+export function buildBoard({ date, input, runs, riders, trips, pool, working, stopCoords, campusNames }: {
   date: string;
   input: BoardInput;
   runs: Run[];
@@ -56,21 +58,52 @@ export function buildBoard({ date, input, runs, riders, trips, pool, working }: 
   pool: PoolVan[];
   /** Vans in service and drivers working that day. */
   working: Set<string>;
+  /** Optional pickup-stop coordinates for GPS standby distance. */
+  stopCoords?: Map<string, GeoPoint>;
+  /** Optional campus names by route_id for sector gate coordinates. */
+  campusNames?: Map<string, string>;
 }): Board {
   const weekday = isoWeekday(date);
   const homeRoute = new Map(input.homeRoutes.map((route) => [route.id, route]));
+  const sectorMap = new Map(input.sectors.map((sector) => [sector.id, sector]));
   const minutesOf = (homeRouteId: string, sectorId: string) => input.links.find((link) => link.home_route_id === homeRouteId && link.sector_id === sectorId)?.minutes;
+
+  // Approximate anchor points for home routes (from their stops) and sectors (from their campuses).
+  const homeRoutePoints = new Map<string, GeoPoint>();
+  const sectorPoints = new Map<string, GeoPoint>();
+  for (const run of runs) {
+    const from = run.fromShift;
+    if (!from?.homeRouteId || !from.sectorId) continue;
+    if (!homeRoutePoints.has(from.homeRouteId) && stopCoords) {
+      const stopPoint = run.stops.filter((stop) => stop.kind === 'stop').map((stop) => stopCoords.get(stop.placeId)).find(Boolean);
+      if (stopPoint) homeRoutePoints.set(from.homeRouteId, stopPoint);
+    }
+    if (!sectorPoints.has(from.sectorId)) {
+      const campusPoint = run.stops
+        .filter((stop) => stop.kind === 'campus')
+        .map((stop) => campusOf(campusNames?.get(stop.placeId) ?? stop.name))
+        .find(Boolean);
+      if (campusPoint) sectorPoints.set(from.sectorId, { lat: campusPoint.lat, lng: campusPoint.lng });
+    }
+  }
+
   const listOf = (run: Run): BoardList | null => {
     const from = run.fromShift;
     if (!from?.homeRouteId || !from.sectorId || !from.shiftId) return null;
     const window = runWindow(run);
     const gates = run.stops.flatMap((stop) => (stop.kind === 'campus' && stop.time ? [stop.time] : [])).sort();
+    const stops = run.stops.filter((stop) => stop.kind === 'stop').map((stop) => ({ id: stop.placeId, name: stop.name, time: stop.time }));
+    const originPoint =
+      run.leg === 'morning'
+        ? (stops.map((stop) => stopCoords?.get(stop.id)).find(Boolean) ?? homeRoutePoints.get(from.homeRouteId) ?? null)
+        : (sectorPoints.get(from.sectorId) ?? null);
     return {
       runId: run.id, shiftId: from.shiftId, leg: run.leg, sectorId: from.sectorId, homeRouteId: from.homeRouteId,
       name: homeRoute.get(from.homeRouteId)?.name ?? run.name,
       start: runStart(run), gate: gates[gates.length - 1] ?? null,
       minutes: minutesOf(from.homeRouteId, from.sectorId) ?? (window ? Math.max(30, window[1] - window[0] - 30) : 60),
-      stops: run.stops.filter((stop) => stop.kind === 'stop').map((stop) => ({ id: stop.placeId, name: stop.name, time: stop.time })),
+      originPoint,
+      stops,
       riders: riders.get(run.id) ?? [],
     };
   };
@@ -123,7 +156,24 @@ export function buildBoard({ date, input, runs, riders, trips, pool, working }: 
     return window ? [{ vanId: trip.vanId ?? '', driverId: trip.driverId ?? '', from: window[0], to: window[1] }] : [];
   });
   const near = (a: string, b: string) => Boolean(homeRoute.get(a)?.near?.includes(b) || homeRoute.get(b)?.near?.includes(a));
-  const plans = planDay({ shifts, pool, busy, decided, rules: { small: input.small, near } });
+  const placePoint = (place: StandbyPlace): GeoPoint | null =>
+    (place.homeRouteId ? homeRoutePoints.get(place.homeRouteId) : undefined) ??
+    (place.sectorId ? sectorPoints.get(place.sectorId) : undefined) ??
+    null;
+  const plans = planDay({
+    shifts,
+    pool,
+    busy,
+    decided,
+    rules: {
+      small: input.small,
+      near,
+      minutesToSector: minutesOf,
+      homeRouteName: (id) => homeRoute.get(id)?.name,
+      sectorName: (id) => sectorMap.get(id)?.name,
+      pointOf: placePoint,
+    },
+  });
 
   return {
     sectors: input.sectors,

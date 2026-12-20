@@ -56,6 +56,19 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     if (!res.error || !isMissingSchema(res.error)) return res;
     return service.from('profiles').select('id, full_name, gender, route_id, pickup_point_id').eq('role', 'student').eq('status', 'active').limit(10000);
   };
+  const driversQuery = async () => {
+    const res = await service
+      .from('drivers')
+      .select('id, full_name, usual_vehicle_id, standby_home_route_id, standby_sector_id, standby_label, standby_lat, standby_lng')
+      .eq('active', true);
+    if (!res.error || !isMissingSchema(res.error)) return res;
+    return service.from('drivers').select('id, full_name, usual_vehicle_id').eq('active', true);
+  };
+  const stopsQuery = async () => {
+    const res = await service.from('pickup_points').select('id, name, latitude, longitude');
+    if (!res.error || !isMissingSchema(res.error)) return res;
+    return service.from('pickup_points').select('id, name');
+  };
   const [students, picks, skips, pauses, trips, rides, coasters, drivers, leave, extras, stops, campuses, holidays, daily, breaks, board] = await Promise.all([
     studentsQuery(),
     service.from('weekly_schedules').select('student_id, day_of_week, pickup_point_id, morning_departure, evening_departure, morning_run_id, evening_run_id').eq('week_start', weekStartOf(date)).ilike('day_of_week', weekdayOf(date)).limit(10000),
@@ -64,10 +77,10 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     service.from('run_trips').select('*').eq('run_date', date).order('created_at'),
     service.from('run_riders').select('student_id, leg, run_id, trip_id, status, walk_on, stop_name, stop_time').eq('run_date', date).limit(10000),
     service.from('coasters').select('*'),
-    service.from('drivers').select('id, full_name, usual_vehicle_id').eq('active', true),
+    driversQuery(),
     service.from('driver_leave_requests').select('driver_id').eq('status', 'approved').lte('start_date', date).gte('end_date', date),
     service.from('extra_ride_requests').select('id, student_id, note').eq('ride_date', date).eq('status', 'waiting').order('created_at'),
-    service.from('pickup_points').select('id, name'),
+    stopsQuery(),
     service.from('routes').select('id, name'),
     service.from('holidays').select('reason').eq('date', date).limit(1),
     service.from('daily_assignments').select('student_id, coaster_id, driver_id').eq('assignment_date', date).limit(10000),
