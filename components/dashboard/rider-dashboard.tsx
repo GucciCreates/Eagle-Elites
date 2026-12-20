@@ -22,6 +22,7 @@ import { rideQuery, toRides, useBookings } from "@/components/student/use-bookin
 import { joinedOn } from "@/lib/fees";
 import PayTab, { type FeePaid, type FeeReceipt } from "@/components/student/pay-tab";
 import JoinHome, { LockedCard } from "@/components/student/join-home";
+import PassportPhotoCard from "@/components/student/passport-photo-card";
 import MeTab from "@/components/student/me-tab";
 import RecordCard from "@/components/student/record-card";
 import DepartureSlots from "@/components/student/departure-slots";
@@ -1268,6 +1269,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onMissedVan={missedVan ? () => setMissedOpen(true) : null}
                 canCancelToday={canCancelToday}
                 cutoffLabel={formatClock(daysOff.cutoff)}
+                photoCard={<PassportPhotoCard supabase={supabase} studentId={profile.id} say={say} />}
                 waitMinutes={daysOff.waitMinutes}
                 safety={<SafetyCard supabase={supabase} demo={demo} say={say} />}
                 nextOff={nextOff}

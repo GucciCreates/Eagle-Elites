@@ -432,7 +432,7 @@ function NeedARun({ day, canEdit, busy, onAssign }: { day: RunDay; canEdit: bool
                       ))}
                     </select>
                   ) : (
-                    <span className="mt-1 block text-amber-200">No run serves their stop this day. Add the stop in Setup › Runs.</span>
+                    <span className="mt-1 block text-amber-200">No run serves their stop this day. Add the stop in Setup › Older tools › Runs.</span>
                   )}
                 </label>
               ))}

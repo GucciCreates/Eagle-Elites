@@ -5,9 +5,10 @@ import { addDays } from '@/lib/date/pakistan';
 import { monthScore, pointsLost, type Strike, type StrikeKind } from '@/lib/punctuality';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { exitReasonOf } from '@/lib/insights';
-import { dailySummary, scoreNotice, weeklyDigest } from './nightly-messages';
+import { dailySummary, eveningWarning, scoreNotice, weeklyDigest } from './nightly-messages';
 import { isMissingSchema } from './publish-plan';
 import { fetchMissedRiders } from './riding';
+import { loadRunDay } from '@/lib/runs/day';
 
 type Profile = { id: string; full_name: string | null; phone: string | null; whatsapp_opt_in: boolean | null };
 type NewStrike = Pick<Strike, 'id' | 'student_id' | 'strike_date' | 'kind' | 'points' | 'status'> & { profiles: Profile | Profile[] | null };
@@ -87,7 +88,7 @@ const countOf = async (query: PromiseLike<{ count: number | null; error: unknown
   return error ? 0 : (count ?? 0);
 };
 
-/** The owner's nightly WhatsApp, when turned on in Setup › Operations. */
+/** The owner's nightly WhatsApp, when turned on in Setup › Rules. */
 export async function sendDailySummary(
   service: SupabaseClient,
   { today, tomorrow, planned, holiday, unplaced }: { today: string; tomorrow: string; planned: boolean; holiday: string | null; unplaced: number },
@@ -181,4 +182,32 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
     leaving: (messages.data ?? []).filter((row) => exitReasonOf(String(row.message ?? '')) !== null).length,
   });
   return sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `digest:${today}`);
+}
+
+/**
+ * The owner's 8 PM WhatsApp warning when tomorrow's Board shifts still need
+ * attention before the 9:30 PM auto-plan sends students their vans.
+ */
+export async function sendEveningWarning(service: SupabaseClient, { today, tomorrow }: { today: string; tomorrow: string }) {
+  const { data: setting, error } = await service.from('admin_private_settings').select('value').eq('key', 'daily_summary').maybeSingle();
+  if (error) return { skipped: isMissingSchema(error) ? 'settings table missing' : 'could not read settings' };
+  const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
+  if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
+
+  const day = await loadRunDay(service, tomorrow);
+  if (!day || day.holiday) return { skipped: day?.holiday ? 'holiday' : 'runs not set up' };
+  const shifts = day.board?.shifts ?? [];
+  const needsLook = shifts.filter((shift) => {
+    if (shift.published) return false;
+    const activeLists = shift.lists.filter((list) => list.riders.length > 0);
+    if (!activeLists.length) return false;
+    if (shift.fixes.length > 0) return true;
+    const covered = new Set(shift.vans.flatMap((van) => [van.runId, ...van.loads.map((load) => load.runId)]));
+    return activeLists.some((list) => !covered.has(list.runId));
+  });
+  if (!needsLook.length) return { skipped: 'all shifts clear', shifts: 0 };
+
+  const text = eveningWarning({ date: tomorrow, shifts: needsLook.length, names: needsLook.map((shift) => shift.name) });
+  const result = await sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `evening-warning:${today}`);
+  return { shifts: needsLook.length, ...result };
 }

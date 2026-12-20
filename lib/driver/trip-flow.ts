@@ -20,6 +20,7 @@ export type ShiftRider = {
   studentId: string;
   name: string;
   gender?: Gender;
+  photoPath?: string | null;
   phone: string | null;
   stopKey: string | null;
   campusKey: string | null;
@@ -66,7 +67,7 @@ export const OTHER_STOP = 'other';
 
 type DayStop = { kind: 'stop' | 'campus'; time: string | null; pickup_point_id: string | null; route_id: string | null; name: string | null; latitude: number | null; longitude: number | null };
 type DayRider = {
-  id: string; student_id: string; name: string | null; gender?: Gender; phone: string | null; route_id: string | null; pickup_point_id: string | null;
+  id: string; student_id: string; name: string | null; gender?: Gender; photo_path?: string | null; phone: string | null; route_id: string | null; pickup_point_id: string | null;
   stop_time: string | null; status: RiderStatus; confirmed: boolean; walk_on: boolean; van_arrived_at: string | null; dropped_at: string | null;
 };
 export type DayTrip = {
@@ -131,6 +132,7 @@ export function shiftsFromRuns(trips: DayTrip[], events: TripEvent[]): Shift[] {
         studentId: rider.student_id,
         name: rider.name?.trim() || 'Student',
         gender: rider.gender ?? null,
+        photoPath: rider.photo_path ?? null,
         phone: rider.phone,
         stopKey: keyOf.get(rider.pickup_point_id ?? '') ?? rider.pickup_point_id,
         campusKey: rider.route_id,

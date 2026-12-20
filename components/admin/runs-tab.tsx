@@ -71,7 +71,7 @@ export default function RunsTab({ canEdit }: { canEdit: boolean }) {
     if (failed) return say('error', 'Couldn’t change that run. Try again.');
     setRuns((list) => (list ?? []).map((item) => (item.id === run.id ? { ...item, active: !run.active } : item)));
     const days = picked.get(run.id) ?? 0;
-    say(run.active && days ? 'warn' : 'ok', run.active ? `${run.name} is off.${days ? ' Riders who already picked it show in Today › Plan.' : ''}` : `${run.name} is on. Students can pick it.`);
+    say(run.active && days ? 'warn' : 'ok', run.active ? `${run.name} is off.${days ? ' Riders who already picked it show in Setup › Older tools › Plan.' : ''}` : `${run.name} is on. Students can pick it.`);
   };
 
   return (
@@ -94,9 +94,9 @@ export default function RunsTab({ canEdit }: { canEdit: boolean }) {
         }
       >
         {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
-        {fromShifts > 0 && <p className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">{fromShifts} more {fromShifts === 1 ? 'run is' : 'runs are'} made by the app from your shifts and home routes. Change those in Setup › Sectors &amp; shifts.</p>}
+        {fromShifts > 0 && <p className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">{fromShifts} more {fromShifts === 1 ? 'run is' : 'runs are'} made by the app from your shifts and home routes. Change those in Setup › Routes &amp; shifts.</p>}
         {runs.length === 0 && !draft ? (
-          <Empty>{fromShifts ? 'No runs made by hand. You only need one for a trip that doesn’t follow a shift.' : 'No runs yet. Until you add one, students keep choosing from the times in Setup › Time slots.'}</Empty>
+          <Empty>{fromShifts ? 'No runs made by hand. You only need one for a trip that doesn’t follow a shift.' : 'No runs yet. Until you add one, students keep choosing from the times in Setup › Older tools › Time slots.'}</Empty>
         ) : (
           <div className="grid items-start gap-5 xl:grid-cols-2">
             {LEGS.map((leg) => {
@@ -417,7 +417,7 @@ function RunEditor({
       {error && <p role="alert" className="mt-5 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{error}</p>}
       {picked > 0 && (
         <p className="mt-5 text-xs leading-5 text-zinc-400">
-          Picked for {picked} ride{picked === 1 ? '' : 's'} from this week on. New times reach those riders’ coming days at once. If you remove a stop or campus, its riders show in Today › Plan so you can move them.
+          Picked for {picked} ride{picked === 1 ? '' : 's'} from this week on. New times reach those riders’ coming days at once. If you remove a stop or campus, its riders show in Setup › Older tools › Plan so you can move them.
         </p>
       )}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-zinc-800 pt-4">

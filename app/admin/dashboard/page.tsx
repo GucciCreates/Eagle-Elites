@@ -12,7 +12,7 @@ import SectionLoading from '@/components/section-loading';
 import { useToaster } from '@/components/ui/toast';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
-import { shortDate, ViewOnlyNote } from '@/components/admin/kit';
+import { Segmented, shortDate, ViewOnlyNote } from '@/components/admin/kit';
 import { DriverList } from '@/components/admin/driver-list';
 import { feeState } from '@/lib/fees';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
@@ -67,7 +67,6 @@ const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').the
 const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
 const SectorsTab = dynamic(() => import('@/components/admin/sectors-tab'), { loading: () => <SectionLoading /> });
 const BoardTab = dynamic(() => import('@/components/admin/board-tab'), { loading: () => <SectionLoading /> });
-const StopsTab = dynamic(() => import('@/components/admin/stops-tab').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
 const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading variant="admin" /> });
@@ -88,45 +87,78 @@ const InsightsTab = dynamic(() => import('@/components/admin/insights-tab'), { l
 const WEEK_PAGE = 1000;
 
 /** Operations pages accounts staff can look at but not change. */
-const VIEW_ONLY_TABS = ['assignments', 'departures', 'vehicles', 'drivers', 'holidays', 'announcements', 'times'];
+const VIEW_ONLY_TABS = ['vehicles', 'drivers', 'holidays', 'announcements'];
 
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
   operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit'],
-  accounts: ['staff'],
+  accounts: ['staff', 'older'],
 };
 
 /** The five admin sections: a sidebar on computers, a bottom bar on phones (with `short` labels). */
 const ADMIN_NAV_GROUPS = [
-  { key: 'today', label: 'Today', short: 'Today', icon: 'calendar', tabs: ['overview', 'board', 'plan', 'assignments', 'departures', 'attendance', 'extra-rides', 'schedule'] },
+  { key: 'today', label: 'Today', short: 'Today', icon: 'calendar', tabs: ['overview', 'board', 'attendance', 'extra-rides', 'schedule'] },
   { key: 'riders', label: 'Riders', short: 'Riders', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety'] },
-  { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers', 'leave', 'performance'] },
+  { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers'] },
   { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['receipts', 'fees', 'expenses', 'profit', 'clean-month', 'pricing'] },
-  // Insights, Demand and Activity are rarely needed, so they come last.
-  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'sectors', 'runs', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
+  // Reports and the older planning tools are rarely needed, so they come last.
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['routes', 'settings', 'holidays', 'outreach', 'staff', 'reports', 'older'] },
 ] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[] }[];
 
+/** Pages that hold several smaller ones, picked from a row of buttons. */
+const SUB_PAGES: Record<string, { key: string; label: string }[]> = {
+  outreach: [{ key: 'announcements', label: 'Announcements' }, { key: 'whatsapp', label: 'WhatsApp' }],
+  reports: [{ key: 'insights', label: 'Insights' }, { key: 'demand', label: 'Demand' }, { key: 'activity', label: 'Activity log' }],
+  older: [
+    { key: 'plan', label: 'Plan' },
+    { key: 'assignments', label: 'Assignments' },
+    { key: 'week-list', label: 'Weekly list' },
+    { key: 'departures', label: 'Departure slots' },
+    { key: 'runs', label: 'Runs' },
+    { key: 'times', label: 'Time slots' },
+  ],
+};
+/** Where the older page names now live: links, bookmarks and other screens still use them. */
+const MOVED: Record<string, [string, string?]> = {
+  plan: ['older', 'plan'],
+  assignments: ['older', 'assignments'],
+  departures: ['older', 'departures'],
+  'week-list': ['older', 'week-list'],
+  runs: ['older', 'runs'],
+  times: ['older', 'times'],
+  sectors: ['routes', 'sectors'],
+  stops: ['routes', 'stops'],
+  areas: ['routes', 'areas'],
+  leave: ['drivers'],
+  performance: ['drivers'],
+  insights: ['reports', 'insights'],
+  demand: ['reports', 'demand'],
+  activity: ['reports', 'activity'],
+  announcements: ['outreach', 'announcements'],
+  whatsapp: ['outreach', 'whatsapp'],
+};
 const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key]))) as Record<string, string>;
 
 /** Each page: its name in the menus, and the header's title and line under it. */
 const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }> = {
-  overview: { label: 'Overview', title: 'Live fleet command center', hint: 'What needs the office, and where every van is right now' },
+  overview: { label: 'Overview', title: 'Today', hint: 'What needs the office, and where every van is right now' },
   board: { label: 'Board', title: 'Arrivals and departures', hint: 'Who rides in which van, by sector and shift' },
-  plan: { label: 'Plan', title: 'Trip planner', hint: 'Build tomorrow’s trips from weekly schedules, then publish them' },
+  plan: { label: 'Plan', title: 'Trip planner', hint: 'Riders not on a shift: their vans for a day, from weekly schedules and runs' },
   assignments: { label: 'Assignments', title: 'Van assignments', hint: 'Who rides in which van, and who drives it' },
-  departures: { label: 'Departures', title: 'Departure times', hint: 'The times riders can pick, and who has picked one' },
+  departures: { label: 'Departure slots', title: 'Departure slots', hint: 'Return times posted for a day, by university group' },
   attendance: { label: 'Attendance', title: 'Trip attendance', hint: 'Who boarded, as recorded by the drivers' },
   'extra-rides': { label: 'Extra rides', title: 'Extra ride requests', hint: 'Riders asking for a seat on another day' },
-  schedule: { label: 'Weekly schedule', title: 'Week at a glance', hint: 'Riders expected on each route, day by day' },
+  schedule: { label: 'Week ahead', title: 'The week ahead', hint: 'Who hasn’t booked yet, and vans too full in the next two weeks' },
+  'week-list': { label: 'Weekly list', title: 'Weekly list', hint: 'Riders on each older route, day by day, with their usual van' },
   students: { label: 'Students', title: 'Students directory', hint: '' },
   applications: { label: 'Applications', title: 'New applications', hint: 'Check the CNIC photos, then approve with the first riding day' },
   signups: { label: 'Unfinished signups', title: 'Unfinished sign-ups', hint: 'People who started joining but haven’t finished' },
   messages: { label: 'Messages', title: 'Help inbox', hint: 'Questions and problems sent by riders' },
   punctuality: { label: 'Scores', title: 'Scores and appeals', hint: 'No-shows, late cancels and riders asking for a second look' },
   safety: { label: 'Safety', title: 'Safety log', hint: 'SOS calls, accidents, breakdowns and driver checks' },
-  vehicles: { label: 'Fleet', title: 'Fleet matrix & assignments', hint: 'Seats, drivers, routes and whether each van is ready' },
-  drivers: { label: 'Drivers', title: 'Driver accounts', hint: 'Driver logins, phone numbers and usual vans' },
+  vehicles: { label: 'Vans', title: 'Vans', hint: 'Seats, driver, home route and today’s check for each van' },
+  drivers: { label: 'Drivers', title: 'Drivers', hint: 'Leave to decide, driver logins, and how each driver is doing' },
   leave: { label: 'Leave', title: 'Leave requests', hint: 'Days off drivers have asked for' },
   performance: { label: 'Performance', title: 'Driver ratings', hint: 'On-time trips, rider ratings and fuel, driver by driver' },
   receipts: { label: 'Receipts', title: 'Receipt verification & analytics', hint: 'Check fee receipts, match transactions and see the margins' },
@@ -135,12 +167,16 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   profit: { label: 'Profit', title: 'Route margins', hint: 'What each route earns after its costs' },
   'clean-month': { label: 'Clean month', title: 'Clean-month discounts', hint: 'Riders with a clean record who paid on time' },
   pricing: { label: 'Pricing', title: 'Route pricing', hint: 'The monthly fee for each route' },
-  settings: { label: 'Operations', title: 'Rules & cutoffs', hint: 'Closing times, punctuality rules and WhatsApp automation' },
+  settings: { label: 'Rules', title: 'Rules', hint: 'Closing times, waiting time, fee days and the nightly summary' },
+  routes: { label: 'Routes & shifts', title: 'Routes & shifts', hint: 'Where students study, where they are picked up, and when' },
   sectors: { label: 'Sectors & shifts', title: 'Sectors, home routes and shifts', hint: 'Where students study, where they are picked up, and when' },
   runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
   stops: { label: 'Stops', title: 'Routes & stops', hint: 'Add, change and hide pickup stops and sign-up areas' },
-  holidays: { label: 'Holidays & semesters', title: 'Holidays and semesters', hint: 'Days the vans don’t run, and when each university is in session' },
+  holidays: { label: 'Calendar', title: 'Calendar', hint: 'Days the vans don’t run, and when each university is in session' },
+  outreach: { label: 'Announcements', title: 'Announcements & WhatsApp', hint: 'Notices to riders, and the WhatsApp connection that sends them' },
+  reports: { label: 'Reports', title: 'Reports', hint: 'Sign-ups, missed rides, demand, and what the office did' },
+  older: { label: 'Older tools', title: 'Older tools', hint: 'Earlier ways of planning trips, kept until every student books a shift' },
   announcements: { label: 'Announcements', title: 'Announcements', hint: 'Notices sent to riders’ dashboards and WhatsApp' },
   whatsapp: { label: 'WhatsApp', title: 'WhatsApp messages', hint: 'Connection, templates and delivery' },
   staff: { label: 'Staff', title: 'Staff & roles', hint: 'What each office account can see and change' },
@@ -181,6 +217,8 @@ export default function AdminDashboard() {
   const [addingVan, setAddingVan] = useState(false);
   const [departureStatusError, setDepartureStatusError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
+  /** The smaller page open inside each page that has some, e.g. Reports › Demand. */
+  const [subTab, setSubTab] = useState<Record<string, string>>({});
   const attendanceTabOpen = activeTab === 'attendance';
   const [activeNavGroup, setActiveNavGroup] = useState('today');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -220,7 +258,10 @@ export default function AdminDashboard() {
 
   const router = useRouter();
   const [supabase] = useState(() => createClient());
-  const changeTab = (tab: string) => {
+  const changeTab = (name: string) => {
+    const [tab, sub] = MOVED[name] ?? [name];
+    if (HIDDEN_TABS[staffRole].includes(tab)) return;
+    if (sub) setSubTab((current) => ({ ...current, [tab]: sub }));
     setActiveNavGroup(ADMIN_TAB_GROUP[tab] ?? 'today');
     startTabTransition(() => setActiveTab(tab));
   };
@@ -228,9 +269,11 @@ export default function AdminDashboard() {
   // A link can open a section directly, e.g. Accounting's "See who" opens Fees.
   useEffect(() => {
     if (!adminReady) return;
-    const tab = new URLSearchParams(window.location.search).get('tab');
+    const asked = new URLSearchParams(window.location.search).get('tab') ?? '';
+    const [tab, sub] = MOVED[asked] ?? [asked];
     if (!tab || !(tab in ADMIN_TAB_GROUP) || HIDDEN_TABS[staffRole].includes(tab)) return;
     const timer = window.setTimeout(() => {
+      if (sub) setSubTab((current) => ({ ...current, [tab]: sub }));
       setActiveNavGroup(ADMIN_TAB_GROUP[tab]);
       setActiveTab(tab);
       window.history.replaceState(null, '', window.location.pathname);
@@ -543,6 +586,10 @@ export default function AdminDashboard() {
     ],
   }));
   const navGroup = navGroups.find((group) => group.key === activeNavGroup) ?? navGroups[0];
+  const subs = SUB_PAGES[activeTab];
+  /** The smaller page shown: Routes & shifts keeps its own choice, so it has no list here. */
+  const sub = subTab[activeTab] ?? subs?.[0].key ?? '';
+  const viewOnly = VIEW_ONLY_TABS.includes(activeTab) || VIEW_ONLY_TABS.includes(sub) || activeTab === 'older';
   const pageInfo = ADMIN_PAGES[activeTab] ?? ADMIN_PAGES.overview;
   const pageHint = activeTab === 'students' ? `${students.length} registered student${students.length === 1 ? '' : 's'} · ${unpaidCount} past the days to pay` : pageInfo.hint;
 
@@ -607,9 +654,16 @@ export default function AdminDashboard() {
         {isTabPending && <SectionLoading variant="bar" />}
 
         <div key={activeTab} className="ee-enter">
-        {!canEditOps && VIEW_ONLY_TABS.includes(activeTab) && <ViewOnlyNote canEdit={false} />}
-        {activeTab === 'times' && <TimeOptionsTab canEdit={canEditOps} groups={departureGroups} />}
-        {activeTab === 'whatsapp' && <WhatsAppTab />}
+        {!canEditOps && viewOnly && <ViewOnlyNote canEdit={false} />}
+        {subs && (
+          <div className="mb-4 space-y-2">
+            <Segmented label={pageInfo.label} value={sub} onChange={(key) => setSubTab((current) => ({ ...current, [activeTab]: key }))} options={subs} />
+            {activeTab !== 'outreach' && activeTab !== 'reports' && ADMIN_PAGES[sub] && <p className="text-xs text-zinc-400">{ADMIN_PAGES[sub].hint}</p>}
+          </div>
+        )}
+        {activeTab === 'older' && sub === 'plan' && <p className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">Students on a shift are planned on Today › Board. Use these only for riders who still book the older way.</p>}
+        {activeTab === 'older' && sub === 'times' && <TimeOptionsTab canEdit={canEditOps} groups={departureGroups} />}
+        {activeTab === 'outreach' && sub === 'whatsapp' && <WhatsAppTab />}
         {activeTab === 'settings' && (
           <div className="space-y-4">
             <OperationsSettingsCard canEdit={staffRole !== 'accounts'} canEditDiscount={staffRole === 'owner'} onOpenTab={changeTab} />
@@ -620,34 +674,31 @@ export default function AdminDashboard() {
           </div>
         )}
         {activeTab === 'punctuality' && <PunctualityTab canEdit={staffRole !== 'accounts'} />}
-        {activeTab === 'performance' && <DriverPerformanceTab />}
-        {activeTab === 'leave' && <LeaveTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'receipts' && staffRole !== 'operations' && (
           <ReceiptsTab onPaid={(id) => void refreshFees([id])} />
         )}
         {activeTab === 'expenses' && <ExpensesTab canEdit />}
         {activeTab === 'clean-month' && staffRole !== 'operations' && <CleanMonthTab />}
         {activeTab === 'profit' && staffRole !== 'operations' && <ProfitTab />}
-        {activeTab === 'demand' && <DemandTab />}
+        {activeTab === 'reports' && sub === 'demand' && <DemandTab />}
         {activeTab === 'safety' && <SafetyTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'extra-rides' && <ExtraRidesTab canEdit={staffRole !== 'accounts'} />}
-        {activeTab === 'runs' && <RunsTab canEdit={staffRole !== 'accounts'} />}
-        {activeTab === 'sectors' && <SectorsTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'older' && sub === 'runs' && <RunsTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'routes' && <SectorsTab canEdit={staffRole !== 'accounts'} view={subTab.routes ?? 'sectors'} onView={(view) => setSubTab((current) => ({ ...current, routes: view }))} onRoutesChanged={() => void supabase.from('routes').select('*').then(({ data }) => { if (data) setRoutes(data as Route[]); })} />}
         {activeTab === 'board' && <BoardTab canEdit={staffRole !== 'accounts'} onOpenTab={changeTab} />}
-        {activeTab === 'stops' && <StopsTab canEdit={staffRole !== 'accounts'} />}
-        {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
+                {activeTab === 'older' && sub === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
         {activeTab === 'signups' && <SignupsTab />}
 
         {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} departuresPosted={departureSlots.some((slot) => slot.slot_date === today)} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
-        {activeTab === 'schedule' && (
+        {activeTab === 'schedule' && <NextWeek supabase={supabase} />}
+        {activeTab === 'older' && sub === 'week-list' && (
           <div className="space-y-4">
-          <NextWeek supabase={supabase} />
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Operations · Monday to Sunday</p><h2 className="mt-1 text-xl font-semibold text-white">Weekly travel schedule</h2><p className="mt-1 text-sm text-zinc-400">Daily headcounts by route, with scheduled vehicles and drivers.</p></div>
-              <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-yellow-400">Manage assignments →</button>
+              <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-yellow-400">Assignments →</button>
             </div>
             <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">Next week student plan · from {shortDate(getPakistanWeekStart(1))}</h3>
             <div className="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -714,8 +765,9 @@ export default function AdminDashboard() {
           />
         )}
 
+        {activeTab === 'drivers' && <LeaveTab canEdit={staffRole !== 'accounts'} compact />}
         {activeTab === 'drivers' && (
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.1fr]">
+          <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[0.9fr_1.1fr]">
             {canEditOps && <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <h2 className="text-xl font-semibold text-white">Create driver login</h2>
               <p className="mt-1 text-sm text-zinc-400">Drivers receive an email invitation to set a password and sign in to record attendance for assigned trips.</p>
@@ -743,10 +795,11 @@ export default function AdminDashboard() {
             </section>
           </div>
         )}
+        {activeTab === 'drivers' && <div className="mt-6"><DriverPerformanceTab /></div>}
 
-        {activeTab === 'assignments' && <AssignmentsTab canEdit={canEditOps} students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
+        {activeTab === 'older' && sub === 'assignments' && <AssignmentsTab canEdit={canEditOps} students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
 
-        {activeTab === 'departures' && <DeparturesTab canEdit={canEditOps} students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
+        {activeTab === 'older' && sub === 'departures' && <DeparturesTab canEdit={canEditOps} students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'attendance' && (
           <div className="space-y-6">
@@ -781,15 +834,15 @@ export default function AdminDashboard() {
 
         {activeTab === 'messages' && <MessagesTab helpMessages={helpMessages} setHelpMessages={setHelpMessages} openMessages={openMessages} unreadMessages={unreadMessages} logAdminActivity={logAdminActivity} />}
 
-        {activeTab === 'insights' && <InsightsTab canSeeMoney={staffRole !== 'operations'} />}
-        {activeTab === 'activity' && (
+        {activeTab === 'reports' && sub === 'insights' && <InsightsTab canSeeMoney={staffRole !== 'operations'} />}
+        {activeTab === 'reports' && sub === 'activity' && (
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Admin activity</h2><p className="text-sm text-zinc-400">Recent actions recorded for the admin team.</p></div><button type="button" onClick={async () => { const { data } = await supabase.from('admin_activity_log').select('id, action, details, created_at').order('created_at', { ascending: false }).limit(100); if (data) setActivityEntries(data as ActivityEntry[]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300">Refresh</button></div>
             {activityEntries.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">Activity will appear here as admins manage applications, fees, messages, and departure slots.</p> : <ol className="space-y-2">{activityEntries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><span className="text-sm text-zinc-200">{entry.action}{entry.details.count ? ` · ${entry.details.count} students` : ''}{entry.details.student_name ? ` · ${entry.details.student_name}` : ''}{entry.details.title ? ` · ${entry.details.title}` : ''}{entry.details.group ? ` · ${entry.details.group}` : ''}</span><span className="ml-auto flex flex-col items-end gap-1"><span className="text-[10px] text-zinc-500">{String(entry.details.admin ?? 'Admin')}</span><time className="text-xs text-zinc-500">{new Date(entry.created_at).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>}
           </section>
         )}
 
-        {activeTab === 'announcements' && <AnnouncementsTab canEdit={canEditOps} notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
+        {activeTab === 'outreach' && sub === 'announcements' && <AnnouncementsTab canEdit={canEditOps} notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
 
         {activeTab === 'holidays' && <HolidaysTab canEdit={canEditOps} holidays={holidays} setHolidays={setHolidays} universities={universities} riding={uniqueOptions(students.filter((student) => student.status === 'active').map((student) => student.institution))} />}
 

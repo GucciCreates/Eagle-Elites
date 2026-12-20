@@ -49,7 +49,7 @@ export async function GET(request: Request) {
   }
 
   // These run even when auto-plan is off: score notes go to students only,
-  // the summary to the owner's own number (Setup › Operations).
+  // the summary to the owner's own number (Setup › Rules).
   const scores = await sendScoreNotices(service, today).catch((error) => {
     console.error('[cron] score notices failed', error instanceof Error ? error.message : error);
     return { error: 'failed' };

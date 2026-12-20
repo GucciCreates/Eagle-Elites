@@ -251,7 +251,7 @@ export default function InsightsTab({ canSeeMoney }: { canSeeMoney: boolean }) {
               id="late-fees-title"
               eyebrow="Each student’s own fee date · riding students"
               title="Late fees"
-              hint="Paid means the office recorded it or accepted the rider’s receipt, whichever came first. Days to pay come from Setup › Operations."
+              hint="Paid means the office recorded it or accepted the rider’s receipt, whichever came first. Days to pay come from Setup › Rules."
             >
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <Stat label="On time" value={numbers.fees.onTime} tone={numbers.fees.onTime ? 'text-emerald-200' : 'text-white'} />

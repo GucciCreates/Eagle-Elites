@@ -273,7 +273,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
               <li key={student.id} className={`flex items-center gap-3 px-4 py-3 ${rider?.id === student.id ? 'bg-yellow-400/[0.08]' : ''}`}>
                 <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="h-5 w-5 shrink-0 accent-yellow-400" />
                 <button type="button" onClick={() => setOpenRider({ id: student.id, edit: false })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                  <RiderAvatar name={riderName(student)} />
+                  <RiderAvatar name={riderName(student)} photoPath={student.photo_path} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-white">{riderName(student)}</span>
                     {missing.has(student.id) && <span className="block text-xs font-medium text-amber-200">Books but doesn’t come</span>}
@@ -311,7 +311,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                       </td>
                       <td className="max-w-56 px-2 py-3">
                         <span className="flex items-center gap-3">
-                          <RiderAvatar name={riderName(student)} />
+                          <RiderAvatar name={riderName(student)} photoPath={student.photo_path} />
                           <span className="min-w-0">
                             <button type="button" aria-pressed={on} className="block max-w-full truncate text-left text-sm font-medium text-white">
                               {riderName(student)}

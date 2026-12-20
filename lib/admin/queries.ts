@@ -10,7 +10,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 /** Student columns the admin screens read (profiles also hold private payment and guardian data). */
 export const ADMIN_STUDENT_COLUMNS =
-  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, gender, guardian_name, guardian_phone, guardian_relation, fee_start_date, fee_due_date, fee_extended_until, wants_ac, routes!profiles_route_id_fkey(name)';
+  'id, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, photo_path, gender, guardian_name, guardian_phone, guardian_relation, fee_start_date, fee_due_date, fee_extended_until, wants_ac, routes!profiles_route_id_fkey(name)';
 
 /** How many days of past departure slots load up front. Older dates load when picked. */
 export const SLOT_HISTORY_DAYS = 14;

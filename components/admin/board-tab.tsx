@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from '@/components/ui/icons';
+import StudentPhoto from '@/components/ui/student-photo';
 import { useToaster } from '@/components/ui/toast';
 import { adminApi } from '@/lib/admin/api';
 import { copyText, shiftState, stopNameOf, toSaved, vanLoads, type BoardShift, type SavedVan, type ShiftState, type VanLoad } from '@/lib/board/day';
@@ -122,7 +123,7 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
       ) : !board ? (
         <Empty>
           The board fills itself once sectors, home routes and shifts are set up.{' '}
-          <button type="button" onClick={() => onOpenTab('sectors')} className="text-sky-300 underline underline-offset-2">Open Setup › Sectors &amp; shifts</button>
+          <button type="button" onClick={() => onOpenTab('sectors')} className="text-sky-300 underline underline-offset-2">Open Setup › Routes &amp; shifts</button>
         </Empty>
       ) : (
         <>
@@ -280,8 +281,16 @@ function ListActions({ riders, van, driver, shift, day, sector }: { riders: VanL
           {groups.map((group) => (
             <div key={group.key}>
               <p className="flex justify-between gap-3 text-xs font-medium text-zinc-400"><span>{group.place}</span><span className="ee-mono">{group.time && formatTime12(group.time)}</span></p>
-              <ul className="mt-1 grid gap-0.5">
-                {group.riders.map((rider) => <li key={rider.id} className="flex justify-between gap-3 text-sm text-zinc-100"><span className="min-w-0 truncate">{rider.name}</span><span className="shrink-0 text-xs leading-5 text-zinc-500">{shift.leg === 'morning' ? campusName(rider.campusId) : stopNameOf(rider)}</span></li>)}
+              <ul className="mt-1 grid gap-1">
+                {group.riders.map((rider) => (
+                  <li key={rider.id} className="flex items-center justify-between gap-3 text-sm text-zinc-100">
+                    <span className="flex min-w-0 items-center gap-2">
+                      {rider.photoPath && <StudentPhoto name={rider.name} path={rider.photoPath} size="xs" />}
+                      <span className="min-w-0 truncate">{rider.name}</span>
+                    </span>
+                    <span className="shrink-0 text-xs leading-5 text-zinc-500">{shift.leg === 'morning' ? campusName(rider.campusId) : stopNameOf(rider)}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           ))}

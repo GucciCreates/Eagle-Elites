@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
+import StudentPhoto from '@/components/ui/student-photo';
 import { CHECK_ITEMS, Sheet } from '@/components/driver/kit';
 import { fetchShifts } from '@/components/driver/use-driver-day';
 import { paddedTime } from '@/lib/dashboard/student';
@@ -467,7 +468,7 @@ export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck
   );
 }
 
-type Found = { student_id: string; full_name: string; gender?: string | null; campus: string | null; stop_name: string | null; state: 'here' | 'off' | 'other' | 'wait' | 'none'; coaster_number: string | null; van_time: string | null };
+type Found = { student_id: string; full_name: string; gender?: string | null; photo_path?: string | null; campus: string | null; stop_name: string | null; state: 'here' | 'off' | 'other' | 'wait' | 'none'; coaster_number: string | null; van_time: string | null };
 
 /**
  * A student at the door who isn't on the list: which van is theirs. Nobody is
@@ -522,8 +523,13 @@ export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: {
         {word.length >= 3 &&
           (rows ?? []).map((row) => (
             <li key={row.student_id} className={`rounded-2xl border px-4 py-3 ${row.state === 'other' ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
-              <p className="text-lg font-bold leading-tight">{row.full_name}</p>
-              <p className="text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</p>
+              <div className="flex items-center gap-3">
+                <StudentPhoto name={row.full_name} path={row.photo_path} size="md" rounded={row.photo_path ? 'portrait' : 'circle'} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-lg font-bold leading-tight">{row.full_name}</p>
+                  <p className="text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</p>
+                </div>
+              </div>
               {row.state === 'other' ? (
                 <p className="mt-2 text-[16px]">
                   Rides in <b className="ee-mono ml-1 text-[26px] font-bold leading-none text-[var(--d-gold-text)]">{row.coaster_number ?? 'another van'}</b>

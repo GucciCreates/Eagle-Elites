@@ -11,6 +11,7 @@ import { weekdaysLabel } from '@/lib/runs/timetable';
 import type { TripLeg } from '@/lib/ops/trip-messages';
 import { formatTime12 } from '@/lib/time-options';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, Segmented, Switch } from './kit';
+import { StopsTab } from './stops-tab';
 import { ghostBtn, input, label, primaryBtn } from './ui';
 
 type View = 'sectors' | 'routes' | 'shifts';
@@ -22,13 +23,20 @@ const LEG_WORDS: Record<TripLeg, { title: string; time: string; add: string; emp
 };
 const box = 'grid gap-4 rounded-xl border border-zinc-700 bg-zinc-950/60 p-3 sm:p-4';
 
-/** Setup › Sectors & shifts. The app makes every run from these three lists. */
-export default function SectorsTab({ canEdit }: { canEdit: boolean }) {
+export type RoutesView = View | 'stops' | 'areas';
+
+/**
+ * Setup › Routes & shifts. The app makes every run from the first three lists;
+ * every stop and the sign-up areas are beside them.
+ */
+export default function SectorsTab({ canEdit, view: shown, onView, onRoutesChanged }: { canEdit: boolean; view?: string; onView?: (view: RoutesView) => void; onRoutesChanged?: () => void }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const [setup, setSetup] = useState<BoardSetup | null>(null);
   const [error, setError] = useState('');
-  const [view, setView] = useState<View>('sectors');
+  const [own, setOwn] = useState<RoutesView>('sectors');
+  const view = (['sectors', 'routes', 'shifts', 'stops', 'areas'].includes(shown ?? '') ? shown : own) as RoutesView;
+  const setView = (next: RoutesView) => (onView ? onView(next) : setOwn(next));
 
   const load = useCallback(async () => {
     const answer = await fetchSetup(supabase);
@@ -44,12 +52,29 @@ export default function SectorsTab({ canEdit }: { canEdit: boolean }) {
     const { error: failed } = await action();
     if (failed) return missingTable(failed.message) ? 'Saving this needs the latest database update.' : saveError(failed.message);
     await load();
+    onRoutesChanged?.();
     say('ok', done);
     return '';
   };
 
+  const picker = (
+    <Segmented
+      label="Show"
+      value={view}
+      onChange={setView}
+      options={[
+        { key: 'sectors', label: 'Sectors', count: setup?.sectors.length },
+        { key: 'routes', label: 'Home routes', count: setup?.homeRoutes.length },
+        { key: 'shifts', label: 'Shifts', count: setup?.shifts.length },
+        { key: 'stops', label: 'All stops' },
+        { key: 'areas', label: 'Sign-up areas' },
+      ]}
+    />
+  );
+  // Stops and areas work before the sector board's database update too.
+  if (view === 'stops' || view === 'areas') return <div className="space-y-4">{picker}<StopsTab canEdit={canEdit} view={view} /></div>;
   if (!setup) {
-    if (missingTable(error)) return <NeedsUpdate what="The sector board" />;
+    if (missingTable(error)) return <div className="space-y-4">{picker}<NeedsUpdate what="The sector board" /></div>;
     if (error) return <Empty>Couldn’t load the sectors. <button type="button" onClick={() => void load()} className="text-sky-300 underline">Try again</button></Empty>;
     return <div className="h-64 animate-pulse rounded-2xl bg-zinc-900/80" aria-label="Loading sectors" />;
   }
@@ -71,16 +96,7 @@ export default function SectorsTab({ canEdit }: { canEdit: boolean }) {
           </ol>
         </section>
       )}
-      <Segmented
-        label="Show"
-        value={view}
-        onChange={setView}
-        options={[
-          { key: 'sectors', label: 'Sectors', count: setup.sectors.length },
-          { key: 'routes', label: 'Home routes', count: setup.homeRoutes.length },
-          { key: 'shifts', label: 'Shifts', count: setup.shifts.length },
-        ]}
-      />
+      {picker}
       {view === 'sectors' && <SectorList {...props} />}
       {view === 'routes' && <RouteList {...props} />}
       {view === 'shifts' && <ShiftList {...props} />}

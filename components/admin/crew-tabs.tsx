@@ -30,7 +30,8 @@ type Leave = {
 };
 
 /** Trips › Leave: days off drivers ask for in the driver app. */
-export function LeaveTab({ canEdit }: { canEdit: boolean }) {
+/** `compact`: on the Drivers page, without the numbers row. */
+export function LeaveTab({ canEdit, compact = false }: { canEdit: boolean; compact?: boolean }) {
   const [supabase] = useState(() => createClient());
   const adminId = useAdminId(supabase);
   const [rows, setRows] = useState<Leave[]>([]);
@@ -87,21 +88,21 @@ export function LeaveTab({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {!compact && <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat label="To decide" value={groups.pending.length} tone={groups.pending.length ? 'text-amber-200' : 'text-white'} icon="clock" />
         <Stat label="Off today" value={offToday.length} icon="user" />
         <Stat label="Approved ahead" value={groups.upcoming.length} icon="calendar" />
-      </div>
+      </div>}
       {offToday.length > 0 && (
         <p className="rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">
-          Off today: {offToday.map((row) => row.drivers?.full_name ?? 'Driver').join(', ')}. Check their vans have a driver in Plan.
+          Off today: {offToday.map((row) => row.drivers?.full_name ?? 'Driver').join(', ')}. Check their vans have another driver on Today › Board.
         </p>
       )}
       <Panel
         id="leave-title"
         eyebrow="From the driver app"
         title="Driver leave"
-        hint="Approving doesn't move trips. Give the van to another driver in Plan."
+        hint="Approving doesn't move trips. Give the van to another driver on Today › Board."
         action={
           <Segmented
             label="Leave"

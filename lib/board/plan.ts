@@ -16,6 +16,7 @@ import type { TripLeg } from '@/lib/ops/trip-messages';
 export type BoardRider = {
   id: string;
   name: string;
+  photoPath?: string | null;
   stopId: string | null;
   campusId?: string | null;
   /** At the stop (morning) or the gate (return). */

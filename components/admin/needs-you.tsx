@@ -12,8 +12,8 @@ import { pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
-type Counts = { receipts: number; appeals: number; leave: number; risk: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number; missed: number; notBooked: number; fullVans: number; fullVan?: string };
-const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0, missed: 0, notBooked: 0, fullVans: 0 };
+type Counts = { receipts: number; appeals: number; leave: number; risk: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number; missed: number; notBooked: number; fullVans: number; fullVan?: string; missedNoSeat: number; missedNoSeatName?: string; headcountMismatch: number };
+const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0, missed: 0, notBooked: 0, fullVans: 0, missedNoSeat: 0, headcountMismatch: 0 };
 /** Last counts on this device, shown at once next time so the page doesn't jump while fresh ones load. */
 const CACHE_KEY = 'ee-admin-needs-you';
 function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
@@ -127,7 +127,12 @@ export default function NeedsYou({
       fetchMissedRiders(supabase),
       notBooked(supabase, today, settings),
       fetchFullRuns(supabase, addDays(today, 1), addDays(today, 7)),
-    ]).then(([receipts, appeals, leave, strikes, incidents, extras, fees, overdue, reported, noVan, missed, unbooked, full]) => {
+      // Missed van with no later seat today (needs 20261224000000_admin_alerts_and_photo).
+      supabase.from('run_riders').select('id, profiles(full_name)').eq('run_date', today).not('missed_no_seat_at', 'is', null).is('missed_resolved_at', null).limit(50),
+      // Driver headcount vs riders marked boarded today.
+      supabase.from('run_trips').select('id, headcount').eq('run_date', today).not('headcount', 'is', null).limit(200),
+      supabase.from('run_riders').select('trip_id').eq('run_date', today).eq('status', 'boarded').not('trip_id', 'is', null).limit(5000),
+    ]).then(([receipts, appeals, leave, strikes, incidents, extras, fees, overdue, reported, noVan, missed, unbooked, full, missedNoSeatRes, countedTripsRes, boardedTodayRes]) => {
       setProblems(((reported.data ?? []) as DriverProblem[]).filter((row) => !row.resolved_at));
       const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
@@ -140,7 +145,19 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => monthScore(list, today) < CALL_BELOW).length;
-      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan), missed: missed.data.length, notBooked: unbooked, fullVans: full.data.length, fullVan: full.data[0] && fullRunText(full.data[0]) };
+      const missedNoSeatRows = missedNoSeatRes.error ? [] : ((missedNoSeatRes.data ?? []) as unknown as { id: string; profiles: { full_name: string | null } | { full_name: string | null }[] | null }[]);
+      const firstMissedProfile = missedNoSeatRows[0]?.profiles;
+      const missedNoSeatName = (Array.isArray(firstMissedProfile) ? firstMissedProfile[0]?.full_name : firstMissedProfile?.full_name) ?? undefined;
+      const boardedByTrip = new Map<string, number>();
+      if (!boardedTodayRes.error) {
+        for (const row of (boardedTodayRes.data ?? []) as { trip_id: string | null }[]) {
+          if (row.trip_id) boardedByTrip.set(row.trip_id, (boardedByTrip.get(row.trip_id) ?? 0) + 1);
+        }
+      }
+      const headcountMismatch = countedTripsRes.error
+        ? 0
+        : ((countedTripsRes.data ?? []) as { id: string; headcount: number | null }[]).filter((trip) => trip.headcount !== null && (boardedByTrip.get(trip.id) ?? 0) !== trip.headcount).length;
+      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan), missed: missed.data.length, notBooked: unbooked, fullVans: full.data.length, fullVan: full.data[0] && fullRunText(full.data[0]), missedNoSeat: missedNoSeatRows.length, missedNoSeatName, headcountMismatch };
       setCounts(fresh);
       setLoaded(true);
       try {
@@ -181,7 +198,9 @@ export default function NeedsYou({
   const items: Item[] = [
     { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad', action: 'Open log' },
     { key: 'problems', tab: 'overview', icon: 'alert', count: problems.length, one: 'driver delay alert', many: 'driver delay alerts', tone: 'bad', action: ridersTold ? 'See report' : 'Notify riders', detail: problemDetail },
-    { key: 'noVan', tab: 'plan', icon: 'bus', count: counts.noVan, one: 'ride without a van', many: 'rides without a van', tone: 'bad', action: 'Plan vans' },
+    { key: 'missedNoSeat', tab: 'board', icon: 'phone', count: counts.missedNoSeat, one: 'student missed their van with no seat', many: 'students missed their van with no seat', tone: 'bad', action: 'Open Board', detail: counts.missedNoSeatName },
+    { key: 'headcountMismatch', tab: 'board', icon: 'users', count: counts.headcountMismatch, one: 'van head count doesn’t match the list', many: 'van head counts don’t match the list', tone: 'bad', action: 'Check Board' },
+    { key: 'noVan', tab: 'board', icon: 'bus', count: counts.noVan, one: 'ride without a van', many: 'rides without a van', tone: 'bad', action: 'Open Board' },
     { key: 'fullVans', tab: 'schedule', icon: 'seat', count: counts.fullVans, one: 'van too full in the next 7 days', many: 'vans too full in the next 7 days', tone: 'bad', action: 'See which', detail: counts.fullVan },
     { key: 'notBooked', tab: 'schedule', icon: 'calendar', count: counts.notBooked, one: 'student hasn’t booked this week’s rides', many: 'students haven’t booked this week’s rides', tone: 'warn', action: 'See who' },
     { key: 'missed', tab: 'attendance', icon: 'flag', count: counts.missed, one: 'student books but doesn’t come', many: 'students book but don’t come', tone: 'warn', action: 'See who' },

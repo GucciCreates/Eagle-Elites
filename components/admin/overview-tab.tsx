@@ -94,8 +94,7 @@ export default function OverviewTab({ supabase, students, routes, coasters, driv
           )}
         </p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => changeTab('departures')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Departures</button>
-          <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Vehicle assignments</button>
+          <button type="button" onClick={() => changeTab('board')} className="rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium text-zinc-200 transition hover:border-zinc-500 hover:bg-white/[0.04]">Open the Board</button>
         </div>
       </section>
 

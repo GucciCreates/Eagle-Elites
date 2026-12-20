@@ -18,9 +18,13 @@ const placeText = (stop: Pick<StopRow, 'latitude' | 'longitude'>) =>
 const shown = (stop: StopRow) => stop.active !== false;
 const linkBtn = 'min-h-9 rounded-lg px-2 text-sm text-sky-300 hover:text-sky-200 disabled:opacity-50';
 
-/** Setup › Stops: every pickup stop and sign-up area, which the office adds, changes, hides and removes. */
-export function StopsTab({ canEdit }: { canEdit: boolean }) {
-  const [view, setView] = useState<'stops' | 'areas'>('stops');
+/**
+ * Every pickup stop and sign-up area, which the office adds, changes, hides
+ * and removes. Inside Routes & shifts the view is chosen there, with no toggle here.
+ */
+export function StopsTab({ canEdit, view: chosen }: { canEdit: boolean; view?: 'stops' | 'areas' }) {
+  const [own, setView] = useState<'stops' | 'areas'>('stops');
+  const view = chosen ?? own;
   const toggle = (
     <Segmented
       label="Show"
@@ -32,7 +36,8 @@ export function StopsTab({ canEdit }: { canEdit: boolean }) {
       ]}
     />
   );
-  return view === 'stops' ? <StopList canEdit={canEdit} toggle={toggle} /> : <AreaList canEdit={canEdit} toggle={toggle} />;
+  const shown = chosen ? null : toggle;
+  return view === 'stops' ? <StopList canEdit={canEdit} toggle={shown} /> : <AreaList canEdit={canEdit} toggle={shown} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -277,7 +282,7 @@ function StopEditor({
         <input id={`stop-name-${key}`} value={draft.name} maxLength={NAME_MAX} autoFocus={!initial.id} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="G-11 Markaz, metro stop" className={input} />
       </div>
       {draft.homeRouteId ? (
-        <p className="self-center text-xs text-zinc-400">Its place and minutes on the home route are in Setup › Sectors &amp; shifts.</p>
+        <p className="self-center text-xs text-zinc-400">Its place and minutes on the home route are under Home routes.</p>
       ) : (<div>
         <label className={label} htmlFor={`stop-campus-${key}`}>
           Campus it serves
@@ -298,7 +303,7 @@ function StopEditor({
         <input id={`stop-place-${key}`} value={draft.place} onChange={(event) => setDraft({ ...draft, place: event.target.value })} placeholder="Paste a map link or 33.6844, 73.0479" className={input} />
       </div>
       {stop && <p className="text-xs text-zinc-500 sm:col-span-2">{usageLabel(use)}. Riders and runs that use it keep it when you rename or move it.</p>}
-      {moved && <p className="text-xs text-amber-200 sm:col-span-2">Runs that use this stop still list it under their own campuses. Check them in Setup › Runs.</p>}
+      {moved && <p className="text-xs text-amber-200 sm:col-span-2">Runs that use this stop still list it under their own campuses. Check them in Setup › Older tools › Runs.</p>}
       {error && (
         <p role="alert" className="text-sm text-red-300 sm:col-span-2">
           {error}

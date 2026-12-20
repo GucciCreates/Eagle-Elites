@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailySummary, scoreNotice } from '@/lib/ops/nightly-messages';
+import { dailySummary, eveningWarning, scoreNotice } from '@/lib/ops/nightly-messages';
 
 describe('scoreNotice', () => {
   it('is friendly while the score is fine, and uses the first name', () => {
@@ -43,5 +43,20 @@ describe('dailySummary', () => {
     expect(dailySummary({ ...base, appErrors: 4 }).message).toContain('4 app errors today, see Insights.');
     expect(dailySummary({ ...base, appErrors: 0 }).message).not.toContain('app error');
     expect(dailySummary({ ...base, riders: 0, planned: false }).message).toContain('auto-plan is off');
+  });
+});
+
+describe('eveningWarning', () => {
+  it('formats a single-line 8 PM warning with shift names', () => {
+    const one = eveningWarning({ date: '2026-12-22', shifts: 1, names: ['Morning 7:30'] });
+    expect(one.title).toBe('Shifts need a look');
+    expect(one.message).toContain('1 shift for');
+    expect(one.message).toContain('Morning 7:30');
+    expect(one.message).toContain('9:30 PM');
+    expect(one.message).not.toMatch(/\n|\s{2,}/);
+
+    const many = eveningWarning({ date: '2026-12-22', shifts: 4, names: ['A', 'B', 'C', 'D'] });
+    expect(many.message).toContain('4 shifts for');
+    expect(many.message).toContain('A, B, C…');
   });
 });

@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import { formatCnic } from '@/lib/cnic';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { feeDate } from '@/lib/fees';
-import { DOCUMENT_BUCKET, documentLabel, PHOTO_REASONS, photosIn, REQUIRED_KINDS, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
+import { bucketForKind, documentLabel, PHOTO_REASONS, photosIn, REQUIRED_KINDS, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
 import { REJECTION_REASONS } from '@/lib/onboarding/rejection-reasons';
 import { notifyWhatsApp, type NotifyResponse } from '@/lib/whatsapp/client';
 
@@ -287,7 +287,7 @@ function Application({ supabase, app, cnic, docs, stop, routes, group, canDecide
                       {doc?.status === 'accepted' ? <span className="text-xs text-emerald-300">Accepted</span> : doc && resent && <span className="text-xs text-yellow-300">New photo</span>}
                     </p>
                     <div className="h-44 overflow-hidden rounded-lg bg-zinc-900 [&_img]:h-44">
-                      {doc ? <PrivatePhoto key={doc.path} supabase={supabase} bucket={DOCUMENT_BUCKET} path={doc.path} label={`${label}, ${app.full_name}`} big /> : <span className="grid h-full place-items-center text-sm text-zinc-400">Not sent</span>}
+                      {doc ? <PrivatePhoto key={doc.path} supabase={supabase} bucket={bucketForKind(kind)} path={doc.path} label={`${label}, ${app.full_name}`} big /> : <span className="grid h-full place-items-center text-sm text-zinc-400">Not sent</span>}
                     </div>
                     {doc && (
                       <>
@@ -330,7 +330,7 @@ function Application({ supabase, app, cnic, docs, stop, routes, group, canDecide
               </div>
             ) : docs && !complete ? (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-zinc-300">This application came in without all four CNIC photos.</p>
+                <p className="text-sm text-zinc-300">This application came in without all required photos.</p>
                 <button type="button" disabled={busy} onClick={() => void askForPhotos()} className="min-h-11 rounded-xl bg-yellow-400 px-5 text-sm font-semibold text-black disabled:opacity-40">
                   {busy ? 'Sending…' : 'Ask for the photos'}
                 </button>

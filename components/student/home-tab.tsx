@@ -100,6 +100,7 @@ export default function HomeTab({
   canCancelToday,
   cutoffLabel,
   waitMinutes,
+  photoCard = null,
   safety,
 }: {
   banner: Banner | null;
@@ -136,6 +137,8 @@ export default function HomeTab({
   /** e.g. "9:00 PM": free skips for tomorrow close then. */
   cutoffLabel: string;
   waitMinutes: number;
+  /** Passport photo prompt for existing riders who haven't added one yet. */
+  photoCard?: ReactNode;
   /** Safety and SOS, always last and always there. */
   safety: ReactNode;
 }) {
@@ -144,6 +147,7 @@ export default function HomeTab({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {photoCard}
         {ride ? (
           <TodayCards ride={ride} campus={campus} live={live} van={van} onConfirmSeat={onConfirmSeat} confirming={confirming} waitMinutes={waitMinutes} />
         ) : tripNote ? (

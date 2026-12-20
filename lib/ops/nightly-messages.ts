@@ -88,3 +88,14 @@ export function weeklyDigest(week: WeekNumbers) {
   ];
   return { title: 'Your week', message: oneLine(parts.filter(Boolean).join(' ')) };
 }
+
+/** The owner's 8 PM warning when tomorrow's shifts need a look before the 9:30 PM plan goes out. */
+export function eveningWarning({ date, shifts, names }: { date: string; shifts: number; names?: string[] }) {
+  const day = shortDay(date);
+  const sample = (names ?? []).filter(Boolean).slice(0, 3).join(', ');
+  const list = sample ? ` (${sample}${names && names.length > 3 ? '…' : ''})` : '';
+  return {
+    title: 'Shifts need a look',
+    message: oneLine(`${shifts} shift${shifts === 1 ? '' : 's'} for ${day}${list} need${shifts === 1 ? 's' : ''} a look before the 9:30 PM plan goes out. Open Today › Board to check.`),
+  };
+}

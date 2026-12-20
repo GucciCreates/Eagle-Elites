@@ -1,6 +1,7 @@
 'use client';
 
 import Icon from '@/components/ui/icons';
+import StudentPhoto from '@/components/ui/student-photo';
 import { GenderTag, Tick } from '@/components/driver/kit';
 import { telHref, type ShiftRider } from '@/lib/driver/trip-flow';
 
@@ -13,13 +14,17 @@ export default function RiderRow({ rider, small = false, onToggle, onRemove }: {
   if (rider.status === 'skipped') {
     return (
       <li className={`flex items-center justify-between gap-3 text-[var(--d-muted)] ${small ? 'min-h-12' : 'min-h-14'}`}>
-        <span className={`min-w-0 line-through decoration-1 [overflow-wrap:anywhere] ${small ? 'text-[16px]' : 'text-[17px]'}`}>{rider.name} <GenderTag gender={rider.gender} /></span>
+        <span className="flex min-w-0 items-center gap-2.5">
+          {rider.photoPath && <StudentPhoto name={rider.name} path={rider.photoPath} size="xs" />}
+          <span className={`min-w-0 line-through decoration-1 [overflow-wrap:anywhere] ${small ? 'text-[16px]' : 'text-[17px]'}`}>{rider.name} <GenderTag gender={rider.gender} /></span>
+        </span>
         <span className="shrink-0 text-[14.5px]">Skipped today</span>
       </li>
     );
   }
   return (
     <li onClick={rider.walkOn ? undefined : onToggle} className={`flex items-center gap-3 ${rider.walkOn ? '' : 'cursor-pointer'} ${small ? 'min-h-12 py-1' : 'min-h-[58px] py-1.5'}`}>
+      {rider.photoPath && <StudentPhoto name={rider.name} path={rider.photoPath} size={small ? 'xs' : 'sm'} />}
       <div className="min-w-0 flex-1">
         <p className={`font-semibold leading-snug [overflow-wrap:anywhere] ${small ? 'text-[16px]' : 'text-[17px]'}`}>{rider.name} <GenderTag gender={rider.gender} /></p>
         {(!small || rider.walkOn) && (

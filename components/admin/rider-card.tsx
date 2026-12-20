@@ -10,7 +10,8 @@ import { addDays, getPakistanDate, getPakistanDateForWeekday, getPakistanWeekSta
 import { paddedTime } from '@/lib/dashboard/student';
 import { formatCnic } from '@/lib/cnic';
 import { feeDate, feeState } from '@/lib/fees';
-import { DOCUMENT_BUCKET, documentLabel, type StudentDocument } from '@/lib/onboarding/documents';
+import { bucketForKind, documentLabel, type StudentDocument } from '@/lib/onboarding/documents';
+import StudentPhoto from '@/components/ui/student-photo';
 import { normalizePkPhone } from '@/lib/phone';
 import { monthScore, scoreTone, type Strike } from '@/lib/punctuality';
 import { fetchMissedRiders, missedText, type MissedRider } from '@/lib/ops/riding';
@@ -86,14 +87,9 @@ const box = 'rounded-xl border border-zinc-800 bg-zinc-950/60 p-3';
 /** Some sign-ups never gave a name; show their email instead of a blank. */
 export const riderName = (rider: Pick<Student, 'full_name' | 'email'>) => rider.full_name?.trim() || rider.email || 'No name';
 
-/** First letters of a name, on a colour. */
-export function RiderAvatar({ name, big = false }: { name: string; big?: boolean }) {
-  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
-  return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-[#0f9f78] font-semibold text-[#fff] ${big ? 'h-11 w-11 text-base' : 'h-8 w-8 text-xs'}`}>
-      {initials || '?'}
-    </span>
-  );
+/** Passport photo when on file, otherwise first letters of a name on a colour. */
+export function RiderAvatar({ name, photoPath, big = false }: { name: string; photoPath?: string | null; big?: boolean }) {
+  return <StudentPhoto name={name} path={photoPath} size={big ? 'lg' : 'sm'} rounded={photoPath ? 'portrait' : 'circle'} />;
 }
 
 /**
@@ -173,7 +169,7 @@ export default function RiderCard({
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
           <div className="flex items-center gap-3 border-b border-zinc-800 pb-4">
-            <RiderAvatar name={name} big />
+            <RiderAvatar name={name} photoPath={rider.photo_path} big />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] font-semibold text-white">{name}</p>
               <p className="truncate text-xs text-zinc-400">{[rider.gender && (rider.gender === 'female' ? 'Female' : 'Male'), rider.institution, department, rider.cnic_last4 && `#${rider.cnic_last4}`].filter(Boolean).join(' · ') || rider.email}</p>
@@ -333,7 +329,7 @@ export default function RiderCard({
                     {extra.docs.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {extra.docs.map((doc) => (
-                          <PrivatePhoto key={doc.id} supabase={supabase} bucket={DOCUMENT_BUCKET} path={doc.path} label={`${documentLabel(doc.kind, rider.guardian_relation, 'Student’s')}, ${name}`} />
+                          <PrivatePhoto key={doc.id} supabase={supabase} bucket={bucketForKind(doc.kind)} path={doc.path} label={`${documentLabel(doc.kind, rider.guardian_relation, 'Student’s')}, ${name}`} />
                         ))}
                       </div>
                     )}

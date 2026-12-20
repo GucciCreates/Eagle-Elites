@@ -9,7 +9,8 @@ import { PrimaryButton } from '@/components/student/ui';
 import { relationPossessive } from '@/lib/cnic';
 import { whatsappLink } from '@/lib/brand';
 import { feeDate } from '@/lib/fees';
-import { DOCUMENT_BUCKET, REQUIRED_KINDS, documentLabel, photosIn, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
+import { bucketForKind, REQUIRED_KINDS, documentLabel, photosIn, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
+import PassportCropper from '@/components/student/passport-cropper';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { EXPECTED_REVIEW_HOURS } from '@/lib/onboarding/pricing';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
@@ -76,7 +77,7 @@ export default function JoinHome({ supabase, profile, routeName, onStatus, onOpe
       studentId={profile.id}
       kind={kind}
       label={documentLabel(kind, profile.guardian_relation)}
-      short={kind === 'uni_card' ? 'Add photo' : kind.endsWith('front') ? 'Front' : 'Back'}
+      short={kind === 'photo' ? 'Add photo' : kind === 'uni_card' ? 'Add photo' : kind.endsWith('front') ? 'Front' : 'Back'}
       doc={docs?.find((doc) => doc.kind === kind) ?? null}
       loading={docs === null}
       onSaved={(doc, next) => {
@@ -92,7 +93,7 @@ export default function JoinHome({ supabase, profile, routeName, onStatus, onOpe
 
   const steps = [
     { text: 'Details sent', done: true },
-    { text: `CNIC photos: ${done} of ${REQUIRED_KINDS.length}`, done: done === REQUIRED_KINDS.length },
+    { text: `Photos: ${done} of ${REQUIRED_KINDS.length}`, done: done === REQUIRED_KINDS.length },
     { text: approved ? 'Office said yes' : 'Office check', done: approved },
   ];
 
@@ -160,6 +161,12 @@ export default function JoinHome({ supabase, profile, routeName, onStatus, onOpe
             </div>
           )}
 
+          <section aria-labelledby="passport-photo" className="st-card st-rise-2 p-4">
+            <h2 id="passport-photo" className="text-[16px] font-semibold">Your passport photo</h2>
+            <div className="mt-3 grid grid-cols-2 gap-3">{tile('photo')}</div>
+            <p className="mt-3 text-[13px] leading-5 text-[var(--st-muted)]">Face forward in good light on a plain background. Shown to the office and your driver so you always get on the right van.</p>
+          </section>
+
           <section aria-labelledby="own-cnic" className="st-card st-rise-2 p-4">
             <h2 id="own-cnic" className="text-[16px] font-semibold">Your CNIC</h2>
             <div className="mt-3 grid grid-cols-2 gap-3">{tile('cnic_front')}{tile('cnic_back')}</div>
@@ -178,7 +185,7 @@ export default function JoinHome({ supabase, profile, routeName, onStatus, onOpe
 
           <p className="flex items-start gap-2 px-1 text-[13.5px] leading-5 text-[var(--st-muted)]">
             <Icon name="shield" size={17} className="mt-px shrink-0 text-[var(--st-good)]" />
-            Only the office can see these photos. Drivers never can.
+            Only the office can see your CNIC photos. Drivers only see your passport photo.
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2 px-1 pb-2 text-[14.5px] font-semibold text-[var(--st-gold-text)]">
             {!checking && sentBack.length === 0 && <Link href="/onboarding/profile" className="min-h-8 underline-offset-4 hover:underline">Change my details</Link>}
@@ -206,31 +213,30 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<{ path: string; url: string } | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
+  const bucket = bucketForKind(kind);
   const path = doc?.path ?? null;
   const isPdf = Boolean(path?.endsWith('.pdf'));
   useEffect(() => {
     if (!path || isPdf) return;
     let cancelled = false;
-    void supabase.storage.from(DOCUMENT_BUCKET).createSignedUrl(path, 3600).then(({ data }) => {
+    void supabase.storage.from(bucket).createSignedUrl(path, 3600).then(({ data }) => {
       if (!cancelled && data?.signedUrl) setPreview({ path, url: data.signedUrl });
     });
     return () => {
       cancelled = true;
     };
-  }, [isPdf, path, supabase]);
+  }, [bucket, isPdf, path, supabase]);
 
-  const pick = async (file: File | undefined) => {
-    if (!file || busy) return;
-    const problem = validateUpload(file);
-    if (problem) return setError(problem);
+  const upload = async (file: File) => {
     setError('');
     setBusy(true);
     try {
-      const photo = await compressImage(file);
+      const photo = kind === 'photo' ? file : await compressImage(file);
       if (photo.size > 5 * 1024 * 1024) throw new Error('payload too large');
       const next = uploadPath(studentId, kind, photo);
-      const { error: uploadError } = await supabase.storage.from(DOCUMENT_BUCKET).upload(next, photo, { contentType: photo.type });
+      const { error: uploadError } = await supabase.storage.from(bucket).upload(next, photo, { contentType: photo.type });
       if (uploadError) throw uploadError;
       const { data, error: saveError } = await supabase.rpc('submit_document', { p_kind: kind, p_path: next });
       if (saveError) throw saveError;
@@ -244,6 +250,19 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
     }
   };
 
+  const pick = async (file: File | undefined) => {
+    if (!file || busy) return;
+    if (kind === 'photo') {
+      if (!file.type.startsWith('image/')) return setError('Please pick a photo (JPG, PNG or WebP).');
+      setError('');
+      setCropFile(file);
+      return;
+    }
+    const problem = validateUpload(file);
+    if (problem) return setError(problem);
+    await upload(file);
+  };
+
   const bad = doc?.status === 'rejected';
   const accepted = doc?.status === 'accepted';
   const locked = accepted && kind !== 'uni_card';
@@ -255,7 +274,7 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
       <input
         ref={input}
         type="file"
-        accept="image/*,application/pdf"
+        accept={kind === 'photo' ? 'image/*' : 'image/*,application/pdf'}
         aria-label={label}
         className="sr-only"
         tabIndex={-1}
@@ -265,6 +284,16 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
           void pick(file);
         }}
       />
+      {cropFile && (
+        <PassportCropper
+          file={cropFile}
+          onCancel={() => setCropFile(null)}
+          onConfirm={(cropped) => {
+            setCropFile(null);
+            void upload(cropped);
+          }}
+        />
+      )}
       <button
         type="button"
         aria-label={`${label}: ${doc || busy ? state : 'add photo'}`}
@@ -285,7 +314,7 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
         </span>
       </button>
       <p className="mt-1.5 flex items-center justify-between gap-2 text-[13px] text-[var(--st-muted)]">
-        <span>{kind === 'uni_card' ? 'One photo' : short}</span>
+        <span>{kind === 'photo' ? '35×45 passport' : kind === 'uni_card' ? 'One photo' : short}</span>
         {doc && !bad && !locked && !busy && <span aria-hidden="true">Tap to replace</span>}
       </p>
       {bad && doc?.reason && <p className="mt-0.5 text-[13px] leading-5 text-[var(--st-bad-text)]">{doc.reason}</p>}

@@ -1,0 +1,170 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { GhostButton, PrimaryButton, Sheet } from '@/components/student/ui';
+
+/** Passport aspect ratio: 35mm × 45mm (7:9). */
+const FRAME_W = 210;
+const FRAME_H = 270;
+const OUTPUT_W = 420;
+const OUTPUT_H = 540;
+
+/**
+ * Lets a student frame their photo to a 35×45 passport shape before upload.
+ * Drag to move, slider to zoom; outputs a clean 420×540 JPEG.
+ */
+export default function PassportCropper({
+  file,
+  onConfirm,
+  onCancel,
+}: {
+  file: File;
+  onConfirm: (cropped: File) => void;
+  onCancel: () => void;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [saving, setSaving] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
+
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- create and revoke preview URL for selected file
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  const baseScale = natural ? Math.max(FRAME_W / natural.w, FRAME_H / natural.h) : 1;
+  const scale = baseScale * zoom;
+  const drawW = (natural?.w ?? FRAME_W) * scale;
+  const drawH = (natural?.h ?? FRAME_H) * scale;
+
+  const clamp = (x: number, y: number, currentZoom = zoom) => {
+    if (!natural) return { x: 0, y: 0 };
+    const s = Math.max(FRAME_W / natural.w, FRAME_H / natural.h) * currentZoom;
+    const maxX = Math.max(0, (natural.w * s - FRAME_W) / 2);
+    const maxY = Math.max(0, (natural.h * s - FRAME_H) / 2);
+    return {
+      x: Math.max(-maxX, Math.min(maxX, x)),
+      y: Math.max(-maxY, Math.min(maxY, y)),
+    };
+  };
+
+  const handleZoom = (next: number) => {
+    setZoom(next);
+    setOffset((prev) => clamp(prev.x, prev.y, next));
+  };
+
+  const handleConfirm = async () => {
+    const img = imgRef.current;
+    if (!img || !natural || saving) return;
+    setSaving(true);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = OUTPUT_W;
+      canvas.height = OUTPUT_H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, OUTPUT_W, OUTPUT_H);
+
+      const ratio = OUTPUT_W / FRAME_W;
+      const w = drawW * ratio;
+      const h = drawH * ratio;
+      const dx = (OUTPUT_W - w) / 2 + offset.x * ratio;
+      const dy = (OUTPUT_H - h) / 2 + offset.y * ratio;
+      ctx.drawImage(img, dx, dy, w, h);
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+      if (!blob) throw new Error('Could not crop photo');
+      onConfirm(new File([blob], 'passport-photo.jpg', { type: 'image/jpeg' }));
+    } catch {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet title="Adjust your passport photo" onClose={onCancel}>
+      <p className="text-[14px] leading-5 text-zinc-300">
+        Center your face inside the frame. Face forward, plain background, good light, no sunglasses or cap.
+      </p>
+
+      <div className="mt-4 flex flex-col items-center">
+        <div
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            dragRef.current = { startX: event.clientX, startY: event.clientY, baseX: offset.x, baseY: offset.y };
+          }}
+          onPointerMove={(event) => {
+            if (!dragRef.current) return;
+            const dx = event.clientX - dragRef.current.startX;
+            const dy = event.clientY - dragRef.current.startY;
+            setOffset(clamp(dragRef.current.baseX + dx, dragRef.current.baseY + dy));
+          }}
+          onPointerUp={() => {
+            dragRef.current = null;
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
+          }}
+          style={{ width: FRAME_W, height: FRAME_H }}
+          className="relative cursor-grab touch-none select-none overflow-hidden rounded-2xl border-2 border-[var(--st-gold)] bg-zinc-950 shadow-lg active:cursor-grabbing"
+        >
+          {url && (
+            // eslint-disable-next-line @next/next/no-img-element -- local object URL for canvas crop
+            <img
+              ref={imgRef}
+              src={url}
+              alt="Passport photo preview"
+              draggable={false}
+              onLoad={(event) => {
+                const { naturalWidth, naturalHeight } = event.currentTarget;
+                if (naturalWidth && naturalHeight) {
+                  setNatural({ w: naturalWidth, h: naturalHeight });
+                  setZoom(1);
+                  setOffset({ x: 0, y: 0 });
+                }
+              }}
+              style={{
+                width: drawW,
+                height: drawH,
+                transform: `translate(${(FRAME_W - drawW) / 2 + offset.x}px, ${(FRAME_H - drawH) / 2 + offset.y}px)`,
+              }}
+              className="pointer-events-none max-w-none"
+            />
+          )}
+          {/* Subtle head-and-shoulders guide */}
+          <svg aria-hidden="true" viewBox="0 0 210 270" className="pointer-events-none absolute inset-0 h-full w-full">
+            <ellipse cx="105" cy="108" rx="52" ry="66" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" strokeDasharray="5 4" />
+            <path d="M 30 270 C 42 212 72 194 105 194 C 138 194 168 212 180 270" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1.5" strokeDasharray="5 4" />
+          </svg>
+        </div>
+
+        <label className="mt-4 flex w-full max-w-[260px] items-center gap-3 text-[13.5px] text-zinc-300">
+          <span className="shrink-0">Zoom</span>
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={0.05}
+            value={zoom}
+            onChange={(event) => handleZoom(Number(event.target.value))}
+            aria-label="Zoom photo"
+            className="w-full accent-[var(--st-gold)]"
+          />
+        </label>
+      </div>
+
+      <div className="mt-5 grid gap-2.5">
+        <PrimaryButton busy={saving} disabled={!natural || saving} onClick={() => void handleConfirm()}>
+          Use this photo
+        </PrimaryButton>
+        <GhostButton onClick={onCancel}>Cancel</GhostButton>
+      </div>
+    </Sheet>
+  );
+}

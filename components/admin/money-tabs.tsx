@@ -690,7 +690,7 @@ export function CleanMonthTab() {
       </div>
       {!discount && (
         <p className="rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-4 py-3 text-sm text-amber-100">
-          The discount amount isn&apos;t set yet. The owner can set it in Setup › Operations. Until then this list only shows who would qualify.
+          The discount amount isn&apos;t set yet. The owner can set it in Setup › Rules. Until then this list only shows who would qualify.
         </p>
       )}
       <Panel

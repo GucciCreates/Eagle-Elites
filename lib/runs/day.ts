@@ -51,8 +51,13 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     if (isMissingSchema({ message: timetable.error })) return null;
     throw new Error(timetable.error);
   }
+  const studentsQuery = async () => {
+    const res = await service.from('profiles').select('id, full_name, gender, photo_path, route_id, pickup_point_id').eq('role', 'student').eq('status', 'active').limit(10000);
+    if (!res.error || !isMissingSchema(res.error)) return res;
+    return service.from('profiles').select('id, full_name, gender, route_id, pickup_point_id').eq('role', 'student').eq('status', 'active').limit(10000);
+  };
   const [students, picks, skips, pauses, trips, rides, coasters, drivers, leave, extras, stops, campuses, holidays, daily, breaks, board] = await Promise.all([
-    service.from('profiles').select('id, full_name, gender, route_id, pickup_point_id').eq('role', 'student').eq('status', 'active').limit(10000),
+    studentsQuery(),
     service.from('weekly_schedules').select('student_id, day_of_week, pickup_point_id, morning_departure, evening_departure, morning_run_id, evening_run_id').eq('week_start', weekStartOf(date)).ilike('day_of_week', weekdayOf(date)).limit(10000),
     service.from('ride_skips').select('student_id').eq('skip_date', date).limit(10000),
     service.from('seat_pauses').select('student_id').lte('start_date', date).gte('end_date', date).limit(10000),

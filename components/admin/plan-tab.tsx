@@ -78,7 +78,7 @@ export default function PlanTab({ canPublish, onPublished }: { canPublish: boole
   const autoNote = autoPlan !== null && (
     <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-300">
       <Icon name="clock" size={14} />
-      {autoPlan ? 'Tomorrow is published automatically at about 9:30 PM.' : 'Automatic publishing is off (Setup › Operations).'}
+      {autoPlan ? 'Tomorrow is published automatically at about 9:30 PM.' : 'Automatic publishing is off (Setup › Rules).'}
     </p>
   );
   const buttons = (
@@ -122,7 +122,7 @@ export default function PlanTab({ canPublish, onPublished }: { canPublish: boole
           {!usesRuns && buttons}
         </div>
         {!usesRuns && messages}
-        {runsMissing && <p className="mt-4 text-xs text-zinc-400">Want several trips a day, each with its own stop times? Make them in Setup › Runs.</p>}
+        {runsMissing && <p className="mt-4 text-xs text-zinc-400">Want several trips a day, each with its own stop times? Make them in Setup › Older tools › Runs.</p>}
       </section>
 
       {date && <RunDayPlanner key={date} date={date} canPublish={canPublish} onLoaded={onLoaded} onPublished={onPublished} />}

@@ -7,6 +7,13 @@ export type StoredFile = { path: string; createdAt: string | null };
 export const UPLOAD_BUCKETS: { bucket: string; refs: { table: string; column: string }[] }[] = [
   { bucket: 'fee-receipts', refs: [{ table: 'fee_receipts', column: 'proof_path' }] },
   { bucket: 'student-documents', refs: [{ table: 'student_documents', column: 'path' }] },
+  {
+    bucket: 'student-photos',
+    refs: [
+      { table: 'student_documents', column: 'path' },
+      { table: 'profiles', column: 'photo_path' },
+    ],
+  },
   { bucket: 'expense-receipts', refs: [{ table: 'vehicle_expenses', column: 'receipt_path' }] },
   {
     bucket: 'payment-proofs',
