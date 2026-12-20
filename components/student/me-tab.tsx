@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import PasswordInput from '@/components/password-input';
@@ -24,6 +24,9 @@ export default function MeTab({
   routeName,
   stopName,
   reference,
+  before,
+  record,
+  driver,
   onLogout,
   say,
 }: {
@@ -34,16 +37,25 @@ export default function MeTab({
   stopName: string | null;
   /** The code the rider puts in a fee transfer ("EE-NUST-402"). */
   reference: string | null;
+  /** Things to finish first: ride rules, a missing answer. */
+  before?: ReactNode;
+  /** The score. */
+  record?: ReactNode;
+  /** Today's driver and the office's checks. */
+  driver?: ReactNode;
   onLogout: () => void;
   say: Say;
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {before}
         <IdCard profile={profile} routeName={routeName} stopName={stopName} reference={reference} />
+        {record}
+        {driver}
         <section aria-labelledby="alerts-title" className="st-card st-rise-2 px-4 pb-1 pt-[18px]">
           <div className="flex items-center justify-between gap-3">
-            <h2 id="alerts-title" className="text-[16px] font-semibold">Smart trip alerts</h2>
+            <h2 id="alerts-title" className="text-[16px] font-semibold">Alerts</h2>
             <Icon name="bell" size={19} className="text-[var(--st-muted)]" />
           </div>
           <div className="divide-y divide-[var(--st-line)]">

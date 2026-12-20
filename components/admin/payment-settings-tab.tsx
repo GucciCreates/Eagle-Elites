@@ -78,7 +78,7 @@ export default function PaymentSettingsTab() {
     <div className={card}>
       <h2 className="text-lg font-semibold text-white">Payment details</h2>
       <p className="mt-1 text-sm text-zinc-400">
-        Shown to students in their Pay tab.
+        Shown to students under Fees.
       </p>
 
       {loading ? (

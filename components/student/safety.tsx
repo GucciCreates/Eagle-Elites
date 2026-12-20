@@ -32,7 +32,7 @@ const DEMO_DRIVER: DriverInfo = {
   ratings: 38,
 };
 
-/** Home › "Your driver": the office's checks and riders' rating. */
+/** Me › "Your driver": the office's checks and riders' rating. */
 export function DriverCard({ supabase, demo, date, tripId }: { supabase: SupabaseClient; demo: boolean; date: string; /** This ride's own van trip, with runs; null while it has none. */ tripId?: string | null }) {
   const [info, setInfo] = useState<DriverInfo | null>(demo ? DEMO_DRIVER : null);
 
@@ -186,13 +186,11 @@ function SafetySheet({ supabase, demo, say, onClose }: { supabase: SupabaseClien
   );
 }
 
-/** Home › ride rules: shown until the student accepts the current version. */
-export function AgreementCard({ supabase, demo, studentId, settings, say }: { supabase: SupabaseClient; demo: boolean; studentId: string; settings: AgreementSettings; say: Say }) {
+/** Whether this student still has to accept the current ride rules. */
+export function useAgreementNeeded(supabase: SupabaseClient, demo: boolean, studentId: string | null) {
   const [needed, setNeeded] = useState(false);
-  const [busy, setBusy] = useState(false);
-
   useEffect(() => {
-    if (demo) return;
+    if (demo || !studentId) return;
     void supabase
       .from('ride_agreements')
       .select('version')
@@ -201,8 +199,12 @@ export function AgreementCard({ supabase, demo, studentId, settings, say }: { su
       .maybeSingle()
       .then(({ data, error }) => setNeeded(!error && !data));
   }, [demo, studentId, supabase]);
+  return { needed, accept: () => setNeeded(false) };
+}
 
-  if (!needed) return null;
+/** Me › ride rules: shown until the student accepts the current version. */
+export function AgreementCard({ supabase, studentId, settings, onAccepted, say }: { supabase: SupabaseClient; studentId: string; settings: AgreementSettings; onAccepted: () => void; say: Say }) {
+  const [busy, setBusy] = useState(false);
   const rules = rideRules(settings);
 
   return (
@@ -231,7 +233,7 @@ export function AgreementCard({ supabase, demo, studentId, settings, say }: { su
             say('error', 'Could not save. Please try again.');
             return;
           }
-          setNeeded(false);
+          onAccepted();
           say('ok', 'Thanks. Rules accepted.');
         }}
       >
@@ -241,7 +243,7 @@ export function AgreementCard({ supabase, demo, studentId, settings, say }: { su
   );
 }
 
-/** Asked once, on top of Home, of riders who joined before sign-up had it. */
+/** Asked once, on top of Me, of riders who joined before sign-up had it. */
 export function GenderCard({ supabase, demo, studentId, onSaved, say }: { supabase: SupabaseClient; demo: boolean; studentId: string; onSaved: (gender: 'female' | 'male') => void; say: Say }) {
   const [busy, setBusy] = useState(false);
   const choose = async (gender: 'female' | 'male') => {

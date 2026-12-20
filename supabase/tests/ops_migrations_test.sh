@@ -54,7 +54,7 @@ check "student skips tomorrow before the cutoff" "INSERT 0 1" "$(as $S1 "insert 
 check "their seat for tomorrow is freed" "0" "$($P -c "select count(*) from daily_assignments where student_id = '$S1' and assignment_date = '$TOMORROW'")"
 check "other students keep their seats" "2" "$($P -c "select count(*) from daily_assignments where assignment_date = '$TOMORROW'")"
 fails "can't skip today" "$(as $S2 "insert into ride_skips (student_id, skip_date) values ('$S2', '$TODAY')")"
-fails "can't skip more than two weeks ahead" "$(as $S2 "insert into ride_skips (student_id, skip_date) values ('$S2', '$TODAY'::date + 20)")"
+fails "can't skip further ahead than anyone books" "$(as $S2 "insert into ride_skips (student_id, skip_date) values ('$S2', '$TODAY'::date + 320)")"
 fails "can't skip for another student" "$(as $S2 "insert into ride_skips (student_id, skip_date) values ('$S3', '$TODAY'::date + 3)")"
 $P -c "update app_settings set value = value || '{\"skip_cutoff\": \"00:00\"}' where key = 'operations'"
 fails "tomorrow is closed after the cutoff" "$(as $S2 "insert into ride_skips (student_id, skip_date) values ('$S2', '$TOMORROW')")"
@@ -836,5 +836,152 @@ check "the own-dates update can run twice" "" "$(sqlfile supabase/migrations/202
 check "nothing changes the second time" "$(day 7) $(plus $(day 7) 1) paid" "$(fees $G3)"
 check "its undo works" "" "$(sqlfile supabase/rollback/20261221000000_cnic_and_own_fee_dates_rollback.sql)"
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261221000000_cnic_and_own_fee_dates.sql)"
+
+echo "--- Longer bookings"
+check "the longer-bookings update can run twice" "" "$(sqlfile supabase/migrations/20261222000000_longer_bookings.sql)"
+L1=fb000000-0000-0000-0000-000000000001; L2=fb000000-0000-0000-0000-000000000002; L3=fb000000-0000-0000-0000-000000000003; L4=fb000000-0000-0000-0000-000000000004
+LR=70000000-0000-0000-0000-0000000000b9; LP=90000000-0000-0000-0000-0000000000b9; LP2=90000000-0000-0000-0000-0000000000ba; LC=c0000000-0000-0000-0000-0000000000b9
+$P -c "insert into routes (id, name, price) values ('$LR', 'Route Long', 9000);
+  insert into pickup_points (id, name, route_id) values ('$LP', 'Long Stop', '$LR'), ('$LP2', 'Other Stop', '$LR');
+  insert into coasters (id, coaster_number, seat_capacity) values ('$LC', 'EE-TINY', 2);
+  insert into profiles (id, full_name, status, route_id, pickup_point_id, institution, fee_start_date, fee_due_date) values
+    ('$L1', 'Long One', 'active', '$LR', '$LP', 'Long University', '$(day -30)', '$(day 20)'), ('$L2', 'Long Two', 'active', '$LR', '$LP', ' long  UNIVERSITY', '$(day -30)', '$(day 20)'),
+    ('$L3', 'Long Three', 'active', '$LR', '$LP', 'Long University', '$(day 10)', '$(day 10)'), ('$L4', 'Long Four', 'active', '$LR', '$LP', 'Other University', '$(day -30)', '$(day 20)');
+  update profiles set user_type = 'faculty' where id = '$L4'" >/dev/null
+newrun() { as $A2 "select save_run(null, '$1', '$2', null, true, '[{\"kind\":\"stop\",\"place\":\"$LP\",\"time\":$3},{\"kind\":\"campus\",\"place\":\"$LR\",\"time\":$4}]'::jsonb)" | grep -vE '^(SET|CONTEXT|PL/pgSQL|SQL statement)' | head -1; }
+LM=$(newrun 'Long Morning' morning '"07:10"' null); LM2=$(newrun 'Long Morning 2' morning '"08:40"' null); LE=$(newrun 'Long Return' evening null '"16:30"')
+one() { printf '{"pickup_point_id":"%s","morning_run_id":"%s","evening_run_id":"%s"}' "$LP" "${1:-$LM}" "$LE"; }
+every() { local out=""; for d in $1; do out="$out,\"$d\":$(one $2)"; done; echo "{${out:1}}"; }
+book() { as $1 "select book_rides('$2', '$3', '$4'::jsonb, ${5:-false}, ${6:-false})" 2>&1 | grep -vE '^(SET|CONTEXT|PL/pgSQL|SQL statement|PERFORM)' | head -1; }
+field() { $P -c "select '$1'::jsonb ->> '$2'"; }
+count() { $P -c "select count(*) from weekly_schedules where student_id = '$1' and schedule_row_date(week_start, day_of_week) >= '$(day 2)' ${2:+and $2}"; }
+wd() { $P -c "select extract(isodow from '$1'::date)::int"; }
+days() { $P -c "select count(*) from generate_series('$1'::date, '$2'::date, interval '1 day') d where extract(isodow from d) = any (array[$3])"; }
+WEEK="1 2 3 4 5 6 7"; FROM=$(day 2); $P -c "delete from holidays where date >= '$TODAY'" >/dev/null
+
+PREVIEW=$(book $L1 month $FROM "$(every "$WEEK")" true)
+MONTH_END=$($P -c "select ('$FROM'::date + interval '1 month')::date - 1")
+check "a month runs from the chosen day to the day before, a month later" "$FROM $MONTH_END" "$(field "$PREVIEW" from) $(field "$PREVIEW" to)"
+check "looking first changes nothing" "0" "$(count $L1)"
+check "booking it makes one row a day" "$(days $FROM $MONTH_END 1,2,3,4,5,6,7)" "$(book $L1 month $FROM "$(every "$WEEK")" >/dev/null; count $L1)"
+check "with the times of the run" "07:10:00 16:30:00 f" "$($P -c "select distinct morning_departure || ' ' || evening_departure || ' ' || left(by_hand::text, 1) from weekly_schedules where student_id = '$L1'")"
+check "and students can see their booking" "month" "$(as $L1 "select kind from ride_bookings" | tail -1)"
+check "nobody else's" "0" "$(as $L2 "select count(*) from ride_bookings where student_id = '$L1'" | tail -1)"
+fails "no writing bookings around the rules" "$(as $L1 "insert into ride_bookings (student_id, kind, starts_on, ends_on, days) values ('$L1', 'month', '$FROM', '$FROM', '{}')")"
+fails "nor taking rows away" "$(as $L1 "select drop_ride_day('$L1', '$FROM')")"
+fails "a booking needs at least one day" "$(book $L1 month $FROM '{}')"
+fails "and both times" "$(book $L1 month $FROM '{"1":{"morning_run_id":"'$LM'"}}')"
+fails "a run that doesn't serve the stop is refused" "$(book $L1 month $FROM '{"1":{"pickup_point_id":"'$LP2'","morning_run_id":"'$LM'","evening_run_id":"'$LE'"}}')"
+fails "a student who isn't active can't book" "$(book $S7 month $FROM "$(every 1)")"
+
+HAND=$(day 5); HW=$($P -c "select '$HAND'::date - (extract(isodow from '$HAND'::date)::int - 1)"); HD=$($P -c "select to_char('$HAND'::date, 'FMDay')")
+as $L1 "update weekly_schedules set morning_run_id = '$LM2' where student_id = '$L1' and week_start = '$HW' and day_of_week = '$HD'" >/dev/null
+check "a day the student changes is remembered as theirs" "08:40:00 t" "$($P -c "select morning_departure || ' ' || left(by_hand::text, 1) from weekly_schedules where student_id = '$L1' and by_hand")"
+fails "semester: not before the office sets the dates" "$(book $L1 semester $FROM "$(every 1)")"
+fails "students can't set semester dates" "$(as $L1 "insert into semesters (university, starts_on, ends_on) values ('Long University', '$(day -20)', '$(day 60)')")"
+fails "nor accounts staff" "$(as $A3 "insert into semesters (university, starts_on, ends_on) values ('Long University', '$(day -20)', '$(day 60)')")"
+as $A2 "insert into semesters (university, starts_on, ends_on) values ('Long University', '$(day -20)', '$(day 60)')" >/dev/null
+fails "two semesters can't overlap" "$(as $A2 "insert into semesters (university, starts_on, ends_on) values ('LONG university ', '$(day 50)', '$(day 90)')")"
+SEE=$(book $L1 semester $FROM "$(every "1 2 3 4 5 6")" true)
+check "a semester booking says what it keeps and takes away" "$(day 60) [\"$HAND\"] $(days $FROM $MONTH_END 7)" "$(field "$SEE" to) $(field "$SEE" kept) $($P -c "select jsonb_array_length('$SEE'::jsonb -> 'removed') + (select count(*) from weekly_schedules where by_hand and student_id = '$L1' and day_of_week = 'Sunday')")"
+book $L1 semester $FROM "$(every "$WEEK")" >/dev/null
+check "it runs to the office's date" "$(days $FROM $(day 60) 1,2,3,4,5,6,7)" "$(count $L1)"
+check "the changed day stays as it was" "08:40:00" "$($P -c "select morning_departure from weekly_schedules where student_id = '$L1' and by_hand")"
+check "the older booking makes room" "semester" "$($P -c "select string_agg(kind, ',') from ride_bookings where student_id = '$L1'")"
+book $L1 semester $FROM "$(every "$WEEK")" false true >/dev/null
+check "unless they ask to replace it too" "0" "$(count $L1 by_hand)"
+check "the same university, typed differently" "$(day 60)" "$(field "$(book $L2 semester $FROM "$(every 1)")" to)"
+check "one week stops on Sunday" "$($P -c "select '$FROM'::date + 14 - extract(isodow from '$FROM'::date)::int")" "$(field "$(book $L2 week $(day 9) "$(every "$WEEK")" true)" to)"
+
+echo "--- Longer bookings: the first riding day"
+fails "one day before the first riding day" "$(book $L3 day $(day 4) "$(every "$(wd $(day 4))")")"
+fails "nor straight into the table" "$(as $L3 "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_run_id) values ('$L3', '$HW', '$HD', '$LP', '$LM', '$LE')")"
+check "a month starts on the first riding day" "$(day 10)" "$(field "$(book $L3 month $FROM "$(every "$WEEK")")" from)"
+
+echo "--- Longer bookings: changing and stopping"
+check "one day is booked as the student's own choice" "t 08:40:00" "$(book $L1 day $(day 12) "$(every "$(wd $(day 12))" $LM2)" >/dev/null; $P -c "select left(by_hand::text, 1) || ' ' || morning_departure from weekly_schedules where student_id = '$L1' and schedule_row_date(week_start, day_of_week) = '$(day 12)'")"
+D12=$(wd $(day 12)); N12=$(days $(day 5) $(day 60) $D12)
+check "from now on: every later week, except days changed by hand" "$((N12 - 1)) 1" "$(OUT=$(as $L1 "select change_rides('$(day 5)', '$(one $LM2)'::jsonb)" | grep '^{' ); echo "$(field "$OUT" days) $(field "$OUT" kept)")"
+check "skipping a day months ahead works" "INSERT 0 1" "$(as $L1 "insert into ride_skips (student_id, skip_date) values ('$L1', '$(day 40)')" | tail -1)"
+check "a new booking keeps the skip" "Not riding" "$($P -c "select x ->> 'reason' from jsonb_array_elements('$(book $L1 semester $FROM "$(every "$WEEK")")'::jsonb -> 'off') x")"
+check "stopping one weekday" "$(days $FROM $(day 60) 7)" "$(as $L1 "select cancel_rides('$FROM', 7)" | grep -E '^[0-9]+$' | tail -1)"
+fails "nobody stops someone else's rides" "$(as $L1 "select cancel_rides('$FROM', null, '$L2')")"
+fails "nor accounts staff" "$(as $A3 "select cancel_rides('$FROM', null, '$L2')")"
+
+echo "--- Longer bookings: university breaks"
+as $A2 "insert into term_breaks (university, starts_on, ends_on, reason) values ('Long University', '$(day 20)', '$(day 24)', 'Mid break')" >/dev/null
+check "days in a break are off" "t f" "$($P -c "select left(is_day_off('$L1', '$(day 21)')::text, 1) || ' ' || left(is_day_off('$L1', '$(day 25)')::text, 1)")"
+check "not for staff who work there, nor other universities" "f" "$($P -c "update profiles set institution = 'Long University' where id = '$L4'" >/dev/null; $P -c "select is_day_off('$L4', '$(day 21)')")"
+check "planning leaves the whole university out" "t f" "$($P -c "select left(('$L1' = any (students_on_break('$(day 21)')))::text, 1) || ' ' || left(('$L4' = any (students_on_break('$(day 21)')))::text, 1)")"
+check "the booking names the break" "Mid break" "$($P -c "select distinct x ->> 'reason' from jsonb_array_elements('$(book $L2 semester $FROM "$(every "$WEEK")" true)'::jsonb -> 'off') x")"
+BT="{\"run_id\":\"$LM\",\"coaster_id\":\"$CB\",\"driver_id\":\"$D1\"}"
+book $L2 semester $FROM "$(every "$WEEK")" >/dev/null; book $L1 semester $FROM "$(every "$WEEK")" >/dev/null
+check "a published day: both have a seat" "Long One:booked Long Two:booked" "$(as $A2 "select publish_runs('$(day 30)', '[$BT]'::jsonb)" >/dev/null; riding() { $P -c "select string_agg(p.full_name || ':' || r.status, ' ' order by p.full_name) from run_riders r join profiles p on p.id = r.student_id where r.run_date = '$(day 30)' and r.leg = 'morning' and p.full_name like 'Long %' and p.id in ('$L1', '$L2')"; }; riding)"
+riding() { $P -c "select string_agg(p.full_name || ':' || r.status, ' ' order by p.full_name) from run_riders r join profiles p on p.id = r.student_id where r.run_date = '$(day 30)' and r.leg = 'morning' and p.id in ('$L1', '$L2')"; }
+as $A2 "insert into term_breaks (university, starts_on, ends_on) values ('Long University', '$(day 30)', '$(day 31)')" >/dev/null
+check "a break added later frees their seats" "Long One:skipped Long Two:skipped" "$(riding)"
+as $A2 "delete from term_breaks where starts_on = '$(day 30)'" >/dev/null
+check "and taking it away puts them back" "Long One:booked Long Two:booked" "$(riding)"
+check "booking a published day takes a seat, stopping it gives it back" "Long Two:booked" "$(as $L1 "select cancel_rides('$(day 28)')" >/dev/null; riding)"
+check "the rides before that day stay" "$(days $FROM $(day 27) 1,2,3,4,5,6,7) $(day 27)" "$(count $L1) $($P -c "select ends_on from ride_bookings where student_id = '$L1'")"
+
+echo "--- Longer bookings: moving the semester's last day"
+as $A2 "update semesters set ends_on = '$(day 50)' where university = 'Long University'" >/dev/null
+check "earlier: the rides after it go" "$(day 50)" "$($P -c "select max(schedule_row_date(week_start, day_of_week)) from weekly_schedules where student_id = '$L2'")"
+as $A2 "update semesters set ends_on = '$(day 65)' where university = 'Long University'" >/dev/null
+check "later: the rides go on" "$(day 65) $(days $FROM $(day 65) 1,2,3,4,5,6,7)" "$($P -c "select max(schedule_row_date(week_start, day_of_week)) from weekly_schedules where student_id = '$L2'") $(count $L2)"
+check "but not for someone who stopped" "$(day 27)" "$($P -c "select max(schedule_row_date(week_start, day_of_week)) from weekly_schedules where student_id = '$L1'")"
+
+echo "--- Longer bookings: the office"
+as $A2 "update runs set active = false where id = '$LM'" >/dev/null
+FIX=$(day 7); FD=$($P -c "select to_char('$FIX'::date, 'FMDay')")
+check "moving someone off a stopped run fixes their later weeks too" "$(( $(days $(day 8) $(day 65) $(wd $FIX)) )) 08:40:00" "$(as $A2 "select repeat_run_fix('$L2', '$FIX', '$LM2', null)" | grep -E '^[0-9]+$' | tail -1) $($P -c "select distinct morning_departure from weekly_schedules where student_id = '$L2' and day_of_week = '$FD' and schedule_row_date(week_start, day_of_week) > '$FIX'")"
+fails "students can't use that" "$(as $L1 "select repeat_run_fix('$L1', '$FIX', '$LM2', null)")"
+as $A2 "update runs set active = true where id = '$LM'" >/dev/null
+$P -c "insert into run_trips (run_id, run_date, leg, name, coaster_id) values ('$LM', '$(day 13)', 'morning', 'Long Morning', '$LC')" >/dev/null
+book $L4 month $FROM "$(every "$WEEK")" >/dev/null; book $L1 month $FROM "$(every "$WEEK")" >/dev/null
+over() { as $A1 "select full_runs('$(day 13)', '$(day 14)')" | tail -1; }
+check "a van with more riders than seats is seen coming" "$(day 13) 4 2" "$($P -c "select (x ->> 'date') || ' ' || (x ->> 'booked') || ' ' || (x ->> 'seats') from jsonb_array_elements('$(over)'::jsonb) x where x ->> 'run_id' = '$LM' order by 1 limit 1")"
+fails "students can't see that" "$(as $L1 "select full_runs('$(day 13)', '$(day 14)')")"
+
+echo "--- Weekend reminders"
+NEXT=$($P -c "select '$TODAY'::date + 22 - extract(isodow from '$TODAY'::date)::int")
+state() { as $A1 "select week_outlook('$1')" | tail -1 > /tmp/ee_outlook_$$; $P -v ON_ERROR_STOP=1 -c "select x ->> 'state' from jsonb_array_elements(\$ee\$$(cat /tmp/ee_outlook_$$)\$ee\$::jsonb) x where x ->> 'id' = '$2'"; rm -f /tmp/ee_outlook_$$; }
+$P -c "delete from term_breaks; delete from ride_skips where student_id = '$L1'" >/dev/null
+check "someone with rides next week is booked" "booked" "$(state $NEXT $L4)"
+$P -c "delete from weekly_schedules where student_id = '$L4'" >/dev/null
+check "someone without any is reminded" "empty" "$(state $NEXT $L4)"
+$P -c "insert into seat_pauses (student_id, start_date, end_date) values ('$L4', '$NEXT'::date - 1, '$NEXT'::date + 8)" >/dev/null
+check "not while their seat is paused" "away" "$(state $NEXT $L4)"
+$P -c "delete from weekly_schedules where student_id = '$L2' and week_start = '$NEXT'; insert into term_breaks (university, starts_on, ends_on) values ('Long University', '$NEXT', '$NEXT'::date + 6)" >/dev/null
+check "nor on a university break" "away" "$(state $NEXT $L2)"
+check "nor after the semester" "away" "$(state "$($P -c "select '$NEXT'::date + 70")" $L2)"
+fails "students can't look" "$(as $L1 "select week_outlook('$NEXT')")"
+
+echo "--- Booked but didn't come"
+miss() { for b in $2; do $P -c "insert into daily_assignments (student_id, assignment_date, driver_id, attendance_status) values ('$1', '$(day -$b)', '$D1', '${3:-absent}') on conflict (student_id, assignment_date) do update set attendance_status = excluded.attendance_status" >/dev/null; done; }
+flag() { as $A1 "select coalesce((select (x ->> 'streak') || ' ' || (x ->> 'ask') || ' ' || coalesce(x ->> 'answer', '-') from jsonb_array_elements(missed_riders()) x where x ->> 'id' = '$1'), 'no flag')" | tail -1; }
+mine() { as $1 "select jsonb_array_length(my_missed_rides() -> 'missed')" | tail -1; }
+miss $L1 8 present; miss $L1 "5 4"
+check "two missed: nothing yet" "no flag 2" "$(flag $L1) $(mine $L1)"
+miss $L1 3; $P -c "update daily_assignments set late_cancel_reason = 'Sick' where student_id = '$L1' and assignment_date = '$(day -3)'" >/dev/null
+check "telling the driver doesn't count" "2" "$(mine $L1)"
+miss $L1 2
+check "three in a row: flagged and asked" "3 true -" "$(flag $L1)"
+check "still riding: yes" "0" "$(as $L1 "select answer_still_riding(true)" | grep -E '^[0-9]+$' | tail -1)"
+check "the office still sees the flag, with the answer" "3 false yes" "$(flag $L1)"
+check "and they aren't asked again" "0" "$(mine $L1)"
+fails "students can't clear their flag" "$(as $L1 "select clear_missed_flag('$L1')")"
+as $A2 "select clear_missed_flag('$L1')" >/dev/null
+check "the office clears it" "no flag" "$(flag $L1)"
+miss $L2 "4 3 2"
+check "no: the booked rides go" "t 0" "$(as $L2 "select answer_still_riding(false) > 0" | tail -1) $(count $L2)"
+check "and the flag says so" "3 false no" "$(flag $L2)"
+miss $L2 1 present
+check "coming back ends the row of misses" "0" "$($P -c "select cardinality(missed_since('$L2', null))")"
+
+check "the undo works" "" "$(sqlfile supabase/rollback/20261222000000_longer_bookings_rollback.sql)"
+check "booking one day still works after it" "INSERT 0 1" "$(as $L4 "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_run_id) values ('$L4', '$HW', '$HD', '$LP', '$LM', '$LE')" | tail -1)"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261222000000_longer_bookings.sql)"
 
 echo; echo "$pass passed, $fail failed"

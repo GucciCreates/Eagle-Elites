@@ -20,6 +20,9 @@ export type PushPayload = {
 
 export type PushSummary = { sent: number; failed: number; removed: number; configured: boolean };
 
+/** A "10 minutes away" alert is useless after half an hour. */
+const TRIP_TTL = 30 * 60;
+
 type Row = { id: string; endpoint: string; p256dh: string; auth: string };
 
 export function pushConfig() {
@@ -35,8 +38,8 @@ export function isGone(error: unknown) {
   return status === 404 || status === 410;
 }
 
-/** Sends one notification to every phone of these users. Never throws. */
-export async function sendPushToUsers(service: SupabaseClient, userIds: string[], payload: PushPayload): Promise<PushSummary> {
+/** Sends one notification to every phone of these users. Never throws. `ttl`: seconds a phone that is off may still get it. */
+export async function sendPushToUsers(service: SupabaseClient, userIds: string[], payload: PushPayload, ttl = TRIP_TTL): Promise<PushSummary> {
   const config = pushConfig();
   const summary: PushSummary = { sent: 0, failed: 0, removed: 0, configured: Boolean(config) };
   const ids = [...new Set(userIds)].filter(Boolean);
@@ -49,7 +52,7 @@ export async function sendPushToUsers(service: SupabaseClient, userIds: string[]
   const body = JSON.stringify({ ...payload, url: payload.url ?? '/dashboard' });
   const options = {
     vapidDetails: config,
-    TTL: 30 * 60, // a "10 minutes away" alert is useless after half an hour
+    TTL: ttl,
     urgency: 'high' as const,
     timeout: 8000,
   };

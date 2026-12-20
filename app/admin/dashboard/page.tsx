@@ -53,7 +53,7 @@ const ApplicationsTab = dynamic(() => import('@/components/admin/applications-ta
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
 const SignupsTab = dynamic(() => import('@/components/admin/signups-tab'), { loading: () => <SectionLoading variant="admin" /> });
-const AbsenceAlerts = dynamic(() => import('@/components/admin/absence-alerts'), { loading: () => <SectionLoading /> });
+const MissedRiders = dynamic(() => import('@/components/admin/missed-riders'), { loading: () => <SectionLoading /> });
 const OperationsSettingsCard = dynamic(() => import('@/components/admin/operations-settings'), { loading: () => <SectionLoading /> });
 const DailySummaryCard = dynamic(() => import('@/components/admin/operations-settings').then((mod) => mod.DailySummaryCard), { loading: () => <SectionLoading /> });
 const GlobalSearch = dynamic(() => import('@/components/admin/global-search'), { ssr: false });
@@ -71,6 +71,7 @@ const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod)
 const DriverPerformanceTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.DriverPerformanceTab), { loading: () => <SectionLoading variant="admin" /> });
 const PricingTab = dynamic(() => import('@/components/admin/pricing-tab'), { loading: () => <SectionLoading /> });
 const VehiclesTab = dynamic(() => import('@/components/admin/vehicles-tab'), { loading: () => <SectionLoading variant="admin" /> });
+const NextWeek = dynamic(() => import('@/components/admin/next-week'), { loading: () => <SectionLoading /> });
 const HolidaysTab = dynamic(() => import('@/components/admin/holidays-tab'), { loading: () => <SectionLoading /> });
 const MessagesTab = dynamic(() => import('@/components/admin/messages-tab'), { loading: () => <SectionLoading /> });
 const AnnouncementsTab = dynamic(() => import('@/components/admin/announcements-tab'), { loading: () => <SectionLoading /> });
@@ -135,7 +136,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
   stops: { label: 'Stops', title: 'Routes & stops', hint: 'Add, change and hide pickup stops and sign-up areas' },
-  holidays: { label: 'Holidays', title: 'No-service days', hint: 'Days the vans don’t run' },
+  holidays: { label: 'Holidays & semesters', title: 'Holidays and semesters', hint: 'Days the vans don’t run, and when each university is in session' },
   announcements: { label: 'Announcements', title: 'Announcements', hint: 'Notices sent to riders’ dashboards and WhatsApp' },
   whatsapp: { label: 'WhatsApp', title: 'WhatsApp messages', hint: 'Connection, templates and delivery' },
   staff: { label: 'Staff', title: 'Staff & roles', hint: 'What each office account can see and change' },
@@ -635,6 +636,8 @@ export default function AdminDashboard() {
         {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} departuresPosted={departureSlots.some((slot) => slot.slot_date === today)} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
         {activeTab === 'schedule' && (
+          <div className="space-y-4">
+          <NextWeek supabase={supabase} />
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Operations · Monday to Sunday</p><h2 className="mt-1 text-xl font-semibold text-white">Weekly travel schedule</h2><p className="mt-1 text-sm text-zinc-400">Daily headcounts by route, with scheduled vehicles and drivers.</p></div>
@@ -685,6 +688,7 @@ export default function AdminDashboard() {
               })}
             </div>
           </section>
+          </div>
         )}
 
         {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} onFees={refreshFees} canSeeCnic={canEditOps} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
@@ -740,7 +744,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'attendance' && (
           <div className="space-y-6">
-            <AbsenceAlerts supabase={supabase} students={students} />
+            <MissedRiders supabase={supabase} canEdit={canEditOps} />
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Driver-reported trip record</p><h2 className="mt-1 text-xl font-semibold text-white">Trip attendance</h2><p className="mt-1 text-sm text-zinc-400">Record who boarded for each student assigned to the selected date.</p></div>
@@ -781,7 +785,7 @@ export default function AdminDashboard() {
 
         {activeTab === 'announcements' && <AnnouncementsTab canEdit={canEditOps} notifications={notifications} notificationTotal={notificationTotal} departureGroups={departureGroups} universities={universities} setNotifications={setNotifications} setNotificationTotal={setNotificationTotal} logAdminActivity={logAdminActivity} />}
 
-        {activeTab === 'holidays' && <HolidaysTab canEdit={canEditOps} holidays={holidays} setHolidays={setHolidays} />}
+        {activeTab === 'holidays' && <HolidaysTab canEdit={canEditOps} holidays={holidays} setHolidays={setHolidays} universities={universities} riding={uniqueOptions(students.filter((student) => student.status === 'active').map((student) => student.institution))} />}
 
         {activeTab === 'vehicles' && <VehiclesTab canEdit={canEditOps} routes={routes} coasters={coasters} setCoasters={setCoasters} todayAssignments={todayAssignments} drivers={drivers} query={vanQuery} adding={addingVan} onAdding={setAddingVan} />}
 

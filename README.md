@@ -107,7 +107,7 @@ What each piece does:
 - **Plan a Day** (admin): builds a day's trips from weekly schedules, each rider in their route's usual vehicle with its usual driver. It never replaces a trip set by hand and leaves out "not riding" days. Preview first, then publish.
 - **Nightly auto-publish**: `/api/cron/plan-tomorrow` runs at 16:30 UTC (9:30 PM Pakistan time) and publishes tomorrow's plan. Needs `CRON_SECRET`. It can be switched off in **Settings → Daily operations**. On Vercel's Hobby plan cron times are approximate.
 - **Morning checklist** (admin overview): driver problem reports (with "Mark handled"), failed vehicle checks, overfull vehicles, students without a trip, unconfirmed seats, vehicles in maintenance, drivers without a vehicle and applications waiting more than 48 hours.
-- **Absence alerts** (Attendance tab): students absent 3 trips in a row, or on half of 4+ trips, in the last 21 days. Shown to admins only. No one else is messaged.
+- **Booked but didn't come** (Attendance tab, "Needs you", Students and the nightly summary): students who missed 3 booked days in a row, or at least half of 4+ booked days in the last 21 days. Days called off in time don't count. After 3 in a row the app asks the student "Still riding?"; "No" takes their booked rides away. Staff can clear a flag or stop the rides.
 - **Driver app**: vehicle check, trip status buttons ("left", "arriving", "arrived"), problem reports, an "I'm here" message to a single student, and attendance that is saved offline and sent when signal returns.
 - **Trip WhatsApp messages**: status updates go to opted-in riders who are not marked absent. Each message is a paid WhatsApp conversation; switch them off in **Settings → Daily operations** (`trip_whatsapp`).
 - **Not riding** (student home): the next 14 days; tomorrow closes at the cutoff (default 9:00 PM, changeable in Settings). The database enforces the window.
@@ -212,13 +212,13 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
   Needs `20261216000000_stop_setup.sql`; until then the tab can add stops and manage
   areas, but hiding (and maybe changing or deleting) stops waits for it.
 - **Extra rides (seat swap).** Active students ask for a seat on a day they don't usually
-  ride (My week › Need an extra day?). The first one waiting on that route gets a seat when
+  ride (Book › Need an extra day?). The first one waiting on that route gets a seat when
   the plan has room, or the moment a rider marks that day "not riding" or pauses. Regular
   riders always come first; seats an admin removes or a holiday cancels aren't given away.
   The app never sets a price.
 - **Extra-day fees.** Some extra days are charged and some aren't, so staff add a fee to a
   single request in Trips › Extra rides (leave it empty for no fee) and tap "Mark paid"
-  once it's collected. The student sees the fee on My week; only staff can set or change
+  once it's collected. The student sees the fee under Book; only staff can set or change
   it. Unpaid fees for days already ridden show at the top of the tab and in "Needs you",
   and the tab shows the month's total collected. Kept apart from monthly fees
   (`fee_payments`). Needs `20261206000000_extra_day_fees.sql`.
@@ -235,13 +235,24 @@ Migration `20261205000000_safety_and_seats.sql` (rollback in `supabase/rollback/
 - **Payment reference.** Fee reminders now include each student's payment reference next to
   the amount, and receipts in Money › Receipts show it for matching.
 
-## Pickup and return times
+## Booking rides
 
-The office sets the times (Setup › Times). For each time it can choose
-the weekdays it runs (for example, no 3rd departure on Fridays). Each day a
-student rides, they pick one pickup and one return time from that list in
-My week › My rides. No times for a day = no seat that day, and there's no seat
-limit per time.
+The office sets the times (Setup › Times or Setup › Runs). For each time it can choose
+the weekdays it runs (for example, no 3rd departure on Fridays). Under **Book**, a
+student sets one pickup and one return per weekday, then books them for a day, a
+week, a month or the whole semester (`book_rides()` in
+`20261222000000_longer_bookings.sql`). The monthly fee is the same for all four.
+
+- A booking is confirmed right away and simply ends on its last day.
+- No ride booked for a day = no seat that day, and there's no seat limit per time. When
+  a run has more bookings than seats, the office sees it under "Needs you" and Weekly schedule.
+- A new booking replaces the old one for its dates, but keeps days the student changed or
+  skipped by hand. The student sees what changes before confirming.
+- Holidays, and breaks of the student's university, are left out. Faculty and staff keep
+  riding during a university break.
+- **Semester dates and breaks** are set per university in Setup › Holidays & semesters.
+  Until a university has dates, its students can book up to a month at a time.
+- Before that migration is applied, students can still book one day at a time.
 
 Students can change a day's times as often as they like until the cutoffs
 (Setup › Settings › When students can pick their times, Pakistan time):
@@ -252,6 +263,11 @@ Students can change a day's times as often as they like until the cutoffs
 The database enforces the same rules (`20261207000000_daily_time_rules.sql`,
 `lib/schedule-cutoffs.ts` in the app). Staff can change any day at any time.
 This replaces the old "plan next week on Sunday, change once per day" rule.
+
+**Weekend reminders** (phone alerts only): Saturday at about 9 AM, everyone riding next
+week gets their days and times; Sunday at about 6 PM, only students with nothing booked
+are reminded. Paused students, and those on a break or past their semester, get neither.
+From Sunday's pickup cutoff until the end of Monday the office sees who still has nothing booked.
 
 ## Demo logins
 
@@ -271,7 +287,7 @@ The commands use the database in `.env.local`, so they change the live site if t
 
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first marks students whose own fee date has arrived as unpaid (`refresh_fee_status`, migration `20261221000000_cnic_and_own_fee_dates.sql`), then sends "fee due" three days before that date and "fee overdue" the day after it if nothing was paid (not while the office has given more time). Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first marks students whose own fee date has arrived as unpaid (`refresh_fee_status`, migration `20261221000000_cnic_and_own_fee_dates.sql`), then sends "fee due" three days before that date and "fee overdue" the day after it if nothing was paid (not while the office has given more time). Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. `/api/cron/weekend-reminders` runs on Saturdays at 04:00 UTC (9 AM PKT) and Sundays at 13:00 UTC (6 PM PKT); each student gets one of each kind a week, however often it runs. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
 
 ## Tests
 

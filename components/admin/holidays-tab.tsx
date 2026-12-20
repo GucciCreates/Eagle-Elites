@@ -1,6 +1,7 @@
 'use client';
 
 import { EditArea } from './kit';
+import SemesterDates from './semester-dates';
 import { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { notifyWhatsApp } from '@/lib/whatsapp/client';
@@ -9,8 +10,8 @@ import { failText } from '@/lib/offline';
 import { sayWhatsAppWith } from '@/components/admin/whatsapp-feedback';
 import type { Holiday } from '@/components/admin/dashboard-types';
 
-/** Admin › Setup › Holidays: days with no vans, with an optional WhatsApp notice to students. */
-export default function HolidaysTab({ canEdit = true, holidays, setHolidays }: { canEdit?: boolean; holidays: Holiday[]; setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>> }) {
+/** Admin › Setup › Holidays & semesters: days with no vans for anyone (with an optional WhatsApp notice), then each university's dates. */
+export default function HolidaysTab({ canEdit = true, holidays, setHolidays, universities, riding }: { canEdit?: boolean; universities: string[]; /** Universities with active riders. */ riding: string[]; holidays: Holiday[]; setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>> }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const sayWhatsApp = sayWhatsAppWith(say);
@@ -61,7 +62,7 @@ export default function HolidaysTab({ canEdit = true, holidays, setHolidays }: {
   };
 
   return (
-    <EditArea canEdit={canEdit}><div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+    <EditArea canEdit={canEdit}><div className="space-y-6"><SemesterDates supabase={supabase} universities={universities} riding={riding} /><div className="grid grid-cols-1 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <h2 className="mb-4 text-xl font-semibold text-white">
           Add No-Service Day
@@ -158,6 +159,6 @@ export default function HolidaysTab({ canEdit = true, holidays, setHolidays }: {
           </div>
         )}
       </div>
-    </div></EditArea>
+    </div></div></EditArea>
   );
 }

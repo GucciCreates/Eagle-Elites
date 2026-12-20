@@ -19,10 +19,15 @@ function fakeService(tables: Record<string, unknown[] | { missing: true }>, writ
       return builder;
     };
     const builder: Record<string, unknown> = { update: write('update'), insert: write('insert'), then: (done: (value: Answer) => unknown) => Promise.resolve(answer).then(done) };
-    for (const name of ['select', 'eq', 'in', 'is', 'or', 'not', 'match', 'lte', 'gte', 'order', 'limit']) builder[name] = () => builder;
+    for (const name of ['select', 'eq', 'in', 'is', 'or', 'not', 'match', 'ilike', 'lte', 'gte', 'order', 'limit']) builder[name] = () => builder;
     return builder;
   };
   const rpc = (name: string, body: unknown) => {
+    // A read: who is on a university break. Missing until the database update.
+    if (name === 'students_on_break') {
+      const rows = tables[name] ?? [];
+      return Promise.resolve(Array.isArray(rows) ? { data: rows, error: null } : { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+    }
     const call = { table: name, action: 'rpc', body };
     calls.push(call);
     return Promise.resolve(writes(call));
@@ -69,6 +74,15 @@ describe('a day of runs on the server', () => {
     expect(await loadRunDay(fakeService({ runs: { missing: true } }).service, MONDAY)).toBeNull();
   });
 
+  it('leaves out students on a university break, and plans everyone before that update', async () => {
+    const away = fakeService({ ...tables, students_on_break: ['ali'] });
+    await publishRunDay(away.service, MONDAY);
+    expect(JSON.stringify(away.calls)).not.toContain('ali');
+    expect((await loadPlanInput(fakeService({ ...tables, weekly_schedules: [{ student_id: 'ali', day_of_week: 'Monday' }], runs: [], students_on_break: ['ali'] }).service, MONDAY)).skippedIds).toContain('ali');
+    const before = fakeService({ ...tables, students_on_break: { missing: true } }, (call) => ({ data: call.table === 'publish_runs' ? { trips: 1, riders: 1, waiting: 0, skipped: 0 } : [], error: null }));
+    expect(await publishRunDay(before.service, MONDAY)).toMatchObject({ riders: 1 });
+  });
+
   it('counts riders whose run was switched off, so the office hears about them', async () => {
     const { service, calls } = fakeService({ ...tables, runs: [{ ...tables.runs[0], active: false }] });
     expect(await publishRunDay(service, MONDAY)).toMatchObject({ trips: 0, stuck: 1 });
@@ -88,8 +102,10 @@ describe('a day of runs on the server', () => {
       { studentId: 'bad', morning: 'm1', evening: 'e1', extraId: 'x2' },
     ]);
     expect(failed).toEqual([{ studentId: 'bad', reason: 'Morning 1 does not serve your stop.' }]);
-    expect(calls.map((call) => `${call.action} ${call.table}`)).toEqual(['update weekly_schedules', 'insert weekly_schedules', 'update extra_ride_requests', 'insert weekly_schedules']);
-    expect(calls[1].body).toEqual({ student_id: 'bano', week_start: MONDAY, day_of_week: 'Monday', morning_run_id: 'm1', evening_run_id: 'e1' });
+    expect(calls.map((call) => `${call.action} ${call.table}`)).toEqual(['update weekly_schedules', 'rpc repeat_run_fix', 'insert weekly_schedules', 'update extra_ride_requests', 'insert weekly_schedules']);
+    // The same trouble on Ali's later weeks is fixed with it.
+    expect(calls[1].body).toEqual({ p_student: 'ali', p_date: MONDAY, p_morning: 'm1', p_evening: null });
+    expect(calls[2].body).toEqual({ student_id: 'bano', week_start: MONDAY, day_of_week: 'Monday', morning_run_id: 'm1', evening_run_id: 'e1' });
   });
 
   it('the older plan leaves out run riders and busy vans, and works as before without the tables', async () => {

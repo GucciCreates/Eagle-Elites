@@ -17,7 +17,7 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO authenticated, anon, service_ro
 CREATE TABLE public.admin_users (id uuid PRIMARY KEY);
 CREATE TABLE public.routes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, price int, seat_capacity int);
 CREATE TABLE public.pickup_points (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, route_id uuid);
-CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid, fee_status text DEFAULT 'unpaid', wants_ac boolean NOT NULL DEFAULT false,
+CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, institution text, cnic_last4 text, phone text, role text DEFAULT 'student', user_type text DEFAULT 'student', status text DEFAULT 'active', pickup_point_id uuid, route_id uuid, departure_group_id uuid, fee_status text DEFAULT 'unpaid', wants_ac boolean NOT NULL DEFAULT false,
   created_at timestamp DEFAULT now(), coaster_number text, driver_name text, driver_contact text, applied_at timestamp, approved_at timestamp, rejected_reason text,
   payment_transaction_id text, payment_proof_url text, requested_route_id uuid, amount_due int, payment_reference text, guardian_name text, guardian_phone text,
   guardian_relation text, student_id_card_path text, rejection_code text, waitlisted boolean NOT NULL DEFAULT false, resubmission_count int NOT NULL DEFAULT 0, fee_due_date date);

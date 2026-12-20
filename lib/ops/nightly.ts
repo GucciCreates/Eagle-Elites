@@ -7,7 +7,7 @@ import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
 import { exitReasonOf } from '@/lib/insights';
 import { dailySummary, scoreNotice, weeklyDigest } from './nightly-messages';
 import { isMissingSchema } from './publish-plan';
-import { ABSENCE_WINDOW_DAYS, findAbsenceAlerts, type AttendanceRow } from './absence';
+import { fetchMissedRiders } from './riding';
 
 type Profile = { id: string; full_name: string | null; phone: string | null; whatsapp_opt_in: boolean | null };
 type NewStrike = Pick<Strike, 'id' | 'student_id' | 'strike_date' | 'kind' | 'points' | 'status'> & { profiles: Profile | Profile[] | null };
@@ -107,14 +107,8 @@ export async function sendDailySummary(
   const riders = new Set([...(trips ?? []), ...(runRiders.error ? [] : (runRiders.data ?? []))].map((row) => row.student_id)).size;
   const vans = new Set([...(trips ?? []), ...(runTrips.error ? [] : (runTrips.data ?? []))].map((trip) => trip.coaster_id).filter(Boolean)).size;
 
-  const [attendance, errors, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
-    service
-      .from('daily_assignments')
-      .select('student_id, assignment_date, attendance_status')
-      .gte('assignment_date', addDays(today, -ABSENCE_WINDOW_DAYS))
-      .lte('assignment_date', today)
-      .not('attendance_status', 'is', null)
-      .limit(20000),
+  const [missed, errors, noShows, receipts, appeals, leave, applications, messages] = await Promise.all([
+    fetchMissedRiders(service),
     service.from('app_errors').select('hits').eq('error_day', today).limit(500),
     countOf(service.from('daily_assignments').select('id', { count: 'exact', head: true }).eq('assignment_date', today).eq('attendance_status', 'absent')),
     countOf(service.from('fee_receipts').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
@@ -132,7 +126,7 @@ export async function sendDailySummary(
     vans,
     unplaced,
     noShowsToday: noShows,
-    repeatAbsent: attendance.error ? 0 : findAbsenceAlerts((attendance.data ?? []) as AttendanceRow[]).length,
+    repeatAbsent: missed.data.length,
     appErrors: errors.error ? 0 : (errors.data ?? []).reduce((sum, row) => sum + Number(row.hits ?? 0), 0),
     waiting: [
       { label: 'applications', count: applications },

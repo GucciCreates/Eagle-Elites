@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import { addDays, weekdayOf, weekStartOf } from '@/lib/date/pakistan';
 import { buildRunDay, type DayInput } from '@/lib/runs/day-plan';
+import { isoWeekday } from '@/lib/schedule-cutoffs';
+import { bookingRange, type RideKind } from '@/lib/student/bookings';
 import { riderTime, toRuns, type RunRow } from '@/lib/runs/timetable';
 import { E2E_TODAY } from './fixtures';
 
@@ -18,6 +20,8 @@ const campuses = [{ id: AIR, name: 'Air University E-9', price: 9500 }, { id: NU
 const ME = 'u1';
 
 type Pick = { id: string; student_id: string; week_start: string; day_of_week: string; pickup_point_id: string | null; morning_departure: string | null; evening_departure: string | null; morning_run_id: string | null; evening_run_id: string | null };
+/** One weekday as book_rides takes it. */
+type BookedDay = { pickup_point_id: string | null; morning_run_id: string | null; evening_run_id: string | null; morning: string | null; evening: string | null };
 type Trip = DayInput['trips'][number];
 type Ride = DayInput['rides'][number] & { id: string; seat_confirmed: boolean; route_id: string; pickup_point_id: string | null; van_arrived_at: string | null; boarded_at: string | null; dropped_at: string | null; marked_at: string | null };
 
@@ -66,6 +70,23 @@ export function runWorld() {
     return { error: null, row: { ...row, change_count: 0, last_changed_at: null, pickup_points: { name: points.find((point) => point.id === row.pickup_point_id)?.name } } };
   };
 
+  /** book_rides, without holidays, breaks or days changed by hand. */
+  const bookRides = (body: { p_kind: RideKind; p_from: string; p_preview: boolean; p_days: Record<string, BookedDay> }) => {
+    const range = bookingRange(body.p_kind, body.p_from, null);
+    if (!range) return { error: 'The office has not set your semester dates yet. Book a month for now.', result: null };
+    const dates: string[] = [];
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) if (body.p_days[isoWeekday(date)]) dates.push(date);
+    for (const date of body.p_preview ? [] : dates) {
+      const pick = body.p_days[isoWeekday(date)];
+      const { error } = savePick(
+        { student_id: ME, week_start: weekStartOf(date), day_of_week: weekdayOf(date) },
+        { pickup_point_id: pick.pickup_point_id, morning_run_id: pick.morning_run_id, evening_run_id: pick.evening_run_id, ...(pick.morning ? { morning_departure: pick.morning } : {}), ...(pick.evening ? { evening_departure: pick.evening } : {}) },
+      );
+      if (error) return { error, result: null };
+    }
+    return { error: null, result: { ...range, days: dates.length, first: dates[0] ?? null, last: dates.at(-1) ?? null, off: [], changed: [], removed: [], kept: [], closed: [] } };
+  };
+
   const day = (date: string) =>
     buildRunDay({
       date, holiday: null, runs: runs(), students,
@@ -80,7 +101,7 @@ export function runWorld() {
       const run = runs().find((row) => row.id === item.run_id)!;
       state.trips = [...state.trips.filter((trip) => trip.run_id !== item.run_id || trip.coaster_id !== item.coaster_id), { id: id(), run_id: run.id, leg: run.leg, name: run.name, starts_at: run.stops.find((stop) => stop.time)?.time ?? null, coaster_id: item.coaster_id, driver_id: item.driver_id, started_at: null, finished_at: null }];
     }
-    state.rides = state.picks.flatMap((row) =>
+    state.rides = state.picks.filter((row) => row.week_start === weekStartOf(DAY) && row.day_of_week === weekdayOf(DAY)).flatMap((row) =>
       (['morning', 'evening'] as const).flatMap((leg) => {
         const runId = row[`${leg}_run_id`];
         const student = students.find((item) => item.id === row.student_id)!;
@@ -149,7 +170,7 @@ export function runWorld() {
       }
 
       if (path === 'weekly_schedules' && role !== 'driver') {
-        if (method === 'GET') return route.fulfill({ json: role === 'office' ? state.picks : state.picks.filter((row) => row.student_id === ME && row.week_start === eq('week_start')).map((row) => ({ ...row, change_count: 0, last_changed_at: null, pickup_points: { name: points.find((point) => point.id === row.pickup_point_id)?.name } })) });
+        if (method === 'GET') return route.fulfill({ json: role === 'office' ? state.picks : state.picks.filter((row) => row.student_id === ME && row.week_start >= (url.searchParams.get('week_start') ?? '').replace(/^(gte|eq)\./, '')).map((row) => ({ ...row, change_count: 0, last_changed_at: null, pickup_points: { name: points.find((point) => point.id === row.pickup_point_id)?.name } })) });
         const key = method === 'POST' ? body : { student_id: eq('student_id'), week_start: eq('week_start'), day_of_week: eq('day_of_week') };
         const { error, row } = savePick(key, body);
         return error ? refuse(error) : route.fulfill({ json: row });
@@ -166,6 +187,11 @@ export function runWorld() {
               return { ...ride, run_trips: trip ? { ...trip, driver_name: driver?.full_name, driver_contact: driver?.phone, coasters: coasters.find((van) => van.id === trip.coaster_id) } : null };
             }),
           });
+        if (path === 'ride_bookings' || path === 'semesters' || path === 'term_breaks') return route.fulfill({ json: [] });
+        if (path === 'rpc/book_rides') {
+          const { error, result } = bookRides(body);
+          return error ? refuse(error) : route.fulfill({ json: result });
+        }
         if (path === 'trip_events') return route.fulfill({ json: state.events });
         if (path === 'rpc/my_run_driver') return route.fulfill({ json: [{ first_name: 'Imran', coaster_number: 'EE-07', driving_since: 2012, cnic_checked: true, licence_valid: true, police_checked: true, rating: null, ratings: 0 }] });
       }

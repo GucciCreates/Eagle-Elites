@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
 import LiveRouteCard from '@/components/student/live-route-card';
-import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Sheet, Switch } from '@/components/student/ui';
+import { CardHead, Glyph, GhostButton, inputClass, PrimaryButton, Switch } from '@/components/student/ui';
 import SwipeConfirm from '@/components/student/swipe-confirm';
 import type { VanLive } from '@/components/student/use-van-live';
 import { campusOf } from '@/lib/map/places';
@@ -12,6 +12,9 @@ import { normalizePkPhone } from '@/lib/phone';
 import { RIDE_ISSUES, clockMinutes, clockText, initials, pakistanMinutes, pickupCountdown, stopWait, type LiveTrip, type RideIssue } from '@/lib/student/trip-live';
 
 export type Banner = { tone: 'gold' | 'red' | 'blue'; icon: IconName; text: string; action: string; onAction: () => void };
+
+/** The fee in one line: "Paid · Next fee 15 February". */
+export type FeeLine = { tone: 'good' | 'gold' | 'red'; status: string; text: string };
 
 export type TodayRide = {
   pickup: string | null;
@@ -46,7 +49,7 @@ export type TripNote = {
 export type Tomorrow = {
   /** "Tue", or "Tue 7:15 AM" with a ride planned. */
   when: string;
-  /** Why there's no ride ("Seat paused", "No service", "No ride planned"); null with one. */
+  /** Why there's no ride ("Seat paused", "No service", "No ride booked"); null with one. */
   text: string | null;
   /** Riding switch state; null when it can't be changed. */
   skip: { skipped: boolean; locked: boolean } | null;
@@ -58,6 +61,12 @@ const BANNER_TONE = {
   gold: 'border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
   red: 'border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
   blue: 'border-sky-300/25 bg-[var(--st-info-soft)] text-[var(--st-info-text)]',
+} as const;
+
+const FEE_TONE = {
+  good: 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  gold: 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  red: 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
 } as const;
 
 const telHref = (phone: string) => {
@@ -78,19 +87,19 @@ export default function HomeTab({
   confirming,
   tomorrow,
   onToggleTomorrow,
-  onChangeTime,
-  canChangeTime,
+  bookedUntil,
+  onBook,
+  fee,
+  onFees,
+  stillRiding,
   rating,
   slots,
-  nextHoliday,
+  nextOff,
   onCantMakeIt,
   canCancelToday,
   cutoffLabel,
-  onPlanDays,
   waitMinutes,
-  belowTrip,
-  side,
-  record,
+  safety,
 }: {
   banner: Banner | null;
   ride: TodayRide | null;
@@ -105,40 +114,29 @@ export default function HomeTab({
   confirming: boolean;
   tomorrow: Tomorrow;
   onToggleTomorrow: () => void;
-  onChangeTime: () => void;
-  canChangeTime: boolean;
+  /** Last booked day, "Fri 15 May". */
+  bookedUntil: string | null;
+  /** Opens booking; null while the card above already asks for it. */
+  onBook: (() => void) | null;
+  fee: FeeLine | null;
+  onFees: () => void;
+  /** Asked after three missed days in a row. */
+  stillRiding: { missed: number; busy: boolean; onAnswer: (riding: boolean) => void } | null;
   rating: { leg: TripLeg; onSubmit: (stars: number, issues: RideIssue[], note: string) => Promise<boolean> } | null;
   slots: ReactNode;
-  nextHoliday: { date: string; reason: string } | null;
+  /** The next holiday or university break, when it is near. */
+  nextOff: { date: string; reason: string } | null;
   /** "Can't make it?" (after the cutoff, or today before pickup); null to hide. */
   onCantMakeIt: (() => void) | null;
   /** Today's ride can still be called off (before the van reaches you). */
   canCancelToday: boolean;
   /** e.g. "9:00 PM": free skips for tomorrow close then. */
   cutoffLabel: string;
-  /** Opens My week for pausing several days. */
-  onPlanDays: () => void;
   waitMinutes: number;
-  /** Cards under today's ride (ride rules). */
-  belowTrip?: ReactNode;
-  /** Cards in the side column (driver, safety). */
-  side?: ReactNode;
-  /** The punctuality streak, under tomorrow's ride. */
-  record?: ReactNode;
+  /** Safety and SOS, always last and always there. */
+  safety: ReactNode;
 }) {
-  const [skipOpen, setSkipOpen] = useState(false);
   const tomorrowSkipped = Boolean(tomorrow.skip?.skipped);
-  const skipChoices: { key: string; label: string; hint: string; onClick: () => void }[] = [
-    ...(canCancelToday && onCantMakeIt ? [{ key: 'today', label: 'Today', hint: 'Tells the van · 2 free a month', onClick: onCantMakeIt }] : []),
-    ...(tomorrow.skip && !tomorrow.skip.skipped
-      ? tomorrow.skip.locked
-        ? onCantMakeIt
-          ? [{ key: 'tomorrow', label: 'Tomorrow', hint: 'After the cutoff · 2 free a month', onClick: onCantMakeIt }]
-          : []
-        : [{ key: 'tomorrow', label: 'Tomorrow', hint: `Free until ${cutoffLabel}`, onClick: onToggleTomorrow }]
-      : []),
-    { key: 'days', label: 'A few days or longer', hint: 'Pause your seat in My week', onClick: onPlanDays },
-  ];
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start lg:gap-5">
@@ -180,6 +178,23 @@ export default function HomeTab({
           </section>
         ) : null}
 
+        {ride && canCancelToday && onCantMakeIt && (
+          <button type="button" onClick={onCantMakeIt} className="st-press st-rise-2 -my-1 min-h-11 justify-self-center px-4 text-[14.5px] font-semibold text-zinc-300 underline underline-offset-4">
+            Can’t make it today?
+          </button>
+        )}
+
+        {stillRiding && (
+          <section aria-labelledby="still-title" className="st-card st-rise-2 !border-yellow-300/30 p-5">
+            <h2 id="still-title" className="text-[18px] font-bold tracking-tight">Still riding?</h2>
+            <p className="mt-1 text-[14.5px] leading-6 text-zinc-300">You missed your last {stillRiding.missed} booked days. If you stopped riding, your seat can go to someone else.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <PrimaryButton disabled={stillRiding.busy} onClick={() => stillRiding.onAnswer(true)} className="!px-3">Yes, I am</PrimaryButton>
+              <GhostButton disabled={stillRiding.busy} onClick={() => stillRiding.onAnswer(false)} className="!px-3">No, stop my rides</GhostButton>
+            </div>
+          </section>
+        )}
+
         {banner && (
           <button
             type="button"
@@ -195,7 +210,6 @@ export default function HomeTab({
           </button>
         )}
 
-        {belowTrip}
         {slots}
       </div>
 
@@ -229,64 +243,41 @@ export default function HomeTab({
               )
             )}
           </div>
-          {nextHoliday && (
+          {nextOff && (
             <p className="flex items-center gap-2 border-t border-[var(--st-line)] py-3 text-[13.5px] text-[var(--st-muted)]">
               <Icon name="snow" size={15} className="shrink-0" />
               <span className="min-w-0">
-                No service {nextHoliday.date}: <span className="text-zinc-200">{nextHoliday.reason}</span>
+                No service {nextOff.date}: <span className="text-zinc-200">{nextOff.reason}</span>
               </span>
             </p>
           )}
+          {onBook && (
+            <div className="flex min-h-[64px] items-center justify-between gap-3 border-t border-[var(--st-line)] py-3">
+              <p className="min-w-0 text-[14.5px] text-zinc-300">{bookedUntil ? `Booked until ${bookedUntil}` : 'Nothing booked after this'}</p>
+              <button type="button" onClick={onBook} className="st-press flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--st-gold)] px-4 text-[15px] font-bold text-[#06080c]">
+                <Icon name="plus" size={17} /> Book a ride
+              </button>
+            </div>
+          )}
         </section>
 
-        {record}
-
-        <div className="st-rise-3 grid grid-cols-2 gap-3">
-          <QuickAction icon="calendar" label="Skip a ride" hint="Today, tomorrow or more" onClick={() => setSkipOpen(true)} />
-          <QuickAction icon="clock" label="Change a time" disabled={!canChangeTime} hint={canChangeTime ? 'Pickup or return' : 'Once your route is set'} onClick={onChangeTime} />
-        </div>
-
-        {skipOpen && (
-          <Sheet title="Skip a ride" subtitle="Your seat goes to someone else for that day" onClose={() => setSkipOpen(false)}>
-            <ul className="grid gap-2">
-              {skipChoices.map((choice) => (
-                <li key={choice.key}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSkipOpen(false);
-                      choice.onClick();
-                    }}
-                    className="st-press flex min-h-16 w-full items-center gap-3 rounded-xl border border-[var(--st-line-strong)] px-4 text-left hover:border-yellow-300/30"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] font-semibold">{choice.label}</span>
-                      <span className="block text-[13px] text-[var(--st-muted)]">{choice.hint}</span>
-                    </span>
-                    <Glyph name="chevron" size={16} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Sheet>
+        {fee && (
+          <button type="button" onClick={onFees} className="st-card st-press st-rise-3 flex min-h-[76px] w-full items-center gap-3.5 px-4 py-3.5 text-left hover:border-yellow-300/30">
+            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${FEE_TONE[fee.tone]}`}>
+              <Icon name="wallet" size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold">Monthly fee</span>
+              <span className="mt-0.5 block text-[13.5px] text-[var(--st-muted)]">{fee.text}</span>
+            </span>
+            <span className={`shrink-0 rounded-full px-2.5 py-1 text-[13px] font-semibold ${FEE_TONE[fee.tone]}`}>{fee.status}</span>
+          </button>
         )}
 
         {rating && <RateRide key={rating.leg} leg={rating.leg} onSubmit={rating.onSubmit} />}
-        {side}
+        {safety}
       </div>
     </div>
-  );
-}
-
-function QuickAction({ icon, label, onClick, disabled, hint }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; hint?: string }) {
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} className="st-card st-press flex min-h-[76px] flex-col items-start justify-center gap-1 px-4 py-3 text-left hover:border-yellow-300/30 disabled:opacity-45">
-      <span className="flex items-center gap-2 text-[15px] font-semibold leading-tight">
-        <Icon name={icon} size={17} className="shrink-0 text-[var(--st-gold)]" />
-        {label}
-      </span>
-      {hint && <span className="text-xs text-[var(--st-muted)]">{hint}</span>}
-    </button>
   );
 }
 

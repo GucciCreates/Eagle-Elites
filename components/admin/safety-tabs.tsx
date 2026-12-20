@@ -439,7 +439,7 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
       id="extra-rides-title"
       eyebrow="Seat swap"
       title="Extra rides"
-      hint="Students who asked for a seat on a day they don't usually ride. They get one automatically, first asked first served: when the plan is made and a seat is free, or when someone on their route marks the day “not riding”. Regular riders always come first. Add a fee only when you charge for that day; the student sees it on their My week page."
+      hint="Students who asked for a seat on a day they don't usually ride. They get one automatically, first asked first served: when the plan is made and a seat is free, or when someone on their route marks the day “not riding”. Regular riders always come first. Add a fee only when you charge for that day; the student sees it under Book."
       action={fees && collected !== null ? <span className="text-xs text-zinc-400">Extra-day fees this month: <span className="ee-mono font-semibold text-white">{pkr(collected)}</span></span> : undefined}
     >
       {!ready ? (

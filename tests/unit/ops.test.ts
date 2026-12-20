@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf, weekStartOf } from '@/lib/date/pakistan';
-import { findAbsenceAlerts } from '@/lib/ops/absence';
 import { buildPlan, type PlanInput } from '@/lib/ops/plan';
 import { hereMessage, tripMessage } from '@/lib/ops/trip-messages';
 
@@ -73,28 +72,6 @@ describe('buildPlan', () => {
 
   it('plans nothing on a holiday', () => {
     expect(buildPlan({ ...base, holiday: 'Quaid-e-Azam Day' })).toMatchObject({ rows: [], routes: [], holiday: 'Quaid-e-Azam Day' });
-  });
-});
-
-describe('findAbsenceAlerts', () => {
-  const row = (student_id: string, day: number, status: 'present' | 'absent' | null) => ({
-    student_id,
-    assignment_date: `2026-11-${String(day).padStart(2, '0')}`,
-    attendance_status: status,
-  });
-
-  it('flags three absences in a row and ignores unmarked trips', () => {
-    const alerts = findAbsenceAlerts([row('s1', 20, 'present'), row('s1', 21, 'absent'), row('s1', 24, 'absent'), row('s1', 25, 'absent'), row('s1', 26, null)]);
-    expect(alerts).toEqual([{ student_id: 's1', kind: 'streak', streak: 3, absent: 3, recorded: 4 }]);
-  });
-
-  it('flags absent on half of 4+ trips', () => {
-    const alerts = findAbsenceAlerts([row('s2', 20, 'absent'), row('s2', 21, 'present'), row('s2', 24, 'absent'), row('s2', 25, 'present')]);
-    expect(alerts.map((a) => a.kind)).toEqual(['pattern']);
-  });
-
-  it('leaves regular riders alone', () => {
-    expect(findAbsenceAlerts([row('s3', 20, 'present'), row('s3', 21, 'absent'), row('s3', 24, 'present'), row('s3', 25, 'present')])).toEqual([]);
   });
 });
 

@@ -167,9 +167,9 @@ test('CNIC photos: each saves by itself, one can be sent back, and approval open
   await expect(pass).toContainText('4 of 4');
   await expect(pass).toContainText('Being checked');
 
-  // Week stays locked, and Pay asks for nothing yet.
+  // Book stays locked, and Fees asks for nothing yet.
   const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('button', { name: 'Pay', exact: true }).click();
+  await nav.getByRole('button', { name: 'Fees', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Fee status' })).toContainText('Nothing to pay now');
   await expect(page.getByRole('button', { name: 'Submit fee' })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
@@ -208,7 +208,7 @@ test('a fee is submitted online or in cash, then waits for approval', async ({ p
     return route.fulfill({ status: 201, json: { id: 'new', status: 'pending', review_note: null, created_at: '2026-12-09T06:00:00Z', ...sent }, headers: cors });
   });
   await page.goto('/dashboard');
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Pay', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Fees', exact: true }).click();
   const status = page.getByRole('region', { name: 'Fee status' });
   await expect(status).toContainText('PKR 8,500');
   await expect(status).toContainText('Unpaid');

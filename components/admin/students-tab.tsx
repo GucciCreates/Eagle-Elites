@@ -14,6 +14,7 @@ import { panel } from '@/components/admin/ui';
 import Icon from '@/components/ui/icons';
 import { uniqueOptions } from '@/lib/admin/unique-options';
 import { feeState } from '@/lib/fees';
+import { fetchMissedRiders } from '@/lib/ops/riding';
 import type { Student, Route, DepartureGroup } from '@/components/admin/dashboard-types';
 const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 
@@ -39,6 +40,8 @@ export default function StudentsTab({ students, routes, departureGroups, univers
   // This month's scores (only students who lost points), and receipts waiting to be checked, for the table.
   const [scores, setScores] = useState<Map<string, number> | null>(null);
   const [checking, setChecking] = useState<Set<string>>(() => new Set());
+  /** Riders who book and don't come. */
+  const [missing, setMissing] = useState<Set<string>>(() => new Set());
   useEffect(() => {
     const today = getPakistanDate();
     void supabase
@@ -52,6 +55,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
         for (const row of (data ?? []) as Strike[]) rows.set(row.student_id, [...(rows.get(row.student_id) ?? []), row]);
         setScores(new Map([...rows].map(([id, list]) => [id, monthScore(list, today)])));
       });
+    void fetchMissedRiders(supabase).then(({ data }) => setMissing(new Set(data.map((item) => item.id))));
     if (canSeeMoney)
       void supabase
         .from('fee_receipts')
@@ -272,6 +276,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                   <RiderAvatar name={riderName(student)} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-white">{riderName(student)}</span>
+                    {missing.has(student.id) && <span className="block text-xs font-medium text-amber-200">Books but doesn’t come</span>}
                     <span className="block truncate text-xs text-zinc-400">{[student.institution, vanOf.get(student.id) ?? student.routes?.name ?? 'No route'].filter(Boolean).join(' · ')}</span>
                     {(scores?.get(student.id) ?? FULL_SCORE) < WARN_BELOW && <span className="mt-1 block text-xs text-amber-200">Score {scores!.get(student.id)}</span>}
                   </span>
@@ -312,6 +317,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                               {riderName(student)}
                             </button>
                             <span className="block truncate text-xs text-zinc-400">{student.cnic_last4 ? `No. ${student.cnic_last4}` : student.email}</span>
+                            {missing.has(student.id) && <span className="block text-xs font-medium text-amber-200">Books but doesn’t come</span>}
                           </span>
                         </span>
                       </td>

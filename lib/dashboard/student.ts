@@ -27,6 +27,8 @@ export type Profile = {
   fee_start_date?: string | null;
   fee_due_date?: string | null;
   fee_extended_until?: string | null;
+  user_type?: string | null;
+  pickup_point_id?: string | null;
 };
 
 export type DepartureGroup = {
@@ -121,10 +123,6 @@ export function fromScheduleRows(rows: WeeklyScheduleRow[]): WeeklySchedule[] {
     departure_time: toHHMM(row.evening_departure),
   }));
 }
-export type DashboardTab =
-  'home' | 'schedule' | 'payments' | 'timetable' | 'help' | 'profile';
-export type ScheduleView = 'overview' | 'change' | 'timetable';
-
 export const DAYS = [
   'Monday',
   'Tuesday',

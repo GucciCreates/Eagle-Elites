@@ -26,7 +26,7 @@ const STEPS: { when: string; title: string; body: string; screen: ReactNode }[] 
     body: 'Set pickup and return for each day. Classes moved? Change it that evening.',
     screen: (
       <MiniPhone>
-        <p className="text-[12px] font-bold text-white">My week</p>
+        <p className="text-[12px] font-bold text-white">Book a ride</p>
         <ul className="mt-2 space-y-1.5">
           {DAYS.map(([day, pickup, back], i) => (
             <li key={day} className={`rounded-lg border px-2 py-1.5 ${i === 0 ? 'border-yellow-400/60 bg-yellow-300/[0.08]' : 'border-white/10 bg-white/[0.03]'}`}>

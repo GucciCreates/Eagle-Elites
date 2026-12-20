@@ -2,6 +2,7 @@ import { NextResponse, connection } from 'next/server';
 import { addDays, getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendDailySummary, sendScoreNotices, sendWeeklyDigest } from '@/lib/ops/nightly';
+import { askStillRiding } from '@/lib/ops/weekend';
 import { planDay } from '@/lib/ops/publish-plan';
 import { publishRunDay } from '@/lib/runs/day';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -11,7 +12,8 @@ import { refreshFeeStatus } from '@/lib/ops/fee-month';
  * Publishes tomorrow's plan every evening (Vercel Cron, see vercel.json:
  * 16:30 UTC = 9:30 PM Pakistan, after the 9:00 PM "not riding" cutoff).
  * Turn it off in the admin Settings tab (operations.auto_plan). The same run
- * sends students private score notes and the owner's nightly summary.
+ * sends students private score notes, asks "Still riding?" after three missed
+ * days, and sends the owner's nightly summary.
  */
 export async function GET(request: Request) {
   await connection();
@@ -52,6 +54,10 @@ export async function GET(request: Request) {
     console.error('[cron] score notices failed', error instanceof Error ? error.message : error);
     return { error: 'failed' };
   });
+  const asked = await askStillRiding(service, today).catch((error) => {
+    console.error('[cron] still riding failed', error instanceof Error ? error.message : error);
+    return { error: 'failed' };
+  });
   const summary = await sendDailySummary(service, {
     today,
     tomorrow: date,
@@ -72,6 +78,6 @@ export async function GET(request: Request) {
         })
       : { skipped: 'not Monday' };
 
-  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', scores, summary, digest }, { status: 500 });
-  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), scores, summary, digest });
+  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', scores, asked, summary, digest }, { status: 500 });
+  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), scores, asked, summary, digest });
 }

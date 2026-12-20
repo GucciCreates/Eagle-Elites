@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { horizontalOverflow, trackErrors } from './helpers';
 
@@ -99,57 +100,77 @@ test.describe('public site', () => {
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   });
 
-  test('demo rider can mark a day as not riding', async ({ page }) => {
+  const openTab = (page: Page, name: 'Home' | 'Book' | 'Fees' | 'Me') => page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+
+  test('demo rider marks one day as not riding, and can stop a weekday from now on', async ({ page }) => {
     await page.goto('/demo');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    const days = page.getByRole('region', { name: 'Taking days off?' });
-    await expect(days).toBeVisible();
-    const first = days.getByRole('list', { name: 'Next two weeks' }).getByRole('button').nth(1);
-    await first.click();
-    await expect(first).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('status').filter({ hasText: 'Not riding on' })).toBeVisible();
+    await openTab(page, 'Book');
+    await page.getByRole('button', { name: /^Fri 11 Dec:/ }).click();
+    const day = page.getByRole('region', { name: 'Fri 11 Dec' });
+    await day.getByRole('button', { name: 'Not riding' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Not riding on Fri 11 Dec' });
+    await expect(sheet.getByRole('button', { name: 'Every Friday from now on' })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Only this day' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Not riding on Fri 11 Dec' })).toBeVisible();
+    await expect(day.getByRole('button', { name: 'I’m riding' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Fri 18 Dec: pickup 7:15 AM' })).toBeVisible();
   });
 
-  test('demo rider picks next week\'s times in My rides', async ({ page }) => {
+  test('demo rider books the whole semester in three steps', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    const rides = page.getByRole('region', { name: 'My rides' });
-    await expect(rides).toBeVisible();
-    await rides.getByRole('button', { name: 'Next week' }).click();
-    // Saturday isn't set in the demo: add it.
-    await rides.getByRole('button', { name: /^Add a ride on / }).click();
-    const pickup = rides.locator('select[id^="pickup-"]').last();
-    await pickup.selectOption({ label: '9:50 AM' });
-    await rides.locator('select[id^="return-"]').last().selectOption({ label: '5:20 PM' });
-    await rides.getByRole('button', { name: 'Add this ride' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'added: pickup 9:50 AM, return 5:20 PM' })).toBeVisible();
-    // Change Monday's return as often as needed.
-    await rides.getByRole('button', { name: /^Change Mon/ }).click();
-    await rides.locator('select[id^="return-"]').first().selectOption({ label: '12:20 PM' });
-    await rides.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'updated' })).toBeVisible();
-    await expect(rides.getByText(/Pickup times close at 9:00 PM the day before/)).toBeVisible();
+    await page.getByRole('region', { name: 'Coming up' }).getByRole('button', { name: 'Book a ride' }).click();
+    await expect(page.getByRole('heading', { name: 'Which days do you ride?' })).toBeVisible();
+    // This week's times are already filled in: only Wednesday changes.
+    await page.getByRole('button', { name: /^Wednesday .*Change$/ }).click();
+    await page.getByLabel('Pickup').selectOption({ label: '9:50 AM' });
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByRole('radio', { name: /^Semester/ })).toBeChecked();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByText('No ride on these days')).toBeVisible();
+    // The other Wednesday is the holiday.
+    await expect(page.getByText('New times on 1 day you already booked: Wed 23 Dec')).toBeVisible();
+    await expect(page.getByText('Your monthly fee stays the same. You can change any day later.')).toBeVisible();
+    await page.getByRole('button', { name: 'Confirm booking' }).click();
+    await expect(page.getByRole('status').filter({ hasText: /^Booked until/ })).toBeVisible();
+    await openTab(page, 'Home');
+    await expect(page.getByRole('region', { name: 'Coming up' }).getByText(/^Booked until \w{3} \d+ Mar$/)).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test('demo home shows the live trip, the fee banner and tomorrow', async ({ page }) => {
+  test('demo rider changes one day, or that weekday from now on', async ({ page }) => {
+    await page.goto('/demo');
+    await openTab(page, 'Book');
+    await page.getByRole('button', { name: /^Mon 14 Dec:/ }).click();
+    await page.getByRole('button', { name: 'Change Mon 14 Dec' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Mon 14 Dec' });
+    await sheet.getByLabel('Pickup').selectOption({ label: '9:50 AM' });
+    await sheet.getByRole('button', { name: 'Only this day' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Mon 14 Dec changed' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Mon 14 Dec' })).toContainText('09:50 AM');
+    await page.getByRole('button', { name: /^Mon 21 Dec:/ }).click();
+    await expect(page.getByRole('region', { name: 'Mon 21 Dec' })).not.toContainText('09:50 AM');
+    await expect(page.getByText(/close at 9:00 PM the day before/)).toBeVisible();
+  });
+
+  test('demo home shows the live trip, tomorrow and the fee', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
     await expect(page.getByRole('heading', { name: 'Good morning, Ayesha' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Pay your fee by/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Where’s my van' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
-    await page.getByRole('button', { name: /Pay your fee by/ }).click();
+    await page.getByRole('button', { name: /^Monthly fee/ }).click();
     await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
     await page.getByRole('button', { name: 'Submit fee' }).click();
     await expect(page.getByLabel('Transaction ID')).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test('demo home keeps the whole record in one card', async ({ page }) => {
+  test('demo Me keeps the whole record in one card, and the driver’s checks', async ({ page }) => {
     await page.goto('/demo');
+    await openTab(page, 'Me');
     const record = page.getByRole('region', { name: 'My record' });
     await expect(record.getByText('clean rides in a row')).toBeVisible();
     await expect(record.getByText('Last month:')).toHaveCount(0);
@@ -158,24 +179,16 @@ test.describe('public site', () => {
     await expect(record.getByText(/No points lost/)).toBeVisible();
     await record.getByRole('button', { name: 'Rules' }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
   });
 
-  test('demo My week puts My rides first, then days off, class days and extra days', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/demo');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    await expect(page.getByRole('heading', { name: 'Need an extra day?' })).toBeVisible();
-    expect(await page.locator('main h2').allTextContents()).toEqual(['My rides', 'Taking days off?', 'Class days', 'Need an extra day?']);
-  });
-
-  test('demo Me tab keeps to settings and asks why someone is leaving', async ({ page }) => {
+  test('demo Me asks why someone is leaving', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Me', exact: true }).click();
-    // The ride record is on Home, once.
+    await openTab(page, 'Me');
     await expect(page.getByRole('heading', { name: 'Need help?' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'My record' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Leaving Eagles Elite?' }).click();
     const sheet = page.getByRole('dialog', { name: 'Leaving Eagles Elite?' });
     await sheet.getByRole('radio', { name: 'Too expensive' }).click();
@@ -184,22 +197,17 @@ test.describe('public site', () => {
     expect(errors).toEqual([]);
   });
 
-  test('demo Home shows the live van, the driver and SOS; My week takes an extra-day request', async ({ page }) => {
+  test('demo Home has SOS and private reports; Book takes an extra-day request', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/demo');
-    await expect(page.getByRole('button', { name: /Safety and SOS/ })).toBeVisible();
-    if ((await page.getByText('No ride today').count()) === 0) {
-      await expect(page.getByRole('heading', { name: 'Where’s my van' })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
-    }
     await page.getByRole('button', { name: /Safety and SOS/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Safety and SOS' });
     await expect(sheet.getByRole('link', { name: /Rescue 1122/ })).toBeVisible();
     await sheet.getByRole('radio', { name: 'Unsafe driving' }).click();
     await sheet.getByRole('button', { name: 'Send report' }).click();
     await expect(page.getByText('Report sent privately to the office.')).toBeVisible();
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: /week/i }).click();
+    await openTab(page, 'Book');
     await page.getByRole('heading', { name: 'Need an extra day?' }).scrollIntoViewIfNeeded();
     await page.getByRole('button', { name: 'Ask', exact: true }).click();
     await page.getByRole('dialog', { name: 'Ask for an extra day' }).getByRole('button', { name: 'Ask for this day' }).click();
@@ -207,16 +215,21 @@ test.describe('public site', () => {
     expect(errors).toEqual([]);
   });
 
-  test('demo rider can pause their seat', async ({ page }) => {
+  test('demo rider can pause their seat, or stop their rides', async ({ page }) => {
     await page.goto('/demo');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).click();
-    const pause = page.getByRole('region', { name: 'Taking days off?' });
-    await pause.getByRole('button', { name: /Pause seat for exams/ }).click();
+    await openTab(page, 'Book');
+    const away = page.getByRole('region', { name: 'Away for longer?' });
+    await away.getByRole('button', { name: /Pause seat for exams/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Pause my seat' });
     await expect(sheet.getByText(/7 days · back on/)).toBeVisible();
     await sheet.getByRole('button', { name: 'Pause my seat' }).click();
-    await expect(pause.getByText(/7 days/)).toBeVisible();
-    await expect(pause.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await expect(away.getByText(/7 days/)).toBeVisible();
+    await expect(away.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await away.getByRole('button', { name: 'Stop my rides' }).click();
+    await page.getByRole('dialog', { name: 'Stop my rides' }).getByRole('button', { name: /^Stop from/ }).click();
+    await expect(page.getByRole('status').filter({ hasText: /ride days taken away/ })).toBeVisible();
+    // Today's ride has closed for changes, so it stays.
+    await expect(page.getByRole('heading', { name: 'Booked: Wed 9 Dec' })).toBeVisible();
   });
 
   test('landing page keeps its business and FAQ data for search engines', async ({ page }) => {

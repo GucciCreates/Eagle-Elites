@@ -28,7 +28,7 @@ Say: "You set the runs once. Students pick one, and the app works out the vans."
 
 ### 2. One van, several runs (driver and student side by side, 7 min)
 
-1. Student: **My week**, open a later day and tap **Edit time**. Under **Pickup** there are two runs, Morning 1 and Morning 2, each with the time at this student's own stop. There are two returns as well. Leave it as it is.
+1. Student: **Book › Book a ride**. Each weekday has its own pickup and return. Open one: there are two runs, Morning 1 and Morning 2, each with the time at this student's own stop, and two returns. Tap **Next**, choose **Month**, then **Next** again: it shows the days, the holidays left out and what changes. Tap **Confirm booking**.
 2. Driver: the map is open with the shift for this time of day. Tap the shift name at the top: the sheet slides up with Imran's four runs, 7:10, 9:20, 1:30 and 4:30. Tap the 9:20 run: G-11 says **Auto-skipped**, because its only rider isn't coming today.
 3. Driver: tap the 7:10 run, pull the sheet down, then tap **Go Live**. If it asks whether to start now, say yes. Allow location if asked.
 4. Student: within about 30 seconds it says **Van is on the way**, with the distance and a small map.
@@ -42,7 +42,7 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 
 ### 3. Fees (student, then admin, 3 min)
 
-1. Student: the red banner says this month's fee is due. Tap **Pay › Submit fee**, choose **Online** (transaction ID and any picture) or **Cash** (who took it), and send. It then shows **Waiting for approval**.
+1. Student: the red banner says this month's fee is due. Tap **Fees › Submit fee**, choose **Online** (transaction ID and any picture) or **Cash** (who took it), and send. It then shows **Waiting for approval**.
 2. Admin: **Money › Receipts**. The app has already checked the amount, the month and whether that ID was used before. Press **Accept & mark paid**.
 3. Student: refresh. **Fees paid.**
 4. Admin: **Money › Profit**, then **Accounting** at the bottom of that page: the whole month with salaries and rent.
@@ -51,6 +51,7 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 
 - **Riders › Applications:** two people waiting. Approve one and give them a route.
 - **Riders › Scores:** every student starts the month at 100. One is under 50, so the app asks the office to call them. There's also an appeal to decide. In the first week or so of a month the scores are still high.
+- **Today › Attendance:** one student booked and didn't come three days in a row. Call them, clear the flag, or stop their rides. The same student is marked in the Students list.
 - **Riders › Safety:** SOS and breakdown reports, and each driver's document checks.
 - **Drivers & vans › Performance:** scores from riders.
 
@@ -61,10 +62,12 @@ Say: "Nobody has to phone the driver to ask where the van is, and the driver nev
 - **WhatsApp messages aren't connected yet.** If asked: the messages are built, and the WhatsApp Business account still has to be linked.
 - Before its time, a stop shows **You are early** and waits until then plus 3 minutes. For the timer to count down from 3, start after 7:30 AM.
 - If the student's page seems behind, give it 20 to 30 seconds, or refresh.
-- Things you add by hand (a holiday, a route) are real and stay on the site. Delete them afterwards.
+- Things you add by hand (a holiday, a route, semester dates) are real and stay on the site. Delete them afterwards.
+- **Semester** says the office hasn't set the dates until you add them in **Setup › Holidays & semesters**. Add only the university's real dates: its real students see them too.
 
 ## Questions to ask the owner
 
+- **When does each university's semester end, and when are its breaks?** These go in **Setup › Holidays & semesters**, so students can book the whole semester at once.
 - **Who may take cash fees?** Students write the name themselves. If only a few people may, we can make it a list to pick from.
 - How much is the clean-month discount? It's blank for now.
 - The real stops and pickup times for each campus.

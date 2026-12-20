@@ -15,8 +15,8 @@ const friendly = (message: string, fallback: string) =>
   /closed at|two weeks|pause|ride again|can only|already have|four months/i.test(message) ? message : fallback;
 
 /**
- * "Not riding" days (next 14 days) and longer seat pauses, kept in one place
- * so Home's quick action and My week stay in step.
+ * "Not riding" days and longer seat pauses, kept in one place
+ * so Home's switch and the Book calendar stay in step.
  */
 export function useDaysOff(supabase: SupabaseClient, studentId: string | null, demo: boolean) {
   const [today] = useState(() => getPakistanDate());

@@ -14,6 +14,14 @@
       "schedule": "0 1 * * *"
     },
     {
+      "path": "/api/cron/weekend-reminders",
+      "schedule": "0 4 * * 6"
+    },
+    {
+      "path": "/api/cron/weekend-reminders",
+      "schedule": "0 13 * * 0"
+    },
+    {
       "path": "/api/cron/storage-cleanup",
       "schedule": "0 22 * * 0"
     }

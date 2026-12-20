@@ -40,7 +40,7 @@ export function requestStatus(request: Pick<Request, 'ride_date' | 'status'>, to
 }
 
 /**
- * My week › "Need an extra day?": ask for a seat on a day you don't usually
+ * Book › "Need an extra day?": ask for a seat on a day you don't usually
  * ride. You get one if a seat on your route is free (someone skips, or the
  * van has room), first asked, first served.
  */

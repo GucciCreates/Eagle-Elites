@@ -3,7 +3,6 @@ import { searchAll } from '@/components/admin/global-search';
 import { describe, expect, it } from 'vitest';
 import { buildChecklist, type ChecklistInput } from '@/lib/ops/checklist';
 import { formatClock, parseOperationsSettings } from '@/lib/settings/operations';
-import { skipWindow } from '@/lib/student/days-off';
 
 const base: ChecklistInput = {
   today: '2026-11-30',
@@ -104,17 +103,6 @@ describe('operations settings', () => {
     expect(formatClock('21:00')).toBe('9:00 PM');
     expect(formatClock('00:15')).toBe('12:15 AM');
     expect(formatClock('12:00')).toBe('12:00 PM');
-  });
-});
-
-describe('not-riding window', () => {
-  it('covers the next 14 days and locks tomorrow after the cutoff', () => {
-    const before = skipWindow('2026-11-30', '20:59', '21:00');
-    expect(before).toHaveLength(14);
-    expect(before[0]).toEqual({ date: '2026-12-01', locked: false });
-    expect(before[13].date).toBe('2026-12-14');
-    expect(skipWindow('2026-11-30', '21:00', '21:00')[0].locked).toBe(true);
-    expect(skipWindow('2026-11-30', '21:00', '21:00')[1].locked).toBe(false);
   });
 });
 

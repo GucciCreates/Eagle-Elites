@@ -52,14 +52,14 @@ test.describe('runs, from the office to the van', () => {
     await shot(page, 'runs-list');
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
-    /* ---- the student: picks by run, sees only their own stop's time */
+    /* ---- the student: books by run, sees only their own stop's time */
     const phone = await context.newPage();
     const phoneErrors = trackErrors(phone);
     await phone.setViewportSize({ width: 390, height: 844 });
     await world.serve(phone, 'student');
     await phone.goto('/dashboard');
-    await phone.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).last().click();
-    await phone.getByRole('button', { name: /Add a ride on Thu 10 Dec/ }).click();
+    await phone.getByRole('region', { name: "Today's ride" }).getByRole('button', { name: 'Set my timetable' }).click();
+    await phone.getByRole('button', { name: 'Thursday', exact: true }).click();
     await phone.getByLabel(/^Stop/).selectOption({ label: 'F-10 Markaz' });
     await phone.getByLabel(/^Pickup/).selectOption({ label: '7:18 AM · campus 7:45 AM · Morning 1' });
     await phone.getByLabel(/^Return/).selectOption({ label: '3:30 PM · Return 1' });
@@ -68,12 +68,27 @@ test.describe('runs, from the office to the van', () => {
     // Another stop on the same run: the run stays, the time follows.
     await phone.getByLabel(/^Stop/).selectOption({ label: 'G-11 Markaz' });
     await expect(phone.getByText(/Be at your stop by 7:10 AM/)).toBeVisible();
-    await phone.getByRole('button', { name: 'Add this ride' }).click();
-    await expect(phone.getByText('Morning pickup · Morning 1')).toBeVisible();
+    // A second day starts with the same times.
+    await phone.getByRole('button', { name: 'Friday', exact: true }).click();
+    await expect(phone.getByRole('button', { name: /^Friday 7:10 AM, back 3:30 PM/ })).toBeVisible();
+    await phone.getByRole('button', { name: 'Next', exact: true }).click();
+    // The office hasn't set this university's semester, so that choice is off.
+    await expect(phone.getByRole('radio', { name: /^Semester/ })).toBeDisabled();
+    await phone.getByRole('radio', { name: /^Week/ }).click();
+    await shot(phone, 'runs-student-how-long');
+    await phone.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(phone.getByText('Thu 10 Dec to Fri 11 Dec')).toBeVisible();
+    await expect(phone.getByText('Thu, Fri 7:10 AM')).toBeVisible();
+    expect(world.state.picks.some((pick) => pick.student_id === 'u1')).toBe(false);
+    await shot(phone, 'runs-student-confirm');
+    await phone.getByRole('button', { name: 'Confirm booking' }).click();
+    await expect(phone.getByRole('status').filter({ hasText: 'Booked until Fri 11 Dec' })).toBeVisible();
+    await expect(phone.getByText('Pickup · Morning 1')).toBeVisible();
+    await shot(phone, 'runs-student-booked');
     expect(await horizontalOverflow(phone)).toBeLessThanOrEqual(0);
-    const sent = world.state.log.filter((item) => item.path === 'weekly_schedules').at(-1)!.body;
-    expect(sent).toMatchObject({ pickup_point_id: uid(11), morning_run_id: world.state.runs[0].id, evening_run_id: world.state.runs[1].id });
-    expect(sent).not.toHaveProperty('morning_departure');
+    const sent = world.state.log.filter((item) => item.path === 'rpc/book_rides').at(-1)!.body;
+    const booked = { pickup_point_id: uid(11), morning_run_id: world.state.runs[0].id, evening_run_id: world.state.runs[1].id, morning: null, evening: null };
+    expect(sent).toEqual({ p_kind: 'week', p_from: '2026-12-10', p_days: { 4: booked, 5: booked }, p_preview: false, p_replace_changed: false });
 
     /* ---- the office plans the day: one rider still on an old time, then vans */
     await page.goto('/admin/dashboard?tab=plan');
@@ -109,8 +124,11 @@ test.describe('runs, from the office to the van', () => {
     await expect(ticket.getByText('07:10 AM')).toBeVisible();
     await expect(ticket.getByText('EE-07')).toBeVisible();
     await expect(ticket.getByText('Imran Ali')).toBeVisible();
-    await expect(phone.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
     await shot(phone, 'runs-student-home');
+    const sections = phone.getByRole('navigation', { name: 'Sections' });
+    await sections.getByRole('button', { name: 'Me', exact: true }).last().click();
+    await expect(phone.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
+    await sections.getByRole('button', { name: 'Home', exact: true }).last().click();
 
     const cab = await context.newPage();
     const cabErrors = trackErrors(cab);
@@ -153,22 +171,24 @@ test.describe('runs, from the office to the van', () => {
     world.state.picks.push({ id: uid(950), student_id: 'u1', week_start: '2026-12-07', day_of_week: 'Thursday', pickup_point_id: uid(11), morning_departure: '07:10:00', evening_departure: '15:30:00', morning_run_id: uid(901), evening_run_id: uid(903) });
     await world.serve(page, 'student');
     await page.goto('/dashboard');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'My week' }).last().click();
+    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Book', exact: true }).last().click();
     await expect(page.getByText(/Morning 1 changed and no longer takes you from this stop/)).toBeVisible();
     await page.getByRole('button', { name: 'Change Thu 10 Dec' }).click();
     await page.getByLabel(/^Pickup/).selectOption({ label: '9:30 AM · Morning 2' });
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByText('Morning pickup · Morning 2')).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Pickup · Morning 2')).toBeVisible();
     expect(world.state.log.at(-1)!.body).toEqual({ morning_run_id: uid(902) });
   });
 
   test('before the database update, everything works as it did', async ({ page }) => {
     const world = runWorld();
     await world.serve(page, 'student');
-    await page.route(/\/rest\/v1\/(runs|run_riders|run_trips)\b/, (route) => route.fulfill({ status: 404, json: { code: 'PGRST205', message: "Could not find the table 'public.runs' in the schema cache" } }));
+    await page.route(/\/rest\/v1\/(runs|run_riders|run_trips|ride_bookings|semesters|term_breaks|rpc\/(my_missed_rides|book_rides))\b/, (route) => route.fulfill({ status: 404, json: { code: 'PGRST205', message: "Could not find the table 'public.runs' in the schema cache" } }));
     await page.goto('/dashboard');
-    await page.getByRole('navigation', { name: 'Sections' }).first().getByRole('button', { name: 'My week' }).click();
-    await page.getByRole('button', { name: /Add a ride on Thu 10 Dec/ }).click();
+    await page.getByRole('navigation', { name: 'Sections' }).first().getByRole('button', { name: 'Book', exact: true }).click();
+    // One day at a time still works.
+    await page.getByRole('button', { name: /^Thu 10 Dec:/ }).click();
+    await page.getByRole('button', { name: 'Add a ride' }).click();
     await page.getByLabel(/^Pickup/).selectOption('07:10');
     await page.getByLabel(/^Return/).selectOption('16:30');
     await page.getByRole('button', { name: 'Add this ride' }).click();

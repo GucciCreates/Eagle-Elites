@@ -6,13 +6,15 @@ import Icon from '@/components/ui/icons';
 import { vanStatus } from '@/components/admin/today-board';
 import { monthLabel, Pill, pkr, PrivatePhoto } from '@/components/admin/kit';
 import type { Route, Student } from '@/components/admin/dashboard-types';
-import { addDays, getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate, getPakistanDateForWeekday, getPakistanWeekStart } from '@/lib/date/pakistan';
 import { paddedTime } from '@/lib/dashboard/student';
 import { formatCnic } from '@/lib/cnic';
 import { feeDate, feeState } from '@/lib/fees';
 import { DOCUMENT_BUCKET, documentLabel, type StudentDocument } from '@/lib/onboarding/documents';
 import { normalizePkPhone } from '@/lib/phone';
 import { monthScore, scoreTone, type Strike } from '@/lib/punctuality';
+import { fetchMissedRiders, missedText, type MissedRider } from '@/lib/ops/riding';
+import { dayLabel } from '@/lib/student/bookings';
 import { rideStreak, type RideDay } from '@/lib/student/streak';
 
 const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -32,12 +34,15 @@ type Extra = {
   docs: StudentDocument[];
   score: number;
   streak: number;
+  /** Set while the rider is flagged for booking and not coming. */
+  missed: MissedRider | null;
+  lastBooked: string | null;
 };
 
 /** Everything the office asks about one rider, in one request each. */
 async function loadRider(supabase: SupabaseClient, id: string, canSeeCnic: boolean): Promise<Extra> {
   const today = getPakistanDate();
-  const [trip, week, receipt, payment, strikes, rides, cnic, docs] = await Promise.all([
+  const [trip, week, receipt, payment, strikes, rides, cnic, docs, missed, booked] = await Promise.all([
     supabase.from('daily_assignments').select('driver_id, driver_name, coasters(coaster_number, vehicle_type)').eq('student_id', id).eq('assignment_date', today).maybeSingle(),
     supabase.from('weekly_schedules').select('day_of_week, morning_departure, evening_departure, pickup_points(name)').eq('student_id', id).eq('week_start', getPakistanWeekStart()),
     supabase.from('fee_receipts').select('fee_month, amount_pkr, method, paid_to, transaction_id, proof_path, status').eq('student_id', id).order('created_at', { ascending: false }).limit(1),
@@ -46,6 +51,8 @@ async function loadRider(supabase: SupabaseClient, id: string, canSeeCnic: boole
     supabase.from('daily_assignments').select('assignment_date, attendance_status').eq('student_id', id).gte('assignment_date', addDays(today, -120)).lte('assignment_date', today).limit(200),
     canSeeCnic ? supabase.from('student_cnics').select('cnic').eq('student_id', id).maybeSingle() : null,
     canSeeCnic ? supabase.from('student_documents').select('id, kind, path, status, reason').eq('student_id', id) : null,
+    fetchMissedRiders(supabase),
+    supabase.from('weekly_schedules').select('week_start, day_of_week').eq('student_id', id).order('week_start', { ascending: false }).limit(7),
   ]);
   const ride = (trip.data ?? null) as unknown as Trip | null;
   const events = ride?.driver_id ? await supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('driver_id', ride.driver_id).eq('trip_date', today) : null;
@@ -61,6 +68,8 @@ async function loadRider(supabase: SupabaseClient, id: string, canSeeCnic: boole
     docs: (docs?.data ?? []) as StudentDocument[],
     score: monthScore(strikeRows, today),
     streak: rideStreak(rideDays, strikeRows, today),
+    missed: missed.data.find((item) => item.id === id) ?? null,
+    lastBooked: ((booked.data ?? []) as { week_start: string; day_of_week: string }[]).map((row) => getPakistanDateForWeekday(row.week_start, row.day_of_week)).sort().at(-1) ?? null,
   };
 }
 
@@ -216,6 +225,16 @@ export default function RiderCard({
             </div>
           ) : (
             <>
+              {extra.missed && (
+                <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-100">
+                    <Icon name="flag" size={16} /> Books but doesn’t come
+                  </p>
+                  <p className="mt-1 text-sm text-amber-100/90">
+                    {missedText(extra.missed)}.{extra.missed.answer ? ` They say they are ${extra.missed.answer === 'yes' ? 'still' : 'not'} riding.` : ''}
+                  </p>
+                </div>
+              )}
               <Section title="Van today">
                 <div className={box}>
                   {extra.trip ? (
@@ -262,6 +281,7 @@ export default function RiderCard({
                     );
                   })}
                 </ul>
+                <p className="mt-1.5 text-xs text-zinc-400">{extra.lastBooked && extra.lastBooked >= getPakistanDate() ? `Booked until ${dayLabel(extra.lastBooked)}` : 'Nothing booked ahead'}</p>
               </Section>
 
               {canSeeMoney && (

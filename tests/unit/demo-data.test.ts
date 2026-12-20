@@ -133,6 +133,17 @@ describe('demo data', () => {
     expect(rows(batches, 'ride_agreements').every((row) => row.version === RIDE_AGREEMENT_VERSION)).toBe(true);
   });
 
+  it.each(MOMENTS)('leaves the demo student’s next weeks free to book, and marks who books and doesn’t come (%s)', (now) => {
+    const batches = build(now);
+    const weeks = (id: string) => new Set(rows(batches, 'weekly_schedules').filter((row) => row.student_id === id).map((row) => String(row.week_start)));
+    expect([...weeks(ids.rider2)].filter((week) => !weeks(ids.student).has(week))).toHaveLength(3);
+    // Absent on the last three days: the rule behind "Books but doesn't come".
+    const last = rows(batches, 'daily_assignments').filter((row) => row.student_id === ids.rider8).sort((a, b) => String(a.assignment_date).localeCompare(String(b.assignment_date))).slice(-3);
+    expect(last.map((row) => row.attendance_status)).toEqual(['absent', 'absent', 'absent']);
+    // Shared with real students, so never made up.
+    expect(batches.some((batch) => ['semesters', 'term_breaks'].includes(batch.table))).toBe(false);
+  });
+
   it('shows the same fuel and repair costs in Accounting as in Expenses', () => {
     const batches = build(MOMENTS[0]);
     const sum = (list: Row[], key: string) => list.reduce((total, row) => total + Number(row[key]), 0);

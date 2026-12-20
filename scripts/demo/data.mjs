@@ -159,7 +159,10 @@ LATE.forEach(([name, van, stop], i) => RIDERS.push({ key: `rider${11 + MORE.leng
 const SKIPS_TODAY = 'rider24';
 const UNCONFIRMED = ['student', 'rider22'];
 
-/** Days this month one rider missed the van: a score under 50, so the office sees who to call. */
+/** How many weeks after this one the sample riders are booked. */
+const WEEKS_BOOKED = 3;
+
+/** Days this month one rider missed the van: a score under 50 and the last three in a row, so the office sees who to call. */
 const LOW_SCORE_DAYS = [-1, -2, -3, -5, -6, -7];
 
 const APPLICANTS = [
@@ -294,14 +297,14 @@ export function buildDemoData({ now, ids, routes }) {
   ];
 
   const agreements = riders.map((rider) => ({ student_id: rider.id, version: 3 }));
-  const timetables = riders.map((rider) => ({ student_id: rider.id, class_days: WORKDAYS }));
 
-  /* Weekly plans: plain times in the past weeks, runs in this week and the next.
-     The demo student hasn't planned next week, so "copy this week" can be shown. */
+  /* Booked days: plain times in the past weeks, runs from this week on. The demo
+     student has nothing after this week, so booking for longer can be shown.
+     No semester dates here: those would reach real students of that university. */
   const schedules = [];
   for (const rider of riders) {
-    for (let back = -5; back <= 1; back += 1) {
-      if (back === 1 && rider.key === 'student') continue;
+    for (let back = -5; back <= WEEKS_BOOKED; back += 1) {
+      if (back >= 1 && rider.key === 'student') continue;
       const start = addDays(week, back * 7);
       const days = back === 0 && !isWorkday(today) ? [...WORKDAYS, weekdayOf(today)] : WORKDAYS;
       for (const day of days) {
@@ -486,8 +489,8 @@ export function buildDemoData({ now, ids, routes }) {
 
   // Only the sample group sees these.
   const notifications = [
-    { title: 'Winter timings', message: 'Morning pickups move 10 minutes later from Monday. Check your new time under Week.', hours: 30 },
-    { title: 'Fee reminder', message: 'Paid this month’s fee already? Send your receipt from the Pay tab.', hours: 76 },
+    { title: 'Winter timings', message: 'Morning pickups move 10 minutes later from Monday. Check your new time under Book.', hours: 30 },
+    { title: 'Fee reminder', message: 'Paid this month’s fee already? Send your receipt under Fees.', hours: 76 },
   ].map(({ hours, ...row }, i) => ({ id: fixedIds('notification')[i], ...row, type: 'general', target_type: 'departure_group', target_value: GROUP_ID, created_at: ago(hours) }));
 
   return [
@@ -503,7 +506,6 @@ export function buildDemoData({ now, ids, routes }) {
     { table: 'student_cnics', rows: cnics },
     { table: 'student_documents', rows: documents },
     { table: 'ride_agreements', rows: agreements },
-    { table: 'student_timetables', rows: timetables },
     { table: 'runs', rows: runs },
     { table: 'run_stops', rows: runStops },
     { table: 'weekly_schedules', rows: schedules },

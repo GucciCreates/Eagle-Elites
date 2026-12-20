@@ -44,7 +44,7 @@ const SURFACE = {
 } as const;
 
 /**
- * Home › "My record": this month's score with clean rides in a row, and a
+ * Me › "My record": this month's score with clean rides in a row, and a
  * warning once the score is low. Where points went, appeals and last month
  * open under "Details", so the whole record lives in one card.
  */

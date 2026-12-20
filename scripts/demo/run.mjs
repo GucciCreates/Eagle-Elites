@@ -23,7 +23,8 @@ const MIN_PASSWORD = 8;
 /** Tables with rows that belong to a person, children before parents. */
 const OWNED = [
   // First: taking a ride away also takes its copy out of daily_assignments.
-  ['run_riders', 'student_id'], ['daily_assignments', 'student_id'], ['weekly_schedules', 'student_id'], ['student_timetables', 'student_id'], ['ride_skips', 'student_id'],
+  ['run_riders', 'student_id'], ['daily_assignments', 'student_id'], ['weekly_schedules', 'student_id'], ['ride_bookings', 'student_id'],
+  ['ride_reminders', 'student_id'], ['ride_checks', 'student_id'], ['student_timetables', 'student_id'], ['ride_skips', 'student_id'],
   ['seat_pauses', 'student_id'], ['extra_ride_requests', 'student_id'], ['ride_ratings', 'student_id'], ['student_strikes', 'student_id'],
   ['fee_receipts', 'student_id'], ['fee_payments', 'student_id'], ['payments', 'student_id'], ['departure_selections', 'student_id'],
   ['help_messages', 'student_id'], ['whatsapp_messages', 'student_id'], ['ride_agreements', 'student_id'], ['bookings', 'student_id'],

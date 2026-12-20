@@ -61,7 +61,7 @@ describe('pickup and return cutoffs', () => {
   });
 });
 
-describe('day status (My rides)', () => {
+describe('day status (Book)', () => {
   const cutoffs = { pickup_cutoff: '21:00', return_cutoff: '10:00', late_return_cutoff: '13:20', late_return_from: '14:00' };
 
   it('says when a cutoff is, in words', () => {

@@ -43,7 +43,7 @@ type Receipt = {
 };
 
 /**
- * Money › Receipts: payments students send from the Pay tab, online or cash.
+ * Money › Receipts: payments students send under Fees, online or cash.
  * Accepting one records the payment for its month, on the day it was paid,
  * and moves the student's fee date on.
  */

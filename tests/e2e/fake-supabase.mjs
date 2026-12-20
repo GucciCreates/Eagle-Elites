@@ -107,6 +107,15 @@ const data = {
   fee_payments: [],
   admin_private_settings: [{ key: 'daily_summary', value: { enabled: false, phone: '' } }],
   holidays: [{ id: 'h1', date: '2026-12-25', reason: 'Quaid-e-Azam Day' }],
+  semesters: [{ id: 'm1', university: 'NUST', starts_on: '2026-09-01', ends_on: '2027-01-22' }],
+  term_breaks: [{ id: 'b1', university: 'NUST', starts_on: '2026-12-28', ends_on: '2026-12-31', reason: 'Winter break' }],
+  // Who books and doesn't come, who has nothing booked next week, and which vans are too full.
+  'rpc/missed_riders': [{ id: 's2', name: 'Bilal Ahmed', phone: '03001234561', university: 'NUST', streak: 4, absent: 4, recorded: 9, last_rode: '2026-12-02', ahead: 12, answer: null, answered_on: null, ask: true }],
+  'rpc/week_outlook': [
+    { id: 's1', name: 'Ayesha Khan', phone: '03001234560', university: 'Air University', state: 'booked', rides: [{ date: '2026-12-14', morning: '07:10:00', evening: '16:30:00' }], last_ride: '2027-01-15' },
+    { id: 's3', name: 'Hira Malik', phone: '03001234562', university: 'Bahria University', state: 'empty', rides: [], last_ride: '2026-12-11' },
+  ],
+  'rpc/full_runs': [{ date: '2026-12-14', run_id: 'run1', name: 'Morning 1', leg: 'morning', booked: 34, seats: 28, time: '07:10:00' }],
   notifications: [{ id: 'n1', title: 'Winter timings', message: 'Pickups move 15 minutes later.', created_at: '2026-11-25T09:00:00Z' }],
 };
 

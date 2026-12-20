@@ -19,9 +19,9 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     if (isMissingSchema({ message: timetable.error })) return null;
     throw new Error(timetable.error);
   }
-  const [students, picks, skips, pauses, trips, rides, coasters, drivers, leave, extras, stops, campuses, holidays, daily] = await Promise.all([
+  const [students, picks, skips, pauses, trips, rides, coasters, drivers, leave, extras, stops, campuses, holidays, daily, breaks] = await Promise.all([
     service.from('profiles').select('id, full_name, gender, route_id, pickup_point_id').eq('role', 'student').eq('status', 'active').limit(10000),
-    service.from('weekly_schedules').select('student_id, day_of_week, pickup_point_id, morning_departure, evening_departure, morning_run_id, evening_run_id').eq('week_start', weekStartOf(date)).limit(10000),
+    service.from('weekly_schedules').select('student_id, day_of_week, pickup_point_id, morning_departure, evening_departure, morning_run_id, evening_run_id').eq('week_start', weekStartOf(date)).ilike('day_of_week', weekdayOf(date)).limit(10000),
     service.from('ride_skips').select('student_id').eq('skip_date', date).limit(10000),
     service.from('seat_pauses').select('student_id').lte('start_date', date).gte('end_date', date).limit(10000),
     service.from('run_trips').select('id, run_id, leg, name, starts_at, coaster_id, driver_id, started_at, finished_at').eq('run_date', date).order('created_at'),
@@ -34,6 +34,8 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     service.from('routes').select('id, name'),
     service.from('holidays').select('reason').eq('date', date).limit(1),
     service.from('daily_assignments').select('student_id, coaster_id, driver_id').eq('assignment_date', date).limit(10000),
+    // University breaks; nobody until the database update that adds them.
+    service.rpc('students_on_break', { p_date: date }),
   ]);
   const failed = [students, picks, trips, rides, coasters, drivers, stops, campuses, holidays, daily].find((result) => result.error);
   if (failed?.error) throw new Error(failed.error.message);
@@ -46,7 +48,7 @@ export async function loadRunDay(service: SupabaseClient, date: string): Promise
     runs: timetable.runs,
     students: students.data ?? [],
     picks: (picks.data ?? []).filter((row) => String(row.day_of_week).toLowerCase() === weekday),
-    offIds: [...ids(skips, 'student_id'), ...ids(pauses, 'student_id')],
+    offIds: [...ids(skips, 'student_id'), ...ids(pauses, 'student_id'), ...(breaks.error ? [] : ((breaks.data ?? []) as string[]))],
     trips: (trips.data ?? []) as DayInput['trips'],
     rides: (rides.data ?? []) as DayInput['rides'],
     daily: daily.data ?? [],
@@ -102,6 +104,8 @@ export async function assignRuns(service: SupabaseClient, date: string, list: As
       failed.push({ studentId: item.studentId, reason: error.message });
       continue;
     }
+    // The same run on their later weeks (they may have booked the whole semester).
+    if (!item.extraId) await service.rpc('repeat_run_fix', { p_student: item.studentId, p_date: date, p_morning: item.morning, p_evening: item.evening });
     if (item.extraId) await service.from('extra_ride_requests').update({ status: 'given' }).eq('id', item.extraId).eq('status', 'waiting');
   }
   return failed;

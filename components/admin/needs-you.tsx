@@ -3,16 +3,17 @@
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { getPakistanDate } from '@/lib/date/pakistan';
+import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
+import { fetchFullRuns, fetchMissedRiders, fetchWeek, fullRunText, notBookedWeek } from '@/lib/ops/riding';
 import { CALL_BELOW, monthScore, type Strike } from '@/lib/punctuality';
 import { feeState, type FeeFields } from '@/lib/fees';
-import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import { pendingReceiptCount, todayProblems } from '@/lib/admin/today-data';
 import { PROBLEM_LABELS, type ProblemType } from '@/lib/ops/trip-messages';
 import { shortDate, useAdminId } from './kit';
 
-type Counts = { receipts: number; appeals: number; leave: number; risk: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number };
-const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0 };
+type Counts = { receipts: number; appeals: number; leave: number; risk: number; incidents: number; extras: number; fees: number; overdue: number; noVan: number; missed: number; notBooked: number; fullVans: number; fullVan?: string };
+const EMPTY: Counts = { receipts: 0, appeals: 0, leave: 0, risk: 0, incidents: 0, extras: 0, fees: 0, overdue: 0, noVan: 0, missed: 0, notBooked: 0, fullVans: 0 };
 /** Last counts on this device, shown at once next time so the page doesn't jump while fresh ones load. */
 const CACHE_KEY = 'ee-admin-needs-you';
 function cached(): { counts: Counts; leaves: PendingLeave[] } | null {
@@ -33,13 +34,16 @@ type Item = { key: string; tab: string; icon: IconName; count: number; one: stri
 const FIRST = 6;
 
 /** Active riders past their own fee date and the days to pay: the Unpaid list in Money › Fees. */
-async function overdueFees(supabase: SupabaseClient, today: string) {
-  const [riders, settings] = await Promise.all([
-    supabase.from('profiles').select('fee_status, fee_start_date, fee_due_date, fee_extended_until').eq('role', 'student').eq('status', 'active').lte('fee_due_date', today).limit(5000),
-    fetchOperationsSettings(supabase),
-  ]);
-  const graceDays = settings?.fee_grace_days ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days;
-  return ((riders.data ?? []) as FeeFields[]).filter((rider) => feeState(rider, today, graceDays).state === 'overdue').length;
+async function overdueFees(supabase: SupabaseClient, today: string, settings: Promise<OperationsSettings>) {
+  const riders = await supabase.from('profiles').select('fee_status, fee_start_date, fee_due_date, fee_extended_until').eq('role', 'student').eq('status', 'active').lte('fee_due_date', today).limit(5000);
+  const { fee_grace_days } = await settings;
+  return ((riders.data ?? []) as FeeFields[]).filter((rider) => feeState(rider, today, fee_grace_days).state === 'overdue').length;
+}
+
+/** Students with nothing booked, once Monday's pickups have closed (Sunday evening to Monday). */
+async function notBooked(supabase: SupabaseClient, today: string, settings: Promise<OperationsSettings>) {
+  const week = notBookedWeek(today, getPakistanTime(), (await settings).pickup_cutoff);
+  return week ? (await fetchWeek(supabase, week)).data.filter((rider) => rider.state === 'empty').length : 0;
 }
 
 /**
@@ -102,6 +106,7 @@ export default function NeedsYou({
   useEffect(() => {
     const today = getPakistanDate();
     const count = (result: { count: number | null; error: unknown }) => (result.error ? 0 : (result.count ?? 0));
+    const settings = fetchOperationsSettings(supabase).then((value) => value ?? DEFAULT_OPERATIONS_SETTINGS);
     void Promise.all([
       canSeeMoney ? pendingReceiptCount(supabase) : Promise.resolve({ count: 0, error: null }),
       supabase.from('student_strikes').select('id', { count: 'exact', head: true }).eq('status', 'appealed'),
@@ -114,11 +119,15 @@ export default function NeedsYou({
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'waiting').gt('ride_date', today),
       // Extra days already ridden with a fee still to collect (needs the extra-day fee update).
       supabase.from('extra_ride_requests').select('id', { count: 'exact', head: true }).eq('status', 'given').lt('ride_date', today).not('fee', 'is', null).is('fee_paid_at', null),
-      canSeeMoney ? overdueFees(supabase, today) : Promise.resolve(0),
+      canSeeMoney ? overdueFees(supabase, today, settings) : Promise.resolve(0),
       todayProblems(supabase, today),
       // Days already published where a run had no seat left (needs the runs update).
       supabase.from('run_riders').select('id', { count: 'exact', head: true }).gte('run_date', today).eq('status', 'booked').is('trip_id', null),
-    ]).then(([receipts, appeals, leave, strikes, incidents, extras, fees, overdue, reported, noVan]) => {
+      // These three need the longer-bookings update.
+      fetchMissedRiders(supabase),
+      notBooked(supabase, today, settings),
+      fetchFullRuns(supabase, addDays(today, 1), addDays(today, 7)),
+    ]).then(([receipts, appeals, leave, strikes, incidents, extras, fees, overdue, reported, noVan, missed, unbooked, full]) => {
       setProblems(((reported.data ?? []) as DriverProblem[]).filter((row) => !row.resolved_at));
       const freshLeaves = !canDecideLeave || leave.error ? null : ((leave.data ?? []) as unknown as PendingLeave[]);
       if (freshLeaves) setLeaves(freshLeaves);
@@ -131,7 +140,7 @@ export default function NeedsYou({
         }
       }
       const risk = [...byStudent.values()].filter((list) => monthScore(list, today) < CALL_BELOW).length;
-      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan) };
+      const fresh: Counts = { receipts: count(receipts), appeals: count(appeals), leave: count(leave), risk, incidents: count(incidents), extras: count(extras), fees: count(fees), overdue, noVan: count(noVan), missed: missed.data.length, notBooked: unbooked, fullVans: full.data.length, fullVan: full.data[0] && fullRunText(full.data[0]) };
       setCounts(fresh);
       setLoaded(true);
       try {
@@ -173,6 +182,9 @@ export default function NeedsYou({
     { key: 'incidents', tab: 'safety', icon: 'shield', count: counts.incidents, one: 'safety report or SOS open', many: 'safety reports or SOS open', tone: 'bad', action: 'Open log' },
     { key: 'problems', tab: 'overview', icon: 'alert', count: problems.length, one: 'driver delay alert', many: 'driver delay alerts', tone: 'bad', action: ridersTold ? 'See report' : 'Notify riders', detail: problemDetail },
     { key: 'noVan', tab: 'plan', icon: 'bus', count: counts.noVan, one: 'ride without a van', many: 'rides without a van', tone: 'bad', action: 'Plan vans' },
+    { key: 'fullVans', tab: 'schedule', icon: 'seat', count: counts.fullVans, one: 'van too full in the next 7 days', many: 'vans too full in the next 7 days', tone: 'bad', action: 'See which', detail: counts.fullVan },
+    { key: 'notBooked', tab: 'schedule', icon: 'calendar', count: counts.notBooked, one: 'student hasn’t booked this week’s rides', many: 'students haven’t booked this week’s rides', tone: 'warn', action: 'See who' },
+    { key: 'missed', tab: 'attendance', icon: 'flag', count: counts.missed, one: 'student books but doesn’t come', many: 'students book but don’t come', tone: 'warn', action: 'See who' },
     { key: 'receipts', tab: 'receipts', icon: 'receipt', count: counts.receipts, one: 'payment receipt to check', many: 'payment receipts to check', tone: 'warn', action: 'Review queue' },
     { key: 'apps', tab: 'applications', icon: 'users', count: applications, one: 'new application', many: 'new applications', tone: 'info', action: 'Approve' },
     { key: 'msgs', tab: 'messages', icon: 'chat', count: unreadMessages, one: 'unread message', many: 'unread messages', tone: 'info', action: 'Reply' },

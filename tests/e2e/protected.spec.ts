@@ -189,7 +189,7 @@ test.describe('signed-in staff', () => {
   });
 
 
-  test('rider sees a low score on Home and can appeal', async ({ page }) => {
+  test('rider sees a low score and can appeal', async ({ page }) => {
     const day = E2E_TODAY;
     const rider = { id: 'u1', full_name: 'Sana Iqbal', email: 'sana@example.test', phone: '03001234567', institution: 'NUST', role: 'student', status: 'active', fee_status: 'paid', gender: 'female', fee_start_date: '2026-11-15', fee_due_date: '2026-12-15', route_id: 'r2', departure_group_id: null, whatsapp_opt_in: true };
     await page.route(/\/rest\/v1\/profiles/, (route) =>
@@ -200,8 +200,7 @@ test.describe('signed-in staff', () => {
     await page.route(/\/rpc\/appeal_strike/, (route) => route.fulfill({ json: { status: 'appealed' } }));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');
-    await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Me', exact: true }).click();
-    // The top bar's score button brings the record card into view.
+    // The top bar's score button opens Me at the record card.
     await page.getByRole('button', { name: 'My score: 60 out of 100' }).click();
     const record = page.getByRole('region', { name: 'My record' });
     await expect(record.getByText('Your score is getting low')).toBeInViewport();
@@ -255,14 +254,52 @@ test.describe('signed-in staff', () => {
     await openAdmin(page, 'Setup', 'Staff');
     await expect(page.getByRole('heading', { name: 'Staff roles' })).toBeVisible();
     await openAdmin(page, 'Today', 'Attendance');
-    await expect(page.getByRole('heading', { name: 'Absence alerts' })).toBeVisible();
+    const missed = page.getByRole('region', { name: 'Booked but didn’t come' });
+    await expect(missed.getByText('Missed the last 4 booked days')).toBeVisible();
+    // Stopping someone's rides takes a second tap.
+    await missed.getByRole('button', { name: 'Stop their rides' }).click();
+    await expect(missed.getByRole('button', { name: 'Yes, remove 12 days' })).toBeVisible();
+    await missed.getByRole('button', { name: 'Keep them' }).click();
     await openAdmin(page, 'Setup', 'Operations');
     await expect(page.getByRole('heading', { name: /Daily cutoffs/ })).toBeVisible();
     expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
   });
 
+  test('the office sees who hasn’t booked, full vans and semester dates', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/admin/dashboard?tab=schedule');
+    await expect(page.getByRole('region', { name: 'Not booked yet' }).getByText('Hira Malik')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Vans too full' }).getByText('Monday 7:10 AM: 34 booked, 28 seats')).toBeVisible();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-next-week.png`, animations: 'disabled' });
+    await openAdmin(page, 'Setup', 'Holidays & semesters');
+    const terms = page.getByRole('region', { name: 'Semester dates' });
+    await expect(terms.getByText('1 Sept 2026 to 22 Jan 2027')).toBeVisible();
+    await expect(terms.getByText(/Semester booking is off until you add dates for/)).toContainText('Air University');
+    await expect(page.getByRole('region', { name: 'University breaks' }).getByText(/Winter break/)).toBeVisible();
+    let sent: unknown = null;
+    await page.route(/\/rest\/v1\/semesters/, (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: { id: 'm2', ...(sent as object) } });
+    });
+    await terms.getByRole('button', { name: 'Add semester' }).click();
+    await terms.getByLabel('University').selectOption('Air University');
+    await terms.getByLabel('First day').fill('2026-09-07');
+    await terms.getByLabel('Last day').fill('2027-01-15');
+    await terms.getByRole('button', { name: 'Save dates' }).click();
+    await expect(terms.getByText('7 Sept 2026 to 15 Jan 2027')).toBeVisible();
+    expect(sent).toEqual({ university: 'Air University', starts_on: '2026-09-07', ends_on: '2027-01-15' });
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-semesters.png`, animations: 'disabled', fullPage: true });
+    expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
+  });
 
-
+  test('a student who books but doesn’t come is marked in the list and on their card', async ({ page }) => {
+    await page.goto('/admin/dashboard?tab=students');
+    const row = page.getByRole('row').filter({ hasText: 'Bilal Ahmed' });
+    await expect(row.getByText('Books but doesn’t come')).toBeVisible();
+    await row.getByText('Bilal Ahmed').click();
+    await expect(page.getByText(/Missed the last 4 booked days/)).toBeVisible();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-rider-card.png`, animations: 'disabled' });
+  });
 
   test('Profit by Route opens Accounting, and Accounting opens the unpaid list', async ({ page }) => {
     await page.goto('/admin/dashboard?tab=profit');
@@ -271,7 +308,7 @@ test.describe('signed-in staff', () => {
     await page.getByRole('link', { name: /^Accounting\s+\S/ }).click();
     await expect(page).toHaveURL(/\/admin\/accounting$/);
     await page.getByRole('button', { name: 'See who' }).click();
-    await expect(page.getByRole('heading', { name: 'Student fees' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Student fees', exact: true })).toBeVisible();
   });
 
   test('accounting page loads', async ({ page }) => {

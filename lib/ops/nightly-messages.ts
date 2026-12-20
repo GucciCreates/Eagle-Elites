@@ -32,7 +32,7 @@ export type SummaryNumbers = {
   vans: number;
   unplaced: number;
   noShowsToday: number;
-  /** Riders who keep missing the van (Students › absence alerts). */
+  /** Riders who keep missing the van (Attendance › Booked but didn’t come). */
   repeatAbsent?: number;
   /** Crashes recorded today (Insights › App errors). */
   appErrors?: number;
