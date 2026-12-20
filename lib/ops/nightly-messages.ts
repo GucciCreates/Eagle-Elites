@@ -46,7 +46,7 @@ export function dailySummary(numbers: SummaryNumbers) {
   if (numbers.holiday) parts.push(`${day}: no service (${numbers.holiday}).`);
   else if (numbers.riders === 0) parts.push(`${day}: no trips planned yet${numbers.planned ? '' : ' (auto-plan is off)'}.`);
   else parts.push(`${day}: ${numbers.riders} rider${numbers.riders === 1 ? '' : 's'} in ${numbers.vans} van${numbers.vans === 1 ? '' : 's'}.`);
-  if (numbers.unplaced > 0) parts.push(`${numbers.unplaced} without a seat, check Plan.`);
+  if (numbers.unplaced > 0) parts.push(`${numbers.unplaced} without a seat, check Board and Plan.`);
   parts.push(`Today: ${numbers.noShowsToday} no-show${numbers.noShowsToday === 1 ? '' : 's'}.`);
   if (numbers.appErrors) parts.push(`${numbers.appErrors} app error${numbers.appErrors === 1 ? '' : 's'} today, see Insights.`);
   if (numbers.repeatAbsent) parts.push(`${numbers.repeatAbsent} rider${numbers.repeatAbsent === 1 ? ' keeps' : 's keep'} missing the van, worth a call.`);

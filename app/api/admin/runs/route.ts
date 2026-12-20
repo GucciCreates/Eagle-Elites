@@ -1,11 +1,21 @@
 import { NextResponse } from 'next/server';
 import { apiError, isIsoDate, isUuid } from '@/lib/api/validate';
+import type { SavedVan } from '@/lib/board/day';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { assignRuns, loadRunDay, publishRuns, type Assignment, type PlaceInput, type TripInput } from '@/lib/runs/day';
+import { isoWeekday } from '@/lib/schedule-cutoffs';
+import { approveShift, assignRuns, loadRunDay, publishBoard, publishRuns, type Assignment, type PlaceInput, type TripInput } from '@/lib/runs/day';
 import { createServiceClient, getAdminFromRequest, getAdminRole } from '@/lib/supabase/service';
 
 const listOf = <T>(value: unknown, keys: string[]): T[] | null =>
   value === undefined ? [] : Array.isArray(value) && value.length <= 5000 && value.every((item) => item && typeof item === 'object' && keys.every((key) => isUuid((item as Record<string, unknown>)[key]))) ? (value as T[]) : null;
+/** A shift's vans: each with its run, driver, and the lists (and stops) it takes. */
+const vansOf = (value: unknown): SavedVan[] | null => {
+  const list = listOf<SavedVan>(value, ['run_id', 'coaster_id', 'driver_id']);
+  if (!list || list.length > 60) return null;
+  const ok = list.every((van) => Array.isArray(van.loads) && van.loads.length > 0 && van.loads.length <= 60 && van.loads.every((load) => isUuid(load?.run_id) && (load.points === null || (Array.isArray(load.points) && load.points.length > 0 && load.points.every(isUuid)))));
+  // Only these fields are kept.
+  return ok ? list.map((van) => ({ run_id: van.run_id, coaster_id: van.coaster_id, driver_id: van.driver_id, loads: van.loads.map((load) => ({ run_id: load.run_id, points: load.points })) })) : null;
+};
 const uuidOrNull = (value: unknown) => value === null || value === undefined || isUuid(value);
 
 /**
@@ -13,6 +23,9 @@ const uuidOrNull = (value: unknown) => value === null || value === undefined || 
  * POST { date }                                             → the day
  * POST { date, action: 'publish', trips, places?, drop? }   → saves the vans
  * POST { date, action: 'assign', riders: [{studentId, morning, evening, extraId}] }
+ * POST { date, action: 'approve', shift, vans, every }      → a shift's vans on the board
+ * POST { date, action: 'forget', shift }                    → stop keeping them every week
+ * POST { date, action: 'publish-board' }                    → tell everyone on the board now
  * Each answer carries the day as it is now. Accounts staff can look, not change.
  */
 export async function POST(request: Request) {
@@ -21,7 +34,7 @@ export async function POST(request: Request) {
   const adminId = await getAdminFromRequest(request, service);
   if (!adminId) return apiError(401, 'Unauthorized');
 
-  let body: { date?: unknown; action?: unknown; trips?: unknown; places?: unknown; drop?: unknown; riders?: unknown };
+  let body: { date?: unknown; action?: unknown; trips?: unknown; places?: unknown; drop?: unknown; riders?: unknown; shift?: unknown; vans?: unknown; every?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -52,6 +65,26 @@ export async function POST(request: Request) {
       if (!trips || !places || !drop) return apiError(400, 'Every van needs a run and a driver.');
       const { result, whatsapp } = await publishRuns(service, date, { trips, places, drop });
       await log('Published runs', { count: result.trips, riders: result.riders, waiting: result.waiting });
+      return NextResponse.json({ ok: true, day: await loadRunDay(service, date), published: result, whatsapp });
+    }
+    if (body.action === 'approve') {
+      const vans = vansOf(body.vans);
+      if (!isUuid(body.shift) || !vans) return apiError(400, 'Every van needs a driver and at least one stop.');
+      const every = body.every === true;
+      const { shift, sent } = await approveShift(service, date, { shiftId: body.shift, vans, every, by: adminId });
+      await log('Approved vans', { shift, vans: vans.length, every });
+      return NextResponse.json({ ok: true, day: await loadRunDay(service, date), published: sent?.result, whatsapp: sent?.whatsapp });
+    }
+    if (body.action === 'forget') {
+      if (!isUuid(body.shift)) return apiError(400, 'Choose a shift.');
+      const { error } = await service.from('shift_plans').delete().eq('shift_id', body.shift).eq('weekday', isoWeekday(date));
+      if (error) throw new Error(error.message);
+      await log('Stopped keeping vans', { shift: body.shift });
+      return NextResponse.json({ ok: true, day: await loadRunDay(service, date) });
+    }
+    if (body.action === 'publish-board') {
+      const { result, whatsapp } = await publishBoard(service, date, adminId);
+      await log('Published the board', { count: result.trips, riders: result.riders, waiting: result.waiting });
       return NextResponse.json({ ok: true, day: await loadRunDay(service, date), published: result, whatsapp });
     }
     if (changing) return apiError(400, 'Unknown action.');

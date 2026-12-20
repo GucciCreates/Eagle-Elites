@@ -104,7 +104,7 @@ export type Holiday = {
   reason: string;
 };
 
-export type PickupPoint = { id: string; name: string; route_id: string; active?: boolean };
+export type PickupPoint = { id: string; name: string; /** Empty for a stop on a home route: it serves every campus in the sectors that route goes to. */ route_id: string | null; active?: boolean; home_route_id?: string | null; home_route?: string | null; route_position?: number | null };
 
 // The weekly_schedules table stores times as morning_departure /
 // evening_departure; the UI calls them arrival_time / departure_time.

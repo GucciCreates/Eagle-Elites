@@ -21,7 +21,8 @@ export type SheetActions = {
   /** Leave this stop, gate or campus: saves who was there. */
   onLeave: (place: Place) => void;
   onEnd: () => void;
-  onWalkOn: (place: Place | null) => void;
+  /** Someone at the door who isn't on the list: look up their van. */
+  onFind: () => void;
   onPick: (shiftId: string) => void;
   onChoose: (key: string) => void;
 };
@@ -66,7 +67,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
 
   const step = currentStep(shift, chosen);
   const here = 'place' in step ? step.place : null;
-  const walkOns = shift.source === 'run';
+  const canFind = shift.source === 'run';
   const stopped = Boolean(held) && !shift.startedAt;
   const time = shift.startsAt ? paddedTime(shift.startsAt) : '';
   const hold = stopped && (
@@ -95,11 +96,11 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
         onFull={onFull}
         header={<ShiftPills shifts={shifts} picked={shift.id} nowId={nowId} onPick={actions.onPick} />}
         footer={
-          (walkOns || !shift.finishedAt) && (
-            <div className={`grid items-center gap-2.5 ${walkOns && !shift.finishedAt ? 'grid-cols-2' : ''}`}>
-              {walkOns && (
-                <button type="button" onClick={() => actions.onWalkOn(here)} className="d-press flex min-h-[54px] items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--d-line)] px-2 text-[15px] font-semibold leading-tight">
-                  <Icon name="plus" size={18} className="shrink-0" /> Add Walk-on Rider
+          (canFind || !shift.finishedAt) && (
+            <div className={`grid items-center gap-2.5 ${canFind && !shift.finishedAt ? 'grid-cols-2' : ''}`}>
+              {canFind && (
+                <button type="button" onClick={actions.onFind} className="d-press flex min-h-[54px] items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--d-line)] px-2 text-[15px] font-semibold leading-tight">
+                  <Icon name="search" size={18} className="shrink-0" /> Find Their Van
                 </button>
               )}
               {!shift.finishedAt && end}
@@ -114,10 +115,9 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
     );
   }
 
-  const walkOn = (place: Place | null) =>
-    walkOns && (
-      <button type="button" onClick={() => actions.onWalkOn(place)} className="d-press -ml-2 flex min-h-12 shrink-0 items-center gap-1 rounded-full px-2 text-[15.5px] font-semibold text-[var(--d-muted)]">
-        <Icon name="plus" size={18} /> Walk-on
+  const find = canFind && (
+      <button type="button" onClick={actions.onFind} className="d-press -ml-2 flex min-h-12 shrink-0 items-center gap-1 rounded-full px-2 text-[15.5px] font-semibold text-[var(--d-muted)]">
+        <Icon name="search" size={18} /> Not on list?
       </button>
     );
   const counter = (
@@ -156,7 +156,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
               skipped.length > 0 && <Note>Skipping {skipped.map((item) => stopShort(item.name)).join(', ')} — 0 riding</Note>
             )}
             <div className="flex items-center justify-between gap-3">
-              {walkOn(place)}
+              {find}
               <MainButton disabled={stopped} onClick={() => actions.onLeave(place)} className="ml-auto min-w-0">
                 <span className="min-w-0 text-balance [overflow-wrap:anywhere]">{!to ? 'Done at this stop' : to.kind === 'stop' ? <>Next Stop: <Whole name={stopShort(to.name)} /></> : <>Next: <Whole name={campusShort(to.name)} /></>}</span>
                 <Icon name="arrow-right" size={20} strokeWidth={2.2} className="shrink-0" />
@@ -189,9 +189,9 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
         header={
           <Head title={step.phase === 'road' ? 'On the way home' : `${campusLabel(place.name)} Boarding`} sub={step.phase === 'road' ? 'Who is on board is saved. Nothing to tap at the stops.' : 'All Present by default · Tap no-shows only'} plain>
             {counter}
-            {walkOns && (
-              <button type="button" onClick={() => actions.onWalkOn(place)} className="d-hit d-press flex min-h-9 items-center gap-1 rounded-full border border-[var(--d-line)] px-3 text-[14.5px] font-semibold text-[var(--d-muted)]">
-                <Icon name="plus" size={16} /> Walk-on
+            {canFind && (
+              <button type="button" onClick={actions.onFind} className="d-hit d-press flex min-h-9 items-center gap-1 rounded-full border border-[var(--d-line)] px-3 text-[14.5px] font-semibold text-[var(--d-muted)]">
+                <Icon name="search" size={16} /> Not on list?
               </button>
             )}
           </Head>
@@ -257,7 +257,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
               end
             ) : (
               <>
-                {walkOn(place)}
+                {find}
                 <MainButton onClick={() => actions.onLeave(place)} className="ml-auto">
                   Next: {'place' in next ? campusShort(next.place.name) : 'campus'} <Icon name="arrow-right" size={20} strokeWidth={2.2} />
                 </MainButton>
@@ -306,7 +306,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
       <p className="border-t border-[var(--d-hair)] px-5 pt-4 text-[17px] leading-relaxed text-[var(--d-muted)]">
         {done
           ? `${people(presentCount(shift))} present, ${ridingCount(shift) - presentCount(shift)} absent. Ended ${paddedTime(getPakistanTime(new Date(shift.finishedAt!)))}.`
-          : 'You can end this shift, or add a student who turned up.'}
+          : 'You can end this shift.'}
       </p>
       {shift.riders.length > 0 && <Fix onFull={() => onFull(true)} />}
     </BottomSheet>
@@ -362,13 +362,13 @@ function GateTile({ rider, onToggle, onRemove }: { rider: ShiftRider; onToggle: 
   return (
     <button
       type="button"
-      aria-label={rider.walkOn ? `Remove ${rider.name}, walk-on` : tickLabel(rider)}
+      aria-label={rider.walkOn ? `Undo ${rider.name}, came after all` : tickLabel(rider)}
       onClick={rider.walkOn ? onRemove : onToggle}
       className="d-press flex min-h-[54px] w-full items-center justify-between gap-2 rounded-2xl border border-[var(--d-line)] px-3 py-1.5 text-left"
     >
       <span className="min-w-0 text-[15.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{rider.name} <GenderTag gender={rider.gender} /></span>
       {rider.walkOn ? (
-        <span className="shrink-0 text-[13.5px] font-semibold text-[var(--d-muted)]">Remove</span>
+        <span className="shrink-0 text-[13.5px] font-semibold text-[var(--d-muted)]">Undo</span>
       ) : here ? (
         <span data-tick="on" className="d-tick grid h-8 w-8 shrink-0 place-items-center rounded-full">
           <Icon name="check" size={17} strokeWidth={2.5} />

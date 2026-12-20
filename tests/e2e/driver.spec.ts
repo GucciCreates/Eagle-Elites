@@ -83,7 +83,16 @@ test.describe('driver app', () => {
     // Nobody "kept the van waiting": riders got on when it arrived.
     expect(state.trips[1].riders[1].boarded_at).toBe(state.trips[1].riders[1].van_arrived_at);
 
+    // The last pickup: heads are counted against the list before the van leaves.
     await stop.getByRole('button', { name: 'Next: NUST' }).click();
+    const count = page.getByRole('dialog', { name: 'Count the students inside' });
+    await expect(count.getByLabel('Students inside', { exact: true })).toHaveText('5');
+    await count.getByRole('button', { name: 'One more' }).click();
+    await expect(count.getByText(/1 more than your list/)).toBeVisible();
+    await shot(page, 'v4-count');
+    await count.getByRole('button', { name: 'One less' }).click();
+    await count.getByRole('button', { name: '5 inside, leave' }).click();
+    await expect.poll(() => state.trips[1].headcount).toBe(5);
     await expect(stop.getByRole('heading', { name: 'NUST H-12' })).toBeVisible();
     await stop.getByRole('button', { name: 'Next: FAST' }).click();
     await expect(stop.getByRole('heading', { name: 'FAST-NUCES' })).toBeVisible();
@@ -160,7 +169,11 @@ test.describe('driver app', () => {
     await page.clock.runFor(20_000);
     await expect.poll(() => state.trips[1].riders.slice(0, 4).map((rider) => rider.status)).toEqual(['boarded', 'boarded', 'boarded', 'missed']);
     expect(Date.parse(state.trips[1].riders[0].boarded_at!)).toBeLessThan(Date.parse('2026-12-09T06:02:00Z'));
-    expect(sent(state, 'on_the_way')).toBe(1);
+    // Signal back in the middle of a send: the trip update goes with the next try, 15 seconds later.
+    await expect.poll(async () => {
+      if (!sent(state, 'on_the_way')) await page.clock.runFor(15_000);
+      return sent(state, 'on_the_way');
+    }).toBe(1);
     // Nobody is told "you're next" five minutes late.
     expect(state.log.filter((item) => item.path.endsWith('notify-student'))).toEqual([]);
   });
@@ -186,6 +199,13 @@ test.describe('driver app', () => {
     await shot(page, 'v3-3-return');
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     await gate.getByRole('button', { name: 'End Return Shift & Sync' }).click();
+    // One more inside than on the list: the driver checks the names, then goes.
+    const count = page.getByRole('dialog', { name: 'Count the students inside' });
+    await count.getByRole('button', { name: 'One more' }).click();
+    await count.getByRole('button', { name: 'Check the names' }).click();
+    await expect(whole(page)).toBeVisible();
+    await whole(page).getByRole('button', { name: 'End Return Shift & Sync' }).click();
+    await count.getByRole('button', { name: '2 inside, leave' }).click();
     await expect(page.getByText('11:30 AM shift saved: 2 present, 1 absent')).toBeVisible();
     await expect(gate.getByRole('heading', { name: 'Shift complete' })).toBeVisible();
     await expect.poll(() => state.events.map((event) => event.kind)).toEqual(['on_the_way', 'campus', 'arrived']);
@@ -248,20 +268,26 @@ test.describe('driver app', () => {
     await expect(sheet(page).getByRole('button', { name: /Next Stop/ })).toBeEnabled();
   });
 
-  test('a walk-on is added at the stop and can be taken off again', async ({ page }) => {
+  test('a student who isn’t on the list is sent to their own van, never added', async ({ page }) => {
     const errors = trackErrors(page);
-    await serveDriverDay(page);
+    const state = await serveDriverDay(page);
     await page.goto('/driver/dashboard');
-    await sheet(page).getByRole('button', { name: 'Walk-on' }).click();
-    const form = page.getByRole('dialog', { name: 'Add walk-on' });
-    await form.getByLabel('Student’s name').fill('dani');
+    await sheet(page).getByRole('button', { name: 'Not on list?' }).click();
+    const form = page.getByRole('dialog', { name: 'Find their van' });
+    await form.getByLabel('Student’s name').fill('Dani');
     await page.clock.runFor(500);
-    await shot(page, 'v3-walkon');
-    await form.getByRole('button', { name: /Daniyal Afridi/ }).click();
-    await expect(page.getByText('Daniyal is on board. The office can see it')).toBeVisible();
-    await expect(sheet(page).getByText('7 / 7 On Board')).toBeVisible();
-    await sheet(page).getByRole('button', { name: 'Remove Daniyal Afridi' }).click();
-    await expect(sheet(page).getByText('Daniyal Afridi')).toHaveCount(0);
+    const row = (name: string) => form.getByRole('listitem').filter({ hasText: name });
+    await expect(row('Daniyal Afridi').getByText('EE-07')).toBeVisible();
+    await expect(row('Daniyal Afridi').getByRole('button')).toHaveCount(0);
+    await expect(row('Dania Noor').getByText(/No ride booked for this trip/)).toBeVisible();
+    await shot(page, 'v4-find');
+    // On this van's own list, had said no, and came after all.
+    await row('Danish Rauf').getByRole('button', { name: 'They came' }).click();
+    await expect(page.getByText('Danish is on board. The office can see it')).toBeVisible();
+    await expect(sheet(page).getByText('Came after all')).toBeVisible();
+    expect(state.log.find((item) => item.path === 'rpc/add_walk_on')?.body).toMatchObject({ p_point: null });
+    await sheet(page).getByRole('button', { name: 'Undo Danish Rauf' }).click();
+    await expect(sheet(page).getByText('Danish Rauf')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 
@@ -321,7 +347,7 @@ test.describe('driver app', () => {
     const stop = sheet(page);
     await expect(stop.getByRole('heading', { name: 'Saddar' })).toBeVisible();
     await expect(stop.getByRole('link', { name: 'Call Bilal Ahmed' })).toHaveAttribute('href', 'tel:+923001234561');
-    await expect(stop.getByRole('button', { name: /walk-on/i })).toHaveCount(0);
+    await expect(stop.getByRole('button', { name: /Not on list/i })).toHaveCount(0);
     const position = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/rest/v1/van_locations'));
     await page.getByRole('button', { name: 'Go Live' }).click();
     expect((await position).postDataJSON()).toMatchObject({ leg: 'morning', latitude: 33.7, longitude: 72.84 });

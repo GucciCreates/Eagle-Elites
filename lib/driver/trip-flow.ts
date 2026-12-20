@@ -53,6 +53,8 @@ export type Shift = {
   riders: ShiftRider[];
   /** Campuses already reached (morning) or left (return). */
   passed: string[];
+  /** Students inside, counted by the driver before leaving; null = not yet, missing = nothing to ask. */
+  headcount?: number | null;
 };
 
 /** The one campus on a day without runs. */
@@ -69,7 +71,7 @@ type DayRider = {
 };
 export type DayTrip = {
   id: string; name: string; leg: TripLeg; starts_at: string | null; started_at: string | null; finished_at: string | null;
-  coaster_id: string | null; coaster_number: string | null; seats: number | null; stops: DayStop[]; riders: DayRider[];
+  coaster_id: string | null; coaster_number: string | null; seats: number | null; stops: DayStop[]; riders: DayRider[]; headcount?: number | null;
 };
 export type TripEvent = { leg: TripLeg; kind: string; created_at: string; trip_id?: string | null; route_id?: string | null };
 
@@ -140,6 +142,7 @@ export function shiftsFromRuns(trips: DayTrip[], events: TripEvent[]): Shift[] {
         droppedAt: rider.dropped_at,
       })),
       passed: events.flatMap((event) => (event.trip_id === trip.id && event.kind === 'campus' && event.route_id ? [event.route_id] : [])),
+      ...(trip.headcount === undefined ? {} : { headcount: trip.headcount }),
     });
   });
 }
@@ -323,6 +326,15 @@ export function notReached(shift: Shift, chosen?: string | null) {
   const step = currentStep(shift, chosen);
   const here = 'place' in step ? step.place.key : null;
   return shift.places.filter((place) => boardsAt(shift, place) && place.key !== here && !shift.passed.includes(place.key) && waiting(shift, place));
+}
+
+/**
+ * How many should be inside as the van leaves its last pickup, when the driver
+ * still has to count them: not counted yet, or the list changed since.
+ */
+export function countDue(shift: Shift): number | null {
+  const expected = presentCount(shift);
+  return shift.headcount === undefined || shift.headcount === expected || (expected === 0 && shift.headcount === null) ? null : expected;
 }
 
 /* ---------- which shift ---------- */

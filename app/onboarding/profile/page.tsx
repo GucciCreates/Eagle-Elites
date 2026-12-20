@@ -19,7 +19,8 @@ import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
 import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
 import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
-import { shownStop } from '@/lib/stops';
+import StopOptions from '@/components/stop-options';
+import { fetchSectorLinks, NO_LINKS, stopsFor, type SectorLinks } from '@/lib/sectors';
 
 type DepartureGroup = {
   id: string;
@@ -28,7 +29,7 @@ type DepartureGroup = {
   description: string | null;
 };
 type Route = { id: string; name: string; price: number };
-type PickupPoint = { id: string; route_id: string | null; name: string; active?: boolean };
+type PickupPoint = { id: string; route_id: string | null; name: string; active?: boolean; home_route_id?: string | null; route_position?: number | null };
 type Availability = {
   route_id: string;
   seat_capacity: number | null;
@@ -99,6 +100,7 @@ export default function OnboardingProfile() {
   const [groups, setGroups] = useState<DepartureGroup[]>([]);
   const [routes, setRoutes] = useState<Route[]>([]);
   const [points, setPoints] = useState<PickupPoint[]>([]);
+  const [links, setLinks] = useState<SectorLinks>(NO_LINKS);
   const [zones, setZones] = useState<string[]>([]);
   const [availability, setAvailability] = useState<
     Record<string, Availability>
@@ -130,6 +132,7 @@ export default function OnboardingProfile() {
         { data: zoneRows, error: zoneError },
         { data: availRows, error: availabilityError },
         { data: cnicRow, error: cnicError },
+        sectorLinks,
       ] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', uid).maybeSingle(),
         supabase
@@ -149,6 +152,7 @@ export default function OnboardingProfile() {
           .order('sort_order'),
         supabase.rpc('route_availability'),
         supabase.from('student_cnics').select('cnic').eq('student_id', uid).maybeSingle(),
+        fetchSectorLinks(supabase),
       ]);
 
       const queryError =
@@ -167,6 +171,7 @@ export default function OnboardingProfile() {
       setGroups(groupList);
       setRoutes((routeRows ?? []) as Route[]);
       setPoints((pointRows ?? []) as PickupPoint[]);
+      setLinks(sectorLinks);
       setZones(
         zoneRows?.length
           ? zoneRows.map((z: { name: string }) => z.name)
@@ -231,7 +236,7 @@ export default function OnboardingProfile() {
       if (!next.routeId && picked && (routeRows ?? []).some((r: { id: string }) => r.id === picked.routeId)) {
         next = { ...next, routeId: picked.routeId, wantsAc: picked.wantsAc };
         // And the stop they picked on the corridor map: one of the route's own, or a pickup area.
-        const point = ((pointRows ?? []) as PickupPoint[]).find((p) => p.route_id === picked.routeId && p.name.trim() === picked.stop);
+        const point = stopsFor(picked.routeId, (pointRows ?? []) as PickupPoint[], sectorLinks).find((p) => p.name.trim() === picked.stop);
         if (point) next = { ...next, pickupPointId: point.id };
         else if ((zoneRows ?? []).some((z: { name: string }) => z.name.trim() === picked.stop)) next = { ...next, pickupArea: picked.stop ?? '' };
       }
@@ -265,7 +270,7 @@ export default function OnboardingProfile() {
   );
   const departments = groups.filter((g) => g.university === form.university);
   const route = routes.find((r) => r.id === form.routeId) ?? null;
-  const routePoints = points.filter((p) => p.route_id === form.routeId && shownStop(p));
+  const routePoints = stopsFor(form.routeId, points, links).map((p) => ({ ...p, home_route: links.names.get(p.home_route_id ?? '') ?? null }));
   const isStudent = form.userType === 'student';
   const campusRoutes = form.university ? routesToCampus(form.university, routes) : [];
   const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));
@@ -547,9 +552,7 @@ export default function OnboardingProfile() {
                         error={errors.pickupArea}
                       >
                         <option value="">Select a stop on this route…</option>
-                        {routePoints.map((p) => (
-                          <option key={p.id} value={p.id}>{p.name}</option>
-                        ))}
+                        <StopOptions stops={routePoints} />
                       </SelectRow>
                     ) : (
                       <SelectRow id="pickup" label="Pickup area" value={form.pickupArea} onChange={(area) => set('pickupArea', area)} error={errors.pickupArea} disabled={!form.routeId}>

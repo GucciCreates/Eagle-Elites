@@ -65,6 +65,8 @@ const DemandTab = dynamic(() => import('@/components/admin/insight-tabs').then((
 const SafetyTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.SafetyTab), { loading: () => <SectionLoading /> });
 const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.ExtraRidesTab), { loading: () => <SectionLoading /> });
 const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
+const SectorsTab = dynamic(() => import('@/components/admin/sectors-tab'), { loading: () => <SectionLoading /> });
+const BoardTab = dynamic(() => import('@/components/admin/board-tab'), { loading: () => <SectionLoading /> });
 const StopsTab = dynamic(() => import('@/components/admin/stops-tab').then((mod) => mod.StopsTab), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
@@ -97,12 +99,12 @@ const HIDDEN_TABS: Record<StaffRole, string[]> = {
 
 /** The five admin sections: a sidebar on computers, a bottom bar on phones (with `short` labels). */
 const ADMIN_NAV_GROUPS = [
-  { key: 'today', label: 'Today', short: 'Today', icon: 'calendar', tabs: ['overview', 'plan', 'assignments', 'departures', 'attendance', 'extra-rides', 'schedule'] },
+  { key: 'today', label: 'Today', short: 'Today', icon: 'calendar', tabs: ['overview', 'board', 'plan', 'assignments', 'departures', 'attendance', 'extra-rides', 'schedule'] },
   { key: 'riders', label: 'Riders', short: 'Riders', icon: 'users', tabs: ['students', 'applications', 'signups', 'messages', 'punctuality', 'safety'] },
   { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers', 'leave', 'performance'] },
   { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['receipts', 'fees', 'expenses', 'profit', 'clean-month', 'pricing'] },
   // Insights, Demand and Activity are rarely needed, so they come last.
-  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'runs', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['settings', 'sectors', 'runs', 'times', 'stops', 'holidays', 'announcements', 'whatsapp', 'staff', 'insights', 'demand', 'activity'] },
 ] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[] }[];
 
 const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key]))) as Record<string, string>;
@@ -110,6 +112,7 @@ const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => g
 /** Each page: its name in the menus, and the header's title and line under it. */
 const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }> = {
   overview: { label: 'Overview', title: 'Live fleet command center', hint: 'What needs the office, and where every van is right now' },
+  board: { label: 'Board', title: 'Arrivals and departures', hint: 'Who rides in which van, by sector and shift' },
   plan: { label: 'Plan', title: 'Trip planner', hint: 'Build tomorrow’s trips from weekly schedules, then publish them' },
   assignments: { label: 'Assignments', title: 'Van assignments', hint: 'Who rides in which van, and who drives it' },
   departures: { label: 'Departures', title: 'Departure times', hint: 'The times riders can pick, and who has picked one' },
@@ -133,6 +136,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   'clean-month': { label: 'Clean month', title: 'Clean-month discounts', hint: 'Riders with a clean record who paid on time' },
   pricing: { label: 'Pricing', title: 'Route pricing', hint: 'The monthly fee for each route' },
   settings: { label: 'Operations', title: 'Rules & cutoffs', hint: 'Closing times, punctuality rules and WhatsApp automation' },
+  sectors: { label: 'Sectors & shifts', title: 'Sectors, home routes and shifts', hint: 'Where students study, where they are picked up, and when' },
   runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
   stops: { label: 'Stops', title: 'Routes & stops', hint: 'Add, change and hide pickup stops and sign-up areas' },
@@ -628,6 +632,8 @@ export default function AdminDashboard() {
         {activeTab === 'safety' && <SafetyTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'extra-rides' && <ExtraRidesTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'runs' && <RunsTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'sectors' && <SectorsTab canEdit={staffRole !== 'accounts'} />}
+        {activeTab === 'board' && <BoardTab canEdit={staffRole !== 'accounts'} onOpenTab={changeTab} />}
         {activeTab === 'stops' && <StopsTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}

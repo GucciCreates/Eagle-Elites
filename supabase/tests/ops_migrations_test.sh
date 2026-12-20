@@ -425,6 +425,8 @@ check "an ID from a rejected receipt can be used again" "INSERT 0 1" "$(as $S2 "
 echo "--- Runs: the timetable (20261214000000_runs)"
 # An earlier check re-applied an older update; put the newest rules back.
 psql -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261214000000_runs.sql >/dev/null 2>&1
+# …and the sector board over it, so every rule below is checked with its newer functions.
+psql -d ops -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000000_sector_board.sql >/dev/null 2>&1
 $P -c "delete from holidays where date between '$TODAY' and '$TODAY'::date + 1; delete from van_locations; delete from trip_events where trip_date = '$TODAY'" >/dev/null
 sid() { echo "5a000000-0000-0000-0000-0000000000$1"; }
 RA=70000000-0000-0000-0000-0000000000a1; RB=70000000-0000-0000-0000-0000000000a2
@@ -571,20 +573,27 @@ check "not someone who isn't active" "none" "$(find $D1 farah)"
 check "not on another driver's trip" "none" "$(find $D2 ejaz)"
 check "students can't search" "none" "$(find $(sid 01) ejaz)"
 walk() { as "$1" "select add_walk_on('$2', '$(sid "$3")')"; }
-check "they board at once" "boarded|t|F-10|07:26:00" "$(walk $D1 "$T1" 05 >/dev/null; $P -c "select status, walk_on, stop_name, stop_time from run_riders where student_id = '$(sid 05)'")"
-check "and the office sees them on the day's list" "present|" "$(day1 05)"
-fails "not twice" "$(walk $D1 "$T1" 05)"
-fails "not on another driver's van" "$(walk $D2 "$T1" 04)"
-fails "not a student who isn't active" "$(walk $D1 "$T1" 06)"
-walk $D1 "$T1" 04 >/dev/null
-check "a student from run 2 can board run 1" "$T1" "$($P -c "select trip_id from run_riders where student_id = '$(sid 04)'")"
-as $D1 "select remove_walk_on((select id from run_riders where student_id = '$(sid 04)'))" >/dev/null
-check "undo puts them back on run 2" "$T2|booked|f" "$($P -c "select trip_id, status, walk_on from run_riders where student_id = '$(sid 04)'")"
-as $D1 "select remove_walk_on((select id from run_riders where student_id = '$(sid 05)'))" >/dev/null
-check "undo of a stranger to the run removes them everywhere" "0|0" "$($P -c "select (select count(*) from run_riders where student_id = '$(sid 05)'), (select count(*) from daily_assignments where student_id = '$(sid 05)' and assignment_date = '$TODAY')")"
+# Since 20261223000000_sector_board.sql nobody can be added to another van.
+fails "a student with nothing booked can't be added" "$(walk $D1 "$T1" 05)"
+fails "nor one who belongs in another van" "$(walk $D1 "$T1" 04)"
+check "they stay on their own list" "$T2|booked|f" "$($P -c "select trip_id, status, walk_on from run_riders where student_id = '$(sid 04)'")"
+check "and nothing was added for the other" "0|0" "$($P -c "select (select count(*) from run_riders where student_id = '$(sid 05)'), (select count(*) from daily_assignments where student_id = '$(sid 05)' and assignment_date = '$TODAY')")"
+their() { as "$1" "select coalesce(string_agg(full_name || ':' || state || ':' || coalesce(coaster_number, '-'), ' '), 'none') from find_their_van('$2', '$3')" | tail -1; }
+check "the driver looks them up instead: another van" "Run Dania:other:EE-BIG" "$(their $D1 "$T1" dania)"
+check "this van" "Run Ayesha:here:EE-BIG" "$(their $D1 "$T1" ayesha)"
+check "nothing booked: the office decides" "Run Ejaz:none:-" "$(their $D1 "$T1" ejaz)"
+check "not with two letters" "none" "$(their $D1 "$T1" ej)"
+check "not on another driver's trip" "none" "$(their $D2 "$T1" ejaz)"
+check "students can't look" "none" "$(their $(sid 01) "$T1" ejaz)"
+check "on this van but said not riding" "Run Chand:off:EE-BIG" "$(their $D1 "$T1" chand)"
+fails "not on another driver's van" "$(walk $D2 "$T1" 03)"
+walk $D1 "$T1" 03 >/dev/null
+check "they came after all: back on their own van" "boarded|t|$T1" "$($P -c "select status, walk_on, trip_id from run_riders where student_id = '$(sid 03)' and leg = 'morning'")"
+as $D1 "select remove_walk_on((select id from run_riders where student_id = '$(sid 03)' and leg = 'morning'))" >/dev/null
+check "undo" "told|f|$T1" "$($P -c "select status, walk_on, trip_id from run_riders where student_id = '$(sid 03)' and leg = 'morning'")"
 $P -c "update coasters set seat_capacity = 2 where id = '$CB'" >/dev/null
 $P -c "update run_riders set status = 'boarded' where trip_id = '$T1' and status = 'booked'" >/dev/null
-fails "a full van takes no more" "$(walk $D1 "$T1" 05)"
+fails "a full van takes no more" "$(walk $D1 "$T1" 03)"
 $P -c "update coasters set seat_capacity = 10 where id = '$CB'" >/dev/null
 
 echo "--- Runs: each run has its own start, finish and map"
@@ -633,7 +642,8 @@ sqlfile() { psql -d ops -q -v ON_ERROR_STOP=1 -f "$1" 2>&1 | grep ERROR; }
 check "the update can run twice" "" "$(sqlfile supabase/migrations/20261214000000_runs.sql)"
 check "rides survive the second run" "t" "$($P -c "select count(*) > 0 from run_riders")"
 KEEP=$($P -c "select count(*) from daily_assignments")
-check "the score is undone first" "" "$(sqlfile supabase/rollback/20261215000000_score_rollback.sql)"
+check "the sector board is undone first" "" "$(sqlfile supabase/rollback/20261223000000_sector_board_rollback.sql)"
+check "the score is undone next" "" "$(sqlfile supabase/rollback/20261215000000_score_rollback.sql)"
 check "the undo works" "" "$(sqlfile supabase/rollback/20261214000000_runs_rollback.sql)"
 check "and keeps every day record" "$KEEP" "$($P -c "select count(*) from daily_assignments")"
 check "the old driver flow still ticks" "UPDATE 1" "$(as $D1 "update daily_assignments set attendance_status = 'present' where student_id = '$S1' and assignment_date = '$TODAY'" | tail -1)"
@@ -983,5 +993,139 @@ check "coming back ends the row of misses" "0" "$($P -c "select cardinality(miss
 check "the undo works" "" "$(sqlfile supabase/rollback/20261222000000_longer_bookings_rollback.sql)"
 check "booking one day still works after it" "INSERT 0 1" "$(as $L4 "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_run_id) values ('$L4', '$HW', '$HD', '$LP', '$LM', '$LE')" | tail -1)"
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261222000000_longer_bookings.sql)"
+
+# ---------------------------------------------------------------------------
+echo "--- Sector board: the timetable makes itself"
+check "the update applies" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
+q() { $P -c "$1"; }
+bid() { printf '5b000000-0000-0000-0000-0000000000%s' "$1"; }
+q "insert into pickup_zones (id, name) values ('$(bid a1)', 'Wah Cantt');
+  insert into routes (id, name, price) values ('$(bid b1)', 'Board Air', 9000), ('$(bid b2)', 'Board Skans', 8000), ('$(bid b3)', 'Board NUST', 8500);" >/dev/null
+check "office adds a sector" "INSERT 0 1" "$(as $A2 "insert into sectors (id, name) values ('$(bid c1)', 'E-9')" | tail -1)"
+q "insert into sectors (id, name) values ('$(bid c2)', 'H-12')" >/dev/null
+fails "accounts staff can't" "$(as $A3 "insert into sectors (name) values ('X')")"
+fails "students can't" "$(as $L1 "insert into sectors (name) values ('X')")"
+check "visitors can read them" "2" "$(q "set role anon; select count(*) from sectors" | tail -1)"
+as $A2 "update routes set sector_id = '$(bid c1)' where id in ('$(bid b1)', '$(bid b2)')" >/dev/null
+q "update routes set sector_id = '$(bid c1)' where id in ('$(bid b1)', '$(bid b2)'); update routes set sector_id = '$(bid c2)' where id = '$(bid b3)'" >/dev/null
+uuid_of() { grep -oE '^[0-9a-f-]{36}$' | head -1; }
+shift_() { as "$1" "select save_shift($2, '$3'::jsonb)"; }
+HRA=$(as $A2 "select save_home_route(null, '{\"name\": \"Wah Route A\", \"area_id\": \"$(bid a1)\", \"stops\": [{\"name\": \"Gudwal\", \"minutes\": 0}, {\"name\": \"Barrier 3\", \"minutes\": 10}], \"sectors\": [{\"id\": \"$(bid c1)\", \"minutes\": 60}]}'::jsonb)" | uuid_of)
+check "a home route with its stops in road order" "Gudwal:0 Barrier 3:10" "$(q "select string_agg(name || ':' || minutes_from_first, ' ' order by route_position) from pickup_points where home_route_id = '$HRA'")"
+check "its stops belong to no single campus" "0" "$(q "select count(*) from pickup_points where home_route_id = '$HRA' and route_id is not null")"
+HRB=$(as $A2 "select save_home_route(null, '{\"name\": \"Wah Route B\", \"near\": [\"$HRA\"], \"stops\": [{\"name\": \"Basti\", \"minutes\": 0}], \"sectors\": [{\"id\": \"$(bid c1)\", \"minutes\": 45}]}'::jsonb)" | uuid_of)
+check "neighbours count both ways" "$HRB|$HRA" "$(q "select (select near[1] from home_routes where id = '$HRA'), (select near[1] from home_routes where id = '$HRB')")"
+fails "accounts staff can't save one" "$(as $A3 "select save_home_route(null, '{\"name\": \"X\"}'::jsonb)")"
+fails "students can't" "$(as $L1 "select save_home_route(null, '{\"name\": \"X\"}'::jsonb)")"
+DAYS='[1,2,3,4,5,6,7]'
+SH1=$(shift_ $A2 null "{\"sector_id\": \"$(bid c1)\", \"leg\": \"morning\", \"name\": \"1st shift\", \"time\": \"08:00\", \"weekdays\": $DAYS}" | uuid_of)
+SHE=$(shift_ $A2 null "{\"sector_id\": \"$(bid c1)\", \"leg\": \"evening\", \"name\": \"1st departure\", \"time\": \"00:01\", \"weekdays\": null, \"times\": [{\"route_id\": \"$(bid b2)\", \"time\": \"00:02\"}]}" | uuid_of)
+SHL=$(shift_ $A2 null "{\"sector_id\": \"$(bid c1)\", \"leg\": \"evening\", \"name\": \"Last departure\", \"time\": \"23:59\", \"weekdays\": null}" | uuid_of)
+fails "students can't save a shift" "$(shift_ $L1 null "{\"sector_id\": \"$(bid c1)\", \"leg\": \"morning\", \"name\": \"X\", \"time\": \"08:00\"}")"
+check "one run for each home route and shift" "6" "$(q "select count(*) from runs where from_shift and active")"
+run_of() { q "select id from runs where home_route_id = '$1' and shift_id = '$2'"; }
+RA1=$(run_of $HRA $SH1); RB1=$(run_of $HRB $SH1); RAE=$(run_of $HRA $SHE); RBE=$(run_of $HRB $SHE); RAL=$(run_of $HRA $SHL)
+places() { q "select string_agg(coalesce(p.name, r.name) || ' ' || coalesce(to_char(s.stop_time, 'HH24:MI'), '-'), ', ' order by s.position) from run_stops s left join pickup_points p on p.id = s.pickup_point_id left join routes r on r.id = s.route_id where s.run_id = '$1'"; }
+check "its name says it all" "1st shift · Wah Route A → E-9" "$(q "select name from runs where id = '$RA1'")"
+check "morning times count back from the gate" "Gudwal 07:00, Barrier 3 07:10, Board Air 08:00, Board Skans 08:00" "$(places $RA1)"
+check "going home: each place's own gate time, then the stops the other way round" "Board Air 00:01, Board Skans 00:02, Barrier 3 -, Gudwal -" "$(places $RAE)"
+check "a home route that doesn't go to a sector has no run there" "0" "$(q "select count(*) from runs where sector_id = '$(bid c2)'")"
+shift_ $A2 "'$SH1'" "{\"name\": \"1st shift\", \"time\": \"08:00\", \"extra_minutes\": 15, \"weekdays\": $DAYS, \"times\": [{\"route_id\": \"$(bid b2)\", \"time\": \"07:45\"}]}" >/dev/null
+check "traffic, and the place that starts first, move the pickups" "Gudwal 06:30, Barrier 3 06:40, Board Skans 07:45, Board Air 08:00" "$(places $RA1)"
+shift_ $A2 "'$SH1'" "{\"name\": \"1st shift\", \"time\": \"08:00\", \"weekdays\": $DAYS}" >/dev/null
+as $A2 "select switch_run('$RB1', false)" >/dev/null
+check "the office can say there is no van on one" "f" "$(q "select active from runs where id = '$RB1'")"
+q "update sectors set sort_order = 1 where id = '$(bid c1)'" >/dev/null
+check "and that stays" "f" "$(q "select active from runs where id = '$RB1'")"
+as $A2 "select switch_run('$RB1', true)" >/dev/null
+q "update sectors set active = false where id = '$(bid c1)'" >/dev/null
+check "a sector switched off: no runs to pick" "0" "$(q "select count(*) from runs where from_shift and active")"
+q "update sectors set active = true where id = '$(bid c1)'" >/dev/null
+check "and back on" "6" "$(q "select count(*) from runs where from_shift and active")"
+check "runs made by hand are left alone" "0" "$(q "select count(*) from runs where not from_shift and (shift_id is not null or kept_off)")"
+fails "students can't add a place of study" "$(as $L1 "select add_place('Skans', 8000, '$(bid c1)')")"
+check "the office adds one: on the timetable and the sign-up form" "1|1|E-9" "$(as $A2 "select add_place('Board Mannabi', 7000, '$(bid c1)')" >/dev/null; q "select (select count(*) from run_stops s join routes r on r.id = s.route_id where r.name = 'Board Mannabi' and s.run_id = '$RA1'), (select count(*) from departure_groups where university = 'Board Mannabi'), (select s.name from routes r join sectors s on s.id = r.sector_id where r.name = 'Board Mannabi')")"
+fails "not twice" "$(as $A2 "select add_place('board mannabi', 7000, null)")"
+
+echo "--- Sector board: booking and vans"
+GUD=$(q "select id from pickup_points where name = 'Gudwal'"); BAR=$(q "select id from pickup_points where name = 'Barrier 3'"); BAS=$(q "select id from pickup_points where name = 'Basti'")
+kid() { bid "e$1"; }
+for n in 1 2 3 4 5; do
+  POINT=$GUD; [[ $n -ge 3 ]] && POINT=$BAR; [[ $n -eq 5 ]] && POINT=$BAS
+  q "insert into profiles (id, full_name, status, route_id, pickup_point_id, phone) values ('$(kid $n)', 'Board Kid $n', 'active', '$(bid b1)', '$POINT', '032$n')" >/dev/null
+done
+q "insert into coasters (id, coaster_number, seat_capacity) values ('$(bid d1)', 'BV-1', 2), ('$(bid d2)', 'BV-2', 3);
+  insert into drivers (id, full_name, phone) values ('$(bid f1)', 'Board Driver 1', '0331'), ('$(bid f2)', 'Board Driver 2', '0332');" >/dev/null
+BW=$(q "select '$TOMORROW'::date - (extract(isodow from '$TOMORROW'::date)::int - 1)"); BD=$(q "select to_char('$TOMORROW'::date, 'FMDay')")
+TW=$(q "select '$TODAY'::date - (extract(isodow from '$TODAY'::date)::int - 1)"); TD=$(q "select to_char('$TODAY'::date, 'FMDay')")
+bk() { q "insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_run_id) values ('$(kid $1)', '$2', '$3', $4, $5)"; }
+for n in 1 2 3 4; do bk $n $BW $BD "'$RA1'" "'$RAL'" >/dev/null; done
+check "a shared stop gives its own time" "07:00:00 07:10:00" "$(q "select (select morning_departure from weekly_schedules where student_id = '$(kid 1)'), (select morning_departure from weekly_schedules where student_id = '$(kid 3)')" | tr '|' ' ')"
+fails "a run from another home route is refused" "$(bk 5 $BW $BD "'$RA1'" "null" 2>&1)"
+bk 5 $BW $BD "'$RB1'" "null" >/dev/null 2>&1 || true
+q "insert into weekly_schedules (student_id, week_start, day_of_week, morning_run_id, evening_departure) values ('$(kid 5)', '$BW', '$BD', '$RB1', '15:00') on conflict do nothing" >/dev/null
+van() { printf '{"run_id":"%s","coaster_id":"%s","driver_id":"%s","loads":%s}' "$1" "$2" "$3" "$4"; }
+bpub() { as $A2 "select publish_runs('$1', '$2'::jsonb)" | grep -vE '^(SET|CONTEXT)' | tail -1; }
+who() { q "select coalesce(string_agg(right(p.full_name, 1) || ':' || coalesce(c.coaster_number, 'waiting'), ' ' order by p.full_name), '') from run_riders r join profiles p on p.id = r.student_id left join run_trips t on t.id = r.trip_id left join coasters c on c.id = t.coaster_id where r.run_date = '$1' and r.leg = '$2' and p.full_name like 'Board Kid%'"; }
+SPLIT="[$(van $RA1 $(bid d1) $(bid f1) "[{\"run_id\":\"$RA1\",\"points\":[\"$BAR\"]}]"),$(van $RA1 $(bid d2) $(bid f2) "[{\"run_id\":\"$RA1\",\"points\":[\"$GUD\"]}]")]"
+bpub $TOMORROW "$SPLIT" >/dev/null
+check "two vans, split by whole stops" "1:BV-2 2:BV-2 3:BV-1 4:BV-1 5:waiting" "$(who $TOMORROW morning)"
+check "each van calls only at its own stops" "Barrier 3, Board Air, Board Mannabi, Board Skans" "$(q "select string_agg(name, ', ' order by n) from trip_places((select id from run_trips where run_id = '$RA1' and run_date = '$TOMORROW' and coaster_id = '$(bid d1)'))")"
+SWAP2="[$(van $RA1 $(bid d1) $(bid f1) "[{\"run_id\":\"$RA1\",\"points\":[\"$GUD\"]}]"),$(van $RA1 $(bid d2) $(bid f2) "[{\"run_id\":\"$RA1\",\"points\":[\"$BAR\"]},{\"run_id\":\"$RB1\",\"points\":null}]")]"
+bpub $TOMORROW "$SWAP2" >/dev/null
+check "a new plan moves them, and a neighbour's riders join the spare seat" "1:BV-1 2:BV-1 3:BV-2 4:BV-2 5:BV-2" "$(who $TOMORROW morning)"
+check "the joined van calls at both routes' stops, by time" "Barrier 3 07:10, Basti 07:15, Board Air 08:00, Board Mannabi 08:00, Board Skans 08:00" "$(q "select string_agg(name || ' ' || to_char(stop_time, 'HH24:MI'), ', ' order by n) from trip_places((select id from run_trips where run_id = '$RA1' and run_date = '$TOMORROW' and coaster_id = '$(bid d2)'))")"
+check "the joined student keeps their own list" "$RB1" "$(q "select run_id from run_riders where student_id = '$(kid 5)' and leg = 'morning'")"
+check "and can see their trip" "1" "$(as $(kid 5) "select count(*) from run_trips" | tail -1)"
+check "publishing again changes nothing" "1:BV-1 2:BV-1 3:BV-2 4:BV-2 5:BV-2" "$(bpub $TOMORROW "$SWAP2" >/dev/null; who $TOMORROW morning)"
+MIX="[$(van $RA1 $(bid d1) $(bid f1) "[{\"run_id\":\"$RAE\",\"points\":null}]")]"
+fails "a van can't mix shifts" "$(as $A2 "select publish_runs('$TOMORROW', '$MIX'::jsonb)")"
+RBL=$(run_of $HRB $SHL); HOME_="[$(van $RAL $(bid d2) $(bid f2) "[{\"run_id\":\"$RBL\",\"points\":null}]")]"
+bpub $TOMORROW "$HOME_" >/dev/null
+check "going home: the stops nearest the sector first" "Board Air, Board Mannabi, Board Skans, Basti, Barrier 3, Gudwal" "$(q "select string_agg(name, ', ' order by n) from trip_places((select id from run_trips where run_id = '$RAL' and run_date = '$TOMORROW'))")"
+check "more riders than its seats still wait" "1:BV-2 2:BV-2 3:BV-2 4:waiting" "$(who $TOMORROW evening)"
+fails "students can't read the vans' loads" "$(q "set role anon; select * from trip_loads" 2>&1)"
+check "nor the office's plans" "0" "$(q "insert into shift_plans (shift_id, weekday, vans) values ('$SH1', 1, '[]')" >/dev/null; as $L1 "select count(*) from shift_plans" | tail -1)"
+fails "a plan is for a date or a weekday, not both" "$(q "insert into shift_plans (shift_id, weekday, plan_date, vans) values ('$SH1', 2, '$TODAY', '[]')" 2>&1)"
+
+echo "--- Sector board: on the road"
+q "delete from run_riders where run_date = '$TODAY' and student_id in (select id from profiles where full_name like 'Board Kid%')" >/dev/null
+q "insert into weekly_schedules (student_id, week_start, day_of_week, morning_departure, evening_run_id) select id, '$TW', '$TD', '07:00', '$RAE' from profiles where full_name in ('Board Kid 1', 'Board Kid 2', 'Board Kid 3') on conflict (student_id, week_start, day_of_week) do update set evening_run_id = excluded.evening_run_id" >/dev/null
+bpub $TODAY "[$(van $RAE $(bid d2) $(bid f1) null),$(van $RAL $(bid d1) $(bid f2) null)]" >/dev/null
+TE=$(q "select id from run_trips where run_id = '$RAE' and run_date = '$TODAY'"); TL=$(q "select id from run_trips where run_id = '$RAL' and run_date = '$TODAY'")
+count_() { as "$1" "select save_headcount('$TE', $2)"; }
+fails "another driver can't count" "$(count_ $(bid f2) 3)"
+fails "nor a student" "$(count_ $(kid 1) 3)"
+count_ $(bid f1) 4 >/dev/null
+check "the driver counts who is inside" "4" "$(as $(bid f1) "select driver_day('$TODAY') -> 0 ->> 'headcount'" | tail -1)"
+missed() { as "$1" "select missed_my_van()" | tail -1; }
+fails "someone with no ride home" "$(as $(kid 5) "select missed_my_van()")"
+check "missed the van: a seat on the next one" '{"van": "BV-1", "time": "23:59", "moved": true, "driver": "Board Driver 2", "contact": "0332"}' "$(missed $(kid 1))"
+check "on the new van's list, remembering the one they missed" "$TL|booked|23:59:00|$TE" "$(q "select trip_id, status, stop_time, missed_trip_id from run_riders where student_id = '$(kid 1)' and run_date = '$TODAY'")"
+check "their booking follows" "$RAL|23:59:00" "$(q "select evening_run_id, evening_departure from weekly_schedules where student_id = '$(kid 1)' and week_start = '$TW' and day_of_week = '$TD'")"
+bpub $TODAY "[$(van $RAE $(bid d2) $(bid f1) null)]" >/dev/null
+check "publishing again leaves them there" "$TL" "$(q "select trip_id from run_riders where student_id = '$(kid 1)' and run_date = '$TODAY'")"
+missed $(kid 2) >/dev/null
+check "no seat left: call the office" '{"why": "full", "time": "23:59", "moved": false}' "$(missed $(kid 3))"
+fails "not before your own van's time" "$(as $(kid 1) "select missed_my_van()")"
+check "fares and lists for everyone else are unchanged" "$TE|booked" "$(q "select trip_id, status from run_riders where student_id = '$(kid 3)' and run_date = '$TODAY'")"
+
+echo "--- Sector board: taking a stop off"
+as $A2 "select save_home_route('$HRA', '{\"name\": \"Wah Route A\", \"stops\": [{\"id\": \"$GUD\", \"name\": \"Gudwal\", \"minutes\": 0}, {\"name\": \"New stop\", \"minutes\": 5}], \"sectors\": [{\"id\": \"$(bid c1)\", \"minutes\": 60}]}'::jsonb)" >/dev/null
+check "riders still use it: hidden, not deleted" "f" "$(q "select active from pickup_points where id = '$BAR'")"
+NEWS=$(q "select id from pickup_points where name = 'New stop'")
+as $A2 "select save_home_route('$HRA', '{\"name\": \"Wah Route A\", \"stops\": [{\"id\": \"$GUD\", \"name\": \"Gudwal\", \"minutes\": 0}], \"sectors\": [{\"id\": \"$(bid c1)\", \"minutes\": 60}]}'::jsonb)" >/dev/null
+check "nobody uses it: gone" "0" "$(q "select count(*) from pickup_points where id = '$NEWS'")"
+check "a neighbour taken off one route goes from both" "{}|{}" "$(q "select (select near from home_routes where id = '$HRA'), (select near from home_routes where id = '$HRB')")"
+
+echo "--- Sector board: signing up with a shared stop"
+signup() { q "update profiles set requested_route_id = '$1', pickup_point_id = '$2' where id = '$(kid 5)'" 2>&1; }
+check "a stop on a home route that goes there" "UPDATE 1" "$(signup $(bid b1) $GUD | tail -1)"
+fails "not one that doesn't" "$(signup $(bid b3) $GUD)"
+
+check "the undo works" "" "$(sqlfile supabase/rollback/20261223000000_sector_board_rollback.sql)"
+check "and switches off the runs it made" "0" "$(q "select count(*) from runs where name like '%Wah Route%' and active")"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
+check "twice" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
 
 echo; echo "$pass passed, $fail failed"

@@ -20,6 +20,8 @@ export type OperationsSettings = {
   /** …except returns from `late_return_from` onward, which close at this time. */
   late_return_cutoff: string;
   late_return_from: string;
+  /** Fewer students than this on a home route: the board suggests sharing a neighbour's van. 0 = never. */
+  small_group: number;
 };
 
 export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
@@ -33,6 +35,7 @@ export const DEFAULT_OPERATIONS_SETTINGS: OperationsSettings = {
   return_cutoff: '10:00',
   late_return_cutoff: '13:20',
   late_return_from: '14:00',
+  small_group: 5,
 };
 
 /**
@@ -64,6 +67,7 @@ export function parseOperationsSettings(value: unknown): OperationsSettings {
     return_cutoff: clock(v.return_cutoff, d.return_cutoff),
     late_return_cutoff: clock(v.late_return_cutoff, d.late_return_cutoff),
     late_return_from: clock(v.late_return_from, d.late_return_from),
+    small_group: wholeIn(v.small_group, 0, 15) ?? d.small_group,
   };
 }
 

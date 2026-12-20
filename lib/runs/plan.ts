@@ -16,7 +16,16 @@ export type RunStop = {
   time: string | null;
 };
 
-export type Run = { id: string; name: string; leg: TripLeg; weekdays: number[] | null; active: boolean; stops: RunStop[] };
+export type Run = {
+  id: string;
+  name: string;
+  leg: TripLeg;
+  weekdays: number[] | null;
+  active: boolean;
+  stops: RunStop[];
+  /** Made by the app from a shift and a home route (the sector board), not by hand. Parts are null once the office deletes them. */
+  fromShift?: { homeRouteId: string | null; sectorId: string | null; shiftId: string | null; keptOff: boolean } | null;
+};
 
 /** A student's pick for one run on one day. */
 export type RunChoice = { studentId: string; runId: string; stopId: string | null; campusId: string | null };
@@ -55,7 +64,9 @@ export function runProblems(run: Pick<Run, 'leg' | 'stops'>): string[] {
   const withTimes = timed.filter((stop) => stop.time);
   withTimes.forEach((stop, index) => {
     const before = withTimes[index - 1];
-    if (before && !samePlace(before.name, stop.name) && stop.time! <= before.time!) problems.push(`${stop.name} comes after ${before.name}, so its time must be later.`);
+    // Gates side by side can share a time; two stops on the road can't.
+    const late = run.leg === 'evening' ? stop.time! < (before?.time ?? '') : stop.time! <= (before?.time ?? '');
+    if (before && !samePlace(before.name, stop.name) && late) problems.push(`${stop.name} comes after ${before.name}, so its time must be later.`);
   });
   return problems;
 }
@@ -106,10 +117,11 @@ export type VanPick = { runId: string; vans: Van[]; seats: number; riders: numbe
  * holds everyone, or the biggest ones together when no single van does.
  * Busiest runs choose first. A van or driver is never on two runs at once.
  * `taken` are vans the office has already put on a run: they stay, and more
- * are only added where seats are still missing.
+ * are only added where seats are still missing. `others` are runs planned
+ * elsewhere (the sector board): `taken` may name them, they get no vans here.
  */
-export function suggestVans(runs: Run[], riders: Map<string, number>, vans: Van[], taken: { runId: string; van: Van }[] = []): VanPick[] {
-  const busy = taken.flatMap(({ runId, van }) => runs.filter((run) => run.id === runId).map((run) => ({ van, run })));
+export function suggestVans(runs: Run[], riders: Map<string, number>, vans: Van[], taken: { runId: string; van: Van }[] = [], others: Run[] = []): VanPick[] {
+  const busy = taken.flatMap(({ runId, van }) => [...runs, ...others].filter((run) => run.id === runId).map((run) => ({ van, run })));
   const picks = new Map<string, VanPick>();
   const order = [...runs].sort((a, b) => (riders.get(b.id) ?? 0) - (riders.get(a.id) ?? 0));
   for (const run of order) {

@@ -25,7 +25,7 @@ export default function RiderRow({ rider, small = false, onToggle, onRemove }: {
         {(!small || rider.walkOn) && (
           <p className="flex items-center gap-1.5 text-[14.5px] text-[var(--d-muted)]">
             <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${rider.walkOn ? 'bg-[var(--d-call-line)]' : rider.confirmed ? 'bg-[var(--d-good)]' : 'bg-[var(--d-gold)]'}`} />
-            {rider.walkOn ? 'Walk-on' : rider.status === 'told' ? 'Cancelled today' : rider.confirmed ? 'Confirmed' : 'Unconfirmed'}
+            {rider.walkOn ? 'Came after all' : rider.status === 'told' ? 'Cancelled today' : rider.confirmed ? 'Confirmed' : 'Unconfirmed'}
           </p>
         )}
       </div>
@@ -35,8 +35,8 @@ export default function RiderRow({ rider, small = false, onToggle, onRemove }: {
         </a>
       )}
       {rider.walkOn ? (
-        <button type="button" aria-label={`Remove ${rider.name}`} onClick={onRemove} className="d-hit d-press min-h-9 min-w-[98px] shrink-0 rounded-full border border-[var(--d-line)] px-3 text-[15px] font-semibold">
-          Remove
+        <button type="button" aria-label={`Undo ${rider.name}`} onClick={onRemove} className="d-hit d-press min-h-9 min-w-[98px] shrink-0 rounded-full border border-[var(--d-line)] px-3 text-[15px] font-semibold">
+          Undo
         </button>
       ) : (
         <Tick rider={rider} onToggle={onToggle} />

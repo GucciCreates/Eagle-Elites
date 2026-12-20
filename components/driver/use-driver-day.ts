@@ -187,6 +187,10 @@ export function useDriverDay({
       return outcome;
     }
     if (op.kind === 'absent') return { result: 'sent' };
+    if (op.kind === 'count') {
+      const { error: failed, status } = await supabase.rpc('save_headcount', { p_trip: op.shiftId, p_count: op.count, p_at: op.at });
+      return verdict(failed, status);
+    }
     const table = supabase.from(run ? 'run_riders' : 'daily_assignments');
     const changes = run
       ? op.kind === 'status'

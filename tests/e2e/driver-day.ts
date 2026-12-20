@@ -20,7 +20,7 @@ const PIN: Record<string, [number, number]> = { [PLACE.g10]: [33.6785, 73.0155],
 const stop = (n: number, key: string, time: string | null) => ({ id: id(900 + n), kind: 'stop', position: n, time, pickup_point_id: key, route_id: null, name: NAMES[key], latitude: PIN[key][0], longitude: PIN[key][1] });
 const campus = (n: number, key: string, time: string | null = null) => ({ id: id(950 + n), kind: 'campus', position: n, time, pickup_point_id: null, route_id: key, name: NAMES[key], latitude: null, longitude: null });
 const trip = (n: number, name: string, leg: 'morning' | 'evening', starts_at: string, stops: unknown[], riders: Rider[]) => ({
-  id: id(50 + n), run_id: id(60 + n), name, leg, starts_at, started_at: null as string | null, finished_at: null as string | null, coaster_id: id(70), coaster_number: 'EE-12', seats: 28, stops, riders,
+  id: id(50 + n), run_id: id(60 + n), name, leg, starts_at, started_at: null as string | null, finished_at: null as string | null, coaster_id: id(70), coaster_number: 'EE-12', seats: 28, headcount: null as number | null, stops, riders,
 });
 
 export function driverDay() {
@@ -71,14 +71,22 @@ export async function serveDriverDay(page: Page, trips = driverDay()) {
       hit.forEach((item) => Object.assign(item, body));
       return route.fulfill({ json: hit.map((item) => ({ id: item.id })) });
     }
-    if (path === 'rpc/walk_on_search') {
-      const found = [{ student_id: id(800), full_name: 'Daniyal Afridi', campus: 'NUST H-12', stop_name: 'G-10 Markaz', on_this_trip: false }];
+    if (path === 'rpc/find_their_van') {
+      const found = [
+        { student_id: id(800), full_name: 'Daniyal Afridi', gender: 'male', campus: 'NUST H-12', stop_name: 'G-13', state: 'other', coaster_number: 'EE-07', van_time: '11:10:00' },
+        { student_id: id(801), full_name: 'Danish Rauf', gender: 'male', campus: 'NUST H-12', stop_name: 'G-10 Markaz', state: 'off', coaster_number: 'EE-12', van_time: '10:55:00' },
+        { student_id: id(802), full_name: 'Dania Noor', gender: 'female', campus: 'NUST H-12', stop_name: 'G-10 Markaz', state: 'none', coaster_number: null, van_time: null },
+      ];
       return route.fulfill({ json: found.filter((item) => item.full_name.toLowerCase().includes(String(body.p_query).toLowerCase())) });
     }
     if (path === 'rpc/add_walk_on') {
-      const extra = { ...rider('Daniyal Afridi', String(body.p_point ?? PLACE.g10), PLACE.nust, null, false, 'boarded'), walk_on: true };
+      const extra = { ...rider('Danish Rauf', PLACE.g10, PLACE.nust, null, false, 'boarded'), walk_on: true };
       trips.find((item) => item.id === body.p_trip)!.riders.push(extra);
       return route.fulfill({ json: extra.id });
+    }
+    if (path === 'rpc/save_headcount') {
+      trips.find((item) => item.id === body.p_trip)!.headcount = Number(body.p_count);
+      return route.fulfill({ status: 204, body: '' });
     }
     if (path === 'rpc/remove_walk_on') {
       for (const item of trips) item.riders = item.riders.filter((person) => person.id !== body.p_rider);

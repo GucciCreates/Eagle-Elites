@@ -157,7 +157,7 @@ export function runWorld() {
           points.push(...added);
           return route.fulfill({ status: 201, json: added });
         }
-        return route.fulfill({ json: single ? { latitude: null, longitude: null } : points.filter((point) => !eq('route_id') || point.route_id === eq('route_id')) });
+        return route.fulfill({ json: single ? { latitude: null, longitude: null } : points.filter((point) => !eq('route_id') || eq('route_id') === 'not.is.null' || point.route_id === eq('route_id')) });
       }
       if (path === 'routes') return route.fulfill({ json: single ? campuses.find((campus) => campus.id === eq('id')) : campuses });
       if (path === '/api/admin/runs') {

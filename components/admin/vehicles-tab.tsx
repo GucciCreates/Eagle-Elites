@@ -145,6 +145,14 @@ export default function VehiclesTab({ canEdit = true,
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [events, setEvents] = useState<Events>([]);
   const [editing, setEditing] = useState<string | null>(null);
+  const [board, setBoard] = useState<{ homeRoutes: { id: string; name: string }[]; sectors: { id: string; name: string }[] }>({ homeRoutes: [], sectors: [] });
+
+  // Both stay empty until the sector board is set up, and the cards stay as they were.
+  useEffect(() => {
+    void Promise.all([supabase.from('home_routes').select('id, name').eq('active', true).order('name'), supabase.from('sectors').select('id, name').eq('active', true).order('sort_order')]).then(([homeRoutes, sectors]) => {
+      if (!homeRoutes.error && !sectors.error) setBoard({ homeRoutes: homeRoutes.data ?? [], sectors: sectors.data ?? [] });
+    });
+  }, [supabase]);
 
   useEffect(() => {
     const today = getPakistanDate();
@@ -307,6 +315,24 @@ export default function VehiclesTab({ canEdit = true,
 
                 <div className="mt-auto pt-3.5">
                   <div className="flex flex-wrap gap-2 border-t border-zinc-800 pt-3.5">
+                    {board.homeRoutes.length > 0 && (
+                      <div className="grid w-full grid-cols-2 gap-2">
+                        <label className="min-w-0 text-xs text-zinc-400">
+                          Home route
+                          <select aria-label={`${van.coaster_number} home route`} value={van.home_route_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { home_route_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
+                            <option value="">None (spare)</option>
+                            {board.homeRoutes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                        </label>
+                        <label className="min-w-0 text-xs text-zinc-400">
+                          Goes to
+                          <select aria-label={`${van.coaster_number} sector`} value={van.sector_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { sector_id: event.target.value || null })} className={`${small} mt-1 w-full`}>
+                            <option value="">Any sector</option>
+                            {board.sectors.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                    )}
                     <select aria-label={`${van.coaster_number} usual route`} value={van.default_route_id ?? ''} onChange={(event) => void handleUpdateVehicle(van, { default_route_id: event.target.value || null })} className={`${small} flex-1 basis-32`}>
                       <option value="">No usual route</option>
                       {routes.map((item) => (

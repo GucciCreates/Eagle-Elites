@@ -32,7 +32,8 @@ CREATE TABLE public.app_settings (key text PRIMARY KEY, value jsonb NOT NULL DEF
 CREATE TABLE public.fee_payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), student_id uuid, fee_month date, amount int, recorded_at timestamptz DEFAULT now(), recorded_by uuid, UNIQUE (student_id, fee_month));
 CREATE TABLE public.notifications (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text);
 CREATE TABLE public.departure_slots (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
-CREATE TABLE public.departure_groups (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+CREATE TABLE public.departure_groups (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), university text, department text, active boolean DEFAULT true);
+CREATE TABLE public.pickup_zones (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL UNIQUE, sort_order int NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true);
 CREATE TABLE public.time_options (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), kind text NOT NULL, time_value time NOT NULL, label text, group_id uuid, sort_order int NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true);
 
 CREATE FUNCTION public.is_privileged() RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$

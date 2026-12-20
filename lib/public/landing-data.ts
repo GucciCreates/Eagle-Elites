@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cacheLife } from 'next/cache';
 import { pickupTimesByRoute, type PickupTimes, type TimeOptionRow } from './pickup-times';
+import { linksOf, servesCampus } from '@/lib/sectors';
 import { shownStop } from '@/lib/stops';
 
 export type LiveRoute = {
@@ -75,7 +76,7 @@ export async function getLandingData(): Promise<LandingData> {
   'use cache';
   cacheLife('minutes');
 
-  const [routes, availability, zones, groups, points, timeOptions] = await Promise.all([
+  const [routes, availability, zones, groups, points, timeOptions, places, sectorLinks, homeRoutes] = await Promise.all([
     rest<{ id: string; name: string; price: number }[]>(
       'routes?select=id,name,price&order=price.asc,name.asc',
     ),
@@ -89,15 +90,21 @@ export async function getLandingData(): Promise<LandingData> {
     rest<{ id: string; university: string }[]>(
       'departure_groups?select=id,university&active=eq.true&order=university.asc',
     ),
-    rest<{ name: string; route_id: string | null; active?: boolean }[]>(
+    rest<{ name: string; route_id: string | null; home_route_id?: string | null; active?: boolean }[]>(
       'pickup_points?select=*&order=name.asc',
     ),
     // The office's time list (public: the same list riders pick from).
     rest<TimeOptionRow[]>(
       'time_options?select=kind,time_value,group_id&active=eq.true&order=time_value.asc',
     ),
+    // Home routes and the sectors they go to; nothing before that update.
+    rest<{ id: string; sector_id: string | null }[]>('routes?select=id,sector_id&sector_id=not.is.null'),
+    rest<{ home_route_id: string; sector_id: string }[]>('home_route_sectors?select=home_route_id,sector_id'),
+    rest<{ id: string; name: string }[]>('home_routes?select=id,name&active=eq.true'),
   ]);
   const routeRows = Array.isArray(routes) ? routes : [];
+  const list = <T,>(rows: T[] | null) => (Array.isArray(rows) ? rows : []);
+  const links = linksOf(list(places), list(sectorLinks), list(homeRoutes));
   const timesByRoute = pickupTimesByRoute(
     routeRows,
     Array.isArray(timeOptions) ? timeOptions : [],
@@ -129,8 +136,8 @@ export async function getLandingData(): Promise<LandingData> {
     })),
     pickupZones: pickupZones.length ? pickupZones : FALLBACK_PICKUP_ZONES,
     pickupStops: (Array.isArray(points) ? points : [])
-      .filter((p): p is { name: string; route_id: string } => Boolean(p.name?.trim() && p.route_id && shownStop(p)))
-      .map((p) => ({ name: p.name.trim(), routeId: p.route_id })),
+      .filter((p) => Boolean(p.name?.trim() && shownStop(p)))
+      .flatMap((p) => routeRows.filter((route) => servesCampus(p, route.id, links)).map((route) => ({ name: p.name.trim(), routeId: route.id }))),
     institutions: institutions.length ? institutions : FALLBACK_INSTITUTIONS,
   };
 }

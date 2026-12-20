@@ -37,7 +37,7 @@ export type Student = {
 };
 
 export type Route = { id: string; name: string; price: number };
-export type Coaster = { id: string; coaster_number: string; vehicle_type?: string; seat_capacity?: number; maintenance_status?: string; default_route_id?: string | null };
+export type Coaster = { id: string; coaster_number: string; vehicle_type?: string; seat_capacity?: number; maintenance_status?: string; default_route_id?: string | null; /** Its own home route, and its sector if it always goes to the same one (Setup › Sectors & shifts). */ home_route_id?: string | null; sector_id?: string | null };
 export type Driver = { id: string; email: string; full_name: string; phone: string | null; cnic?: string | null; usual_vehicle_id?: string | null; active: boolean };
 export type HelpMessage = {
   id: string;

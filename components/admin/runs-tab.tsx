@@ -32,17 +32,20 @@ export default function RunsTab({ canEdit }: { canEdit: boolean }) {
   /** Days booked on each run from this week on. */
   const [picked, setPicked] = useState<Map<string, number>>(new Map());
   const [draft, setDraft] = useState<RunDraft | null>(null);
+  const [fromShifts, setFromShifts] = useState(0);
 
   const load = useCallback(async () => {
     const [timetable, pointRows, routeRows, picks] = await Promise.all([
       fetchRuns(supabase),
-      supabase.from('pickup_points').select('*').order('name'),
+      supabase.from('pickup_points').select('*').not('route_id', 'is', null).order('name'),
       supabase.from('routes').select('id, name').order('name'),
       supabase.from('weekly_schedules').select('morning_run_id, evening_run_id').gte('week_start', getPakistanWeekStart()).limit(10000),
     ]);
     setMissing(missingTable(timetable.error ?? ''));
     setError(timetable.error && !missingTable(timetable.error) ? 'Couldn’t load the runs. Check your connection and try again.' : '');
-    setRuns(timetable.runs);
+    // Runs made from shifts are changed in Setup › Sectors & shifts.
+    setRuns(timetable.runs.filter((run) => !run.fromShift));
+    setFromShifts(timetable.runs.filter((run) => run.fromShift && run.active).length);
     setPoints((pointRows.data ?? []) as Point[]);
     setCampuses((routeRows.data ?? []) as Campus[]);
     const counts = new Map<string, number>();
@@ -91,8 +94,9 @@ export default function RunsTab({ canEdit }: { canEdit: boolean }) {
         }
       >
         {error && <p role="alert" className="mb-4 text-sm text-red-300">{error}</p>}
+        {fromShifts > 0 && <p className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">{fromShifts} more {fromShifts === 1 ? 'run is' : 'runs are'} made by the app from your shifts and home routes. Change those in Setup › Sectors &amp; shifts.</p>}
         {runs.length === 0 && !draft ? (
-          <Empty>No runs yet. Until you add one, students keep choosing from the times in Setup › Time slots.</Empty>
+          <Empty>{fromShifts ? 'No runs made by hand. You only need one for a trip that doesn’t follow a shift.' : 'No runs yet. Until you add one, students keep choosing from the times in Setup › Time slots.'}</Empty>
         ) : (
           <div className="grid items-start gap-5 xl:grid-cols-2">
             {LEGS.map((leg) => {

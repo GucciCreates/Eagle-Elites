@@ -28,6 +28,8 @@ export type DriverOp = Base &
     /** No longer tapped (the return has no drop-off taps), but a phone may still hold some to send. */
     | (OnShift & { kind: 'drop'; riders: string[]; undo?: boolean })
     | (OnShift & { kind: 'event'; event: 'on_the_way' | 'campus' | 'arrived'; campusKey?: string })
+    /** Students counted inside before leaving. */
+    | (OnShift & { kind: 'count'; count: number })
     | { kind: 'check'; check: VanCheck; coasterId: string | null }
   );
 
@@ -53,6 +55,7 @@ export function pruneOps(ops: DriverOp[], today: string, yesterday: string) {
  */
 export function addOp(ops: DriverOp[], op: DriverOp, sending: string | null = null): DriverOp[] {
   if (op.kind === 'check') return [...ops.filter((old) => old.kind !== 'check' || old.id === sending), op];
+  if (op.kind === 'count') return [...ops.filter((old) => old.kind !== 'count' || old.shiftId !== op.shiftId || old.id === sending), op];
   if (op.kind !== 'status' && op.kind !== 'absent') return [...ops, op];
   const kept = ops.flatMap((old): DriverOp[] => {
     // Saving a rider settles their "Absent" tap; the tap never takes back what is saved.
@@ -82,6 +85,7 @@ export function applyOps(shifts: Shift[], ops: DriverOp[]): Shift[] {
               if (op.event === 'arrived') return { ...shift, finishedAt: op.at };
               return op.campusKey && !shift.passed.includes(op.campusKey) ? { ...shift, passed: [...shift.passed, op.campusKey] } : shift;
             }
+            if (op.kind === 'count') return { ...shift, headcount: op.count };
             const riders = shift.riders.map((rider) => {
               if (!op.riders.includes(rider.id)) return rider;
               if (op.kind === 'absent') return rider.status === 'booked' ? { ...rider, absent: op.absent } : rider;

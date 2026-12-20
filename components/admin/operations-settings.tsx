@@ -237,6 +237,18 @@ export default function OperationsSettingsCard({ canEdit, canEditDiscount = fals
                 </select>,
               )}
               {rule(
+                'Share a van when a home route has fewer than',
+                'The board then suggests a nearby home route’s van, if it has room.',
+                <select aria-label="Share a van when a home route has fewer than" value={form.small_group} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, small_group: Number(event.target.value) }))} className={`${control} shrink-0`}>
+                  <option value={0}>Never</option>
+                  {Array.from({ length: 14 }, (_, index) => index + 2).map((count) => (
+                    <option key={count} value={count}>
+                      {count} students
+                    </option>
+                  ))}
+                </select>,
+              )}
+              {rule(
                 'Days to pay a fee',
                 'After each student’s own fee date. Then they show as Unpaid in Money › Fees.',
                 <select aria-label="Days to pay a fee" value={form.fee_grace_days} disabled={!canEdit} onChange={(event) => setForm((current) => ({ ...current, fee_grace_days: Number(event.target.value) }))} className={`${control} shrink-0`}>

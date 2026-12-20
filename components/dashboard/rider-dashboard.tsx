@@ -26,6 +26,7 @@ import MeTab from "@/components/student/me-tab";
 import RecordCard from "@/components/student/record-card";
 import DepartureSlots from "@/components/student/departure-slots";
 import { CantMakeItSheet } from "@/components/student/punctuality";
+import MissedVanSheet from "@/components/student/missed-van";
 import { formatClock } from "@/lib/settings/operations";
 import { pickupOpen } from "@/lib/schedule-cutoffs";
 import { CONTACTS } from "@/lib/brand";
@@ -66,6 +67,7 @@ import {
   type BookedRide,
   type RideLists,
 } from "@/lib/student/bookings";
+import { fetchCampusStops } from "@/lib/sectors";
 import { shownStop } from "@/lib/stops";
 import { countUnread, isAfter, latestSeen } from "@/lib/student/announcements";
 import { activeRide, rateableRide, runLive } from "@/lib/student/run-rides";
@@ -291,6 +293,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [missed, setMissed] = useState<string[]>([]);
   const [answering, setAnswering] = useState(false);
   const [cantOpen, setCantOpen] = useState(false);
+  const [missedOpen, setMissedOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
   const [seenAt, setSeenAt] = useState("");
   // What was already seen when the list was last opened, so the items that
@@ -389,12 +392,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 .eq("id", groupId)
                 .maybeSingle()
             : Promise.resolve({ data: null }),
-          routeId
-            ? supabase
-                .from("pickup_points")
-                .select("*")
-                .eq("route_id", routeId)
-            : supabase.from("pickup_points").select("*"),
+          fetchCampusStops<PickupPoint>(supabase, routeId),
         ]);
       // The time lists from before runs: only for riders the runs don't cover.
       const legacyBits = (groupId: string | null, onlyTimes: boolean) =>
@@ -437,7 +435,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         settings,
         strikesRes,
         readsRes,
-        timetable,
+        firstTimetable,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", uid).single(),
         supabase
@@ -490,7 +488,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .select("seen_at")
           .eq("user_id", uid)
           .maybeSingle(),
-        fetchRuns(supabase),
+        // Only the runs to their campus: the sector board can make hundreds.
+        fetchRuns(supabase, guessed?.route),
       ]);
 
       const me = profileRes.data as Profile | null;
@@ -519,7 +518,6 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       if (ratingsRes.error) setRatingsReady(false);
       else setRated((ratingsRes.data ?? []).map((row) => row.leg as TripLeg));
       setPaymentSettings(settings);
-      setRuns(timetable.runs);
       if (!strikesRes.error)
         setStrikes(
           (strikesRes.data ?? []).map((row) => ({
@@ -531,6 +529,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       const groupId = me?.departure_group_id ?? null;
       // Before approval the route is the one they asked for.
       const fresh = { route: me?.route_id ?? me?.requested_route_id ?? null, group: groupId };
+      const timetable = guessed?.route && guessed.route !== fresh.route ? await fetchRuns(supabase, fresh.route) : firstTimetable;
+      setRuns(timetable.runs);
       const stops = [me?.pickup_point_id, ...booked.map((ride) => ride.pickup_point_id)];
       const covers = (days?: string[]) => runsCoverRider(timetable.runs, me?.route_id ?? null, stops, days);
       // Runs on weekdays but not Saturdays: only the list of times is still needed.
@@ -831,6 +831,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     otherRide.trip.vehicle !== runRide.trip?.vehicle
       ? otherRide.trip.vehicle
       : null;
+  // Past their own gate time and not marked on board: the van may have gone.
+  const missedVan = Boolean(
+    runRide?.leg === "evening" && runRide.trip && runRide.time &&
+      (runRide.status === "missed" || (runRide.status === "booked" && now > runRide.time.slice(0, 5))),
+  );
   const clock = (time: string | null | undefined) =>
     time ? formatTime(time) : null;
   const ride: TodayRide | null = runRide
@@ -1260,6 +1265,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                     ? () => setCantOpen(true)
                     : null
                 }
+                onMissedVan={missedVan ? () => setMissedOpen(true) : null}
                 canCancelToday={canCancelToday}
                 cutoffLabel={formatClock(daysOff.cutoff)}
                 waitMinutes={daysOff.waitMinutes}
@@ -1405,6 +1411,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               />
             )}
           </main>
+          {missedOpen && (
+            <MissedVanSheet
+              supabase={supabase}
+              vehicle={runRide?.trip?.vehicle ?? null}
+              onMoved={() => void runDay.reload()}
+              onClose={() => setMissedOpen(false)}
+            />
+          )}
           {cantOpen && (
             <CantMakeItSheet
               supabase={supabase}

@@ -8,7 +8,7 @@ import { fetchShifts } from '@/components/driver/use-driver-day';
 import { paddedTime } from '@/lib/dashboard/student';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { isOfflineError } from '@/lib/driver/api';
-import { firstName, headcount, OTHER_STOP, ridingCount, shiftTitle, type Place, type Shift, type VanCheck } from '@/lib/driver/trip-flow';
+import { headcount, ridingCount, shiftTitle, type Shift, type VanCheck } from '@/lib/driver/trip-flow';
 import { compressImage, uploadPath } from '@/lib/upload/compress';
 import type { ProblemType } from '@/lib/ops/trip-messages';
 import { formatPkr } from '@/lib/money';
@@ -467,28 +467,26 @@ export function DefectSheet({ check, holds, onSave, onClose }: { check: VanCheck
   );
 }
 
-type Found = { student_id: string; full_name: string; campus: string | null; stop_name: string | null; on_this_trip: boolean };
+type Found = { student_id: string; full_name: string; gender?: string | null; campus: string | null; stop_name: string | null; state: 'here' | 'off' | 'other' | 'wait' | 'none'; coaster_number: string | null; van_time: string | null };
 
 /**
- * A registered student who isn't on the list. Needs signal: the search runs on
- * the server, which only shows a name, campus and stop.
+ * A student at the door who isn't on the list: which van is theirs. Nobody is
+ * added to another van here. Needs signal: the search runs on the server.
  */
-export function WalkOnSheet({ supabase, shift, place, onAdded, onClose }: { supabase: SupabaseClient; shift: Shift; place: Place | null; onAdded: (name: string) => void; onClose: () => void }) {
+export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: { supabase: SupabaseClient; shift: Shift; officeTel: string; onAdded: (name: string) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [rows, setRows] = useState<Found[] | null>(null);
   const [error, setError] = useState('');
-  const [chosen, setChosen] = useState<Found | null>(null);
   const [saving, setSaving] = useState(false);
   const word = query.trim();
-  const stops = shift.places.filter((item) => item.kind === 'stop' && item.key !== OTHER_STOP);
 
   useEffect(() => {
     if (word.length < 3) return;
     let off = false;
     const timer = window.setTimeout(() => {
-      void supabase.rpc('walk_on_search', { p_trip: shift.id, p_query: word }).then(({ data, error: failed }) => {
+      void supabase.rpc('find_their_van', { p_trip: shift.id, p_query: word }).then(({ data, error: failed }) => {
         if (off) return;
-        setError(failed ? (isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : 'Search did not work. Call the office.') : '');
+        setError(failed ? (isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : missing(failed.message) ? NOT_READY : 'Search did not work. Call the office.') : '');
         setRows(failed ? null : ((data ?? []) as Found[]));
       });
     }, 350);
@@ -498,67 +496,88 @@ export function WalkOnSheet({ supabase, shift, place, onAdded, onClose }: { supa
     };
   }, [shift.id, supabase, word]);
 
-  const add = async (student: Found, stopKey: string | null) => {
+  const putBack = async (student: Found) => {
     setSaving(true);
     setError('');
-    const { error: failed } = await supabase.rpc('add_walk_on', { p_trip: shift.id, p_student: student.student_id, p_point: stopKey, p_at: new Date().toISOString() });
+    const { error: failed } = await supabase.rpc('add_walk_on', { p_trip: shift.id, p_student: student.student_id, p_point: null, p_at: new Date().toISOString() });
     setSaving(false);
-    if (failed) setError(isOfflineError(failed.message) ? 'No signal. Not added yet: try again.' : failed.message);
+    if (failed) setError(isOfflineError(failed.message) ? 'No signal. Not saved yet: try again.' : failed.message);
     else onAdded(student.full_name);
-  };
-  const pick = (student: Found) => {
-    // In the morning they board right here. On the way home, ask where they get off.
-    if (shift.leg === 'evening') setChosen(student);
-    else void add(student, place?.kind === 'stop' && place.key !== OTHER_STOP ? place.key : null);
   };
 
   return (
-    <Sheet title={chosen ? `Where does ${firstName(chosen.full_name)} get off?` : 'Add walk-on'} onClose={onClose}>
-      {chosen ? (
-        <div className="grid gap-2.5">
-          {stops.map((stop) => (
-            <button key={stop.key} type="button" disabled={saving} onClick={() => void add(chosen, stop.key)} className={`d-press flex min-h-[60px] items-center gap-3 rounded-2xl border px-4 text-left text-lg font-bold disabled:opacity-60 ${stop.name === chosen.stop_name ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
-              <Icon name="pin" size={22} className="shrink-0 text-[var(--d-gold-text)]" />
-              <span className="min-w-0 flex-1 leading-snug">{stop.name}</span>
-              {stop.name === chosen.stop_name && <span className="shrink-0 text-[15px] text-[var(--d-gold-text)]">Their stop</span>}
-            </button>
+    <Sheet title="Find their van" onClose={onClose}>
+      <label className="block text-base font-bold">
+        Student’s name
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+          autoCorrect="off"
+          placeholder="First 3 letters or more"
+          className="mt-2 block min-h-16 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
+        />
+      </label>
+      <ul aria-label="Students found" className="mt-4 grid gap-2.5">
+        {word.length >= 3 &&
+          (rows ?? []).map((row) => (
+            <li key={row.student_id} className={`rounded-2xl border px-4 py-3 ${row.state === 'other' ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
+              <p className="text-lg font-bold leading-tight">{row.full_name}</p>
+              <p className="text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</p>
+              {row.state === 'other' ? (
+                <p className="mt-2 text-[16px]">
+                  Rides in <b className="ee-mono ml-1 text-[26px] font-bold leading-none text-[var(--d-gold-text)]">{row.coaster_number ?? 'another van'}</b>
+                  {row.van_time && <span className="text-[var(--d-muted)]"> · {paddedTime(row.van_time)}</span>}
+                </p>
+              ) : row.state === 'here' ? (
+                <p className="mt-2 flex items-center gap-2 text-[16px] font-bold text-[var(--d-good-text)]"><Icon name="check" size={18} strokeWidth={2.5} /> On your list</p>
+              ) : row.state === 'off' ? (
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <p className="text-[15.5px]">On your list, but said they’re not riding.</p>
+                  <button type="button" disabled={saving} onClick={() => void putBack(row)} className="d-press min-h-12 shrink-0 rounded-full bg-[var(--d-good)] px-4 text-[15.5px] font-bold text-[var(--d-good-ink)] disabled:opacity-60">They came</button>
+                </div>
+              ) : (
+                <p className="mt-2 text-[15.5px] font-semibold text-[var(--d-bad-text)]">{row.state === 'wait' ? 'Booked, but has no van yet.' : 'No ride booked for this trip.'} Call the office.</p>
+              )}
+            </li>
           ))}
-        </div>
-      ) : (
-        <>
-          <label className="block text-base font-bold">
-            Student’s name
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              autoComplete="off"
-              autoCorrect="off"
-              placeholder="First 3 letters or more"
-              className="mt-2 block min-h-16 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
-            />
-          </label>
-          <ul aria-label="Students found" className="mt-4 grid gap-2.5">
-            {word.length >= 3 &&
-              (rows ?? []).map((row) => (
-                <li key={row.student_id}>
-                  <button type="button" disabled={saving || row.on_this_trip} onClick={() => pick(row)} className="d-press flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-[var(--d-line)] px-4 py-2 text-left disabled:opacity-60">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-lg font-bold leading-tight">{row.full_name}</span>
-                      <span className="block text-[15px] leading-snug text-[var(--d-muted)]">{[row.campus, row.stop_name].filter(Boolean).join(' · ') || 'Campus not set'}</span>
-                    </span>
-                    <span className={`shrink-0 text-[16px] font-bold ${row.on_this_trip ? 'text-[var(--d-muted)]' : 'text-[var(--d-good-text)]'}`}>{row.on_this_trip ? 'On your list' : 'Board'}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-          {word.length >= 3 && rows?.length === 0 && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">No active student with that name. Only registered students can board: call the office.</p>}
-        </>
-      )}
+      </ul>
+      {word.length >= 3 && rows?.length === 0 && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">No active student with that name.</p>}
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
           {error}
         </p>
       )}
+      <a href={officeTel} className="d-press mt-5 flex min-h-14 items-center justify-center gap-2 rounded-full border border-[var(--d-line)] text-[17px] font-semibold">
+        <Icon name="phone" size={19} /> Call the office
+      </a>
+    </Sheet>
+  );
+}
+
+/** Before leaving the last pickup: the students inside against the list. */
+export function CountSheet({ expected, onSave, onNames, onClose }: { expected: number; onSave: (count: number) => void; onNames: () => void; onClose: () => void }) {
+  const [count, setCount] = useState(expected);
+  const off = count - expected;
+  const step = (by: number) => setCount((old) => Math.min(99, Math.max(0, old + by)));
+  const round = 'd-press grid h-16 w-16 shrink-0 place-items-center rounded-full border border-[var(--d-line)] text-3xl font-bold';
+  return (
+    <Sheet title="Count the students inside" onClose={onClose}>
+      <p className="-mt-2 text-[17px] text-[var(--d-muted)]">Your list says <b className="text-[var(--d-ink)]">{expected}</b>. How many are in the van?</p>
+      <div className="my-5 flex items-center justify-center gap-6">
+        <button type="button" aria-label="One less" onClick={() => step(-1)} className={round}>−</button>
+        <output aria-live="polite" aria-label="Students inside" className="ee-mono min-w-24 text-center text-[64px] font-bold leading-none">{count}</output>
+        <button type="button" aria-label="One more" onClick={() => step(1)} className={round}>+</button>
+      </div>
+      {off !== 0 && (
+        <p role="alert" className="mb-4 rounded-2xl bg-[var(--d-bad-soft)] px-4 py-3 text-[16px] font-semibold text-[var(--d-bad-text)]">
+          {off > 0 ? `${off} more than your list. Someone may be in the wrong van: check the names.` : `${-off} fewer than your list. Someone is missing: mark them absent, or wait.`}
+        </p>
+      )}
+      <div className="grid gap-2.5">
+        {off !== 0 && <button type="button" onClick={onNames} className="d-main d-press min-h-14 rounded-full text-[17px] font-bold text-[#06080c]">Check the names</button>}
+        <button type="button" onClick={() => onSave(count)} className={`d-press min-h-14 rounded-full text-[17px] font-bold ${off ? 'border border-[var(--d-line)]' : 'd-main text-[#06080c]'}`}>{off ? `Leave with ${count} anyway` : `${count} inside, leave`}</button>
+      </div>
     </Sheet>
   );
 }

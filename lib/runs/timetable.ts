@@ -12,9 +12,16 @@ export type RunRow = {
   leg: TripLeg;
   weekdays: number[] | null;
   active: boolean;
+  from_shift?: boolean;
+  kept_off?: boolean;
+  home_route_id?: string | null;
+  sector_id?: string | null;
+  shift_id?: string | null;
   run_stops: { kind: 'stop' | 'campus'; pickup_point_id: string | null; route_id: string | null; position: number; stop_time: string | null; pickup_points: Named; routes: Named }[] | null;
 };
 export const RUN_COLUMNS = 'id, name, leg, weekdays, active, run_stops(kind, pickup_point_id, route_id, position, stop_time, pickup_points(name), routes(name))';
+/** With what the sector board adds (20261223000000_sector_board.sql). */
+const BOARD_COLUMNS = `${RUN_COLUMNS}, from_shift, kept_off, home_route_id, sector_id, shift_id`;
 
 const nameOf = (value: Named) => (Array.isArray(value) ? value[0] : value)?.name ?? null;
 export const hhmm = (time: string | null | undefined) => (time ? time.slice(0, 5) : null);
@@ -27,6 +34,7 @@ export function toRuns(rows: RunRow[]): Run[] {
       leg: row.leg,
       weekdays: row.weekdays?.length ? row.weekdays : null,
       active: row.active,
+      fromShift: row.from_shift ? { homeRouteId: row.home_route_id ?? null, sectorId: row.sector_id ?? null, shiftId: row.shift_id ?? null, keptOff: Boolean(row.kept_off) } : null,
       stops: (row.run_stops ?? [])
         .map((stop) => ({
           kind: stop.kind,
@@ -44,9 +52,21 @@ export function toRuns(rows: RunRow[]): Run[] {
 export const byStart = (a: Run, b: Run) =>
   (a.leg === b.leg ? 0 : a.leg === 'morning' ? -1 : 1) || (runStart(a) ?? '99').localeCompare(runStart(b) ?? '99') || a.name.localeCompare(b.name);
 
-/** The timetable; empty before the database update that adds runs, or before the office makes one. */
-export async function fetchRuns(supabase: SupabaseClient): Promise<{ runs: Run[]; error: string | null }> {
-  const { data, error } = await supabase.from('runs').select(RUN_COLUMNS).limit(500);
+/** A missing column: the sector board's database update isn't in yet. */
+const olderDatabase = (error: { message: string } | null) => /column .* does not exist|could not find .* column/i.test(error?.message ?? '');
+
+/**
+ * The timetable; empty before the database update that adds runs, or before
+ * the office makes one. With a campus, only the runs that go there: a student
+ * needs no others, and there can be hundreds.
+ */
+export async function fetchRuns(supabase: SupabaseClient, campusId?: string | null): Promise<{ runs: Run[]; error: string | null }> {
+  const read = (columns: string) => {
+    const query = supabase.from('runs').select(campusId ? `${columns}, going:run_stops!inner(route_id)` : columns);
+    return (campusId ? query.eq('going.route_id', campusId) : query).limit(1000);
+  };
+  let { data, error } = await read(BOARD_COLUMNS);
+  if (olderDatabase(error)) ({ data, error } = await read(RUN_COLUMNS));
   return { runs: error ? [] : toRuns((data ?? []) as unknown as RunRow[]), error: error?.message ?? null };
 }
 

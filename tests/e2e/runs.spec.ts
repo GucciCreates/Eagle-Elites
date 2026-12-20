@@ -180,6 +180,44 @@ test.describe('runs, from the office to the van', () => {
     expect(world.state.log.at(-1)!.body).toEqual({ morning_run_id: uid(902) });
   });
 
+  test('the van home is named in big letters, and a student who missed it gets the next one', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const world = runWorld();
+    await world.serve(page, 'student');
+    const ride = { id: uid(960), leg: 'evening', status: 'booked', seat_confirmed: true, route_id: AIR, pickup_point_id: uid(11), stop_name: 'G-11 Markaz', stop_time: '10:30:00', van_arrived_at: null, dropped_at: null, run_trips: { id: uid(961), name: '1st departure', driver_id: 'u1', driver_name: 'Imran Ali', driver_contact: '03001112223', started_at: null, finished_at: null, coasters: { coaster_number: 'EE-12' } } };
+    let answer: Record<string, unknown> = { moved: false, why: 'full', time: '12:20' };
+    await page.route(/rest\/v1\/run_riders/, (route) => route.fulfill({ json: [ride] }));
+    await page.route(/rest\/v1\/rpc\/missed_my_van/, (route) => {
+      if (answer.moved) Object.assign(ride, { stop_time: '12:20:00', run_trips: { ...ride.run_trips, id: uid(962), driver_name: 'Saleem Khan', coasters: { coaster_number: 'EE-14' } } });
+      return route.fulfill({ json: answer });
+    });
+    await page.goto('/dashboard');
+    const ticket = page.getByRole('region', { name: "Today's ride" });
+    await expect(ticket.getByText('Your van')).toBeVisible();
+    await expect(ticket.getByText('EE-12')).toBeVisible();
+    await shot(page, 'student-van');
+
+    await page.getByRole('button', { name: 'I missed my van' }).click();
+    await shot(page, 'student-missed');
+    await page.getByRole('button', { name: 'It left, find me a seat' }).click();
+    const full = page.getByRole('dialog', { name: 'No seat on a later van' });
+    await expect(full.getByText(/The next van at 12:20 PM is full/)).toBeVisible();
+    await expect(full.getByRole('link', { name: 'Call the office' })).toHaveAttribute('href', /^tel:/);
+    await full.getByRole('button', { name: 'Close', exact: true }).last().click();
+
+    answer = { moved: true, time: '12:20', van: 'EE-14', driver: 'Saleem Khan', contact: null };
+    await page.getByRole('button', { name: 'I missed my van' }).click();
+    await page.getByRole('button', { name: 'It left, find me a seat' }).click();
+    const seat = page.getByRole('dialog', { name: 'You have a seat' });
+    await expect(seat.getByText('EE-14')).toBeVisible();
+    await shot(page, 'student-moved');
+    await seat.getByRole('button', { name: 'Done' }).click();
+    await expect(ticket.getByText('EE-14')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'I missed my van' })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('before the database update, everything works as it did', async ({ page }) => {
     const world = runWorld();
     await world.serve(page, 'student');

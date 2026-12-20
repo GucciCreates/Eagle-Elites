@@ -96,6 +96,7 @@ export default function HomeTab({
   slots,
   nextOff,
   onCantMakeIt,
+  onMissedVan = null,
   canCancelToday,
   cutoffLabel,
   waitMinutes,
@@ -128,6 +129,8 @@ export default function HomeTab({
   nextOff: { date: string; reason: string } | null;
   /** "Can't make it?" (after the cutoff, or today before pickup); null to hide. */
   onCantMakeIt: (() => void) | null;
+  /** The van home has gone without them; null to hide. */
+  onMissedVan?: (() => void) | null;
   /** Today's ride can still be called off (before the van reaches you). */
   canCancelToday: boolean;
   /** e.g. "9:00 PM": free skips for tomorrow close then. */
@@ -182,6 +185,12 @@ export default function HomeTab({
           <button type="button" onClick={onCantMakeIt} className="st-press st-rise-2 -my-1 min-h-11 justify-self-center px-4 text-[14.5px] font-semibold text-zinc-300 underline underline-offset-4">
             Can’t make it today?
           </button>
+        )}
+
+        {ride && onMissedVan && (
+          <GhostButton onClick={onMissedVan} className="st-rise-2">
+            <Icon name="clock" size={18} /> I missed my van
+          </GhostButton>
         )}
 
         {stillRiding && (
@@ -361,7 +370,14 @@ function Ticket({ ride, campus, leg, stage, onConfirmSeat, confirming }: { ride:
       <div className="px-5 pb-5 pt-5">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="ee-mono inline-flex min-h-8 items-center rounded-lg border border-yellow-300/40 bg-[var(--st-gold-soft)] px-2.5 text-[15px] font-semibold text-[var(--st-gold-text)]">{ride.vehicle ?? 'Van to be set'}</span>
+            {ride.vehicle ? (
+              <p>
+                <span className="block text-[13px] font-medium uppercase tracking-[0.04em] text-[var(--st-muted)]">Your van</span>
+                <span className="ee-mono mt-1 inline-flex items-center rounded-xl border border-yellow-300/40 bg-[var(--st-gold-soft)] px-3 py-1.5 text-[32px] font-bold leading-none text-[var(--st-gold-text)]">{ride.vehicle}</span>
+              </p>
+            ) : (
+              <span className="inline-flex min-h-8 items-center rounded-lg border border-yellow-300/40 bg-[var(--st-gold-soft)] px-2.5 text-[15px] font-semibold text-[var(--st-gold-text)]">Van to be set</span>
+            )}
             <p className="mt-2 flex items-center gap-2 text-[15px] text-zinc-200">
               <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-zinc-400">
                 <Icon name="user" size={12} />

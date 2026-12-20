@@ -10,7 +10,7 @@ import Drawer from '@/components/driver/drawer';
 import { AskSheet, faultsOf, GlassButton, Toast, type DriverToast } from '@/components/driver/kit';
 import RouteMap from '@/components/driver/route-map';
 import ShiftSheet, { type ToldState } from '@/components/driver/shift-sheet';
-import { DefectSheet, FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet, WalkOnSheet } from '@/components/driver/sheets';
+import { CountSheet, DefectSheet, FindVanSheet, FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet } from '@/components/driver/sheets';
 import { storageGet, storageSet, useDriverDay, type Tap } from '@/components/driver/use-driver-day';
 import { useShareLocation } from '@/components/driver/use-share-location';
 import { useVanPosition, type VanFix } from '@/components/driver/use-van-position';
@@ -18,7 +18,7 @@ import { createClient } from '@/lib/supabase/client';
 import { driverApi, isOfflineError } from '@/lib/driver/api';
 import { brightScreen, buzz, readScreenMode, type ScreenMode } from '@/lib/driver/daylight';
 import {
-  activeShift, afterPlace, allOk, arrivedAt, campusShort, currentStep, endShift, firstName, isPresent, notReached, presentCount, ridersAt, riding, ridingCount, saveRiders,
+  activeShift, afterPlace, allOk, arrivedAt, campusShort, countDue, currentStep, endShift, firstName, isPresent, notReached, presentCount, ridersAt, riding, ridingCount, saveRiders,
   shiftForNow, shiftTitle, startsItself, stopShort, tooEarly, vanHeld, type Place, type Save, type Shift, type ShiftRider, type VanCheck,
 } from '@/lib/driver/trip-flow';
 import type { DriverOp } from '@/lib/ops/offline-queue';
@@ -64,7 +64,10 @@ export default function DriverDashboard() {
   const [findMe, setFindMe] = useState(false);
   const [told, setTold] = useState<Record<string, ToldState>>({});
   const [sheet, setSheet] = useState<SheetName>(null);
-  const [walkOn, setWalkOn] = useState<{ shiftId: string; place: Place | null } | null>(null);
+  /** The shift a name is being looked up for. */
+  const [finding, setFinding] = useState<string | null>(null);
+  /** Counting heads before the van leaves its last pickup. */
+  const [counting, setCounting] = useState<{ shift: Shift; expected: number; run: () => void } | null>(null);
   const [toast, setToast] = useState<DriverToast | null>(null);
   const toastId = useRef(0);
 
@@ -74,7 +77,8 @@ export default function DriverDashboard() {
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
   const closeSheet = useCallback(() => setSheet(null), []);
-  const closeWalkOn = useCallback(() => setWalkOn(null), []);
+  const closeFind = useCallback(() => setFinding(null), []);
+  const closeCount = useCallback(() => setCounting(null), []);
   const closeAsk = useCallback(() => setAsk(null), []);
   const closeMenu = useCallback(() => setMenu(false), []);
 
@@ -267,6 +271,21 @@ export default function DriverDashboard() {
       });
     });
 
+  /** Asks for a head count first, if one is still due; then goes on. */
+  const counted = (item: Shift, after: Shift, run: () => void) => {
+    const expected = countDue(after);
+    if (expected === null) run();
+    else setCounting({ shift: item, expected, run });
+  };
+
+  /** "Next stop": leaving the morning's last pickup, the students are counted. */
+  const depart = (item: Shift, place: Place) => {
+    const after = afterPlace(item, place);
+    const last = item.leg === 'morning' && place.kind === 'stop' && currentStep(after).phase !== 'stop';
+    if (last) guard(item, () => counted(item, after, () => leave(item, place)));
+    else leave(item, place);
+  };
+
   const end = (item: Shift) =>
     guard(item, () => {
       const places = notReached(item, chosen);
@@ -278,7 +297,8 @@ export default function DriverDashboard() {
         setChosen(null);
         setFull(false);
       };
-      if (left) setAsk({ title: 'End the shift now?', text: `${places.length === 1 ? `${stopShort(places[0].name)} is` : `${places.length} stops are`} still ahead. ${left} rider${left === 1 ? '' : 's'} there will be saved as Present.`, yes: 'End and save', run });
+      if (left) setAsk({ title: 'End the shift now?', text: `${places.length === 1 ? `${stopShort(places[0].name)} is` : `${places.length} stops are`} still ahead. ${left} rider${left === 1 ? '' : 's'} there will be saved as Present.`, yes: 'End and save', run: () => (item.leg === 'evening' ? counted(item, item, run) : run()) });
+      else if (item.leg === 'evening') counted(item, item, run);
       else run();
     });
 
@@ -329,10 +349,10 @@ export default function DriverDashboard() {
     else say('warn', online ? 'The office can see it now' : 'Saved. The office sees it when signal is back');
   };
 
-  const removeWalkOn = async (rider: ShiftRider) => {
+  const undoCame = async (rider: ShiftRider) => {
     const { error: failed } = await supabase.rpc('remove_walk_on', { p_rider: rider.id });
-    if (failed) say('error', isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : 'Could not remove them. Call the office.');
-    else say('ok', `${firstName(rider.name)} removed`);
+    if (failed) say('error', isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : 'Could not undo that. Call the office.');
+    else say('ok', `${firstName(rider.name)} is off the list again`);
     void refresh();
   };
 
@@ -382,7 +402,7 @@ export default function DriverDashboard() {
   if (!driver || !loaded) return <BrandLoader label="Loading your shifts" />;
 
   const sun = brightScreen(mode, new Date(clockTick));
-  const walkOnShift = walkOn ? shifts.find((item) => item.id === walkOn.shiftId) : null;
+  const findShift = finding ? shifts.find((item) => item.id === finding) : null;
   const vehicle = shift?.coasterNumber ? `Coaster ${shift.coasterNumber}${shift.seats ? ` · ${shift.seats} seats` : ''}` : null;
   const mine = Boolean(shift?.startedAt && !shift.finishedAt);
   const onAir = mine && live && shift?.id === running?.id;
@@ -453,11 +473,11 @@ export default function DriverDashboard() {
           onFull={setFull}
           actions={{
             onToggle: (rider) => shift && toggle(shift, rider),
-            onRemove: (rider) => void removeWalkOn(rider),
+            onRemove: (rider) => void undoCame(rider),
             onPing: (place) => shift && arrive(shift, place),
-            onLeave: (place) => shift && leave(shift, place),
+            onLeave: (place) => shift && depart(shift, place),
             onEnd: () => shift && end(shift),
-            onWalkOn: (place) => shift && setWalkOn({ shiftId: shift.id, place }),
+            onFind: () => shift && setFinding(shift.id),
             onPick: (id) => {
               setPicked(id);
               setChosen(null);
@@ -531,17 +551,32 @@ export default function DriverDashboard() {
         />
       )}
       {sheet === 'tomorrow' && <TomorrowSheet supabase={supabase} driverId={driver.id} onClose={closeSheet} />}
-      {walkOnShift && (
-        <WalkOnSheet
+      {findShift && (
+        <FindVanSheet
           supabase={supabase}
-          shift={walkOnShift}
-          place={walkOn?.place ?? null}
-          onClose={closeWalkOn}
+          shift={findShift}
+          officeTel={OFFICE.tel}
+          onClose={closeFind}
           onAdded={(name) => {
-            setWalkOn(null);
+            setFinding(null);
             buzz([40, 60, 40]);
             say('ok', `${firstName(name)} is on board. The office can see it`);
             void refresh();
+          }}
+        />
+      )}
+      {counting && (
+        <CountSheet
+          expected={counting.expected}
+          onClose={closeCount}
+          onNames={() => {
+            setCounting(null);
+            setFull(true);
+          }}
+          onSave={(count) => {
+            setCounting(null);
+            tap({ kind: 'count', ...onShift(counting.shift), count });
+            counting.run();
           }}
         />
       )}

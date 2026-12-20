@@ -1,5 +1,6 @@
 'use client';
 
+import StopOptions from '@/components/stop-options';
 import TimeSelect from '@/components/time-select';
 import { inputClass } from '@/components/student/ui';
 import { onWeekday, openReturnTimes, pickupOpen, returnOpen, type Cutoffs } from '@/lib/schedule-cutoffs';
@@ -55,11 +56,7 @@ export default function RideTimes({
           Stop
           <select value={plan.stop} onChange={(event) => onChange(fitPlan({ ...plan, stop: event.target.value }, date, lists))} className={`${selectClass} mt-1`}>
             <option value="">Choose…</option>
-            {pickupPoints.filter((point) => shownStop(point) || point.id === plan.stop).map((point) => (
-              <option key={point.id} value={point.id}>
-                {point.name}
-              </option>
-            ))}
+            <StopOptions stops={pickupPoints.filter((point) => shownStop(point) || point.id === plan.stop)} />
           </select>
         </label>
       ) : (
@@ -116,7 +113,7 @@ function RunSelect({ leg, options, campusId, value, plain, onChange }: { leg: 'm
         {options.map((option) => (
           <option key={option.run.id} value={option.run.id}>
             {formatTime(option.time)} · {reaches(option) ? `campus ${formatTime(reaches(option)!)} · ` : ''}
-            {option.run.name}
+            {option.run.fromShift ? option.run.name.split(' · ')[0] : option.run.name}
           </option>
         ))}
       </select>

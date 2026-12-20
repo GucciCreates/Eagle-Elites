@@ -15,6 +15,7 @@ import { ghostBtn, input } from './ui';
 type Answer = { day: RunDay | null; published?: { trips: number; riders: number; waiting: number }; whatsapp?: { sent: number; failed: number }; moved?: number; failed?: { studentId: string; reason: string }[] };
 /** One van on one run. `tripId` is set once it has been published. */
 type Pick = { key: string; runId: string; vanId: string; driverId: string; tripId: string | null; locked: boolean };
+type OwnTrips = { trips: RunDay['trips']; suggested: RunDay['suggested'] };
 type RunOfDay = RunDay['runs'][number];
 
 const LEG_TITLE: Record<TripLeg, string> = { morning: 'Morning runs', evening: 'Return runs' };
@@ -22,7 +23,14 @@ const LEG_WORD: Record<TripLeg, string> = { morning: 'Morning', evening: 'Return
 const people = (count: number) => `${count} rider${count === 1 ? '' : 's'}`;
 const legKey = (studentId: string, leg: TripLeg) => `${studentId}:${leg}`;
 
-const picksOf = (day: RunDay): Pick[] => [
+/** Runs made from shifts have their own screen, Today › Board. */
+const byHand = (day: RunDay) => {
+  const onBoard = new Set((day.board?.shifts ?? []).flatMap((shift) => shift.lists.map((list) => list.runId)));
+  return { onBoard, runs: day.runs.filter((run) => !onBoard.has(run.id)), trips: day.trips.filter((trip) => !onBoard.has(trip.runId)), suggested: day.suggested.filter((item) => !onBoard.has(item.runId)) };
+};
+
+const picksOf = (whole: RunDay): Pick[] => picksFrom(byHand(whole));
+const picksFrom = (day: OwnTrips): Pick[] => [
   ...day.trips.map((trip) => ({ key: trip.id, runId: trip.runId, vanId: trip.vanId ?? '', driverId: trip.driverId ?? '', tripId: trip.id, locked: Boolean(trip.startedAt) })),
   ...day.suggested.map((item) => ({ key: `${item.runId}:${item.vanId}`, runId: item.runId, vanId: item.vanId, driverId: item.driverId, tripId: null, locked: false })),
 ];
@@ -95,19 +103,21 @@ export default function RunDayPlanner({ date, canPublish, onLoaded, onPublished 
     setDone('');
   };
   const pickedFor = (runId: string) => picks.filter((pick) => pick.runId === runId);
-  const saved = new Map(day.trips.map((trip) => [trip.id, trip]));
+  const own = byHand(day);
+  const saved = new Map(own.trips.map((trip) => [trip.id, trip]));
   const changed = picks.filter((pick) => !pick.tripId || saved.get(pick.tripId)?.vanId !== pick.vanId || saved.get(pick.tripId)?.driverId !== pick.driverId);
   // A published van that was swapped or removed comes off the run.
-  const drop = day.trips.filter((trip) => !picks.some((pick) => pick.tripId === trip.id && pick.vanId === trip.vanId)).map((trip) => trip.id);
+  const drop = own.trips.filter((trip) => !picks.some((pick) => pick.tripId === trip.id && pick.vanId === trip.vanId)).map((trip) => trip.id);
   const unfinished = picks.some((pick) => !pick.vanId || !pick.driverId);
-  const clashes = vanClashes(
-    day.runs,
-    picks.filter((pick) => pick.vanId && pick.driverId).map((pick) => ({ runId: pick.runId, van: { id: pick.vanId, number: van.get(pick.vanId)?.number ?? 'A van', seats: van.get(pick.vanId)?.seats ?? 0, driverId: pick.driverId, driverName: driver.get(pick.driverId)?.name ?? 'A driver' } })),
-  );
+  const asTrip = (pick: { runId: string; vanId: string; driverId: string }) => ({ runId: pick.runId, van: { id: pick.vanId, number: van.get(pick.vanId)?.number ?? 'A van', seats: van.get(pick.vanId)?.seats ?? 0, driverId: pick.driverId, driverName: driver.get(pick.driverId)?.name ?? 'A driver' } });
+  const chosen = picks.filter((pick) => pick.vanId && pick.driverId).map(asTrip);
+  // The board checks its own vans; here, only whether one of these is also busy there.
+  const onShifts = (day.board?.shifts ?? []).flatMap((shift) => shift.vans.map(asTrip));
+  const clashes = [...new Set([...vanClashes(day.runs, chosen), ...(chosen.length ? onShifts.flatMap((trip) => vanClashes(day.runs, [...chosen, trip])) : [])])];
   // A driver on runs sees only runs, so riders left on the older list for them would be missed.
   const hidden = day.older.filter((row) => picks.some((pick) => pick.vanId && (pick.vanId === row.vanId || pick.driverId === row.driverId)));
-  const riders = day.runs.reduce((sum, run) => sum + expected(run.riders), 0);
-  const waiting = day.runs.reduce((sum, run) => sum + run.riders.filter((rider) => !rider.tripId && !rider.off && rider.status === 'booked').length, 0);
+  const riders = own.runs.reduce((sum, run) => sum + expected(run.riders), 0);
+  const waiting = own.runs.reduce((sum, run) => sum + run.riders.filter((rider) => !rider.tripId && !rider.off && rider.status === 'booked').length, 0);
   const placeList = Object.entries(places);
   const anything = changed.length + drop.length + placeList.length > 0 || (waiting > 0 && picks.length > 0);
 
@@ -155,7 +165,8 @@ export default function RunDayPlanner({ date, canPublish, onLoaded, onPublished 
 
   return (
     <div className="space-y-5">
-      <section aria-labelledby="run-day-title" className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
+ {own.onBoard.size > 0 && <p className="rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">Vans for your shifts are on Today › Board. This page is for students who are on no list yet{own.runs.length ? ', and for runs made by hand' : ''}.</p>}
+      {(own.runs.length > 0 || own.onBoard.size === 0) && <section aria-labelledby="run-day-title" className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="run-day-title" className="text-lg font-semibold text-white">Vans for each run</h2>
@@ -184,12 +195,14 @@ export default function RunDayPlanner({ date, canPublish, onLoaded, onPublished 
         )}
         {error && <p role="alert" className="mt-3 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{error}</p>}
         {done && <p role="status" className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-400/[0.05] px-4 py-3 text-sm text-emerald-100">{done}</p>}
-      </section>
+      </section>}
 
       {day.loose.length > 0 && <NeedARun key={`${date}:${day.loose.map((rider) => rider.studentId).join()}`} day={day} canEdit={canPublish} busy={busy === 'assign'} onAssign={(list) => void assign(list)} />}
 
       {(['morning', 'evening'] as const).map((leg) => {
-        const runs = day.runs.filter((run) => run.leg === leg);
+        const runs = own.runs.filter((run) => run.leg === leg);
+        // Everything on the board: nothing to show here.
+        if (!runs.length && own.onBoard.size) return null;
         return (
           <section key={leg} aria-labelledby={`runs-${leg}`}>
             <h2 id={`runs-${leg}`} className="mb-2.5 text-sm font-semibold text-zinc-200">{LEG_TITLE[leg]}</h2>

@@ -10,7 +10,7 @@ import { ghostBtn, input, label, primaryBtn } from './ui';
 import { useToaster } from '@/components/ui/toast';
 
 type Campus = { id: string; name: string };
-type StopDraft = { id: string | null; name: string; routeId: string; place: string };
+type StopDraft = { id: string | null; name: string; routeId: string; place: string; homeRouteId?: string | null };
 type StopFilter = 'all' | 'no-place' | 'hidden';
 
 const placeText = (stop: Pick<StopRow, 'latitude' | 'longitude'>) =>
@@ -44,18 +44,20 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
   const say = useToaster();
   const [stops, setStops] = useState<StopRow[] | null>(null);
   const [campuses, setCampuses] = useState<Campus[]>([]);
+  const [homeRoutes, setHomeRoutes] = useState<Campus[]>([]);
   const [usage, setUsage] = useState<Map<string, StopUse>>(new Map());
   const [loadError, setLoadError] = useState('');
   const [filter, setFilter] = useState<StopFilter>('all');
   const [draft, setDraft] = useState<StopDraft | null>(null);
 
   const load = useCallback(async () => {
-    const [points, routeRows, profiles, weeks, runStops] = await Promise.all([
+    const [points, routeRows, profiles, weeks, runStops, homeRows] = await Promise.all([
       supabase.from('pickup_points').select('*').order('name'),
       supabase.from('routes').select('id, name').order('name'),
       supabase.from('profiles').select('id, pickup_point_id').not('pickup_point_id', 'is', null).limit(10000),
       supabase.from('weekly_schedules').select('student_id, pickup_point_id').gte('week_start', getPakistanWeekStart()).not('pickup_point_id', 'is', null).limit(20000),
       supabase.from('run_stops').select('run_id, pickup_point_id').not('pickup_point_id', 'is', null).limit(10000),
+      supabase.from('home_routes').select('id, name'),
     ]);
     if (points.error) {
       setLoadError('Couldn’t load the stops. Check your connection and try again.');
@@ -65,6 +67,7 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
     setLoadError('');
     setStops((points.data ?? []) as StopRow[]);
     setCampuses((routeRows.data ?? []) as Campus[]);
+    setHomeRoutes((homeRows.data ?? []) as Campus[]);
     setUsage(stopUsage((profiles.data ?? []) as never[], (weeks.data ?? []) as never[], runStops.error ? [] : ((runStops.data ?? []) as never[])));
   }, [supabase]);
 
@@ -77,9 +80,10 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
   const canHide = list.length === 0 || 'active' in list[0];
   const counts = { all: list.length, 'no-place': list.filter((stop) => stop.latitude == null).length, hidden: list.filter((stop) => !shown(stop)).length };
   const picked = list.filter((stop) => (filter === 'all' ? true : filter === 'hidden' ? !shown(stop) : stop.latitude == null));
-  const campusName = (id: string | null) => campuses.find((campus) => campus.id === id)?.name ?? 'No campus';
-  const groups = [...new Set(picked.map((stop) => stop.route_id ?? ''))]
-    .map((id) => ({ id, name: id ? campusName(id) : 'No campus', stops: picked.filter((stop) => (stop.route_id ?? '') === id) }))
+  // A home route's stops are grouped under it, the rest under their campus.
+  const groupOf = (stop: StopRow) => stop.home_route_id ?? stop.route_id ?? '';
+  const groups = [...new Set(picked.map(groupOf))]
+    .map((id) => ({ id, name: [...homeRoutes, ...campuses].find((item) => item.id === id)?.name ?? 'No campus', stops: picked.filter((stop) => groupOf(stop) === id) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const save = async (next: StopDraft): Promise<string> => {
@@ -89,7 +93,7 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
     if (next.place.trim() && !point) return 'For the location, paste a map link or type “33.6844, 73.0479”.';
     const fields = {
       name: next.name.trim(),
-      route_id: next.routeId,
+      route_id: next.homeRouteId ? null : next.routeId,
       latitude: point ? Number(point.lat.toFixed(6)) : null,
       longitude: point ? Number(point.lng.toFixed(6)) : null,
     };
@@ -200,7 +204,7 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
                           <Pill tone="warn">No location</Pill>
                         )}
                         {canEdit && (
-                          <button type="button" disabled={draft !== null} onClick={() => setDraft({ id: stop.id, name: stop.name, routeId: stop.route_id ?? '', place: placeText(stop) })} className={linkBtn}>
+                          <button type="button" disabled={draft !== null} onClick={() => setDraft({ id: stop.id, name: stop.name, routeId: stop.route_id ?? '', place: placeText(stop), homeRouteId: stop.home_route_id })} className={linkBtn}>
                             Edit <span className="sr-only">{stop.name}</span>
                           </button>
                         )}
@@ -272,7 +276,9 @@ function StopEditor({
         </label>
         <input id={`stop-name-${key}`} value={draft.name} maxLength={NAME_MAX} autoFocus={!initial.id} onChange={(event) => setDraft({ ...draft, name: event.target.value })} placeholder="G-11 Markaz, metro stop" className={input} />
       </div>
-      <div>
+      {draft.homeRouteId ? (
+        <p className="self-center text-xs text-zinc-400">Its place and minutes on the home route are in Setup › Sectors &amp; shifts.</p>
+      ) : (<div>
         <label className={label} htmlFor={`stop-campus-${key}`}>
           Campus it serves
         </label>
@@ -284,7 +290,7 @@ function StopEditor({
             </option>
           ))}
         </select>
-      </div>
+      </div>)}
       <div className="sm:col-span-2">
         <label className={label} htmlFor={`stop-place-${key}`}>
           Location <span className="text-zinc-500">(optional)</span>
@@ -306,12 +312,12 @@ function StopEditor({
           Cancel
         </button>
         <span className="flex-1" />
-        {stop && canHide && onShown && (
+        {stop && canHide && onShown && !draft.homeRouteId && (
           <button type="button" disabled={busy} onClick={() => void run(() => onShown(!shown(stop)))} className={ghostBtn}>
             {shown(stop) ? 'Hide from new riders' : 'Offer it again'}
           </button>
         )}
-        {stop && onDelete && !used && (
+        {stop && onDelete && !used && !draft.homeRouteId && (
           <button
             type="button"
             disabled={busy}
@@ -322,7 +328,7 @@ function StopEditor({
           </button>
         )}
       </div>
-      {stop && used && canHide && <p className="text-xs text-zinc-500 sm:col-span-2">A stop in use can’t be deleted. Hiding it stops new riders and new runs picking it.</p>}
+      {stop && used && canHide && !draft.homeRouteId && <p className="text-xs text-zinc-500 sm:col-span-2">A stop in use can’t be deleted. Hiding it stops new riders and new runs picking it.</p>}
     </form>
   );
 }

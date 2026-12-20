@@ -1,7 +1,7 @@
 import { samePlace } from '@/lib/runs/plan';
 
 /** A pickup point as Setup › Stops sees it. `active` is missing until the stop update is applied. */
-export type StopRow = { id: string; name: string; route_id: string | null; latitude: number | null; longitude: number | null; active?: boolean };
+export type StopRow = { id: string; name: string; route_id: string | null; latitude: number | null; longitude: number | null; active?: boolean; /** On a home route: it serves every campus there, so it has no single one. */ home_route_id?: string | null };
 /** A sign-up area (pickup_zones). */
 export type AreaRow = { id: string; name: string; sort_order: number; active: boolean };
 export type StopUse = { riders: number; runs: number };
@@ -9,13 +9,13 @@ export type StopUse = { riders: number; runs: number };
 export const NAME_MAX = 80;
 
 /** Why a stop can't be saved as typed, or '' when it can. */
-export function stopProblem(draft: { id: string | null; name: string; routeId: string }, stops: StopRow[]): string {
+export function stopProblem(draft: { id: string | null; name: string; routeId: string; homeRouteId?: string | null }, stops: StopRow[]): string {
   const name = draft.name.trim();
   if (!name) return 'Give the stop a name.';
   if (name.length > NAME_MAX) return `Keep the name under ${NAME_MAX} letters.`;
-  if (!draft.routeId) return 'Choose the campus this stop serves.';
-  const twin = stops.find((stop) => stop.id !== draft.id && stop.route_id === draft.routeId && samePlace(stop.name, name));
-  if (twin) return `This campus already has “${twin.name.trim()}”.`;
+  if (!draft.routeId && !draft.homeRouteId) return 'Choose the campus this stop serves.';
+  const twin = stops.find((stop) => stop.id !== draft.id && (draft.homeRouteId ? stop.home_route_id === draft.homeRouteId : stop.route_id === draft.routeId) && samePlace(stop.name, name));
+  if (twin) return `This ${draft.homeRouteId ? 'home route' : 'campus'} already has “${twin.name.trim()}”.`;
   return '';
 }
 
