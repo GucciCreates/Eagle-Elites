@@ -49,6 +49,7 @@ import type {
 const PaymentSettingsTab = dynamic(() => import('@/components/admin/payment-settings-tab'), { loading: () => <SectionLoading /> });
 const TimeOptionsTab = dynamic(() => import('@/components/admin/time-options-tab'), { loading: () => <SectionLoading /> });
 const WhatsAppTab = dynamic(() => import('@/components/admin/whatsapp-tab'), { loading: () => <SectionLoading /> });
+const RemindersTab = dynamic(() => import('@/components/admin/reminders-tab'), { loading: () => <SectionLoading /> });
 const ApplicationsTab = dynamic(() => import('@/components/admin/applications-tab'), { loading: () => <SectionLoading variant="admin" /> });
 const PlanTab = dynamic(() => import('@/components/admin/plan-tab'), { loading: () => <SectionLoading /> });
 const StaffTab = dynamic(() => import('@/components/admin/staff-tab'), { loading: () => <SectionLoading /> });
@@ -108,7 +109,7 @@ const ADMIN_NAV_GROUPS = [
 
 /** Pages that hold several smaller ones, picked from a row of buttons. */
 const SUB_PAGES: Record<string, { key: string; label: string }[]> = {
-  outreach: [{ key: 'announcements', label: 'Announcements' }, { key: 'whatsapp', label: 'WhatsApp' }],
+  outreach: [{ key: 'announcements', label: 'Announcements' }, { key: 'reminders', label: 'Reminders' }, { key: 'whatsapp', label: 'WhatsApp' }],
   reports: [{ key: 'insights', label: 'Insights' }, { key: 'demand', label: 'Demand' }, { key: 'activity', label: 'Activity log' }],
   older: [
     { key: 'plan', label: 'Plan' },
@@ -136,6 +137,7 @@ const MOVED: Record<string, [string, string?]> = {
   demand: ['reports', 'demand'],
   activity: ['reports', 'activity'],
   announcements: ['outreach', 'announcements'],
+  reminders: ['outreach', 'reminders'],
   whatsapp: ['outreach', 'whatsapp'],
 };
 const ADMIN_TAB_GROUP = Object.fromEntries(ADMIN_NAV_GROUPS.flatMap((group) => group.tabs.map((tab) => [tab, group.key]))) as Record<string, string>;
@@ -174,10 +176,11 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
   stops: { label: 'Stops', title: 'Routes & stops', hint: 'Add, change and hide pickup stops and sign-up areas' },
   holidays: { label: 'Calendar', title: 'Calendar', hint: 'Days the vans don’t run, and when each university is in session' },
-  outreach: { label: 'Announcements', title: 'Announcements & WhatsApp', hint: 'Notices to riders, and the WhatsApp connection that sends them' },
+  outreach: { label: 'Announcements', title: 'Announcements & reminders', hint: 'Broadcasts, automatic phone reminders, and WhatsApp' },
   reports: { label: 'Reports', title: 'Reports', hint: 'Sign-ups, missed rides, demand, and what the office did' },
   older: { label: 'Older tools', title: 'Older tools', hint: 'Earlier ways of planning trips, kept until every student books a shift' },
   announcements: { label: 'Announcements', title: 'Announcements', hint: 'Notices sent to riders’ dashboards and WhatsApp' },
+  reminders: { label: 'Reminders', title: 'Free reminders & inbox', hint: 'Phone alert coverage, reminder log, and free WhatsApp forwarding' },
   whatsapp: { label: 'WhatsApp', title: 'WhatsApp messages', hint: 'Connection, templates and delivery' },
   staff: { label: 'Staff', title: 'Staff & roles', hint: 'What each office account can see and change' },
   insights: { label: 'Insights', title: 'Insights', hint: 'Late fees, usage and trends' },
@@ -671,6 +674,7 @@ export default function AdminDashboard() {
         )}
         {activeTab === 'older' && sub === 'plan' && <p className="mb-4 rounded-xl border border-sky-400/20 bg-sky-400/[0.05] px-4 py-3 text-sm text-sky-100">Students on a shift are planned on Today › Board. Use these only for riders who still book the older way.</p>}
         {activeTab === 'older' && sub === 'times' && <TimeOptionsTab canEdit={canEditOps} groups={departureGroups} />}
+        {activeTab === 'outreach' && sub === 'reminders' && <RemindersTab students={students} drivers={drivers} canEdit={canEditOps} />}
         {activeTab === 'outreach' && sub === 'whatsapp' && <WhatsAppTab />}
         {activeTab === 'settings' && (
           <div className="space-y-4">

@@ -587,3 +587,65 @@ export function CountSheet({ expected, onSave, onNames, onClose }: { expected: n
     </Sheet>
   );
 }
+
+export type DriverInboxItem = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+};
+
+/** Driver's personal inbox: leave decisions, van check reminders and tomorrow's shifts. */
+export function InboxSheet({
+  supabase,
+  items,
+  onRead,
+  onClose,
+}: {
+  supabase: SupabaseClient;
+  items: DriverInboxItem[];
+  onRead: () => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!items.some((item) => !item.read_at)) return;
+    void supabase.rpc('mark_inbox_read').then(({ error }) => {
+      if (!error) onRead();
+    });
+  }, [items, onRead, supabase]);
+
+  return (
+    <Sheet title="Messages" onClose={onClose}>
+      {items.length === 0 ? (
+        <p className="py-8 text-center text-[16px] text-[var(--d-muted)]">No messages yet.</p>
+      ) : (
+        <ul className="divide-y divide-[var(--d-hair)]">
+          {items.map((item) => (
+            <li key={item.id} className="py-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[16.5px] font-bold leading-snug">{item.title}</p>
+                {!item.read_at && (
+                  <span className="mt-0.5 shrink-0 rounded-full bg-[var(--d-gold-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--d-gold-text)]">
+                    New
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[15px] leading-snug text-[var(--d-muted)]">{item.body}</p>
+              <p className="mt-1.5 text-[13px] text-[var(--d-muted)] opacity-80">
+                {new Date(item.created_at).toLocaleString('en-PK', {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  timeZone: 'Asia/Karachi',
+                })}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+}

@@ -3,6 +3,7 @@ import { safeEqual } from '@/lib/api/validate';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { sendWeekendReminders } from '@/lib/ops/weekend';
 import { createServiceClient } from '@/lib/supabase/service';
+import { drainInboxQueue } from '@/lib/reminders/queue';
 
 /**
  * Next week's rides, to students' phones (Vercel Cron, see vercel.json):
@@ -20,8 +21,9 @@ export async function GET(request: Request) {
   if (!service) return NextResponse.json({ ok: true, skipped: 'service role key missing' });
   try {
     const result = await sendWeekendReminders(service, getPakistanDate());
+    const drained = await drainInboxQueue(service).catch(() => null);
     console.info('[cron] weekend reminders', JSON.stringify(result));
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: true, ...result, drained });
   } catch (error) {
     console.error('[cron] weekend reminders failed', error instanceof Error ? error.message : error);
     return NextResponse.json({ ok: false, error: 'Reminders failed' }, { status: 500 });

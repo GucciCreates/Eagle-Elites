@@ -1128,4 +1128,46 @@ check "and switches off the runs it made" "0" "$(q "select count(*) from runs wh
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
 check "twice" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
 
+echo "--- Reminders: the inbox"
+RM1=1b000000-0000-0000-0000-000000000001; RM2=1b000000-0000-0000-0000-000000000002
+q "create table if not exists push_subscriptions (id uuid primary key default gen_random_uuid(), user_id uuid, endpoint text);
+  insert into profiles (id, full_name, status, role) values ('$RM1', 'Rem One', 'pending', 'student'), ('$RM2', 'Rem Two', 'active', 'student');
+  insert into push_subscriptions (user_id, endpoint) values ('$RM2', 'https://push.example/1'), ('$RM2', 'https://push.example/2');" >/dev/null
+q "update profiles set status = 'active' where id = '$RM1'" >/dev/null
+check "approving a student puts a message in their inbox" "approved|t|queued" "$(q "select kind, urgent, status from inbox_messages where user_id = '$RM1'")"
+check "they see their own message" "1" "$(as $RM1 "select count(*) from inbox_messages" | tail -1)"
+check "another student sees none of it" "0" "$(as $RM2 "select count(*) from inbox_messages where user_id = '$RM1'" | tail -1)"
+check "operations staff see it" "1" "$(as $A2 "select count(*) from inbox_messages where user_id = '$RM1'" | tail -1)"
+check "accounts staff don't" "0" "$(as $A3 "select count(*) from inbox_messages" | tail -1)"
+fails "nobody writes to the inbox directly" "$(as $RM1 "insert into inbox_messages (user_id, kind, title, body) values ('$RM1', 'note', 'a', 'b')")"
+fails "nor marks a message sent" "$(as $RM1 "update inbox_messages set status = 'sent'")"
+fails "nor queues one" "$(as $RM1 "select queue_message('$RM1', 'note', 'a', 'b', null, 'k')")"
+check "someone else's read changes nothing" "0" "$(as $RM2 "select mark_inbox_read(array(select id from inbox_messages))" | tail -1)"
+check "reading marks it read" "1" "$(as $RM1 "select mark_inbox_read()" | tail -1)"
+check "only once" "0" "$(as $RM1 "select mark_inbox_read()" | tail -1)"
+q "insert into student_documents (student_id, kind, path) values ('$RM2', 'photo', '$RM2/passport-1.jpg');
+  update student_documents set status = 'rejected', reason = 'Face is not clear.' where student_id = '$RM2'" >/dev/null
+check "a photo sent back tells the student why" "photo_back|Your passport photo was sent back: Face is not clear." "$(q "select kind, body from inbox_messages where user_id = '$RM2'")"
+q "update student_documents set path = '$RM2/passport-2.jpg', status = 'pending', reason = null where student_id = '$RM2';
+  update student_documents set status = 'rejected', reason = 'Plain background please.' where student_id = '$RM2'" >/dev/null
+check "a new photo sent back again: a new message" "2" "$(q "select count(*) from inbox_messages where user_id = '$RM2'")"
+q "update student_documents set status = 'rejected', reason = 'Again' where student_id = '$RM2'" >/dev/null
+check "the same photo twice: no second message" "2" "$(q "select count(*) from inbox_messages where user_id = '$RM2'")"
+q "insert into driver_leave_requests (driver_id, start_date, end_date) values ('$D2', '$TOMORROW', '$TOMORROW');
+  update driver_leave_requests set status = 'approved' where driver_id = '$D2' and start_date = '$TOMORROW'" >/dev/null
+check "the driver hears their leave is approved" "Leave approved|t" "$(q "select title, body like 'Your leave is approved: %' from inbox_messages where user_id = '$D2'")"
+check "and only the driver sees it" "1|0" "$(as $D2 "select count(*) from inbox_messages" | tail -1)|$(as $D1 "select count(*) from inbox_messages" | tail -1)"
+MSG=$(q "select id from inbox_messages where user_id = '$D2'")
+fails "a student can't mark a message forwarded" "$(as $RM1 "select inbox_forwarded('$MSG')")"
+as $A2 "select inbox_forwarded('$MSG')" >/dev/null
+check "the office marks one sent on WhatsApp" "$A2" "$(q "select forwarded_by from inbox_messages where id = '$MSG'")"
+check "phones with alerts, counted once per person" "1" "$(as $A2 "select alert_phone_counts()->>'students_on'" | tail -1)"
+fails "students can't count them" "$(as $RM1 "select alert_phone_counts()")"
+check "the clock says it isn't set up here" "not set up" "$(q "select reminder_clock()")"
+fails "users can't run the clock" "$(as $RM1 "select reminder_clock()")"
+check "the reminders undo works" "" "$(sqlfile supabase/rollback/20261226000000_reminders_rollback.sql)"
+check "approving still works after the undo" "UPDATE 1" "$(q "update profiles set status = 'pending' where id = '$RM1'" 2>&1 | tail -1)"
+check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261226000000_reminders.sql)"
+check "twice" "" "$(sqlfile supabase/migrations/20261226000000_reminders.sql)"
+
 echo; echo "$pass passed, $fail failed"

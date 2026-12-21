@@ -3,6 +3,7 @@ import { getPakistanDate } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendPushToUsers } from '@/lib/push/send';
 import { createServiceClient } from '@/lib/supabase/service';
+import { drainInboxQueue } from '@/lib/reminders/queue';
 
 /**
  * Morning nudge for riders who haven't confirmed today's seat (Vercel Cron,
@@ -43,5 +44,6 @@ export async function GET(request: Request) {
     tag: `seat-${today}`,
   });
   console.info(`[cron] seat reminders ${today}: ${riders.length} unconfirmed, ${push.sent} notified`);
-  return NextResponse.json({ ok: true, date: today, unconfirmed: riders.length, ...push });
+  const drained = await drainInboxQueue(service).catch(() => null);
+  return NextResponse.json({ ok: true, date: today, unconfirmed: riders.length, ...push, drained });
 }

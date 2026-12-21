@@ -276,6 +276,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [pickupPoints, setPickupPoints] = useState<PickupPoint[]>([]);
   const [payments, setPayments] = useState<FeePaid[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [inbox, setInbox] = useState<{ id: string; kind: string; title: string; body: string; url: string | null; urgent: boolean; read_at: string | null; created_at: string }[]>([]);
+  const [newsTab, setNewsTab] = useState<"personal" | "announcements">("announcements");
+  const [newInboxIds, setNewInboxIds] = useState<Set<string>>(() => new Set());
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [timeOptions, setTimeOptions] = useState<{
     arrival: TimeOption[];
@@ -456,6 +459,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         strikesRes,
         readsRes,
         firstTimetable,
+        inboxRes,
       ] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", uid).single(),
         supabase
@@ -510,6 +514,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           .maybeSingle(),
         // Only the runs to their campus: the sector board can make hundreds.
         fetchRuns(supabase, guessed?.route),
+        // Personal inbox & reminder messages (ignored quietly before migration 20261226000000).
+        supabase
+          .from("inbox_messages")
+          .select("id, kind, title, body, url, urgent, read_at, created_at")
+          .eq("user_id", uid)
+          .lte("send_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(30),
       ]);
 
       const me = profileRes.data as Profile | null;
@@ -529,6 +541,20 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       setRides(booked);
       if (paymentsRes.data) setPayments(paymentsRes.data as FeePaid[]);
       if (newsRes.data) setNotifications(newsRes.data as Notification[]);
+      if (!inboxRes.error && inboxRes.data) {
+        setInbox(
+          inboxRes.data as {
+            id: string;
+            kind: string;
+            title: string;
+            body: string;
+            url: string | null;
+            urgent: boolean;
+            read_at: string | null;
+            created_at: string;
+          }[],
+        );
+      }
       const savedSeen = readsRes.error ? null : readsRes.data?.seen_at;
       if (savedSeen) setSeenAt((local) => latestSeen(local, savedSeen));
       if (holidaysRes.data) setHolidays(holidaysRes.data as Holiday[]);
@@ -775,8 +801,16 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   };
 
   const openNews = () => {
+    const unreadIds = new Set(inbox.filter((item) => !item.read_at).map((item) => item.id));
+    setNewInboxIds(unreadIds);
+    setNewsTab(inbox.length > 0 ? "personal" : "announcements");
     setNewsOpen(true);
     setSeenBeforeOpen(seenAt);
+    if (unreadIds.size > 0 && !demo && profile) {
+      const readIso = new Date().toISOString();
+      setInbox((list) => list.map((item) => (item.read_at ? item : { ...item, read_at: readIso })));
+      void supabase.rpc("mark_inbox_read").then(() => undefined);
+    }
     const latest = notifications[0]?.created_at ?? "";
     if (!latest || !isAfter(latest, seenAt)) return;
     setSeenAt(latest);
@@ -839,7 +873,8 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       receipt.fee_month === feeMonth && receipt.status !== "rejected",
   );
   const owes = !joining && (fee.state === "due" || fee.state === "overdue");
-  const unread = countUnread(notifications, seenAt);
+  const unreadInbox = inbox.filter((item) => !item.read_at).length;
+  const unread = countUnread(notifications, seenAt) + unreadInbox;
   const isSunday = weekdayOf(today) === "Sunday";
 
   const rideOn = (leg: TripLeg) => runRides.find((item) => item.leg === leg);
@@ -1505,8 +1540,85 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       </nav>
 
       {newsOpen && (
-        <Sheet title="Announcements" onClose={() => setNewsOpen(false)}>
-          {notifications.length === 0 ? (
+        <Sheet title="Messages" onClose={() => setNewsOpen(false)}>
+          <div role="tablist" aria-label="Message inbox" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-[var(--st-line)] bg-[var(--st-bg)] p-1">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={newsTab === "personal"}
+              onClick={() => setNewsTab("personal")}
+              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${newsTab === "personal" ? "bg-[var(--st-raised)] text-white shadow-sm" : "text-[var(--st-muted)]"}`}
+            >
+              Personal{newInboxIds.size > 0 ? ` (${newInboxIds.size})` : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={newsTab === "announcements"}
+              onClick={() => setNewsTab("announcements")}
+              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${newsTab === "announcements" ? "bg-[var(--st-raised)] text-white shadow-sm" : "text-[var(--st-muted)]"}`}
+            >
+              Announcements
+            </button>
+          </div>
+
+          {newsTab === "personal" ? (
+            inbox.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[var(--st-muted)]">
+                No personal reminders yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--st-line)]">
+                {inbox.map((item) => {
+                  const targetTab: Tab | null =
+                    item.url === "/dashboard?tab=book"
+                      ? "book"
+                      : item.url === "/dashboard?tab=fees" || item.url === "/dashboard?tab=pay"
+                        ? "fees"
+                        : item.url === "/dashboard?tab=me"
+                          ? "me"
+                          : null;
+                  const inner = (
+                    <>
+                      <p className="flex items-start justify-between gap-3 text-[15px] font-semibold">
+                        <span>{item.title}</span>
+                        {newInboxIds.has(item.id) && (
+                          <span className="mt-0.5 shrink-0 rounded-full bg-[var(--st-gold-soft)] px-2 py-0.5 text-[11px] font-semibold text-yellow-200">
+                            New
+                          </span>
+                        )}
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-zinc-300">
+                        {item.body}
+                      </p>
+                      <p className="mt-1.5 flex items-center justify-between text-xs text-[var(--st-muted)]">
+                        <span>{formatDate(item.created_at)}</span>
+                        {targetTab && <span className="font-medium text-[var(--st-gold-text)]">Open →</span>}
+                      </p>
+                    </>
+                  );
+                  return (
+                    <li key={item.id} className="py-3.5">
+                      {targetTab ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewsOpen(false);
+                            setTab(targetTab);
+                          }}
+                          className="block w-full text-left"
+                        >
+                          {inner}
+                        </button>
+                      ) : (
+                        inner
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )
+          ) : notifications.length === 0 ? (
             <p className="py-8 text-center text-sm text-[var(--st-muted)]">
               No announcements yet.
             </p>

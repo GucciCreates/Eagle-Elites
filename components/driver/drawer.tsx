@@ -10,6 +10,7 @@ import { addDays } from '@/lib/date/pakistan';
 import type { ScreenMode } from '@/lib/driver/daylight';
 import { allOk, ridingCount, vanHeld, type VanCheck } from '@/lib/driver/trip-flow';
 import { formatPkr } from '@/lib/money';
+import { pushState, turnOffPush, turnOnPush, type PushState } from '@/lib/push/client';
 import { useDialog } from '@/lib/ui/use-dialog';
 
 const MODES: { mode: ScreenMode; label: string }[] = [
@@ -19,7 +20,7 @@ const MODES: { mode: ScreenMode; label: string }[] = [
 ];
 
 /** Everything that isn't driving: the van, the screen, money, leave and the office. */
-export default function Drawer({ supabase, driverId, name, vehicle, today, check, waiting, online, mode, office, onMode, onCheck, onDefect, onFuel, onProblem, onTomorrow, onLeave, onLogOut, onClose }: {
+export default function Drawer({ supabase, driverId, name, vehicle, today, check, waiting, online, mode, office, unreadMessages = 0, onMode, onCheck, onDefect, onFuel, onProblem, onTomorrow, onLeave, onMessages, onLogOut, onClose }: {
   supabase: SupabaseClient;
   driverId: string;
   name: string;
@@ -31,6 +32,7 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
   online: boolean;
   mode: ScreenMode;
   office: { name: string; tel: string };
+  unreadMessages?: number;
   onMode: (mode: ScreenMode) => void;
   onCheck: () => void;
   onDefect: () => void;
@@ -38,6 +40,7 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
   onProblem: () => void;
   onTomorrow: () => void;
   onLeave: () => void;
+  onMessages?: () => void;
   onLogOut: () => void;
   onClose: () => void;
 }) {
@@ -45,6 +48,25 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
   useDialog(true, panel, onClose);
   const [spent, setSpent] = useState<number | null>(null);
   const [tomorrow, setTomorrow] = useState<string | null>(null);
+  const [alertsState, setAlertsState] = useState<PushState | null>(null);
+  const [alertsBusy, setAlertsBusy] = useState(false);
+
+  useEffect(() => {
+    let off = false;
+    void pushState()
+      .then((value) => !off && setAlertsState(value))
+      .catch(() => !off && setAlertsState('unsupported'));
+    return () => {
+      off = true;
+    };
+  }, []);
+
+  const toggleAlerts = async (on: boolean) => {
+    setAlertsBusy(true);
+    const next = on ? await turnOnPush(supabase, driverId) : await turnOffPush(supabase);
+    setAlertsBusy(false);
+    if (next !== 'error') setAlertsState(next);
+  };
 
   useEffect(() => {
     let off = false;
@@ -117,9 +139,47 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
                 ))}
               </div>
             </div>
+            {alertsState && alertsState !== 'not-set-up' && (
+              <div className="py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p id="driver-alerts" className="text-[17px] font-semibold">Phone Alerts</p>
+                    <p className="text-[14.5px] text-[var(--d-muted)]">Free leave &amp; shift notifications</p>
+                  </div>
+                  {(alertsState === 'on' || alertsState === 'off') && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={alertsState === 'on'}
+                      aria-labelledby="driver-alerts"
+                      disabled={alertsBusy}
+                      onClick={() => void toggleAlerts(alertsState !== 'on')}
+                      data-on={alertsState === 'on' || undefined}
+                      className="d-switch d-press disabled:opacity-60"
+                    >
+                      <span aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {alertsState === 'needs-install' && (
+                  <p className="mt-2 text-[14px] text-[var(--d-muted)]">On iPhone: tap Share → “Add to Home Screen”, then open Eagles Elite from there.</p>
+                )}
+                {alertsState === 'blocked' && (
+                  <p className="mt-2 text-[14px] text-[var(--d-bad-text)]">Alerts are blocked in browser settings. Enable notifications for Eagles Elite.</p>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-2 divide-y divide-[var(--d-hair)] border-t border-[var(--d-hair)] px-5">
+            {onMessages && (
+              <Line
+                icon="bell"
+                title="Messages"
+                sub={unreadMessages > 0 ? `${unreadMessages} unread` : 'Leave & shift notices'}
+                onClick={onMessages}
+              />
+            )}
             <Line icon="fuel" title="Log Fuel / Repair" sub={spent === null ? undefined : spent ? `Today: ${formatPkr(spent)}` : 'Nothing today'} onClick={onFuel} />
             <Line icon="alert" title="Report Delay / Problem" sub="Traffic · Breakdown · SOS" bad onClick={onProblem} />
             <Line icon="calendar" title="Tomorrow’s Shifts" sub={tomorrow ?? undefined} onClick={onTomorrow} />

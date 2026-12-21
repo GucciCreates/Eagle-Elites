@@ -7,6 +7,7 @@ import { monthlyFee } from '@/lib/onboarding/pricing';
 import { refreshFeeStatus } from '@/lib/ops/fee-month';
 import { feeDate, feeReminderFor, REMIND_DAYS, type FeeFields } from '@/lib/fees';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
+import { drainInboxQueue, enqueueFeeReminders } from '@/lib/reminders/queue';
 
 /**
  * Fee reminders, every morning (Vercel Cron, see vercel.json). Each student is
@@ -71,5 +72,9 @@ export async function GET(request: Request) {
   const sentDue = await sendToRecipients(service, 'fee_due', due, (r) => [r.full_name || 'Student', amountFor(r), feeDate(dueDate(r), today)], (r) => `fee_due:${dueDate(r)}:${r.id}`);
   const sentOverdue = await sendToRecipients(service, 'fee_overdue', overdue, (r) => [r.full_name || 'Student', amountFor(r)], (r) => `fee_overdue:${dueDate(r)}:${r.id}`);
 
-  return NextResponse.json({ ok: true, date: today, refreshed, due: sentDue, overdue: sentOverdue });
+  // Also queue free in-app/push fee reminders for all active students and flush the queue.
+  const inboxQueued = await enqueueFeeReminders(service, today).catch(() => 0);
+  const drained = await drainInboxQueue(service).catch(() => null);
+
+  return NextResponse.json({ ok: true, date: today, refreshed, due: sentDue, overdue: sentOverdue, inboxQueued, drained });
 }

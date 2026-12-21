@@ -10,7 +10,7 @@ import Drawer from '@/components/driver/drawer';
 import { AskSheet, faultsOf, GlassButton, Toast, type DriverToast } from '@/components/driver/kit';
 import RouteMap from '@/components/driver/route-map';
 import ShiftSheet, { type ToldState } from '@/components/driver/shift-sheet';
-import { CountSheet, DefectSheet, FindVanSheet, FuelSheet, LeaveSheet, ProblemSheet, TomorrowSheet } from '@/components/driver/sheets';
+import { CountSheet, DefectSheet, FindVanSheet, FuelSheet, InboxSheet, LeaveSheet, ProblemSheet, TomorrowSheet, type DriverInboxItem } from '@/components/driver/sheets';
 import { storageGet, storageSet, useDriverDay, type Tap } from '@/components/driver/use-driver-day';
 import { useShareLocation } from '@/components/driver/use-share-location';
 import { useVanPosition, type VanFix } from '@/components/driver/use-van-position';
@@ -31,7 +31,7 @@ import { CONTACTS } from '@/lib/brand';
 import type { ProblemType } from '@/lib/ops/trip-messages';
 
 type Driver = { id: string; full_name: string; usual_vehicle_id: string | null };
-type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | 'defect' | null;
+type SheetName = 'problem' | 'fuel' | 'leave' | 'tomorrow' | 'defect' | 'inbox' | null;
 type Question = { title: string; text: string; yes: string; run: () => void };
 
 const SUN_KEY = 'ee-driver-sun';
@@ -64,6 +64,8 @@ export default function DriverDashboard() {
   const [findMe, setFindMe] = useState(false);
   const [told, setTold] = useState<Record<string, ToldState>>({});
   const [sheet, setSheet] = useState<SheetName>(null);
+  const [inbox, setInbox] = useState<DriverInboxItem[]>([]);
+  const unreadInbox = inbox.filter((item) => !item.read_at).length;
   /** The shift a name is being looked up for. */
   const [finding, setFinding] = useState<string | null>(null);
   /** Counting heads before the van leaves its last pickup. */
@@ -155,6 +157,29 @@ export default function DriverDashboard() {
     if (count) say('ok', `You’re live. ${count} rider${count === 1 ? '' : 's'} told`);
   }, [say]);
   const { today, shifts, check, loaded, error, waiting, tap, refresh, forget } = useDriverDay({ supabase, driverId: driver?.id ?? null, onRefused, onSent });
+
+  useEffect(() => {
+    if (!driver?.id) return;
+    let off = false;
+    void supabase
+      .from('inbox_messages')
+      .select('id, kind, title, body, read_at, created_at')
+      .eq('user_id', driver.id)
+      .lte('send_at', new Date().toISOString())
+      .order('created_at', { ascending: false })
+      .limit(30)
+      .then(({ data, error: inboxErr }) => {
+        if (!off && !inboxErr && data) setInbox(data as DriverInboxItem[]);
+      });
+    return () => {
+      off = true;
+    };
+  }, [driver?.id, supabase]);
+
+  const markInboxRead = useCallback(() => {
+    const readIso = new Date().toISOString();
+    setInbox((list) => list.map((item) => (item.read_at ? item : { ...item, read_at: readIso })));
+  }, []);
 
   const running = activeShift(shifts);
   const now = shiftForNow(shifts, clock);
@@ -439,7 +464,10 @@ export default function DriverDashboard() {
 
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 px-3.5 pt-[max(0.9rem,env(safe-area-inset-top))] [&>*]:pointer-events-auto">
           <div className="mx-auto flex max-w-xl items-center gap-2">
-            <GlassButton icon="menu" aria-label="Menu" onClick={() => setMenu(true)} />
+            <div className="relative shrink-0">
+              <GlassButton icon="menu" aria-label={unreadInbox > 0 ? `Menu, ${unreadInbox} unread messages` : 'Menu'} onClick={() => setMenu(true)} />
+              {unreadInbox > 0 && <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[var(--d-gold)] ring-2 ring-[var(--d-bg)]" />}
+            </div>
             <div className="flex min-w-0 flex-1 justify-center">
               {shift && (
                 <button type="button" aria-expanded={full} aria-label={`${shiftTitle(shift)}. Choose a shift`} onClick={() => setFull(!full)} className="d-glass d-press flex min-h-12 min-w-0 items-center gap-1.5 rounded-full px-3.5 text-[14.5px] font-semibold leading-tight">
@@ -502,6 +530,7 @@ export default function DriverDashboard() {
           online={online}
           mode={mode}
           office={OFFICE}
+          unreadMessages={unreadInbox}
           onMode={pickMode}
           onCheck={() => saveCheck(GOOD)}
           onDefect={() => fromMenu('defect')}
@@ -509,6 +538,7 @@ export default function DriverDashboard() {
           onProblem={() => fromMenu('problem')}
           onTomorrow={() => fromMenu('tomorrow')}
           onLeave={() => fromMenu('leave')}
+          onMessages={() => fromMenu('inbox')}
           onLogOut={() => void logOut()}
           onClose={closeMenu}
         />
@@ -551,6 +581,7 @@ export default function DriverDashboard() {
         />
       )}
       {sheet === 'tomorrow' && <TomorrowSheet supabase={supabase} driverId={driver.id} onClose={closeSheet} />}
+      {sheet === 'inbox' && <InboxSheet supabase={supabase} items={inbox} onRead={markInboxRead} onClose={closeSheet} />}
       {findShift && (
         <FindVanSheet
           supabase={supabase}
