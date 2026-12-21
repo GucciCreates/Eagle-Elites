@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a throwaway database named "ops" from ops_stub_schema.sql, applies the
-# migrations below in order, then runs ops_migrations_test.sh. Exits non-zero
+# migrations below in order, then runs ops_migrations_test.sh. The office's list
+# import gets a fresh one (import_setup.sh, import_test.sh). Exits non-zero
 # if a migration fails or any check fails. Used by CI (.github/workflows/ci.yml).
 #
 # Never point this at a real project: it drops and recreates the "ops" database.
@@ -43,3 +44,10 @@ out=$(bash supabase/tests/ops_migrations_test.sh)
 echo "$out"
 summary=$(tail -1 <<<"$out")
 [[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Database tests failed."; exit 1; }
+
+echo
+bash supabase/tests/import_setup.sh
+out=$(bash supabase/tests/import_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Import tests failed."; exit 1; }

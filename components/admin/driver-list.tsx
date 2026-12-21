@@ -97,7 +97,7 @@ export function DriverList({
               <div className="min-w-0">
                 <p className="font-medium text-white">{driver.full_name}</p>
                 <p className="text-xs text-zinc-400">
-                  {driver.email}
+                  {driver.email || 'No email yet, so no sign-in'}
                   {driver.phone ? ` · ${driver.phone}` : ''}
                   {driver.cnic ? ` · CNIC ${driver.cnic}` : ''}
                 </p>

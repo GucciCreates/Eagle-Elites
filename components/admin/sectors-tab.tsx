@@ -29,7 +29,7 @@ export type RoutesView = View | 'stops' | 'areas';
  * Setup › Routes & shifts. The app makes every run from the first three lists;
  * every stop and the sign-up areas are beside them.
  */
-export default function SectorsTab({ canEdit, view: shown, onView, onRoutesChanged }: { canEdit: boolean; view?: string; onView?: (view: RoutesView) => void; onRoutesChanged?: () => void }) {
+export default function SectorsTab({ canEdit, view: shown, onView, onRoutesChanged, onImport }: { canEdit: boolean; view?: string; onView?: (view: RoutesView) => void; onRoutesChanged?: () => void; onImport?: () => void }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
   const [setup, setSetup] = useState<BoardSetup | null>(null);
@@ -102,7 +102,10 @@ export default function SectorsTab({ canEdit, view: shown, onView, onRoutesChang
           </ol>
         </section>
       )}
-      {picker}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {picker}
+        {canEdit && onImport && <button type="button" onClick={onImport} className={`${ghostBtn} min-h-10`}>Import from Excel</button>}
+      </div>
       {view === 'sectors' && <SectorList {...props} />}
       {view === 'routes' && <RouteList {...props} />}
       {view === 'shifts' && <ShiftList {...props} />}

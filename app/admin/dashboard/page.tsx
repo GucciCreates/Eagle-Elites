@@ -6,6 +6,8 @@ import Icon, { type IconName } from '@/components/ui/icons';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { shownEmail } from '@/lib/import/email';
+import type { PastedLists } from '@/components/admin/import-tab';
 import { getPakistanDate, getPakistanWeekStart } from '@/lib/date/pakistan';
 import dynamic from 'next/dynamic';
 import SectionLoading from '@/components/section-loading';
@@ -67,6 +69,7 @@ const SafetyTab = dynamic(() => import('@/components/admin/safety-tabs').then((m
 const ExtraRidesTab = dynamic(() => import('@/components/admin/safety-tabs').then((mod) => mod.ExtraRidesTab), { loading: () => <SectionLoading /> });
 const RunsTab = dynamic(() => import('@/components/admin/runs-tab'), { loading: () => <SectionLoading /> });
 const SectorsTab = dynamic(() => import('@/components/admin/sectors-tab'), { loading: () => <SectionLoading /> });
+const ImportTab = dynamic(() => import('@/components/admin/import-tab'), { loading: () => <SectionLoading /> });
 const BoardTab = dynamic(() => import('@/components/admin/board-tab'), { loading: () => <SectionLoading /> });
 const CleanMonthTab = dynamic(() => import('@/components/admin/money-tabs').then((mod) => mod.CleanMonthTab), { loading: () => <SectionLoading /> });
 const LeaveTab = dynamic(() => import('@/components/admin/crew-tabs').then((mod) => mod.LeaveTab), { loading: () => <SectionLoading /> });
@@ -94,7 +97,7 @@ const VIEW_ONLY_TABS = ['vehicles', 'drivers', 'holidays', 'announcements'];
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
   operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit', 'staff'],
-  accounts: ['staff', 'older'],
+  accounts: ['staff', 'older', 'import'],
 };
 
 /** The five admin sections: a sidebar on computers, a bottom bar on phones (with `short` labels). */
@@ -104,7 +107,7 @@ const ADMIN_NAV_GROUPS = [
   { key: 'fleet', label: 'Drivers & vans', short: 'Vans', icon: 'wheel', tabs: ['vehicles', 'drivers'] },
   { key: 'money', label: 'Money', short: 'Money', icon: 'wallet', tabs: ['receipts', 'fees', 'expenses', 'profit', 'clean-month', 'pricing'] },
   // Reports and the older planning tools are rarely needed, so they come last.
-  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['routes', 'settings', 'holidays', 'outreach', 'staff', 'reports', 'older'] },
+  { key: 'setup', label: 'Setup', short: 'Setup', icon: 'settings', tabs: ['routes', 'import', 'settings', 'holidays', 'outreach', 'staff', 'reports', 'older'] },
 ] as const satisfies readonly { key: string; label: string; short: string; icon: IconName; tabs: readonly string[] }[];
 
 /** Pages that hold several smaller ones, picked from a row of buttons. */
@@ -171,6 +174,7 @@ const ADMIN_PAGES: Record<string, { label: string; title: string; hint: string }
   pricing: { label: 'Pricing', title: 'Route pricing', hint: 'The monthly fee for each route' },
   settings: { label: 'Rules', title: 'Rules', hint: 'Closing times, waiting time, fee days and the nightly summary' },
   routes: { label: 'Routes & shifts', title: 'Routes & shifts', hint: 'Where students study, where they are picked up, and when' },
+  import: { label: 'Import lists', title: 'Import lists', hint: 'Universities, routes, shifts, vans, drivers and riders, straight from Excel' },
   sectors: { label: 'Sectors & shifts', title: 'Sectors, home routes and shifts', hint: 'Where students study, where they are picked up, and when' },
   runs: { label: 'Runs', title: 'Run timetable', hint: 'Each trip a van makes: its stops, times, campuses and days' },
   times: { label: 'Time slots', title: 'Time slots', hint: 'Morning and return times each department can pick' },
@@ -196,6 +200,9 @@ const nameFromEmail = (email: string | undefined) => {
   return local ? local.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase()) : 'Admin';
 };
 
+/** Someone imported without an email has a stand-in address nobody should see. */
+const withShownEmail = <T extends { email: string }>(person: T): T => ({ ...person, email: shownEmail(person.email) });
+
 export default function AdminDashboard() {
   const online = useOnline();
   const [students, setStudents] = useState<Student[]>([]);
@@ -208,6 +215,7 @@ export default function AdminDashboard() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationTotal, setNotificationTotal] = useState(0);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [importLists, setImportLists] = useState<PastedLists>({});
   const [loading, setLoading] = useState(true);
   const [isTabPending, startTabTransition] = useTransition();
   const [adminReady, setAdminReady] = useState(false);
@@ -272,6 +280,20 @@ export default function AdminDashboard() {
     if (sub) setSubTab((current) => ({ ...current, [tab]: sub }));
     setActiveNavGroup(ADMIN_TAB_GROUP[tab] ?? 'today');
     startTabTransition(() => setActiveTab(tab));
+  };
+
+  /** After an import or its undo: the lists every page shares. */
+  const reloadLists = async () => {
+    const [riders, places, vans, people] = await Promise.all([
+      fetchAdminStudents(supabase),
+      supabase.from('routes').select('*'),
+      supabase.from('coasters').select('*'),
+      supabase.from('drivers').select('*').order('full_name'),
+    ]);
+    if (riders.data) setStudents(riders.data as Student[]);
+    if (places.data) setRoutes(places.data as Route[]);
+    if (vans.data) setCoasters(vans.data as Coaster[]);
+    if (people.data) setDrivers((people.data as Driver[]).map(withShownEmail));
   };
 
   // A link can open a section directly, e.g. Accounting's "See who" opens Fees.
@@ -393,7 +415,7 @@ export default function AdminDashboard() {
       if (studentsData) setStudents(studentsData as Student[]);
       if (routesData) setRoutes(routesData as Route[]);
       if (coastersData) setCoasters(coastersData as Coaster[]);
-      if (driversData) setDrivers(driversData as Driver[]);
+      if (driversData) setDrivers((driversData as Driver[]).map(withShownEmail));
       if (helpData) setHelpMessages(helpData as HelpMessage[]);
       if (holidaysData) setHolidays(holidaysData as Holiday[]);
       if (applicationsData) setApplications(applicationsData as Application[]);
@@ -724,7 +746,8 @@ export default function AdminDashboard() {
         {activeTab === 'safety' && <SafetyTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'extra-rides' && <ExtraRidesTab canEdit={staffRole !== 'accounts'} />}
         {activeTab === 'older' && sub === 'runs' && <RunsTab canEdit={staffRole !== 'accounts'} />}
-        {activeTab === 'routes' && <SectorsTab canEdit={staffRole !== 'accounts'} view={subTab.routes ?? 'sectors'} onView={(view) => setSubTab((current) => ({ ...current, routes: view }))} onRoutesChanged={() => void supabase.from('routes').select('*').then(({ data }) => { if (data) setRoutes(data as Route[]); })} />}
+        {activeTab === 'routes' && <SectorsTab canEdit={staffRole !== 'accounts'} view={subTab.routes ?? 'sectors'} onView={(view) => setSubTab((current) => ({ ...current, routes: view }))} onImport={() => changeTab('import')} onRoutesChanged={() => void supabase.from('routes').select('*').then(({ data }) => { if (data) setRoutes(data as Route[]); })} />}
+        {activeTab === 'import' && canEditOps && <ImportTab lists={importLists} onLists={setImportLists} onChanged={() => void reloadLists()} onOpenTab={changeTab} />}
         {activeTab === 'board' && <BoardTab canEdit={staffRole !== 'accounts'} onOpenTab={changeTab} />}
                 {activeTab === 'older' && sub === 'plan' && <PlanTab canPublish={staffRole !== 'accounts'} />}
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}

@@ -1,5 +1,6 @@
 import type { Student } from '@/components/admin/dashboard-types';
 import { nextMonth } from '@/lib/admin/accounting';
+import { shownEmail } from '@/lib/import/email';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -43,13 +44,15 @@ export function mergeUnique<T>(lists: T[][], key: (row: T) => string): T[] {
 export async function fetchAdminStudents(supabase: SupabaseClient) {
   // A page at a time, so the list never stops at 1,000 riders. Ordered by
   // name, then id, so no rider is skipped or repeated between pages.
-  const read = (columns: string) =>
-    fetchAll<Record<string, unknown>>((from, to) =>
+  const read = async (columns: string) => {
+    const rows = await fetchAll<Record<string, unknown>>((from, to) =>
       supabase.from('profiles').select(columns).eq('role', 'student').order('full_name').order('id').range(from, to) as unknown as PromiseLike<{
         data: Record<string, unknown>[] | null;
         error: { message: string } | null;
       }>,
     );
+    return rows.data ? { ...rows, data: rows.data.map((rider) => ({ ...rider, email: shownEmail(rider.email as string | null) })) } : rows;
+  };
   const narrow = await read(ADMIN_STUDENT_COLUMNS);
   if (!narrow.error) return narrow;
   // An optional column missing in this project: fall back to the old query
@@ -79,7 +82,8 @@ export async function fetchHelpMessages(supabase: SupabaseClient) {
   const rows = mergeUnique(
     [(active.data ?? []) as { id: string; created_at: string }[], (closed.data ?? []) as { id: string; created_at: string }[]],
     (row) => row.id,
-  ).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+  ).sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
+    .map((row) => { const { profiles: from } = row as { profiles?: { email?: string | null } | null }; return from ? { ...row, profiles: { ...from, email: shownEmail(from.email) } } : row; });
   return { data: rows, error: null };
 }
 
