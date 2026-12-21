@@ -1,7 +1,7 @@
 /**
  * Live van location: distance, a rough arrival time and the "leave now" nudge.
- * Pure functions so they can be unit tested. Maps are free OpenStreetMap
- * links and embeds (no API key, no cost).
+ * Pure functions so they can be unit tested. The live map itself is in
+ * components/map/google-map.tsx; the links here need no key and cost nothing.
  */
 
 export type Point = { lat: number; lng: number };
@@ -54,9 +54,9 @@ export function freshness(updatedAt: string, nowMs: number) {
 
 const fixed = (value: number) => value.toFixed(5);
 
-/** Link that opens OpenStreetMap at a point. */
-export function osmLink(point: Point) {
-  return `https://www.openstreetmap.org/?mlat=${fixed(point.lat)}&mlon=${fixed(point.lng)}#map=16/${fixed(point.lat)}/${fixed(point.lng)}`;
+/** Opens Google Maps at a point: the app on a phone, the site on a computer. Free, no key. */
+export function googleLink(point: Point) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${fixed(point.lat)},${fixed(point.lng)}`)}`;
 }
 
 /** OpenStreetMap embed showing the van (marker) and, if known, the stop in view. */
@@ -97,4 +97,21 @@ export function shouldSend(last: { point: Point; at: number } | null, next: Poin
   const movedKm = distanceKm(last.point, next);
   const elapsed = nowMs - last.at;
   return (movedKm >= 0.05 && elapsed >= 8_000) || elapsed >= 30_000;
+}
+
+/** A position a map can draw. A blank or broken one makes map services throw. */
+export const isPlace = (point: Point | null | undefined): point is Point =>
+  Boolean(point && Number.isFinite(point.lat) && Number.isFinite(point.lng) && Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180 && (point.lat !== 0 || point.lng !== 0));
+
+/** A phone that can't see the sky guesses from cell towers, sometimes a kilometre out. */
+const GOOD_METRES = 150;
+const ROUGH_METRES = 1000;
+const ROUGH_AFTER_MS = 60_000;
+
+export const goodReading = (accuracy: number | null) => accuracy === null || accuracy <= GOOD_METRES;
+
+/** Whether riders should see this reading: a rough one only after a minute without a good one, a wild guess never. */
+export function worthSharing(accuracy: number | null, lastGoodAt: number | null, nowMs: number) {
+  if (goodReading(accuracy)) return true;
+  return accuracy! <= ROUGH_METRES && (lastGoodAt === null || nowMs - lastGoodAt >= ROUGH_AFTER_MS);
 }

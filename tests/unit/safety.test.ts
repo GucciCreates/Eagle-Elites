@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlan, type PlanInput } from '@/lib/ops/plan';
-import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, parseCoordinates, shouldSend } from '@/lib/live-van';
+import { distanceKm, etaMinutes, freshness, leaveAdvice, googleLink, isPlace, osmEmbed, parseCoordinates, shouldSend, worthSharing } from '@/lib/live-van';
 import { rideRules } from '@/lib/ride-agreement';
 import { feeAmount, feeOwed, parseFee, studentFeeNote } from '@/lib/extra-day-fee';
 
@@ -71,8 +71,8 @@ describe('live van', () => {
     expect(freshness('2026-12-04T07:05:00Z', now)).toMatchObject({ stale: true, label: '5 min ago' });
   });
 
-  it('builds free OpenStreetMap links', () => {
-    expect(osmLink(saddar)).toBe('https://www.openstreetmap.org/?mlat=33.59730&mlon=73.04790#map=16/33.59730/73.04790');
+  it('builds free map links', () => {
+    expect(googleLink(saddar)).toBe('https://www.google.com/maps/search/?api=1&query=33.59730%2C73.04790');
     expect(osmEmbed(saddar, faizabad)).toContain('bbox=73.04390,33.59330,73.08810,33.66780');
   });
 
@@ -90,6 +90,22 @@ describe('live van', () => {
     expect(shouldSend(last, saddar, 10_000)).toBe(false);
     expect(shouldSend(last, faizabad, 10_000)).toBe(true);
     expect(shouldSend(last, saddar, 31_000)).toBe(true);
+  });
+});
+
+describe('positions worth showing', () => {
+  it('refuses a place no map can draw', () => {
+    expect(isPlace({ lat: 33.6, lng: 73 })).toBe(true);
+    for (const bad of [null, undefined, { lat: Number.NaN, lng: 73 }, { lat: 0, lng: 0 }, { lat: 91, lng: 73 }, { lat: 33, lng: 181 }]) expect(isPlace(bad)).toBe(false);
+  });
+
+  it('shares a rough reading only when there is nothing better, and a wild guess never', () => {
+    expect(worthSharing(12, null, 0)).toBe(true);
+    expect(worthSharing(null, 0, 1000)).toBe(true);
+    expect(worthSharing(400, null, 0)).toBe(true);
+    expect(worthSharing(400, 1000, 20_000)).toBe(false);
+    expect(worthSharing(400, 1000, 61_000)).toBe(true);
+    expect(worthSharing(5000, null, 0)).toBe(false);
   });
 });
 

@@ -43,6 +43,7 @@ For a production build, run `npm run lint`, `npm run build`, then `npm start`.
 | `WHATSAPP_TEMPLATE_LANG` | Optional | Defaults to `en` |
 | `WHATSAPP_API_VERSION` | Optional | Defaults to `v21.0` in the current integration |
 | `WHATSAPP_TEMPLATE_*` | Optional | Override the template names listed below |
+| `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Google Maps on the live maps | Browser key, limited to this site; see [docs/GOOGLE_MAPS_SETUP.md](docs/GOOGLE_MAPS_SETUP.md). Without it the app shows its own drawing |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Phone trip alerts | Web Push public key; the "Trip alerts on this phone" card only appears when it's set |
 | `VAPID_PRIVATE_KEY` | Phone trip alerts | Web Push private key; keep secret |
 | `VAPID_SUBJECT` | Phone trip alerts | `mailto:` address or `https://` site URL push services can contact; falls back to `NEXT_PUBLIC_SITE_URL` |

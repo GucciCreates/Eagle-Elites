@@ -6,6 +6,8 @@ const SUPABASE_URL = 'http://127.0.0.1:54321';
 const appEnv = {
   NEXT_PUBLIC_SUPABASE_URL: SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_ANON_KEY: 'e2e-placeholder',
+  // Turns the Google map on; tests/e2e/maps.spec.ts answers for Google itself.
+  NEXT_PUBLIC_GOOGLE_MAPS_KEY: 'e2e-placeholder',
 };
 
 export default defineConfig({

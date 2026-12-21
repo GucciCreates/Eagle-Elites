@@ -1069,6 +1069,29 @@ a[class*='rounded']:not(.ee-btn):active {
 .fm-van[data-on] .fm-tag { stroke: var(--fm-tone); stroke-width: 1.8; }
 .fm-tag-text { font-size: 11.5px; font-weight: 700; fill: var(--fm-ink); }
 
+/* Our pins on Google's map: a finger-sized box with the place in its middle.
+   Google's streets are light by day and ours at night, so pins carry their own
+   background. */
+.ee-pin { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-family: inherit; pointer-events: none; --pin: #2a86b8; }
+button.ee-pin { cursor: pointer; pointer-events: auto; }
+.ee-pin[data-tone='good'], .ee-pin[data-kind='stop'] { --pin: #1e9b47; }
+.ee-pin[data-tone='warn'] { --pin: #f4b400; }
+.ee-pin[data-tone='bad'] { --pin: #d43c2f; }
+.ee-pin[data-tone='muted'] { --pin: #7b858e; }
+.ee-pin[data-kind='campus'] { --pin: #a4583c; }
+.ee-pin[data-kind='stop'] { z-index: 2; }
+.ee-pin[data-kind='van'] { z-index: 3; }
+.ee-pin[data-on] { z-index: 4; }
+.ee-pin-dot { position: absolute; left: 15px; top: 15px; width: 14px; height: 14px; border-radius: 50%; background: var(--pin); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgb(16 20 24 / 0.45); box-sizing: border-box; }
+.ee-pin[data-kind='van'] .ee-pin-dot { left: 11px; top: 11px; width: 22px; height: 22px; box-shadow: 0 0 0 7px color-mix(in srgb, var(--pin) 28%, transparent), 0 1px 5px rgb(16 20 24 / 0.5); }
+.ee-pin-tag { position: absolute; left: 22px; top: 35px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; white-space: nowrap; font-size: 12px; font-weight: 650; line-height: 1.25; color: #101418; background: #fff; border: 1px solid #d5d0c4; }
+.ee-pin[data-over] .ee-pin-tag { top: auto; bottom: 35px; }
+.ee-pin[data-kind='van'] .ee-pin-tag { top: auto; bottom: 39px; font-weight: 800; color: #fff; background: #101418; border-color: #101418; }
+.ee-pin[data-on] .ee-pin-tag { outline: 2.5px solid #f4b400; }
+.ee-pin:focus-visible { outline: none; }
+.ee-pin:focus-visible .ee-pin-tag { outline: 3px solid #1f6f99; outline-offset: 2px; }
+.ee-map-all { position: absolute; left: 12px; top: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: 13px; font-weight: 650; color: #101418; background: #fff; border: 1px solid #d5d0c4; box-shadow: 0 1px 4px rgb(16 20 24 / 0.2); }
+
 /* The office by day. */
 .admin-shell[data-admin-theme='light'] {
   --admin-canvas: var(--p-bg);

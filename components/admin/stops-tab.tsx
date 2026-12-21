@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getPakistanWeekStart } from '@/lib/date/pakistan';
-import { osmLink, parseCoordinates } from '@/lib/live-van';
+import { googleLink, parseCoordinates } from '@/lib/live-van';
 import { areaProblem, byOrder, deleteStopError, moveArea, NAME_MAX, stopProblem, stopUsage, usageLabel, type AreaRow, type StopRow, type StopUse } from '@/lib/admin/stops';
 import { Empty, missingTable, Panel, Pill, Segmented } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
@@ -202,7 +202,7 @@ function StopList({ canEdit, toggle }: { canEdit: boolean; toggle: React.ReactNo
                         </div>
                         {!shown(stop) && <Pill tone="muted">Hidden</Pill>}
                         {stop.latitude != null && stop.longitude != null ? (
-                          <a href={osmLink({ lat: Number(stop.latitude), lng: Number(stop.longitude) })} target="_blank" rel="noopener noreferrer" className="ee-mono text-xs text-sky-300 underline underline-offset-2">
+                          <a href={googleLink({ lat: Number(stop.latitude), lng: Number(stop.longitude) })} target="_blank" rel="noopener noreferrer" className="ee-mono text-xs text-sky-300 underline underline-offset-2">
                             {Number(stop.latitude).toFixed(4)}, {Number(stop.longitude).toFixed(4)}
                           </a>
                         ) : (

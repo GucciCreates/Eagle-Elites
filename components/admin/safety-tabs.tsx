@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { osmLink } from '@/lib/live-van';
+import { googleLink } from '@/lib/live-van';
 import { feeAmount, feeOwed, parseFee } from '@/lib/extra-day-fee';
 import { Empty, missingTable, NeedsUpdate, Panel, Pill, pkr, Segmented, shortDate, timeOf } from './kit';
 import { ghostBtn, input, label, primaryBtn } from './ui';
@@ -127,7 +127,7 @@ export function SafetyTab({ canEdit }: { canEdit: boolean }) {
                   {row.latitude != null && row.longitude != null && (
                     <>
                       {' · '}
-                      <a href={osmLink({ lat: Number(row.latitude), lng: Number(row.longitude) })} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline underline-offset-2">
+                      <a href={googleLink({ lat: Number(row.latitude), lng: Number(row.longitude) })} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline underline-offset-2">
                         Where they were
                       </a>
                     </>

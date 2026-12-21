@@ -12,6 +12,7 @@ import RouteMap from '@/components/driver/route-map';
 import ShiftSheet, { type ToldState } from '@/components/driver/shift-sheet';
 import { CountSheet, DefectSheet, FindVanSheet, FuelSheet, InboxSheet, LeaveSheet, ProblemSheet, TomorrowSheet, type DriverInboxItem } from '@/components/driver/sheets';
 import { storageGet, storageSet, useDriverDay, type Tap } from '@/components/driver/use-driver-day';
+import { useKeepAwake } from '@/components/driver/use-keep-awake';
 import { useShareLocation } from '@/components/driver/use-share-location';
 import { useVanPosition, type VanFix } from '@/components/driver/use-van-position';
 import { createClient } from '@/lib/supabase/client';
@@ -380,6 +381,7 @@ export default function DriverDashboard() {
     }
   };
   const { fix, state: gps } = useVanPosition({ wanted: live || findMe, onFix });
+  useKeepAwake({ active: live, onReturn: () => say('warn', 'Riders lost sight of the van while this app was closed. Keep it open on the way.') });
   const sharing = useShareLocation({ supabase, driverId: driver?.id ?? null, leg: running?.leg ?? 'morning', active: live, fix, gps });
 
   const saveCheck = (value: VanCheck) => {

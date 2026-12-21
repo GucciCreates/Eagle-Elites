@@ -3,10 +3,11 @@
 import { everyWhileVisible } from '@/lib/visible-interval';
 import { useEffect, useMemo, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import GoogleMap, { type MapPin, type MapState } from '@/components/map/google-map';
 import FleetMap, { type MapVan } from '@/components/admin/fleet-map';
 import { getPakistanDate } from '@/lib/date/pakistan';
-import { freshness, osmLink } from '@/lib/live-van';
-import { campusOf, type Campus } from '@/lib/map/places';
+import { freshness, googleLink, isPlace } from '@/lib/live-van';
+import { CAMPUSES, campusOf, type Campus } from '@/lib/map/places';
 import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@/lib/ops/trip-messages';
 import { todayTrips } from '@/lib/admin/today-data';
 import { feeState, type FeeFields } from '@/lib/fees';
@@ -66,38 +67,78 @@ type Van = {
   spot: (Spot & { source: 'phone' | 'campus'; stale: boolean }) | null;
 };
 
-/** Today's vans with their trip status and place, refreshed every minute. */
+/** Today's vans with their trip status, refreshed every minute, and their place, every 15 seconds. */
 function useVansToday(supabase: SupabaseClient, routes: { id: string; name: string }[], students: { id: string; institution: string | null; route_id: string | null }[]) {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [spots, setSpots] = useState<Record<string, Spot>>({});
   const [loadedAt, setLoadedAt] = useState(0);
+  const [spotsAt, setSpotsAt] = useState(0);
+  /** Part of the last refresh got no answer, so what's shown is from before. */
+  const [behind, setBehind] = useState<{ day: boolean; places: boolean }>({ day: false, places: false });
 
+  // The day's trips change slowly; the places are asked for much more often.
   useEffect(() => {
-    const today = getPakistanDate();
-    const load = () =>
-      void Promise.all([
+    let off = false;
+    let day = getPakistanDate();
+    const load = async () => {
+      const today = getPakistanDate();
+      if (today !== day) {
+        // Left open past midnight: yesterday's vans go.
+        day = today;
+        setTrips([]);
+        setEvents([]);
+        setSpots({});
+      }
+      const [tripRes, eventRes] = await Promise.all([
         todayTrips(supabase, today),
         supabase.from('trip_events').select('driver_id, leg, kind, problem_type, created_at, resolved_at').eq('trip_date', today).limit(5000),
-        // Running trips only: the database clears a van's position when it arrives.
-        supabase.from('van_locations').select('driver_id, latitude, longitude, updated_at').eq('trip_date', today),
-      ]).then(([tripRes, eventRes, spotRes]) => {
-        setSpots(
-          spotRes.error
-            ? {}
-            : Object.fromEntries(
-                ((spotRes.data ?? []) as { driver_id: string; latitude: number; longitude: number; updated_at: string }[]).map((row) => [
-                  row.driver_id,
-                  { lat: Number(row.latitude), lng: Number(row.longitude), at: row.updated_at },
-                ]),
-              ),
-        );
-        setTrips((tripRes.data ?? []) as unknown as Trip[]);
-        setEvents(eventRes.error ? [] : ((eventRes.data ?? []) as Event[]));
-        setLoadedAt(Date.now());
-      });
+      ]);
+      if (off || today !== day) return;
+      // One dropped request must not empty the board: keep what it had.
+      if (!tripRes.error) setTrips((tripRes.data ?? []) as unknown as Trip[]);
+      if (!eventRes.error) setEvents((eventRes.data ?? []) as Event[]);
+      setBehind((was) => ({ ...was, day: Boolean(tripRes.error || eventRes.error) }));
+      setLoadedAt(Date.now());
+    };
+    const run = () => void load().catch(() => !off && setBehind((was) => ({ ...was, day: true })));
+    run();
+    const stop = everyWhileVisible(run, 60_000);
+    return () => {
+      off = true;
+      stop();
+    };
+  }, [supabase]);
+
+  useEffect(() => {
+    let off = false;
+    let asked = 0;
+    let shown = 0;
+    const load = () => {
+      const mine = ++asked;
+      // Running trips only: the database clears a van's position when it arrives.
+      void supabase
+        .from('van_locations')
+        .select('driver_id, latitude, longitude, updated_at')
+        .eq('trip_date', getPakistanDate())
+        .then(({ data, error }) => {
+          if (off || mine < shown) return;
+          shown = mine;
+          setBehind((was) => ({ ...was, places: Boolean(error) }));
+          setSpotsAt(Date.now());
+          if (error) return;
+          const rows = (data ?? []) as { driver_id: string; latitude: number; longitude: number; updated_at: string }[];
+          setSpots(Object.fromEntries(rows.map((row) => [row.driver_id, { lat: Number(row.latitude), lng: Number(row.longitude), at: row.updated_at }] as const).filter(([, spot]) => isPlace(spot))));
+        });
+    };
     load();
-    return everyWhileVisible(load, 60_000);
+    const stop = everyWhileVisible(load, 15_000);
+    window.addEventListener('online', load);
+    return () => {
+      off = true;
+      stop();
+      window.removeEventListener('online', load);
+    };
   }, [supabase]);
 
   const vans = useMemo(() => {
@@ -126,17 +167,20 @@ function useVansToday(supabase: SupabaseClient, routes: { id: string; name: stri
           ...van,
           status,
           spot: live
-            ? { ...live, source: 'phone', stale: freshness(live.at, loadedAt).seconds > 600 }
+            ? { ...live, source: 'phone', stale: freshness(live.at, spotsAt).stale }
             : arrived
               ? { lat: van.campus!.lat, lng: van.campus!.lng, at: status.at!, source: 'campus', stale: false }
               : null,
         };
       })
       .sort((a, b) => rank[a.status.tone] - rank[b.status.tone] || a.number.localeCompare(b.number));
-  }, [events, loadedAt, routes, spots, students, trips]);
+  }, [events, routes, spots, spotsAt, students, trips]);
 
-  return { vans, loadedAt };
+  return { vans, loadedAt, spotsAt, behind: behind.day || behind.places };
 }
+
+/** Campuses side by side: the northern one's label goes above, so both can be read. */
+const hasNeighbour = (campus: Campus) => CAMPUSES.some((other) => other !== campus && other.lat <= campus.lat && campus.lat - other.lat < 0.01 && Math.abs(campus.lng - other.lng) < 0.03);
 
 /** "NUST H-12" when the van has reached campus, otherwise its usual status words. */
 const statusText = (van: Van) => (van.status.label === 'Reached campus' && van.campus ? `Reached ${van.campus.label.split(' ')[0]}` : van.status.label);
@@ -158,13 +202,27 @@ export function LiveFleet({
   students: { id: string; institution: string | null; route_id: string | null }[];
   onOpenTab: (tab: string) => void;
 }) {
-  const { vans, loadedAt } = useVansToday(supabase, routes, students);
+  const { vans, loadedAt, spotsAt, behind } = useVansToday(supabase, routes, students);
   const [selected, setSelected] = useState<string | null>(null);
   const picked = vans.find((van) => van.key === selected) ?? null;
   const onMap = useMemo(
     () => vans.flatMap((van): MapVan[] => (van.spot ? [{ key: van.key, number: van.number, tone: van.spot.stale ? 'muted' : van.status.tone, point: van.spot, says: statusText(van) }] : [])),
     [vans],
   );
+
+  const pins = useMemo(
+    (): MapPin[] => [
+      ...CAMPUSES.map((campus): MapPin => ({ key: `campus:${campus.key}`, kind: 'campus', point: campus, label: campus.label, says: campus.label, over: hasNeighbour(campus) })),
+      ...onMap.map((van): MapPin => ({ key: van.key, kind: 'van', point: van.point, label: van.number, says: `${van.number}, ${van.says}`, tone: van.tone })),
+    ],
+    [onMap],
+  );
+  const [mapState, setMapState] = useState<MapState>('waiting');
+  // Each Google map opened is counted against the monthly allowance, so the
+  // first van on the road opens it, not every visit to this page.
+  const [google, setGoogle] = useState(false);
+  if (!google && vans.some((van) => van.spot?.source === 'phone')) setGoogle(true);
+  const drawing = <FleetMap vans={onMap} selected={selected} onSelect={setSelected} />;
 
   const STATUS_DOT: Record<VanStatus['tone'], string> = {
     good: 'bg-emerald-500',
@@ -181,28 +239,37 @@ export function LiveFleet({
           <h2 id="fleet-map-title" className="text-[17px] font-bold tracking-tight text-white">
             Live fleet map <span className="text-[14px] font-normal tracking-normal text-zinc-400">Islamabad and Rawalpindi</span>
           </h2>
-          {loadedAt > 0 && vans.length > 0 && (
-            <p className="ee-mono text-xs text-zinc-400 tabular-nums">
-              {onMap.length} of {vans.length} on map
+          {loadedAt > 0 && (behind || vans.length > 0) && (
+            <p role="status" className="text-xs text-zinc-400 tabular-nums">
+              {behind ? 'No connection just now. Showing the last known places.' : `${onMap.length} of ${vans.length} on map${mapState === 'drawing' ? ' · Google Maps is not loading, so this is our own map' : ''}`}
             </p>
           )}
         </div>
         <div className="relative min-h-72 flex-1">
-          <FleetMap vans={onMap} selected={selected} onSelect={setSelected} />
+          <div className="absolute inset-0">
+            {google ? (
+              <GoogleMap slot="office" title="Google map of today’s vans" pins={pins} selected={picked?.spot ? selected : null} onSelect={setSelected} onState={setMapState}>
+                {drawing}
+              </GoogleMap>
+            ) : (
+              drawing
+            )}
+          </div>
           <div className="pointer-events-none absolute bottom-3 left-3 right-16">
             {picked ? (
               <p className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 shadow-sm">
                 <span className="ee-mono font-semibold text-white">{picked.number}</span>
                 {picked.driver && <span>{picked.driver}</span>}
-                <span className="text-zinc-400">{placeText(picked, loadedAt)}</span>
+                <span className="text-zinc-400">{placeText(picked, spotsAt)}</span>
                 {picked.spot?.source === 'phone' && (
-                  <a href={osmLink(picked.spot)} target="_blank" rel="noopener noreferrer" className="font-medium text-sky-300 underline-offset-2 hover:underline">
-                    Street map
+                  <a href={googleLink(picked.spot)} target="_blank" rel="noopener noreferrer" className="font-medium text-sky-300 underline-offset-2 hover:underline">
+                    Google Maps
                   </a>
                 )}
               </p>
             ) : (
               loadedAt > 0 &&
+              !behind &&
               onMap.length === 0 && (
                 <p className="inline-block rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 shadow-sm">No van is on the road. They appear here when a driver starts a trip.</p>
               )
@@ -230,7 +297,7 @@ export function LiveFleet({
             ))}
           </div>
         ) : vans.length === 0 ? (
-          <p className="px-4 py-6 text-xs text-zinc-400">No vans planned for today.</p>
+          <p className="px-4 py-6 text-xs text-zinc-400">{behind ? 'Today’s vans could not load. Trying again every minute.' : 'No vans planned for today.'}</p>
         ) : (
           <ul className="divide-y divide-zinc-800 overflow-y-auto xl:max-h-[21rem]">
             {vans.map((van) => (
@@ -239,7 +306,7 @@ export function LiveFleet({
                   type="button"
                   aria-pressed={selected === van.key}
                   disabled={!van.spot}
-                  title={placeText(van, loadedAt)}
+                  title={placeText(van, spotsAt)}
                   onClick={() => setSelected((current) => (current === van.key ? null : van.key))}
                   className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition enabled:hover:bg-white/[0.025] ${selected === van.key ? 'bg-yellow-400/[0.06]' : ''}`}
                 >

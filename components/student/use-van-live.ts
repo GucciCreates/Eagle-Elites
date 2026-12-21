@@ -3,7 +3,7 @@
 import { everyWhileVisible } from '@/lib/visible-interval';
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Point } from '@/lib/live-van';
+import { isPlace, type Point } from '@/lib/live-van';
 import { extendTrail } from '@/lib/student/trail-map';
 
 export type VanRow = { latitude: number; longitude: number; speed_kmh: number | null; updated_at: string };
@@ -18,7 +18,12 @@ export type VanLive = {
   trail: Point[];
   /** When the position was last fetched, for "updated 1 min ago". */
   now: number;
+  /** The demo's made-up van: never worth a paid map. */
+  sample?: boolean;
 };
+
+/** The database hides a position this old from riders; a phone without signal does the same. */
+const GONE_MS = 10 * 60_000;
 
 // The demo's van, two sectors from G-11 Markaz on its way to NUST.
 const DEMO_TRAIL: Point[] = [
@@ -48,7 +53,7 @@ export function useVanLive({
   stopId: string | null;
   active: boolean;
 }): VanLive {
-  const [van, setVan] = useState<(VanRow & { driverId?: string }) | null>(demo ? DEMO_VAN : null);
+  const [van, setVan] = useState<(VanRow & { driverId?: string; /** When this phone last got it, by this phone's own clock. */ heardAt?: number }) | null>(demo ? DEMO_VAN : null);
   const [stop, setStop] = useState<Point | null>(demo ? DEMO_STOP : null);
   const [trail, setTrail] = useState<Point[]>(demo ? DEMO_TRAIL : []);
   const [now, setNow] = useState(() => Date.now());
@@ -69,31 +74,45 @@ export function useVanLive({
   useEffect(() => {
     if (demo || !driverId || !active) return;
     let cancelled = false;
-    const load = () =>
+    let asked = 0;
+    let shown = 0;
+    const load = () => {
+      const mine = ++asked;
       void supabase
         .from('van_locations')
         .select('latitude, longitude, speed_kmh, updated_at')
         .eq('driver_id', driverId)
         .maybeSingle()
         .then(({ data, error }) => {
-          if (cancelled) return;
-          const row = error || !data ? null : { ...(data as VanRow), latitude: Number(data.latitude), longitude: Number(data.longitude) };
-          setVan(row && { ...row, driverId });
-          const sameVan = trailOf.current === driverId;
-          if (row) setTrail((trail) => extendTrail(sameVan ? trail : [], { lat: row.latitude, lng: row.longitude }));
-          trailOf.current = driverId;
+          // On a weak signal an old answer can arrive after a newer one.
+          if (cancelled || mine < shown) return;
+          shown = mine;
           setNow(Date.now());
+          // No answer is not "no van": keep the last place, which now says how old it is.
+          if (error) return;
+          const row = data ? { ...(data as VanRow), latitude: Number(data.latitude), longitude: Number(data.longitude) } : null;
+          const point = row && { lat: row.latitude, lng: row.longitude };
+          if (row && !isPlace(point)) return;
+          setVan(row && { ...row, driverId, heardAt: Date.now() });
+          const sameVan = trailOf.current === driverId;
+          if (point) setTrail((trail) => extendTrail(sameVan ? trail : [], point));
+          trailOf.current = driverId;
         });
+    };
     load();
     const stop = everyWhileVisible(load, 15_000);
+    window.addEventListener('online', load);
     return () => {
       cancelled = true;
       stop();
+      window.removeEventListener('online', load);
     };
   }, [active, demo, driverId, supabase]);
 
   // The return can be another van: never show the morning's for it.
-  const mine = active && (demo || van?.driverId === driverId) ? van : null;
+  // Nor one this phone hasn't been able to refresh for ten minutes.
+  const fresh = demo || now - (van?.heardAt ?? 0) < GONE_MS;
+  const mine = active && fresh && (demo || van?.driverId === driverId) ? van : null;
   const point = mine ? { lat: mine.latitude, lng: mine.longitude } : null;
-  return { van: mine, point, stop, trail: mine ? trail : [], now };
+  return { van: mine, point, stop, trail: mine ? trail : [], now, sample: demo };
 }

@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import GoogleMap, { type MapPin, type MapState } from '@/components/map/google-map';
 import Icon from '@/components/ui/icons';
 import type { VanLive } from '@/components/student/use-van-live';
-import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, osmLink, roadDistanceText, type LeaveAdvice } from '@/lib/live-van';
+import { hasGoogleKey } from '@/lib/map/google';
+import { distanceKm, etaMinutes, freshness, leaveAdvice, osmEmbed, googleLink, roadDistanceText, type LeaveAdvice, type Point } from '@/lib/live-van';
 import type { Campus } from '@/lib/map/places';
 import { PROBLEM_LABELS, type TripLeg } from '@/lib/ops/trip-messages';
 import { projectTrail } from '@/lib/student/trail-map';
@@ -187,17 +189,26 @@ function RouteMap({
   morning: boolean;
 }) {
   const { ref, width } = useWidth();
-  const [street, setStreet] = useState(false);
+  /** The other view was asked for: our drawing under Google, or OpenStreetMap when there's no Google. */
+  const [other, setOther] = useState(false);
+  const [mapState, setMapState] = useState<MapState>('waiting');
+  const google = hasGoogleKey && !van.sample && mapState !== 'drawing';
+  const street = other && !google;
   const { walk, changeWalk, notify, askNotify, advice } = useLeaveAdvice(eta);
   if (!van.point) return null;
+  const sketch = <Sketch van={van} vehicle={vehicle} stopName={stopName} campus={campus} eta={eta} km={km} width={width} />;
 
   return (
     <>
       <div ref={ref} className="st-map relative overflow-hidden border-t border-[var(--st-line)]" style={{ height: MAP_H }}>
         {street ? (
-          <iframe title="Street map showing your van" src={osmEmbed(van.point, van.stop)} loading="lazy" className="block h-full w-full border-0 bg-[var(--st-raised)]" referrerPolicy="no-referrer" />
+          <StreetFrame van={van.point} stop={van.stop} />
+        ) : other || van.sample ? (
+          sketch
         ) : (
-          <Sketch van={van} vehicle={vehicle} stopName={stopName} campus={campus} eta={eta} km={km} width={width} />
+          <GoogleMap slot="student" title="Google map showing your van and your stop" pins={pinsOf({ van, vehicle, stopName, campus, km })} onState={setMapState}>
+            {sketch}
+          </GoogleMap>
         )}
       </div>
       <div className="border-t border-[var(--st-line)] px-4 py-3.5">
@@ -213,11 +224,11 @@ function RouteMap({
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <button type="button" aria-pressed={street} onClick={() => setStreet((value) => !value)} className="st-press min-h-11 rounded-xl border border-[var(--st-line-strong)] px-3 text-[13px] font-semibold">
-              {street ? 'Route view' : 'Street map'}
+            <button type="button" aria-pressed={other} onClick={() => setOther((value) => !value)} className="st-press min-h-11 rounded-xl border border-[var(--st-line-strong)] px-3 text-[13px] font-semibold">
+              {google ? (other ? 'Google map' : 'Route view') : other ? 'Route view' : 'Street map'}
             </button>
-            {street && (
-              <a href={osmLink(van.point)} target="_blank" rel="noopener noreferrer" aria-label="Open the street map in a new tab" className="st-press grid h-11 w-11 place-items-center rounded-xl border border-[var(--st-line-strong)]">
+            {(google || street) && (
+              <a href={googleLink(van.point)} target="_blank" rel="noopener noreferrer" aria-label="Open the van’s place in Google Maps" className="st-press grid h-11 w-11 place-items-center rounded-xl border border-[var(--st-line-strong)]">
                 <Icon name="arrow-up-right" size={17} />
               </a>
             )}
@@ -295,6 +306,29 @@ function useLeaveAdvice(eta: number | null) {
   };
 }
 
+/** The campus joins only when it's near enough not to shrink the van and stop to a dot. */
+function nearCampus(van: VanLive, campus: Campus | null, km: number | null) {
+  const anchor = van.stop ?? van.point;
+  return campus && anchor && distanceKm(anchor, campus) <= Math.max(4, (km ?? 2) * 2.5) ? campus : null;
+}
+
+function pinsOf({ van, vehicle, stopName, campus, km }: { van: VanLive; vehicle: string | null; stopName: string | null; campus: Campus | null; km: number | null }): MapPin[] {
+  const near = nearCampus(van, campus, km);
+  const stop = clampText(stopName?.split(',')[0] ?? 'Your stop', 22);
+  return [
+    ...(near ? [{ key: 'campus', kind: 'campus' as const, point: near, label: near.label, says: near.label }] : []),
+    ...(van.stop ? [{ key: 'stop', kind: 'stop' as const, point: van.stop, label: stop, says: `Your stop, ${stop}` }] : []),
+    ...(van.point ? [{ key: 'van', kind: 'van' as const, tone: 'warn' as const, point: van.point, label: clampText(vehicle ?? 'Van', 10), says: `Your van${vehicle ? `, ${vehicle}` : ''}` }] : []),
+  ];
+}
+
+/** OpenStreetMap's own page in a frame. It can only move its marker by loading again, so it waits until the van has gone some way. */
+function StreetFrame({ van, stop }: { van: Point; stop: Point | null }) {
+  const [shown, setShown] = useState(van);
+  if (distanceKm(shown, van) > 0.3) setShown(van);
+  return <iframe title="Street map showing your van" src={osmEmbed(shown, stop)} loading="lazy" className="block h-full w-full border-0 bg-[var(--st-raised)]" />;
+}
+
 const clampText = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /**
@@ -303,9 +337,7 @@ const clampText = (text: string, max: number) => (text.length > max ? `${text.sl
  * pattern. "Street map" shows the real streets.
  */
 function Sketch({ van, vehicle, stopName, campus, eta, km, width }: { van: VanLive; vehicle: string | null; stopName: string | null; campus: Campus | null; eta: number | null; km: number | null; width: number }) {
-  // The campus joins only when it's near enough not to shrink the van and stop to a dot.
-  const anchor = van.stop ?? van.point;
-  const showCampus = campus && anchor && distanceKm(anchor, campus) <= Math.max(4, (km ?? 2) * 2.5) ? campus : null;
+  const showCampus = nearCampus(van, campus, km);
   const drawn = projectTrail({ trail: van.trail, van: van.point, stop: van.stop, campus: showCampus, width, height: MAP_H, pad: 46 });
   if (!drawn?.van) return null;
   const { van: at, stop, campus: end } = drawn;
