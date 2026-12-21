@@ -97,9 +97,7 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
               </nav>
               <h1 className="ee-display mt-5 max-w-[15ch] text-[2.6rem] leading-[1.06] tracking-tight text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
                 Your daily ride to{' '}
-                <span className="bg-[linear-gradient(transparent_64%,#F4B400_64%,#F4B400_90%,transparent_90%)] px-0.5 text-[#101418]">
-                  {campus.short}
-                </span>
+                <span className="ee-gold-swash text-[#101418]">{campus.short}</span>
                 , handled.
               </h1>
               <p className="mt-5 max-w-xl text-[16.5px] leading-7 text-[#56606B] sm:text-[17.5px]">

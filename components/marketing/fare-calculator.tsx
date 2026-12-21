@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import { useId, useState, type ReactNode } from 'react';
+import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
-import BrandStripe from '@/components/marketing/brand-stripe';
 import { whatsappLink } from '@/lib/brand';
 import { formatPkr } from '@/lib/onboarding/pricing';
 import { campusLabel, routeEnds } from '@/lib/public/coverage';
@@ -20,8 +20,16 @@ function routeParts(name: string) {
   return { from: to ? from : null, place: detail ? last.slice(0, detail.index).trim() : last, detail: detail?.[1] ?? null };
 }
 
+/** Rotating brand dot colors for the boarding-tag route pills. */
+const TAG_DOTS = ['bg-[#F4B400]', 'bg-[#2FA6DE]', 'bg-[#1F6F99]', 'bg-[#8FD0F2]', 'bg-[#1E9B47]', 'bg-[#A4583C]'] as const;
+
+const INCLUDED = ['Fixed seat', 'Live GPS', 'Named driver', 'Digital receipts'] as const;
+
 /**
- * Brand Landscape monthly fares: one default flat price per route, no AC add-on.
+ * Mockup A3 Transparent Pricing:
+ * Editorial giant flat-fare centerpiece + color-coded boarding-tag route pills
+ * on the left, paired with a slightly tilted die-cut physical Eagles Elite
+ * Boarding Pass on a soft sky stage on the right.
  */
 export default function FaresBoard({ routes, heading }: { routes: LiveRoute[]; heading: ReactNode }) {
   const [pickedId, setPickedId] = useState(routes[0]?.id);
@@ -29,51 +37,76 @@ export default function FaresBoard({ routes, heading }: { routes: LiveRoute[]; h
   const picked = routes.find((route) => route.id === pickedId) ?? routes[0];
   if (!picked) return null;
 
+  const flatFare = routes.length > 1 && routes.every((r) => r.price === routes[0].price);
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr] lg:items-start lg:gap-12">
+    <div className="grid gap-10 lg:grid-cols-[1.08fr_0.92fr] lg:items-center lg:gap-12">
+      {/* Left: Editorial Flat-Fare Centerpiece + Boarding-Tag Route Pills */}
       <div className="min-w-0">
         {heading}
-        <fieldset className="mt-6 min-w-0 sm:mt-8">
+
+        {/* Giant editorial monthly price readout */}
+        <div className="mt-5 flex flex-wrap items-center gap-x-3.5 gap-y-2">
+          <p className="ee-mono text-[2.4rem] font-extrabold leading-none tracking-tight text-[#101418] sm:text-[2.85rem]">
+            {formatPkr(picked.price)}
+            <span className="ml-1.5 font-sans text-[15px] font-medium text-[#56606B]">/ month</span>
+          </p>
+          <span className="rounded-full border border-[#F4B400]/45 bg-[#FFF6DB] px-3 py-1 text-[12.5px] font-semibold text-[#8A6200]">
+            Zero signup fee · Ride first
+          </span>
+        </div>
+
+        {/* Boarding-tag route selector pills */}
+        <fieldset className="mt-6 min-w-0">
           <legend className="sr-only">Pick your route</legend>
-          <div className="ee-no-bar -mx-5 flex gap-2.5 overflow-x-auto px-5 py-1 sm:mx-0 sm:grid sm:gap-3 sm:overflow-visible sm:p-0">
-            {routes.map((route) => {
+          <div className="flex flex-wrap gap-2.5">
+            {routes.map((route, i) => {
               const badge = seatBadge(route.seatsLeft, 'light');
               const { from, place, detail } = routeParts(route.name);
+              const active = route.id === picked.id;
               return (
                 <label
                   key={route.id}
-                  className="group relative flex shrink-0 cursor-pointer items-center rounded-full border border-[#E4E2DC] bg-white px-4 py-2.5 transition hover:border-[#2FA6DE]/60 has-[:checked]:border-[#F4B400] has-[:checked]:bg-[#FFF6DB] has-[:checked]:ring-1 has-[:checked]:ring-[#F4B400]/45 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#101418] sm:gap-4 sm:rounded-2xl sm:px-5 sm:py-4"
+                  className={`group relative inline-flex cursor-pointer flex-wrap items-center gap-2 rounded-full border px-4 py-2.5 text-[14px] font-semibold transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#101418] ${
+                    active
+                      ? 'border-[#101418] bg-[#101418] text-white shadow-[0_10px_24px_-12px_rgba(16,20,24,0.45)]'
+                      : 'border-[#E4E2DC] bg-white text-[#101418] hover:border-[#2FA6DE] hover:bg-[#EAF6FD]/50'
+                  }`}
                 >
                   <input
                     type="radio"
                     name={group}
                     value={route.id}
-                    checked={route.id === picked.id}
+                    checked={active}
                     onChange={() => setPickedId(route.id)}
                     className="sr-only"
                   />
                   <span
                     aria-hidden="true"
-                    className="hidden h-5 w-5 shrink-0 rounded-full border-2 border-[#E4E2DC] bg-white transition group-has-[:checked]:border-[6px] group-has-[:checked]:border-[#F4B400] sm:block"
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${active ? 'bg-[#F4B400]' : TAG_DOTS[i % TAG_DOTS.length]}`}
                   />
-                  <span className="min-w-0 sm:flex-1">
-                    <span className="block whitespace-nowrap text-[14.5px] font-semibold text-[#56606B] group-has-[:checked]:text-[#101418] sm:whitespace-normal sm:text-[15.5px]">
-                      {from && (
-                        <span className="max-sm:sr-only">
-                          {from} <Icon name="arrow-right" size={14} className="mx-0.5 inline text-[#2FA6DE]" />
-                          <span className="sr-only">to</span>{' '}
-                        </span>
-                      )}
-                      {place}
-                      {detail && <span className="font-normal text-[#56606B] max-sm:text-[13px]"> · {detail}</span>}
-                    </span>
-                    <span className="mt-0.5 block max-sm:sr-only">
-                      <span className="ee-mono text-[18px] font-semibold text-[#101418]">{formatPkr(route.price)}</span>
-                      <span className="ml-1.5 text-[13.5px] text-[#56606B]">/ mo</span>
-                    </span>
+                  <span>
+                    {from && (
+                      <span className={active ? 'text-zinc-300' : 'text-[#56606B]'}>
+                        {from} →{' '}
+                      </span>
+                    )}
+                    <span>{place}</span>
+                    {detail && (
+                      <span className={`font-normal ${active ? 'text-zinc-300' : 'text-[#56606B]'}`}>
+                        {' '}· {detail}
+                      </span>
+                    )}
+                  </span>
+                  <span className={flatFare ? 'sr-only' : `ee-mono text-[12.5px] font-semibold ${active ? 'text-[#F4B400]' : 'text-[#56606B]'}`}>
+                    {formatPkr(route.price)}
                   </span>
                   {badge && (
-                    <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[12.5px] font-medium max-sm:sr-only ${badge.tone}`}>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                        active ? 'border-white/20 bg-white/10 text-[#F4B400]' : badge.tone
+                      }`}
+                    >
                       {badge.text}
                     </span>
                   )}
@@ -82,114 +115,167 @@ export default function FaresBoard({ routes, heading }: { routes: LiveRoute[]; h
             })}
           </div>
         </fieldset>
+
+        {/* Clean 4-item inclusions strip */}
+        <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#E4E2DC] pt-5 text-[13.5px] font-medium text-[#101418]">
+          {INCLUDED.map((item) => (
+            <li key={item} className="flex items-center gap-1.5">
+              <Icon name="check" size={15} strokeWidth={2.6} className="shrink-0 text-[#1E9B47]" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
       </div>
-      <FareSummaryCard route={picked} />
+
+      {/* Right: Soft Sky Stage + Die-Cut Physical Eagles Elite Boarding Pass */}
+      <BoardingPassCard route={picked} />
     </div>
   );
 }
 
-/** Up to four times, then "+N more", so a long list doesn't swamp the card. */
-function TimeRow({ label, values }: { label: string; values: string[] }) {
+function ShiftBlock({ label, values }: { label: string; values: string[] }) {
   const shown = values.slice(0, 4);
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 rounded-xl border border-[#D6ECF8] bg-[#EAF6FD]/60 px-3.5 py-2.5">
-      <p className="text-[13.5px] font-medium text-[#1F6F99]">{label}</p>
-      <p className="ee-mono text-[13px] font-medium leading-6 text-[#101418]">
+    <div className="rounded-xl border border-[#D6ECF8] bg-[#EAF6FD]/75 px-3.5 py-2.5">
+      <p className="ee-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#1F6F99]">{label}</p>
+      <p className="ee-mono mt-1 text-[13px] font-semibold leading-5 text-[#101418]">
         {shown.map(formatTime12).join(' · ')}
-        {values.length > shown.length && <span className="text-[#56606B]"> · +{values.length - shown.length} more</span>}
+        {values.length > shown.length && <span className="text-[#56606B]"> · +{values.length - shown.length}</span>}
       </p>
     </div>
   );
 }
 
-/** Clean flat Fare Summary Card topped with the 4-color brand stripe. */
-function FareSummaryCard({ route }: { route: LiveRoute }) {
+/** Tactile physical Eagles Elite Boarding Pass with vertical 4-color spine & die-cut notches. */
+function BoardingPassCard({ route }: { route: LiveRoute }) {
   const full = route.seatsLeft === 0;
   const times = route.times;
   const { from, place, detail } = routeParts(route.name);
   const badge = seatBadge(route.seatsLeft, 'light');
+  const hasTimes = Boolean(times && (times.pickup.length > 0 || times.back.length > 0));
 
   return (
-    <section
-      aria-label="Fare Summary"
-      className="overflow-hidden rounded-2xl border border-[#E4E2DC] bg-white shadow-[0_18px_46px_-24px_rgba(16,20,24,0.16)] lg:sticky lg:top-28"
-    >
-      <BrandStripe className="rounded-none" />
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="ee-mono text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#8A6200]">Fare Summary</p>
-            <p className="mt-1 text-[16.5px] font-semibold leading-snug text-[#101418]">
-              {from && (
-                <>
-                  {from} <Icon name="arrow-right" size={14} className="mx-0.5 inline text-[#2FA6DE]" />{' '}
-                </>
+    <div className="relative overflow-hidden rounded-3xl border border-[#D6ECF8] bg-[#EAF6FD] p-5 sm:p-8 lg:sticky lg:top-28">
+      {/* Subtle daylight mountain wave watermark */}
+      <svg
+        viewBox="0 0 600 180"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-55"
+      >
+        <path d="M0 180 L110 78 L210 132 L335 42 L465 128 L545 86 L600 130 V180 Z" fill="#D6ECF8" />
+      </svg>
+
+      <section
+        aria-label="Fare Summary"
+        className="relative z-10 flex overflow-hidden rounded-2xl border border-[#E4E2DC] bg-white shadow-[0_24px_54px_-22px_rgba(16,20,24,0.24)] transition-transform duration-300 lg:rotate-[1deg] lg:hover:rotate-0"
+      >
+        {/* Vertical 4-color Eagles Elite spine */}
+        <div aria-hidden="true" className="flex w-2 shrink-0 flex-col">
+          <span className="flex-1 bg-[#F4B400]" />
+          <span className="flex-1 bg-[#8FD0F2]" />
+          <span className="flex-1 bg-[#1E9B47]" />
+          <span className="flex-1 bg-[#A4583C]" />
+        </div>
+
+        <div className="min-w-0 flex-1">
+          {/* Top half of pass */}
+          <div className="p-5 pb-5 sm:p-6 sm:pb-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Emblem width={26} />
+                <span className="ee-mono text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#101418]">
+                  Eagles Elite Pass
+                </span>
+              </div>
+              {badge ? (
+                <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${badge.tone}`}>
+                  {badge.text}
+                </span>
+              ) : (
+                <span className="rounded-full border border-[#1E9B47]/25 bg-[#E8F6EC] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-[#15703A]">
+                  Seats open
+                </span>
               )}
-              {place}
-              {detail && <span className="font-normal text-[#56606B]"> · {detail}</span>}
+            </div>
+
+            <p className="mt-4 text-[15.5px] font-extrabold leading-snug tracking-tight text-[#101418] sm:text-[16.5px]">
+              <span className="text-[#56606B]">{from ?? 'Islamabad · Rwp · Wah'}</span>{' '}
+              <Icon name="arrow-right" size={14} className="mx-0.5 inline text-[#2FA6DE]" />{' '}
+              <span>{place}</span>
+              {detail && <span className="font-semibold text-[#56606B]"> ({detail})</span>}
             </p>
-          </div>
-          {badge && (
-            <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[12px] font-medium sm:hidden ${badge.tone}`}>
-              {badge.text}
-            </span>
-          )}
-        </div>
 
-        {times && (times.pickup.length > 0 || times.back.length > 0) && (
-          <div className="mt-4 space-y-2">
-            {times.pickup.length > 0 && <TimeRow label="Morning pickups" values={times.pickup} />}
-            {times.back.length > 0 && <TimeRow label="Return trips" values={times.back} />}
-          </div>
-        )}
-
-        <dl className="ee-mono mt-5 border-t border-[#E4E2DC] pt-4 text-[13.5px]" aria-live="polite">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="font-sans text-[14.5px] font-semibold text-[#101418]">Monthly fare</dt>
-            <dd className="whitespace-nowrap text-[24px] font-bold tracking-tight text-[#101418]">
-              {formatPkr(route.price)}
-              <span className="ml-1 font-sans text-[13px] font-normal text-[#56606B]">/ mo</span>
-            </dd>
-          </div>
-        </dl>
-
-        <p className="mt-2.5 text-[13px] leading-5 text-[#56606B]">
-          No reservation fee and nothing to pay at sign-up. You ride first, then pay every month on the date you started.
-        </p>
-
-        <div className="mt-5 grid gap-2" data-page-cta>
-          {full ? (
-            <a
-              href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ee-btn ee-btn-sun w-full"
-            >
-              Join the waitlist
-            </a>
-          ) : (
-            <Link
-              prefetch={false}
-              href="/auth/signup"
-              onClick={() => savePickedRoute(route.id)}
-              className="ee-btn ee-btn-sun w-full"
-            >
-              Reserve seat on this route <Icon name="arrow-right" size={16} />
-            </Link>
-          )}
-          <a
-            href={whatsappLink(
-              `Hi Eagles Elite, I'm interested in the ${campusLabel(route.name)} route. ${times ? 'Where is my nearest stop?' : 'Could you confirm pickup points and timings?'}`,
+            {hasTimes ? (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {times!.pickup.length > 0 && <ShiftBlock label="Morning" values={times!.pickup} />}
+                {times!.back.length > 0 && <ShiftBlock label="Return" values={times!.back} />}
+              </div>
+            ) : (
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#D6ECF8] bg-[#EAF6FD]/75 px-3.5 py-2.5">
+                  <p className="ee-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#1F6F99]">Morning &amp; Return</p>
+                  <p className="mt-0.5 text-[12.5px] font-semibold text-[#101418]">Multiple daily shifts</p>
+                </div>
+                <div className="rounded-xl border border-[#D6ECF8] bg-[#EAF6FD]/75 px-3.5 py-2.5">
+                  <p className="ee-mono text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#1F6F99]">Boarding</p>
+                  <p className="mt-0.5 text-[12.5px] font-semibold text-[#101418]">Door-to-campus GPS</p>
+                </div>
+              </div>
             )}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ee-btn min-h-10 w-full text-[14px] font-medium text-[#56606B] underline-offset-4 transition hover:text-[#101418] hover:underline"
-          >
-            <Icon name="whatsapp" size={16} className="text-[#1E9B47]" />
-            {times ? 'Ask about my stop' : 'Ask about pickup times'}
-          </a>
+          </div>
+
+          {/* Die-cut perforated tear line */}
+          <div className="ee-pass-tear border-t border-dashed border-[#D5D2CA]" />
+
+          {/* Bottom stub of pass */}
+          <div className="p-5 pt-5 sm:p-6 sm:pt-5">
+            <dl className="ee-mono" aria-live="polite">
+              <dt className="text-[10.5px] font-bold uppercase tracking-[0.09em] text-[#56606B]">Flat monthly fare</dt>
+              <dd className="mt-0.5 text-[26px] font-extrabold leading-tight tracking-tight text-[#101418]">
+                {formatPkr(route.price)}
+                <span className="ml-1 font-sans text-[13.5px] font-medium text-[#56606B]">/ mo</span>
+              </dd>
+            </dl>
+            <p className="mt-1.5 text-[12.5px] leading-5 text-[#56606B]">
+              No reservation fee and nothing to pay at sign-up. You ride first, then pay every month on the date you started.
+            </p>
+
+            <div className="mt-4 grid gap-2" data-page-cta>
+              {full ? (
+                <a
+                  href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ee-btn ee-btn-sun w-full"
+                >
+                  Join the waitlist
+                </a>
+              ) : (
+                <Link
+                  prefetch={false}
+                  href="/auth/signup"
+                  onClick={() => savePickedRoute(route.id)}
+                  className="ee-btn ee-btn-sun w-full"
+                >
+                  Reserve seat on this route <Icon name="arrow-right" size={16} />
+                </Link>
+              )}
+              <a
+                href={whatsappLink(
+                  `Hi Eagles Elite, I'm interested in the ${campusLabel(route.name)} route. ${times ? 'Where is my nearest stop?' : 'Could you confirm pickup points and timings?'}`,
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ee-btn min-h-9 w-full text-[13.5px] font-medium text-[#56606B] underline-offset-4 transition hover:text-[#101418] hover:underline"
+              >
+                <Icon name="whatsapp" size={15} className="text-[#1E9B47]" />
+                {times ? 'Ask about my stop' : 'Ask about pickup times'}
+              </a>
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }

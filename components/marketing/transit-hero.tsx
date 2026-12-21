@@ -39,6 +39,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const matchedRouteId = answer.kind === 'covered' ? answer.routes[0]?.route.id : undefined;
   const activeRoute = routes.find((r) => r.id === matchedRouteId) ?? routes[0] ?? null;
   const campus = activeRoute ? campusLabel(activeRoute.name) : 'campus';
+  const firstPickup = activeRoute?.times?.pickup?.[0] ? formatTime12(activeRoute.times.pickup[0]) : null;
 
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
@@ -69,9 +70,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
 
           <h1 className="ee-display mt-5 max-w-[14ch] text-[2.65rem] leading-[1.06] tracking-tight text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
             Your daily ride to campus,{' '}
-            <span className="bg-[linear-gradient(transparent_64%,#F4B400_64%,#F4B400_90%,transparent_90%)] px-0.5 text-[#101418]">
-              handled.
-            </span>
+            <span className="ee-gold-swash text-[#101418]">handled.</span>
           </h1>
           <p className="mt-4 max-w-xl text-[16px] leading-[1.6] text-[#56606B] sm:mt-5 sm:text-[17.5px] sm:leading-7">
             Door-to-campus vans from {placeList}, with live van tracking and your driver named before every trip.
@@ -263,7 +262,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
         </div>
 
         <div className="ee-enter hidden [animation-delay:120ms] lg:block">
-          <StudentAppPreview campus={campus} />
+          <StudentAppPreview campus={campus} pickupTime={firstPickup} />
         </div>
       </div>
     </section>

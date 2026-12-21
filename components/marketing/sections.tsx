@@ -27,11 +27,11 @@ const CHIP_TONES = [
   'bg-[#F7EDE7] text-[#A4583C]',
 ] as const;
 
-const TRUST: { icon: IconName; title: string }[] = [
-  { icon: 'shield', title: 'SECP registered' },
-  { icon: 'user', title: 'Driver named in advance' },
-  { icon: 'clipboard', title: 'Boarding logged every trip' },
-  { icon: 'gps', title: 'Live GPS on every route' },
+const TRUST: { icon: IconName; title: string; dot: string }[] = [
+  { icon: 'shield', title: 'SECP registered', dot: 'bg-[#2FA6DE]' },
+  { icon: 'user', title: 'Driver named in advance', dot: 'bg-[#1E9B47]' },
+  { icon: 'clipboard', title: 'Boarding logged every trip', dot: 'bg-[#F4B400]' },
+  { icon: 'gps', title: 'Live GPS on every route', dot: 'bg-[#A4583C]' },
 ];
 
 const PARENT_FACTS: { icon: IconName; title: string; body: string }[] = [
@@ -69,23 +69,30 @@ export function SectionHeading({ eyebrow, title, body, id, tone = 'light' }: { e
   );
 }
 
+/** Clean floating pill trust bar (Mockup A3 top bar). */
 export function TrustStrip({ className = '' }: { className?: string }) {
   return (
-    <section aria-label="Why riders and parents trust us" className={`border-y border-[#E4E2DC] bg-white ${className}`}>
-      <ul className="mx-auto grid max-w-6xl grid-cols-2 gap-y-1 px-4 py-3.5 sm:px-8 lg:grid-cols-4 lg:divide-x lg:divide-[#E4E2DC] lg:py-4">
-        {TRUST.map((item, i) => (
-          <li key={item.title} className="flex items-center gap-2.5 px-2.5 py-2 text-[13.5px] font-medium leading-5 text-[#101418] sm:text-[14.5px] lg:justify-center">
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${CHIP_TONES[i % CHIP_TONES.length]}`}>
-              <Icon name={item.icon} size={16} />
-            </span>
-            <span>{item.title}</span>
-          </li>
-        ))}
-      </ul>
+    <section aria-label="Why riders and parents trust us" className={`px-5 pt-7 sm:px-8 sm:pt-9 ${className}`}>
+      <div className="mx-auto flex max-w-6xl justify-center">
+        <ul className="inline-flex flex-wrap items-center justify-center gap-x-5 gap-y-2 rounded-2xl border border-[#E4E2DC] bg-white/95 px-5 py-2.5 shadow-[0_8px_24px_-18px_rgba(16,20,24,0.16)] sm:rounded-full">
+          {TRUST.map((item, i) => (
+            <li key={item.title} className="flex items-center gap-2 text-[13px] font-medium text-[#101418] sm:text-[13.5px]">
+              {i > 0 && <span aria-hidden="true" className="hidden h-1 w-1 rounded-full bg-[#D5D2CA] sm:inline-block" />}
+              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${item.dot}`} />
+              <span>{item.title}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
 
+/**
+ * Connected Campus Transit Line (Mockup A3):
+ * Real university logo cards suspended above a curved gold-to-river-blue rail
+ * with glowing circular station nodes beneath each campus.
+ */
 export function CampusCards({
   id,
   institutions,
@@ -104,44 +111,89 @@ export function CampusCards({
   const list = institutions.filter((name) => name !== exclude);
   if (!list.length) return null;
   return (
-    <section id={id} aria-labelledby="campuses-title" className={`scroll-mt-24 px-5 sm:px-8 ${className}`}>
-      <div className="mx-auto max-w-6xl">
+    <section id={id} aria-labelledby="campuses-title" className={`relative scroll-mt-24 overflow-hidden px-5 pb-8 sm:px-8 sm:pb-12 ${className}`}>
+      <div className="relative mx-auto max-w-6xl">
         <Eyebrow as="h2" id="campuses-title">{title}</Eyebrow>
-        <ul className={`mt-4 grid gap-3 sm:grid-cols-2 sm:gap-3.5 ${list.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
-          {list.map((name) => {
+        <ul className={`relative z-10 mt-5 grid gap-3.5 sm:grid-cols-2 lg:gap-4 ${list.length >= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
+          {list.map((name, idx) => {
             const logo = institutionLogo(name);
             const short = institutionShortName(name);
+            const isLead = idx === 0 && !exclude;
             return (
-              <li key={name}>
+              <li key={name} className="group flex flex-col items-center">
                 <Link
                   href={`/campus/${slugify(name)}`}
-                  className="group flex h-full items-center gap-3 rounded-2xl border border-[#E4E2DC] bg-white p-3.5 transition hover:border-[#2FA6DE] hover:shadow-[0_12px_28px_-16px_rgba(47,166,222,0.28)] sm:p-4 lg:flex-col lg:items-stretch lg:gap-3"
+                  className={`relative flex h-full w-full items-center gap-3.5 rounded-2xl border bg-white p-4 transition duration-200 hover:-translate-y-1 hover:border-[#F4B400] hover:shadow-[0_18px_36px_-20px_rgba(16,20,24,0.22)] lg:flex-col lg:items-center lg:gap-3 lg:px-4 lg:py-5 lg:text-center ${
+                    isLead
+                      ? 'border-[#F4B400] shadow-[0_14px_32px_-20px_rgba(244,180,0,0.45)] ring-1 ring-[#F4B400]/35'
+                      : 'border-[#E4E2DC] shadow-[0_8px_24px_-18px_rgba(16,20,24,0.12)]'
+                  }`}
                 >
+                  {isLead && (
+                    <span className="ee-mono hidden rounded-full bg-[#FFF6DB] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#8A6200] lg:inline-block">
+                      Featured corridor
+                    </span>
+                  )}
                   {logo ? (
-                    <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-[#E4E2DC] bg-white p-1.5">
+                    <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl border border-[#E4E2DC] bg-[#FBFAF6] p-1.5 transition group-hover:scale-105">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={logo} alt="" width={40} height={40} className="h-full w-full object-contain" />
+                      <img src={logo} alt="" width={44} height={44} className="h-full w-full object-contain" />
                     </span>
                   ) : (
                     <span
                       aria-hidden="true"
-                      className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-[#D6ECF8] bg-[#EAF6FD] font-bold text-[#1F6F99]"
+                      className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-[#D6ECF8] bg-[#EAF6FD] font-bold text-[#1F6F99]"
                     >
-                      <span className={monogram(short).length > 3 ? 'text-[10px]' : 'text-[13px]'}>{monogram(short)}</span>
+                      <span className={monogram(short).length > 3 ? 'text-[11px]' : 'text-[14px]'}>{monogram(short)}</span>
                     </span>
                   )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold leading-5 text-[#101418]">{short}</span>
-                    <span className="mt-1 flex items-center justify-between gap-2 text-[12.5px] leading-4 text-[#56606B]">
+                  <span className="min-w-0 flex-1 lg:flex-initial">
+                    <span className="block text-[15.5px] font-bold leading-5 text-[#101418]">{short}</span>
+                    <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#FBFAF6] px-2.5 py-0.5 text-[12px] font-medium text-[#56606B] ring-1 ring-[#E4E2DC] transition group-hover:bg-[#EAF6FD] group-hover:text-[#1F6F99] group-hover:ring-[#8FD0F2]">
                       <span>{campusSummary(name, routes)}</span>
-                      <Icon name="arrow-right" size={15} className="shrink-0 text-[#56606B]/70 transition group-hover:translate-x-0.5 group-hover:text-[#2FA6DE]" />
+                      <Icon name="arrow-right" size={13} className="shrink-0 transition group-hover:translate-x-0.5" />
                     </span>
                   </span>
                 </Link>
+
+                {/* Desktop station node sitting directly on the curved transit rail */}
+                <span
+                  aria-hidden="true"
+                  className={`mt-4 hidden h-4 w-4 rounded-full border-[3px] border-white transition duration-200 lg:block ${
+                    isLead
+                      ? 'bg-[#F4B400] shadow-[0_0_0_5px_rgba(244,180,0,0.22)]'
+                      : 'bg-[#2FA6DE] shadow-[0_0_0_4px_rgba(47,166,222,0.16)] group-hover:scale-110 group-hover:bg-[#F4B400] group-hover:shadow-[0_0_0_5px_rgba(244,180,0,0.25)]'
+                  }`}
+                />
               </li>
             );
           })}
         </ul>
+
+        {/* Curved gold-to-river-blue Campus Transit Line (desktop only, aligned behind station nodes) */}
+        <svg
+          viewBox="0 0 1200 68"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-1.5 left-1/2 hidden h-16 w-[108%] -translate-x-1/2 lg:block"
+        >
+          <defs>
+            <linearGradient id="ee-transit-rail" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#F4B400" />
+              <stop offset="28%" stopColor="#F4B400" />
+              <stop offset="56%" stopColor="#1E9B47" />
+              <stop offset="100%" stopColor="#2FA6DE" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 0 10 Q 95 54, 240 54 L 960 54 Q 1105 54, 1200 10"
+            fill="none"
+            stroke="url(#ee-transit-rail)"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+            opacity="0.9"
+          />
+        </svg>
       </div>
     </section>
   );

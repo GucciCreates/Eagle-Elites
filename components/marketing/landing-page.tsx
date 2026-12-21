@@ -70,12 +70,12 @@ export default function LandingPage({ data }: { data: LandingData }) {
   const faresHeading = (
     <SectionHeading
       id="fares-title"
-      eyebrow="Transparent pricing"
+      eyebrow={flatFare && routes.length > 1 ? 'One flat fare · Any campus' : 'Transparent pricing'}
       title="Clear monthly fares. Zero hidden charges."
       body={
         flatFare && routes.length > 1
-          ? 'The same monthly fare to every campus. Pick yours to see what you pay each month.'
-          : 'One monthly fare per route. Pick yours to see what you pay each month.'
+          ? 'Same monthly fare to every university across Islamabad, Rawalpindi and Wah Cantt. Pick your campus:'
+          : 'One monthly fare per route. Pick your campus to see pickup times and reserve your seat.'
       }
     />
   );
