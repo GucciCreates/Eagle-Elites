@@ -13,7 +13,7 @@ RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   b RECORD;
   v_after UUID;
-  v_was_on BOOLEAN := current_setting('ee.run_admin', true) = 'on';
+  v_was_on BOOLEAN := COALESCE(current_setting('ee.run_admin', true) = 'on', false);
 BEGIN
   -- Split any booking that strictly encloses p_from..p_to into before and after halves.
   FOR b IN SELECT * FROM public.ride_bookings
@@ -43,7 +43,7 @@ GRANT EXECUTE ON FUNCTION public.trim_bookings(UUID, DATE, DATE, UUID) TO servic
 
 -- Bookings already split before this update: move their later days across too.
 DO $$
-DECLARE v_was_on BOOLEAN := current_setting('ee.run_admin', true) = 'on';
+DECLARE v_was_on BOOLEAN := COALESCE(current_setting('ee.run_admin', true) = 'on', false);
 BEGIN
   IF NOT v_was_on THEN PERFORM public.run_switch('run_admin', true); END IF;
   UPDATE public.weekly_schedules w SET booking_id = a.id
