@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchMissedRiders, fullRunText, missedText, notBookedWeek } from '@/lib/ops/riding';
-import { askStillRiding, sendWeekendReminders } from '@/lib/ops/weekend';
+import { askStillRiding } from '@/lib/ops/weekend';
+import { runReminderJob, runScheduledReminders } from '@/lib/reminders/queue';
 
 const push = vi.hoisted(() => ({ on: true, sent: [] as { ids: string[]; body: string; url?: string; ttl: number }[] }));
 vi.mock('@/lib/push/send', () => ({
@@ -12,21 +13,24 @@ vi.mock('@/lib/push/send', () => ({
   },
 }));
 
-/** Saves reminders like the table does: one per student, week and kind. */
+/** Saves rows like the tables do: a reminder slot once a day, a message once per key. */
 function fakeService({ rpc = {}, tables = {} }: { rpc?: Record<string, unknown>; tables?: Record<string, unknown[]> }) {
-  const reminded = new Set<string>();
+  const seen = new Set<string>();
   const upserts: { table: string; rows: Record<string, unknown>[] }[] = [];
+  const inbox: Record<string, unknown>[] = [];
+  const keyOf = (table: string, row: Record<string, unknown>) =>
+    table === 'reminder_runs' ? `run ${row.kind} ${row.run_date}` : table === 'inbox_messages' ? `msg ${row.dedupe_key}` : `${table} ${JSON.stringify(row)}`;
   const from = (table: string) => {
     let data: unknown = tables[table] ?? [];
     const builder: Record<string, unknown> = { then: (done: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(done), maybeSingle: async () => ({ data: null, error: null }) };
-    for (const name of ['select', 'eq', 'gt', 'in', 'limit']) builder[name] = () => builder;
-    builder.upsert = (rows: Record<string, unknown>[]) => {
+    for (const name of ['select', 'eq', 'gt', 'in', 'limit', 'delete']) builder[name] = () => builder;
+    builder.upsert = (given: Record<string, unknown> | Record<string, unknown>[]) => {
+      const rows = Array.isArray(given) ? given : [given];
       upserts.push({ table, rows });
-      if (table === 'ride_reminders') {
-        const key = (row: Record<string, unknown>) => `${row.student_id} ${row.week_start} ${row.kind}`;
-        data = rows.filter((row) => !reminded.has(key(row)));
-        rows.forEach((row) => reminded.add(key(row)));
-      }
+      const fresh = rows.filter((row) => !seen.has(keyOf(table, row)));
+      fresh.forEach((row) => seen.add(keyOf(table, row)));
+      if (table === 'inbox_messages') inbox.push(...fresh);
+      data = fresh;
       return builder;
     };
     return builder;
@@ -36,7 +40,7 @@ function fakeService({ rpc = {}, tables = {} }: { rpc?: Record<string, unknown>;
     return name in rpc ? { data: rpc[name], error: null } : { data: null, error: { message: 'Could not find the function' } };
   };
   const asked: { name: string; args?: unknown }[] = [];
-  return { service: { from, rpc: call } as unknown as SupabaseClient, upserts, asked };
+  return { service: { from, rpc: call } as unknown as SupabaseClient, upserts, asked, inbox };
 }
 
 const rider = (id: string, state: string, dates: string[] = [], last_ride: string | null = null) => ({ id, name: id, phone: null, university: 'NUST', state, rides: dates.map((date) => ({ date, morning: '07:10:00', evening: '15:30:00' })), last_ride });
@@ -49,46 +53,48 @@ beforeEach(() => {
   push.sent = [];
 });
 
+/** A moment in Pakistan time. */
+const at = (date: string, time: string) => new Date(`${date}T${time}:00+05:00`);
+
 describe('weekend reminders', () => {
   const week_outlook = [rider('ali', 'booked', WEEK, '2027-01-20'), rider('bano', 'booked', WEEK, '2027-01-20'), rider('cem', 'booked', WEEK.slice(0, 3), '2026-12-16'), rider('dua', 'empty'), rider('eman', 'empty'), rider('away', 'away')];
 
   it('tells everyone riding on Saturday, once, with their own days', async () => {
-    const { service, asked } = fakeService({ rpc: { week_outlook } });
-    expect(await sendWeekendReminders(service, SATURDAY)).toEqual({ kind: 'next_week', due: 3, reminded: 3, sent: 3 });
+    const { service, asked, inbox } = fakeService({ rpc: { week_outlook } });
+    expect(await runReminderJob(service, 'weekend_sat', at(SATURDAY, '09:05'))).toBe(3);
     expect(asked[0]).toEqual({ name: 'week_outlook', args: { p_week: '2026-12-14' } });
-    expect(push.sent.map(({ ids, body, url }) => [ids, body, url])).toEqual([
-      [['ali', 'bano'], 'Mon to Fri 7:10 AM. Tap to change anything.', '/dashboard?tab=book'],
-      [['cem'], 'Mon to Wed 7:10 AM, Thu, Fri off. Your booking ends on Wed 16 Dec. Tap to change anything.', '/dashboard?tab=book'],
+    expect(inbox.map(({ user_id, body, url }) => [user_id, body, url])).toEqual([
+      ['ali', 'Mon to Fri 7:10 AM. Tap to change anything.', '/dashboard?tab=book'],
+      ['bano', 'Mon to Fri 7:10 AM. Tap to change anything.', '/dashboard?tab=book'],
+      ['cem', 'Mon to Wed 7:10 AM, Thu, Fri off. Your booking ends on Wed 16 Dec. Tap to change anything.', '/dashboard?tab=book'],
     ]);
-    // Run again the same day: nobody hears twice.
-    push.sent = [];
-    expect(await sendWeekendReminders(service, SATURDAY)).toMatchObject({ reminded: 0, sent: 0 });
-    expect(push.sent).toEqual([]);
+    // The daily job and the 5-minute clock both run it: nobody hears twice.
+    expect(await runReminderJob(service, 'weekend_sat', at(SATURDAY, '09:10'))).toBe('already');
+    expect(await runScheduledReminders(service, at(SATURDAY, '09:15'))).toMatchObject({ ran: {} });
+    expect(inbox).toHaveLength(3);
   });
 
   it('reminds only students with nothing booked on Sunday, and never those who are away', async () => {
-    const { service } = fakeService({ rpc: { week_outlook, students_on_break: ['eman'] } });
-    await sendWeekendReminders(service, SUNDAY);
-    expect(push.sent.map(({ ids, body }) => [ids, body])).toEqual([
-      [['dua'], 'No rides booked for next week. Monday closes at 9:00 PM tonight.'],
-      [['eman'], 'No rides booked for next week. Tap to book.'],
+    const { service, inbox } = fakeService({ rpc: { week_outlook, students_on_break: ['eman'] } });
+    await runReminderJob(service, 'weekend_sun', at(SUNDAY, '18:05'));
+    expect(inbox.map(({ user_id, body }) => [user_id, body])).toEqual([
+      ['dua', 'No rides booked for next week. Monday closes at 9:00 PM tonight.'],
+      ['eman', 'No rides booked for next week. Tap to book.'],
     ]);
   });
 
   it('doesn’t rush anyone when Monday is a holiday', async () => {
-    const { service } = fakeService({ rpc: { week_outlook, students_on_break: [] }, tables: { holidays: [{ date: '2026-12-14' }] } });
-    await sendWeekendReminders(service, SUNDAY);
-    expect(push.sent.map(({ body }) => body)).toEqual(['No rides booked for next week. Tap to book.']);
+    const { service, inbox } = fakeService({ rpc: { week_outlook, students_on_break: [] }, tables: { holidays: [{ date: '2026-12-14' }] } });
+    await runReminderJob(service, 'weekend_sun', at(SUNDAY, '18:05'));
+    expect(inbox.map(({ body }) => body)).toEqual(['No rides booked for next week. Tap to book.', 'No rides booked for next week. Tap to book.']);
   });
 
-  it('stays quiet on weekdays, without phone alerts, and reports a database that isn’t ready', async () => {
-    const { service, upserts } = fakeService({ rpc: { week_outlook } });
-    expect(await sendWeekendReminders(service, '2026-12-14')).toEqual({ skipped: 'not the weekend' });
-    push.on = false;
-    expect(await sendWeekendReminders(service, SATURDAY)).toEqual({ skipped: 'phone alerts are not set up' });
-    expect(upserts).toEqual([]);
-    push.on = true;
-    await expect(sendWeekendReminders(fakeService({}).service, SATURDAY)).rejects.toThrow('Could not find the function');
+  it('the clock runs it only in its own hours', async () => {
+    const { service, inbox } = fakeService({ rpc: { week_outlook } });
+    expect(await runScheduledReminders(service, at('2026-12-14', '09:05'))).not.toHaveProperty('ran.weekend_sat');
+    expect(await runScheduledReminders(service, at(SATURDAY, '08:00'))).not.toHaveProperty('ran.weekend_sat');
+    expect(await runScheduledReminders(service, at(SATURDAY, '09:30'))).toHaveProperty('ran.weekend_sat', 3);
+    expect(inbox).toHaveLength(3);
   });
 });
 

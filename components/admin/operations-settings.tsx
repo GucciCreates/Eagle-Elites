@@ -313,7 +313,7 @@ export function DailySummaryCard() {
       });
   }, [supabase]);
 
-  const valid = !enabled || normalizePkPhone(phone) !== null;
+  const valid = !phone.trim() || normalizePkPhone(phone) !== null;
   const save = async () => {
     setSaving(true);
     const { error } = await supabase
@@ -327,7 +327,7 @@ export function DailySummaryCard() {
   return (
     <section className={card} aria-labelledby="summary-settings-title">
       <h2 id="summary-settings-title" className="text-xl font-semibold text-white">
-        Nightly summary on WhatsApp
+        Nightly summary
       </h2>
       <p className="mt-1 text-sm text-zinc-400">At about 9:30 PM: tomorrow&rsquo;s riders and vans, today&rsquo;s no-shows, and what is waiting on you.</p>
       {state === 'loading' ? (
@@ -340,11 +340,11 @@ export function DailySummaryCard() {
             <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} className="mt-0.5 h-5 w-5 accent-yellow-400" />
             <span>
               <span className="block text-sm font-medium text-white">Send me the summary each night</span>
-              <span className="block text-xs text-zinc-400">One paid WhatsApp message a night.</span>
+              <span className="block text-xs text-zinc-400">In your inbox here, and as a free phone alert where you turned alerts on (Announcements › Reminders). Also the 8 PM warning and Monday&rsquo;s weekly digest.</span>
             </span>
           </label>
           <label className="block max-w-xs">
-            <span className={label}>WhatsApp number</span>
+            <span className={label}>WhatsApp number (optional, paid)</span>
             <input type="tel" value={phone} maxLength={20} placeholder="03XX XXXXXXX" onChange={(event) => setPhone(event.target.value)} aria-invalid={!valid} className={input} />
           </label>
           {!valid && <p className="text-xs text-red-200">Enter a Pakistani mobile number.</p>}

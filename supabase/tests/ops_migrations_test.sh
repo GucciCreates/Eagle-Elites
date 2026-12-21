@@ -1129,6 +1129,8 @@ check "and it can be applied again" "" "$(sqlfile supabase/migrations/2026122300
 check "twice" "" "$(sqlfile supabase/migrations/20261223000000_sector_board.sql)"
 
 echo "--- Reminders: the inbox"
+check "the photo update applies here" "" "$(sqlfile supabase/migrations/20261224000000_admin_alerts_and_photo.sql)"
+check "the reminders update applies" "" "$(sqlfile supabase/migrations/20261226000000_reminders.sql)"
 RM1=1b000000-0000-0000-0000-000000000001; RM2=1b000000-0000-0000-0000-000000000002
 q "create table if not exists push_subscriptions (id uuid primary key default gen_random_uuid(), user_id uuid, endpoint text);
   insert into profiles (id, full_name, status, role) values ('$RM1', 'Rem One', 'pending', 'student'), ('$RM2', 'Rem Two', 'active', 'student');

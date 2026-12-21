@@ -9,6 +9,7 @@ import { dailySummary, eveningWarning, scoreNotice, weeklyDigest } from './night
 import { isMissingSchema } from './publish-plan';
 import { fetchMissedRiders } from './riding';
 import { loadRunDay } from '@/lib/runs/day';
+import { enqueueForStaff, type StaffRole } from '@/lib/reminders/queue';
 
 type Profile = { id: string; full_name: string | null; phone: string | null; whatsapp_opt_in: boolean | null };
 type NewStrike = Pick<Strike, 'id' | 'student_id' | 'strike_date' | 'kind' | 'points' | 'status'> & { profiles: Profile | Profile[] | null };
@@ -83,12 +84,29 @@ export async function sendScoreNotices(service: SupabaseClient, today: string) {
   return { students: recipients.length, ...summary };
 }
 
+/**
+ * The owner's messages: in the office inbox and on the phones of staff who
+ * turned alerts on (free), and on WhatsApp when a number is saved.
+ */
+async function toOwner(
+  service: SupabaseClient,
+  roles: StaffRole[],
+  text: { title: string; message: string },
+  { kind, key, url, phone }: { kind: string; key: string; url: string; phone: string | null },
+) {
+  const inbox = await enqueueForStaff(service, roles, { kind, key, url, title: text.title, body: text.message, urgent: true }).catch(() => ({ queued: 0 }));
+  const whatsapp = phone
+    ? await sendToRecipients(service, 'announcement', [{ id: null, phone, full_name: null }], () => [text.title, text.message], () => key)
+    : { sent: 0, failed: 0, skipped: 0 };
+  return { ...whatsapp, inbox: inbox.queued };
+}
+
 const countOf = async (query: PromiseLike<{ count: number | null; error: unknown }>) => {
   const { count, error } = await query;
   return error ? 0 : (count ?? 0);
 };
 
-/** The owner's nightly WhatsApp, when turned on in Setup › Rules. */
+/** The owner's nightly summary, when turned on in Setup › Rules. */
 export async function sendDailySummary(
   service: SupabaseClient,
   { today, tomorrow, planned, holiday, unplaced }: { today: string; tomorrow: string; planned: boolean; holiday: string | null; unplaced: number },
@@ -96,7 +114,9 @@ export async function sendDailySummary(
   const { data: setting, error } = await service.from('admin_private_settings').select('value').eq('key', 'daily_summary').maybeSingle();
   if (error) return { skipped: isMissingSchema(error) ? 'settings table missing' : 'could not read settings' };
   const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
-  if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
+  if (value.enabled !== true) return { skipped: 'turned off' };
+  // The WhatsApp number is optional: the app and phone alerts are free.
+  const phone = typeof value.phone === 'string' && value.phone.trim() ? value.phone : null;
 
   // Both lists: a rider with only a return run isn't on the daily one. The
   // run tables are missing until their database update; then only the daily one counts.
@@ -137,7 +157,7 @@ export async function sendDailySummary(
       { label: 'open messages', count: messages },
     ],
   });
-  return sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `summary:${today}`);
+  return toOwner(service, ['owner'], text, { kind: 'owner_summary', key: `summary:${today}`, url: '/admin/dashboard', phone });
 }
 
 /**
@@ -148,7 +168,9 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
   const { data: setting, error } = await service.from('admin_private_settings').select('value').eq('key', 'daily_summary').maybeSingle();
   if (error) return { skipped: isMissingSchema(error) ? 'settings table missing' : 'could not read settings' };
   const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
-  if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
+  if (value.enabled !== true) return { skipped: 'turned off' };
+  // The WhatsApp number is optional: the app and phone alerts are free.
+  const phone = typeof value.phone === 'string' && value.phone.trim() ? value.phone : null;
 
   const from = addDays(today, -6);
   const since = `${from}T00:00:00+05:00`;
@@ -181,18 +203,20 @@ export async function sendWeeklyDigest(service: SupabaseClient, today: string) {
     waitingApplications: applications,
     leaving: (messages.data ?? []).filter((row) => exitReasonOf(String(row.message ?? '')) !== null).length,
   });
-  return sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `digest:${today}`);
+  return toOwner(service, ['owner'], text, { kind: 'owner_digest', key: `digest:${today}`, url: '/admin/dashboard', phone });
 }
 
 /**
- * The owner's 8 PM WhatsApp warning when tomorrow's Board shifts still need
+ * The 8 PM warning to the owner and operations staff when tomorrow's Board shifts still need
  * attention before the 9:30 PM auto-plan sends students their vans.
  */
 export async function sendEveningWarning(service: SupabaseClient, { today, tomorrow }: { today: string; tomorrow: string }) {
   const { data: setting, error } = await service.from('admin_private_settings').select('value').eq('key', 'daily_summary').maybeSingle();
   if (error) return { skipped: isMissingSchema(error) ? 'settings table missing' : 'could not read settings' };
   const value = (setting?.value ?? {}) as { enabled?: unknown; phone?: unknown };
-  if (value.enabled !== true || typeof value.phone !== 'string' || !value.phone.trim()) return { skipped: 'turned off' };
+  if (value.enabled !== true) return { skipped: 'turned off' };
+  // The WhatsApp number is optional: the app and phone alerts are free.
+  const phone = typeof value.phone === 'string' && value.phone.trim() ? value.phone : null;
 
   const day = await loadRunDay(service, tomorrow);
   if (!day || day.holiday) return { skipped: day?.holiday ? 'holiday' : 'runs not set up' };
@@ -208,6 +232,6 @@ export async function sendEveningWarning(service: SupabaseClient, { today, tomor
   if (!needsLook.length) return { skipped: 'all shifts clear', shifts: 0 };
 
   const text = eveningWarning({ date: tomorrow, shifts: needsLook.length, names: needsLook.map((shift) => shift.name) });
-  const result = await sendToRecipients(service, 'announcement', [{ id: null, phone: value.phone, full_name: null }], () => [text.title, text.message], () => `evening-warning:${today}`);
+  const result = await toOwner(service, ['owner', 'operations'], text, { kind: 'shift_warning', key: `evening-warning:${today}`, url: '/admin/dashboard?tab=board', phone });
   return { shifts: needsLook.length, ...result };
 }

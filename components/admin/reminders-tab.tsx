@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { adminApi } from '@/lib/admin/api';
+import { pushState, turnOffPush, turnOnPush, type PushState } from '@/lib/push/client';
 import { reminderKindLabel, whatsappForwardLink } from '@/lib/reminders/rules';
 import { useToaster } from '@/components/ui/toast';
 import { Empty, missingTable, NeedsUpdate, Pill, Segmented } from '@/components/admin/kit';
@@ -31,8 +32,12 @@ type InboxRow = {
   sent_at: string | null;
   read_at: string | null;
   forwarded_at: string | null;
+  expires_at: string | null;
   created_at: string;
 };
+
+/** Forwarding an old reminder by hand helps nobody: only the last day and a half. */
+const FORWARD_WINDOW_MS = 36 * 60 * 60 * 1000;
 
 type Filter = 'all' | 'queued' | 'sent' | 'no_device' | 'held' | 'failed';
 
@@ -72,12 +77,39 @@ export default function RemindersTab({
   const say = useToaster();
   const [counts, setCounts] = useState<PhoneCounts | null>(null);
   const [rows, setRows] = useState<InboxRow[]>([]);
+  const [loadedAt, setLoadedAt] = useState(0);
   const [filter, setFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState(true);
   const [needsMigration, setNeedsMigration] = useState(false);
   const [draining, setDraining] = useState(false);
   const [markingId, setMarkingId] = useState<string | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [myAlerts, setMyAlerts] = useState<PushState | null>(null);
+  const [myAlertsBusy, setMyAlertsBusy] = useState(false);
+
+  useEffect(() => {
+    let off = false;
+    void pushState()
+      .then((value) => !off && setMyAlerts(value))
+      .catch(() => !off && setMyAlerts('unsupported'));
+    return () => {
+      off = true;
+    };
+  }, []);
+
+  const toggleMyAlerts = async (on: boolean) => {
+    setMyAlertsBusy(true);
+    const { data } = await supabase.auth.getUser();
+    const next = !data.user ? 'error' : on ? await turnOnPush(supabase, data.user.id) : await turnOffPush(supabase);
+    setMyAlertsBusy(false);
+    if (next === 'error') {
+      say('error', 'Could not change phone alerts. Try again.');
+      return;
+    }
+    setMyAlerts(next);
+    if (next === 'on') say('ok', 'Alerts are on for this device.');
+    void load();
+  };
 
   const people = useMemo(() => {
     const map = new Map<string, { name: string; phone: string | null; role: string }>();
@@ -96,7 +128,7 @@ export default function RemindersTab({
       supabase.rpc('alert_phone_counts'),
       supabase
         .from('inbox_messages')
-        .select('id, user_id, kind, title, body, urgent, status, error, attempts, sent_at, read_at, forwarded_at, created_at')
+        .select('id, user_id, kind, title, body, urgent, status, error, attempts, sent_at, read_at, forwarded_at, expires_at, created_at')
         .order('created_at', { ascending: false })
         .limit(80),
     ]);
@@ -107,7 +139,10 @@ export default function RemindersTab({
     }
     setNeedsMigration(false);
     if (!countsRes.error && countsRes.data) setCounts(countsRes.data as PhoneCounts);
-    if (!rowsRes.error && rowsRes.data) setRows(rowsRes.data as InboxRow[]);
+    if (!rowsRes.error && rowsRes.data) {
+      setRows(rowsRes.data as InboxRow[]);
+      setLoadedAt(Date.now());
+    }
   }, [supabase]);
 
   useEffect(() => {
@@ -149,7 +184,16 @@ export default function RemindersTab({
     return <NeedsUpdate what="Reminders & inbox" />;
   }
 
-  const toForward = rows.filter((row) => (row.status === 'no_device' || row.status === 'failed') && !row.forwarded_at);
+  const now = loadedAt;
+  // Only students and drivers with a reminder that still matters today.
+  const toForward = rows.filter(
+    (row) =>
+      (row.status === 'no_device' || row.status === 'failed') &&
+      !row.forwarded_at &&
+      people.has(row.user_id) &&
+      (!row.expires_at || new Date(row.expires_at).getTime() > now) &&
+      now - new Date(row.created_at).getTime() < FORWARD_WINDOW_MS,
+  );
   const filtered = filter === 'all' ? rows : rows.filter((row) => row.status === filter);
   const countOf = (status: InboxRow['status']) => rows.filter((row) => row.status === status).length;
 
@@ -181,6 +225,37 @@ export default function RemindersTab({
           <p className="mt-0.5 text-xs text-zinc-400">Office accounts</p>
         </div>
       </section>
+
+      {/* Staff: alerts on this phone or computer (summary, 8 PM warning, digest) */}
+      {myAlerts && myAlerts !== 'not-set-up' && (
+        <section aria-label="Your phone alerts" className={`${panel} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+          <div className="min-w-0">
+            <p id="my-alerts" className="text-sm font-medium text-white">Alerts on this device</p>
+            <p className="text-xs text-zinc-400">
+              {myAlerts === 'needs-install'
+                ? 'On iPhone: tap Share › Add to Home Screen, open Eagles Elite from there, then turn this on.'
+                : myAlerts === 'blocked'
+                  ? 'Notifications are blocked for this site. Allow them in the browser settings.'
+                  : myAlerts === 'unsupported'
+                    ? 'This browser can’t show alerts. Try Chrome, or the app added to your home screen.'
+                    : 'The nightly summary, the 8 PM shift warning and Monday’s digest. Free.'}
+            </p>
+          </div>
+          {(myAlerts === 'on' || myAlerts === 'off') && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={myAlerts === 'on'}
+              aria-labelledby="my-alerts"
+              disabled={myAlertsBusy}
+              onClick={() => void toggleMyAlerts(myAlerts !== 'on')}
+              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${myAlerts === 'on' ? 'bg-yellow-400' : 'bg-zinc-700'}`}
+            >
+              <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${myAlerts === 'on' ? 'left-[22px]' : 'left-0.5'}`} />
+            </button>
+          )}
+        </section>
+      )}
 
       {/* Row 2: Free WhatsApp forwarding fallback for missed phones */}
       {toForward.length > 0 && (
@@ -285,7 +360,7 @@ export default function RemindersTab({
                 <li key={row.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-[13px]">
-                      <span className="font-medium text-white">{person?.name ?? 'User'}</span>
+                      <span className="font-medium text-white">{person?.name ?? 'Office'}</span>
                       <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-300">{reminderKindLabel(row.kind)}</span>
                       {row.urgent && <span className="text-[10.5px] font-medium text-red-300">Urgent</span>}
                       {row.read_at && <span className="text-[11px] text-emerald-300">Read</span>}

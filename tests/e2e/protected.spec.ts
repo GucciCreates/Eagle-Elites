@@ -49,7 +49,7 @@ test.describe('signed-in staff', () => {
     await sidebar.getByRole('button', { name: /^Today/ }).click();
     await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
     // Each number once: no repeated count tiles under the list.
-    await expect(page.getByRole('region', { name: 'Today\'s plan' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Today\'s summary' })).toBeVisible();
     await expect(page.getByText('Total Students')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -86,9 +86,10 @@ test.describe('signed-in staff', () => {
     await expect(page.getByText(/Khalid Khan/).first()).toBeVisible();
     const card = page.getByRole('article', { name: 'Usman Tariq' });
     const good = card.getByRole('button', { name: /looks good/ });
-    await expect(good).toHaveCount(4);
+    // The passport photo and the four CNIC sides.
+    await expect(good).toHaveCount(5);
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-photos.png`, animations: 'disabled', fullPage: true });
-    for (let i = 0; i < 4; i += 1) await good.nth(i).click();
+    for (let i = 0; i < 5; i += 1) await good.nth(i).click();
     await expect(card.getByLabel(/First day they can ride/)).toHaveValue('2026-12-10');
     await card.getByLabel('Route').selectOption('r2');
     await card.getByRole('button', { name: /^Approve/ }).click();
@@ -116,9 +117,9 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('button', { name: /1 payment receipt to check/ })).toBeVisible();
     await openAdmin(page, 'Riders', 'Scores');
     await expect(page.getByText('I told the driver on the phone')).toBeVisible();
-    await openAdmin(page, 'Drivers & vans', 'Performance');
+    // Leave requests and ratings share the Drivers page.
+    await openAdmin(page, 'Drivers & vans', /^Drivers( \d+)?$/);
     await expect(page.getByRole('heading', { name: 'Driver performance' })).toBeVisible();
-    await openAdmin(page, 'Drivers & vans', /^Leave/);
     await expect(page.getByText('Family wedding')).toBeVisible();
     await openAdmin(page, 'Money', /^Receipts/);
     await expect(page.getByRole('region', { name: /Receipt preview/ }).getByText('TX-0000-TEST')).toBeVisible();
@@ -129,7 +130,8 @@ test.describe('signed-in staff', () => {
     await expect(page.getByText(/discount amount isn.t set yet/)).toBeVisible();
     await openAdmin(page, 'Money', 'Profit');
     await expect(page.getByRole('heading', { name: 'Profit by route' })).toBeVisible();
-    await openAdmin(page, 'Setup', 'Demand');
+    // Pages inside Reports and Routes & shifts: their old links still open them.
+    await page.goto('/admin/dashboard?tab=demand');
     await expect(page.getByRole('heading', { name: 'Why students leave' })).toBeVisible();
     await openAdmin(page, 'Riders', 'Safety');
     await expect(page.getByRole('heading', { name: 'SOS and reports' })).toBeVisible();
@@ -147,10 +149,10 @@ test.describe('signed-in staff', () => {
     await page.getByLabel('Fee for Hira Malik in rupees').fill('300');
     await page.getByRole('button', { name: 'Save fee' }).click();
     await expect(page.getByText('Fee PKR 300')).toBeVisible();
-    await openAdmin(page, 'Setup', 'Stops');
+    await page.goto('/admin/dashboard?tab=stops');
     await expect(page.getByRole('heading', { name: 'Stops', exact: true })).toBeVisible();
-    await openAdmin(page, 'Setup', 'Operations');
-    await expect(page.getByRole('heading', { name: 'Nightly summary on WhatsApp' })).toBeVisible();
+    await openAdmin(page, 'Setup', 'Rules');
+    await expect(page.getByRole('heading', { name: 'Nightly summary', exact: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Cutoffs through the day' }).getByText('Plan goes out')).toBeVisible();
     await expect(page.getByText('Not connected')).toBeVisible();
     await expect(page.getByLabel('Tomorrow’s pickup time')).toHaveValue('21:00');
@@ -220,7 +222,7 @@ test.describe('signed-in staff', () => {
   test('admin morning checklist shows driver problems', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
-    const checklist = page.getByRole('region', { name: 'Morning readiness checklist' });
+    const checklist = page.getByRole('region', { name: 'Morning readiness' });
     await expect(checklist).toBeVisible();
     await expect(checklist.getByText('Problems reported by drivers today')).toBeVisible();
     await expect(checklist.getByText(/Heavy traffic · Imran Ali/)).toBeVisible();
@@ -230,7 +232,7 @@ test.describe('signed-in staff', () => {
   test('admin Today shows the van board and search finds a student', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
-    await expect(page.getByRole('heading', { name: 'Live van status board' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Live vans' })).toBeVisible();
     await page.getByRole('button', { name: 'Search students, drivers and vans' }).click();
     const dialog = page.getByRole('dialog', { name: 'Search' });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('bilal');
@@ -247,7 +249,8 @@ test.describe('signed-in staff', () => {
     // The server runs on the real date, the browser on the pinned one: answer as it does without runs.
     await page.route('**/api/admin/runs', (route) => route.fulfill({ json: { ok: true, day: null } }));
     await page.goto('/admin/dashboard');
-    await openAdmin(page, 'Today', 'Plan');
+    // The planner is under Setup › Older tools now; its old link still opens it.
+    await page.goto('/admin/dashboard?tab=plan');
     await expect(page.getByRole('heading', { name: 'Plan a day' })).toBeVisible();
     await expect(page.getByText(/published automatically at about 9:30 PM/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Preview' })).toBeEnabled();
@@ -260,7 +263,7 @@ test.describe('signed-in staff', () => {
     await missed.getByRole('button', { name: 'Stop their rides' }).click();
     await expect(missed.getByRole('button', { name: 'Yes, remove 12 days' })).toBeVisible();
     await missed.getByRole('button', { name: 'Keep them' }).click();
-    await openAdmin(page, 'Setup', 'Operations');
+    await openAdmin(page, 'Setup', 'Rules');
     await expect(page.getByRole('heading', { name: /Daily cutoffs/ })).toBeVisible();
     expect(errors.filter((e) => !/\/api\/admin\//.test(e) && !/status of 50[03]/.test(e))).toEqual([]);
   });
@@ -271,7 +274,7 @@ test.describe('signed-in staff', () => {
     await expect(page.getByRole('region', { name: 'Not booked yet' }).getByText('Hira Malik')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Vans too full' }).getByText('Monday 7:10 AM: 34 booked, 28 seats')).toBeVisible();
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/office-next-week.png`, animations: 'disabled' });
-    await openAdmin(page, 'Setup', 'Holidays & semesters');
+    await openAdmin(page, 'Setup', 'Calendar');
     const terms = page.getByRole('region', { name: 'Semester dates' });
     await expect(terms.getByText('1 Sept 2026 to 22 Jan 2027')).toBeVisible();
     await expect(terms.getByText(/Semester booking is off until you add dates for/)).toContainText('Air University');
@@ -308,7 +311,7 @@ test.describe('signed-in staff', () => {
     await page.getByRole('link', { name: /^Accounting\s+\S/ }).click();
     await expect(page).toHaveURL(/\/admin\/accounting$/);
     await page.getByRole('button', { name: 'See who' }).click();
-    await expect(page.getByRole('heading', { name: 'Student fees', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Student fees', exact: true, level: 2 })).toBeVisible();
   });
 
   test('accounting page loads', async ({ page }) => {

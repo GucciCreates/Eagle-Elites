@@ -1,15 +1,14 @@
 import { NextResponse, connection } from 'next/server';
-import { getPakistanDate } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
-import { sendPushToUsers } from '@/lib/push/send';
 import { createServiceClient } from '@/lib/supabase/service';
-import { drainInboxQueue } from '@/lib/reminders/queue';
+import { drainInboxQueue, runReminderJob } from '@/lib/reminders/queue';
 
 /**
  * Morning nudge for riders who haven't confirmed today's seat (Vercel Cron,
- * see vercel.json: 01:00 UTC = 6:00 AM Pakistan). A free phone notification
- * that opens Home, where "Will you ride today?" waits. Seats are never taken
- * away for not confirming.
+ * see vercel.json: 01:00 UTC = 6:00 AM Pakistan). It goes through the same
+ * reminder queue as the 5-minute clock, so whichever runs first sends it and
+ * nobody gets it twice. A free phone notification that opens Home, where
+ * "Will you ride today?" waits. Seats are never taken away for not confirming.
  */
 export async function GET(request: Request) {
   await connection();
@@ -20,30 +19,12 @@ export async function GET(request: Request) {
   }
   const service = createServiceClient();
   if (!service) return NextResponse.json({ ok: true, skipped: 'service role key missing' });
-
-  const today = getPakistanDate();
-  const { data: holiday } = await service.from('holidays').select('reason').eq('date', today).maybeSingle();
-  if (holiday) return NextResponse.json({ ok: true, skipped: 'no-service day' });
-
-  const { data, error } = await service
-    .from('daily_assignments')
-    .select('student_id')
-    .eq('assignment_date', today)
-    .eq('seat_confirmed', false)
-    .is('attendance_status', null)
-    .limit(5000);
-  if (error) {
-    console.error('[cron] seat reminders failed', error.message);
-    return NextResponse.json({ ok: false, error: 'Could not read today’s trips' }, { status: 500 });
+  try {
+    const queued = await runReminderJob(service, 'seat_reminders');
+    const drained = await drainInboxQueue(service);
+    return NextResponse.json({ ok: true, queued, drained });
+  } catch (error) {
+    console.error('[cron] seat reminders failed', error instanceof Error ? error.message : error);
+    return NextResponse.json({ ok: false, error: 'Reminders failed' }, { status: 500 });
   }
-  const riders = (data ?? []).map((row) => row.student_id as string);
-  const push = await sendPushToUsers(service, riders, {
-    title: 'Riding today?',
-    body: 'Tap to confirm your seat so your driver knows you’re coming.',
-    url: '/dashboard',
-    tag: `seat-${today}`,
-  });
-  console.info(`[cron] seat reminders ${today}: ${riders.length} unconfirmed, ${push.sent} notified`);
-  const drained = await drainInboxQueue(service).catch(() => null);
-  return NextResponse.json({ ok: true, date: today, unconfirmed: riders.length, ...push, drained });
 }

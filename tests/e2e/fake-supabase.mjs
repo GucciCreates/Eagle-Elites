@@ -84,7 +84,9 @@ const data = {
     { id: 'f1', student_id: 's2', fee_month: `${today.slice(0, 7)}-01`, amount_pkr: 8000, method: 'online', paid_to: null, paid_on: today, transaction_id: 'TX-0000-TEST', proof_path: null, status: 'pending', review_note: null, created_at: `${today}T05:00:00Z`, profiles: { full_name: 'Bilal Ahmed', fee_due_date: `${today.slice(0, 7)}-01`, routes: { name: 'Rawalpindi → H-11 / NUST', price: 8000 } } },
   ],
   student_cnics: [],
-  student_documents: ['cnic_front', 'cnic_back', 'guardian_front', 'guardian_back'].map((kind) => ({
+  // Personal reminders (migration 20261226000000): nothing waiting.
+  inbox_messages: [],
+  student_documents: ['photo', 'cnic_front', 'cnic_back', 'guardian_front', 'guardian_back'].map((kind) => ({
     id: `d-${kind}`, student_id: 's4', kind, path: `s4/${kind}.jpg`, status: 'pending', reason: null,
   })),
   student_strikes: [

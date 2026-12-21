@@ -1,4 +1,5 @@
 import { NextResponse, connection } from 'next/server';
+import { drainInboxQueue, runReminderJob } from '@/lib/reminders/queue';
 import { addDays, getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendDailySummary, sendScoreNotices, sendWeeklyDigest } from '@/lib/ops/nightly';
@@ -78,6 +79,14 @@ export async function GET(request: Request) {
         })
       : { skipped: 'not Monday' };
 
-  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', scores, asked, summary, digest }, { status: 500 });
-  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), scores, asked, summary, digest });
+  // Drivers hear about tomorrow once the plan is out (the 5-minute clock also
+  // tries until 10:30 PM), then everything queued tonight goes out.
+  const drivers = await runReminderJob(service, 'driver_tomorrow').catch((error) => {
+    console.error('[cron] driver reminders failed', error instanceof Error ? error.message : error);
+    return 'error';
+  });
+  const drained = await drainInboxQueue(service).catch(() => null);
+
+  if (planFailed) return NextResponse.json({ ok: false, error: 'Plan failed', scores, asked, summary, digest, drivers, drained }, { status: 500 });
+  return NextResponse.json({ ok: true, date, ...(planResult ?? { skipped: 'auto plan is off' }), scores, asked, summary, digest, drivers, drained });
 }

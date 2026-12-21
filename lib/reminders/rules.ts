@@ -98,6 +98,9 @@ const KIND_LABELS: Record<string, string> = {
   driver_check: 'Van check',
   driver_tomorrow: 'Tomorrow shifts',
   missing_docs: 'Missing photos',
+  owner_summary: 'Nightly summary',
+  owner_digest: 'Weekly digest',
+  shift_warning: 'Shifts to check',
 };
 
 /** Short human label for a reminder kind in the office log. */

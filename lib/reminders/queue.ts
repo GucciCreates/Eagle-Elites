@@ -223,6 +223,21 @@ export async function drainInboxQueue(service: SupabaseClient, now = new Date())
   return result;
 }
 
+export type StaffRole = 'owner' | 'operations' | 'accounts';
+
+/** Queues one message for every staff member with one of these roles (owner: the summary). */
+export async function enqueueForStaff(
+  service: SupabaseClient,
+  roles: StaffRole[],
+  message: Omit<QueuedMessageInput, 'user_id' | 'dedupe_key'> & { key: string },
+) {
+  const { data, error } = await service.from('admin_users').select('id, staff_role').in('staff_role', roles).limit(50);
+  if (error || !data?.length) return { queued: 0, staff: 0 };
+  const { key, ...rest } = message;
+  const items = (data as { id: string }[]).map((staff) => ({ ...rest, user_id: staff.id, dedupe_key: `${key}:${staff.id}` }));
+  return { ...(await enqueueMessages(service, items)), staff: items.length };
+}
+
 /** Claims a daily job slot so a second tick on the same day stays quiet. */
 async function claimRun(service: SupabaseClient, kind: DailyReminderKind, today: string) {
   const { data, error } = await service
@@ -313,7 +328,8 @@ async function enqueueSeatReminders(service: SupabaseClient, today: string, now:
     body: 'Tap to confirm your seat so your driver knows you’re coming.',
     url: '/dashboard',
     dedupe_key: `seat:${today}:${id}`,
-    urgent: false,
+    // Goes at 6 AM, before the first pickups, not when quiet hours end at 7.
+    urgent: true,
     expires_at: expiresAt,
   }));
   return (await enqueueMessages(service, items)).queued;
@@ -477,43 +493,58 @@ async function enqueueWeekendReminders(service: SupabaseClient, today: string, k
   return (await enqueueMessages(service, items)).queued;
 }
 
+/**
+ * Runs one daily job once a day, whatever calls it first: the 5-minute clock or
+ * a daily Vercel job. "Tomorrow's shifts" with no trips yet (the plan isn't
+ * published) gives its slot back, so a later call tries again.
+ */
+export async function runReminderJob(service: SupabaseClient, job: DailyReminderKind, now = new Date()) {
+  const date = getPakistanDate(now);
+  const claimed = await claimRun(service, job, date);
+  if (claimed !== 'claimed') return claimed;
+  let queued = 0;
+  try {
+    queued = await queueJob(service, job, date, now);
+  } catch (error) {
+    await service.from('reminder_runs').delete().eq('kind', job).eq('run_date', date);
+    throw error;
+  }
+  if (job === 'driver_tomorrow' && queued === 0) await service.from('reminder_runs').delete().eq('kind', job).eq('run_date', date);
+  return queued;
+}
+
 /** Runs any daily reminder job whose Pakistan-time window is currently open. */
 export async function runScheduledReminders(service: SupabaseClient, now = new Date()) {
   const date = getPakistanDate(now);
   const time = getPakistanTime(now);
-  const weekday = weekdayOf(date);
-  const jobs = dueDailyJobs(time, weekday);
+  const jobs = dueDailyJobs(time, weekdayOf(date));
   const ran: Record<string, number> = {};
-
   for (const job of jobs) {
-    const claimed = await claimRun(service, job, date);
-    if (claimed === 'missing') return { date, time, ran, skipped: 'reminders table missing' };
-    if (claimed !== 'claimed') continue;
-
-    switch (job) {
-      case 'fee_reminders':
-        ran[job] = await enqueueFeeReminders(service, date);
-        break;
-      case 'seat_reminders':
-        ran[job] = await enqueueSeatReminders(service, date, now);
-        break;
-      case 'driver_check':
-        ran[job] = await enqueueDriverCheckReminders(service, date, now);
-        break;
-      case 'driver_tomorrow':
-        ran[job] = await enqueueDriverTomorrowReminders(service, date);
-        break;
-      case 'missing_docs':
-        ran[job] = await enqueueMissingDocsReminders(service, date);
-        break;
-      case 'weekend_sat':
-        ran[job] = await enqueueWeekendReminders(service, date, 'next_week');
-        break;
-      case 'weekend_sun':
-        ran[job] = await enqueueWeekendReminders(service, date, 'not_booked');
-        break;
-    }
+    const result = await runReminderJob(service, job, now).catch((error) => {
+      console.error(`[reminders] ${job} failed`, error instanceof Error ? error.message : error);
+      return 'error' as const;
+    });
+    if (result === 'missing') return { date, time, ran, skipped: 'reminders table missing' };
+    if (typeof result === 'number') ran[job] = result;
   }
-
   return { date, time, ran };
+}
+
+async function queueJob(service: SupabaseClient, job: DailyReminderKind, date: string, now: Date): Promise<number> {
+  switch (job) {
+    case 'fee_reminders':
+      return enqueueFeeReminders(service, date);
+    case 'seat_reminders':
+      return enqueueSeatReminders(service, date, now);
+    case 'driver_check':
+      return enqueueDriverCheckReminders(service, date, now);
+    case 'driver_tomorrow':
+      return enqueueDriverTomorrowReminders(service, date);
+    case 'missing_docs':
+      return enqueueMissingDocsReminders(service, date);
+    case 'weekend_sat':
+      return enqueueWeekendReminders(service, date, 'next_week');
+    case 'weekend_sun':
+      return enqueueWeekendReminders(service, date, 'not_booked');
+  }
 }

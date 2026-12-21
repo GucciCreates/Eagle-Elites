@@ -250,13 +250,13 @@ function ShiftCard({ shift, day, sector, canEdit, busy, act }: { shift: BoardShi
           </div>
           {canEdit && total > 0 && !editing && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
-              {shift.fixes.some((fix) => fix.kind !== 'none') && shift.vans.length > 0 && (
+              {(shift.fixes.some((fix) => fix.kind !== 'none') || shift.chosen === 'app') && shift.vans.length > 0 && (
                 <>
                   <button type="button" disabled={Boolean(busy)} aria-busy={working} data-loading={working ? 'true' : undefined} onClick={() => void approve(toSaved(shift.vans), false)} className="ee-btn ee-btn-primary !min-h-9 !px-3.5 !text-xs">Approve</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void approve(toSaved(shift.vans), true)} className="ee-btn ee-btn-secondary !min-h-9 !px-3 !text-xs">Every {weekday}</button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void approve(toSaved(shift.vans), true)} aria-label={`Approve for every ${weekday}`} className="ee-btn ee-btn-secondary !min-h-9 !px-3 !text-xs">Every {weekday}</button>
                 </>
               )}
-              <button type="button" disabled={Boolean(busy)} onClick={() => setEditing(true)} className={`${ghostBtn} min-h-9 px-3 text-xs`}>Change</button>
+              <button type="button" disabled={Boolean(busy)} onClick={() => setEditing(true)} aria-label="Change vans" className={`${ghostBtn} min-h-9 px-3 text-xs`}>Change</button>
             </div>
           )}
         </div>

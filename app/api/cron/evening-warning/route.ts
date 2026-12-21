@@ -1,11 +1,12 @@
 import { NextResponse, connection } from 'next/server';
+import { drainInboxQueue } from '@/lib/reminders/queue';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendEveningWarning } from '@/lib/ops/nightly';
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
- * Warns the owner on WhatsApp at 8:00 PM Pakistan (15:00 UTC) if tomorrow's
+ * Warns the owner (inbox, phone alerts, and WhatsApp if a number is saved) at 8:00 PM Pakistan (15:00 UTC) if tomorrow's
  * Board shifts still need attention before the 9:30 PM auto-plan goes out.
  */
 export async function GET(request: Request) {
@@ -25,5 +26,6 @@ export async function GET(request: Request) {
   const today = getPakistanDate();
   const tomorrow = addDays(today, 1);
   const warning = await sendEveningWarning(service, { today, tomorrow });
-  return NextResponse.json({ ok: true, date: tomorrow, warning });
+  const drained = await drainInboxQueue(service).catch(() => null);
+  return NextResponse.json({ ok: true, date: tomorrow, warning, drained });
 }

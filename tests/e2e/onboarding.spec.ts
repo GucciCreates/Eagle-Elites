@@ -15,12 +15,13 @@ const JOINING: Row = {
 const REJECTED: Row = { ...JOINING, status: 'rejected', applied_at: '2026-12-09T05:05:00Z', rejection_code: 'details_invalid', rejected_reason: 'Your guardian’s number does not work.', departure_group_id: 'g2', pickup_point_id: 'p2' };
 
 /** The signed-in applicant's own row, kept up to date as the pages save to it. */
-async function applicant(page: Page, row: Row) {
+async function applicant(page: Page, row: Row, { photo = false } = {}) {
   const me = { ...row };
   const saved: Row[] = [];
   const uploads: string[] = [];
   const cnics: string[] = [];
-  const docs: Row[] = [];
+  // The passport photo is added on the sign-up form, before the CNIC photos.
+  const docs: Row[] = photo ? [{ id: 'photo', student_id: 'u1', kind: 'photo', path: 'u1/photo.jpg', status: 'pending', reason: null }] : [];
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
   await page.route('**/rest/v1/profiles*', async (route) => {
     const method = route.request().method();
@@ -35,7 +36,10 @@ async function applicant(page: Page, row: Row) {
     return route.fulfill({ json: single ? me : [me], headers: cors });
   });
   await page.route('**/storage/v1/object/**', (route) => {
-    if (route.request().method() !== 'OPTIONS') uploads.push(new URL(route.request().url()).pathname);
+    // Saves only: showing a saved photo asks for a signed link, which isn't one.
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== 'OPTIONS' && !path.includes('/object/sign/')) uploads.push(path);
+    if (path.includes('/object/sign/')) return route.fulfill({ json: { signedURL: '/object/sign/preview.jpg?token=t' }, headers: cors });
     return route.fulfill({ json: { Key: 'ok', Id: 'ok' }, headers: cors });
   });
   // The two functions students send their CNIC through, as the database answers them.
@@ -50,7 +54,7 @@ async function applicant(page: Page, row: Row) {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ headers: cors });
     const { p_kind, p_path } = route.request().postDataJSON() as { p_kind: string; p_path: string };
     docs.splice(0, docs.length, ...docs.filter((doc) => doc.kind !== p_kind), { id: p_kind, student_id: 'u1', kind: p_kind, path: p_path, status: 'pending', reason: null });
-    if (docs.filter((doc) => doc.kind !== 'uni_card' && doc.status !== 'rejected').length === 4) Object.assign(me, { status: 'pending', applied_at: '2026-12-09T06:00:00Z' });
+    if (docs.filter((doc) => doc.kind !== 'uni_card' && doc.status !== 'rejected').length === 5) Object.assign(me, { status: 'pending', applied_at: '2026-12-09T06:00:00Z' });
     return route.fulfill({ json: me.status, headers: cors });
   });
   await page.route('**/rest/v1/student_documents*', (route) => route.fulfill({ json: docs, headers: cors }));
@@ -145,7 +149,7 @@ test('step 2 starts with the route picked on the landing page', async ({ page })
 test('CNIC photos: each saves by itself, one can be sent back, and approval opens the dashboard', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const errors = trackErrors(page);
-  const { me, uploads, docs } = await applicant(page, JOINING);
+  const { me, uploads, docs } = await applicant(page, JOINING, { photo: true });
   // The old payment link leads here too.
   await page.goto('/onboarding/payment');
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -164,7 +168,7 @@ test('CNIC photos: each saves by itself, one can be sent back, and approval open
   expect(uploads).toHaveLength(4);
   expect(uploads[0]).toMatch(/\/student-documents\/u1\/cnic_front-\d+\.pdf$/);
   await expect(page.getByText('The office is checking your photos')).toBeVisible();
-  await expect(pass).toContainText('4 of 4');
+  await expect(pass).toContainText('5 of 5');
   await expect(pass).toContainText('Being checked');
 
   // Book stays locked, and Fees asks for nothing yet.

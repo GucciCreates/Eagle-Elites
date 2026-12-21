@@ -106,7 +106,7 @@ test.describe('Setup › Stops', () => {
     await expect(page.locator('p', { hasText: 'Saddar, Bank Road' })).toBeVisible();
     await expect(page.getByText('Hidden', { exact: true })).toBeVisible();
     expect(world.points.find((point) => point.id === 'p1')).toMatchObject({ name: 'Saddar, Bank Road', active: false });
-    await page.getByRole('tab', { name: /All/ }).click();
+    await page.getByRole('tab', { name: /^All \d/ }).click();
 
     /* ---- an unused stop can be deleted, after a second tap */
     await page.getByRole('button', { name: 'Edit E-11 Markaz' }).click();

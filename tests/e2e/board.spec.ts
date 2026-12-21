@@ -24,17 +24,19 @@ test.describe('the sector board', () => {
     await page.getByRole('button', { name: 'Tomorrow' }).click();
 
     const first = page.getByRole('article', { name: 'E-9 / E-8 / F-8 1st shift' });
-    await expect(first.getByText('48 students in 3 vans')).toBeVisible();
+    await expect(first.getByText('48 students · 3 vans')).toBeVisible();
     await expect(first.getByText('Needs a look')).toBeVisible();
     // 22 from Wah Route A don't fit in 17 seats; three from Hassan Abdal ride with Taxila.
     await expect(first.getByText(/EE-29/).first()).toBeVisible();
-    await expect(first.getByRole('region', { name: 'Van EE-13' }).getByText('Hassan Abdal + Taxila')).toBeVisible();
+    const ee13 = first.getByRole('region', { name: 'Van EE-13' });
+    await expect(ee13.getByText('Hassan Abdal', { exact: true })).toBeVisible();
+    await expect(ee13.getByText('Taxila', { exact: true })).toBeVisible();
     // Nobody takes Hassan Abdal to H-12 unless a van is free.
     await expect(page.getByRole('article', { name: 'H-12 1st shift' })).toBeVisible();
     await shot(page, 'board-arrivals');
 
     const wahB = first.getByRole('region', { name: 'Van EE-12' });
-    await wahB.getByText('See 12 students').click();
+    await wahB.getByRole('button', { name: 'Students (12)' }).click();
     await wahB.getByRole('button', { name: 'Copy list' }).click();
     await expect(page.getByText('List copied. Paste it in WhatsApp.')).toBeVisible();
     const text = await page.evaluate(() => navigator.clipboard.readText());

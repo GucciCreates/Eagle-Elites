@@ -9,6 +9,7 @@ import { apiError, isIsoDate, isUuid, text } from '@/lib/api/validate';
 import { documentLabel, type DocumentKind } from '@/lib/onboarding/documents';
 import { normalizePkPhone } from '@/lib/phone';
 import { notifyAssignments } from '@/lib/whatsapp/assignment';
+import { sendPushToUsers } from '@/lib/push/send';
 
 type Body =
   | { event: 'approval'; studentId: string }
@@ -109,6 +110,13 @@ export async function POST(request: Request) {
       .eq('whatsapp_opt_in', true);
 
   let summary;
+  // Free phone alerts go to everyone in the audience, opted in to WhatsApp or not.
+  let alert: { ids: string[]; title: string; body: string; tag: string } | null = null;
+  const activeIds = async (narrow?: (query: ReturnType<typeof activeStudents>) => ReturnType<typeof activeStudents>) => {
+    const { data } = await (narrow ? narrow(activeStudents()) : activeStudents());
+    return ((data ?? []) as { id: string }[]).map((row) => row.id);
+  };
+  const activeStudents = () => service.from('profiles').select('id').eq('role', 'student').eq('status', 'active').limit(5000);
 
   switch (body.event) {
     case 'test': {
@@ -168,6 +176,7 @@ export async function POST(request: Request) {
     }
 
     case 'holiday': {
+      alert = { ids: await activeIds(), title: `No vans on ${formatDate(body.date)}`, body: body.reason, tag: `holiday-${body.date}` };
       const { data } = await optedIn();
       summary = await sendToRecipients(
         service,
@@ -210,6 +219,18 @@ export async function POST(request: Request) {
       if (targetType === 'departure_group') recipientsQuery = recipientsQuery.eq('departure_group_id', body.targetValue!);
       if (targetType === 'unpaid') recipientsQuery = recipientsQuery.neq('fee_status', 'paid');
       if (targetType === 'faculty') recipientsQuery = recipientsQuery.eq('user_type', 'faculty');
+      alert = {
+        ids: await activeIds((query) => {
+          if (targetType === 'university') return query.eq('institution', body.targetValue!);
+          if (targetType === 'departure_group') return query.eq('departure_group_id', body.targetValue!);
+          if (targetType === 'unpaid') return query.neq('fee_status', 'paid');
+          if (targetType === 'faculty') return query.eq('user_type', 'faculty');
+          return query;
+        }),
+        title: body.title,
+        body: body.message,
+        tag: `announcement-${Date.now()}`,
+      };
       const { data } = await recipientsQuery;
       summary = await sendToRecipients(
         service,
@@ -229,6 +250,7 @@ export async function POST(request: Request) {
         .select('id, phone, full_name')
         .eq('role', 'student').eq('status', 'active').eq('whatsapp_opt_in', true).in('id', ids);
       summary = await sendToRecipients(service, 'announcement', (data ?? []) as Recipient[], () => [body.title, body.message]);
+      alert = { ids: await activeIds((query) => query.in('id', ids)), title: body.title, body: body.message, tag: `reminder-${Date.now()}` };
       break;
     }
 
@@ -245,5 +267,13 @@ export async function POST(request: Request) {
       );
   }
 
-  return NextResponse.json({ ok: true, configured, ...summary });
+  let phones = 0;
+  if (alert) {
+    for (let start = 0; start < alert.ids.length; start += 100) {
+      const result = await sendPushToUsers(service, alert.ids.slice(start, start + 100), { title: alert.title, body: alert.body, url: '/dashboard', tag: alert.tag }, 12 * 60 * 60);
+      phones += result.sent;
+    }
+  }
+
+  return NextResponse.json({ ok: true, configured, ...summary, phones });
 }
