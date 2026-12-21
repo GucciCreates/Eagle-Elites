@@ -34,7 +34,13 @@ type InboxRow = {
   forwarded_at: string | null;
   expires_at: string | null;
   created_at: string;
+  email_status?: 'sending' | 'sent' | 'failed' | 'skipped' | null;
+  email_error?: string | null;
 };
+
+type EmailState = { on: boolean; from: string | null; limit: number | null; sent: number; needsUpdate: boolean };
+
+const ROW_COLUMNS = 'id, user_id, kind, title, body, urgent, status, error, attempts, sent_at, read_at, forwarded_at, expires_at, created_at';
 
 /** Forwarding an old reminder by hand helps nobody: only the last day and a half. */
 const FORWARD_WINDOW_MS = 36 * 60 * 60 * 1000;
@@ -86,6 +92,8 @@ export default function RemindersTab({
   const [setupOpen, setSetupOpen] = useState(false);
   const [myAlerts, setMyAlerts] = useState<PushState | null>(null);
   const [myAlertsBusy, setMyAlertsBusy] = useState(false);
+  const [email, setEmail] = useState<EmailState | null>(null);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     let off = false;
@@ -124,15 +132,17 @@ export default function RemindersTab({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [countsRes, rowsRes] = await Promise.all([
+    const read = (columns: string) =>
+      supabase.from('inbox_messages').select(columns).order('created_at', { ascending: false }).limit(80);
+    const [countsRes, withEmail, emailRes] = await Promise.all([
       supabase.rpc('alert_phone_counts'),
-      supabase
-        .from('inbox_messages')
-        .select('id, user_id, kind, title, body, urgent, status, error, attempts, sent_at, read_at, forwarded_at, expires_at, created_at')
-        .order('created_at', { ascending: false })
-        .limit(80),
+      read(`${ROW_COLUMNS}, email_status, email_error`),
+      adminApi<EmailState>('/api/admin/reminders/email', { method: 'GET' }),
     ]);
+    // Before the email update the log still shows, without the email marks.
+    const rowsRes = withEmail.error && missingTable(withEmail.error.message) ? await read(ROW_COLUMNS) : withEmail;
     setLoading(false);
+    setEmail(emailRes.ok ? emailRes : null);
     if (rowsRes.error && missingTable(rowsRes.error.message)) {
       setNeedsMigration(true);
       return;
@@ -140,7 +150,7 @@ export default function RemindersTab({
     setNeedsMigration(false);
     if (!countsRes.error && countsRes.data) setCounts(countsRes.data as PhoneCounts);
     if (!rowsRes.error && rowsRes.data) {
-      setRows(rowsRes.data as InboxRow[]);
+      setRows(rowsRes.data as unknown as InboxRow[]);
       setLoadedAt(Date.now());
     }
   }, [supabase]);
@@ -152,7 +162,7 @@ export default function RemindersTab({
 
   const drainNow = async () => {
     setDraining(true);
-    const res = await adminApi<{ drained?: { sent: number; noDevice: number; held: number; failed: number; deferred: number; skipped?: string } }>(
+    const res = await adminApi<{ drained?: { sent: number; noDevice: number; held: number; failed: number; deferred: number; skipped?: string; emailed?: number; emailFailed?: number; emailNote?: string } }>(
       '/api/admin/reminders/drain',
       { method: 'POST' },
     );
@@ -163,8 +173,17 @@ export default function RemindersTab({
     }
     const d = res.drained;
     if (d?.skipped) say('warn', d.skipped);
-    else if (d) say('ok', `Sent ${d.sent}, no phone ${d.noDevice}, failed ${d.failed}${d.deferred ? `, waiting quiet hours ${d.deferred}` : ''}.`);
+    else if (d) say('ok', `Sent ${d.sent}, no phone ${d.noDevice}, failed ${d.failed}${d.deferred ? `, waiting quiet hours ${d.deferred}` : ''}${d.emailed ? `, emailed ${d.emailed}` : ''}.`);
+    if (d?.emailNote && email?.on) say('warn', `Emails: ${d.emailNote}`);
     void load();
+  };
+
+  const sendTest = async () => {
+    setTesting(true);
+    const res = await adminApi<{ to: string }>('/api/admin/reminders/email', { method: 'POST' });
+    setTesting(false);
+    if (res.ok) say('ok', `Test sent to ${res.to}. Check spam too.`);
+    else say('error', res.error);
   };
 
   const markForwarded = async (id: string) => {
@@ -190,6 +209,7 @@ export default function RemindersTab({
     (row) =>
       (row.status === 'no_device' || row.status === 'failed') &&
       !row.forwarded_at &&
+      row.email_status !== 'sent' &&
       people.has(row.user_id) &&
       (!row.expires_at || new Date(row.expires_at).getTime() > now) &&
       now - new Date(row.created_at).getTime() < FORWARD_WINDOW_MS,
@@ -243,6 +263,29 @@ export default function RemindersTab({
           </div>
           {(myAlerts === 'on' || myAlerts === 'off') && (
             <Switch on={myAlerts === 'on'} label="Alerts on this device" disabled={myAlertsBusy} onChange={(next) => void toggleMyAlerts(next)} />
+          )}
+        </section>
+      )}
+
+      {/* Students' messages by email, from the business mailbox */}
+      {email && (
+        <section aria-label="Student emails" className={`${panel} flex flex-wrap items-center justify-between gap-3 px-4 py-3`}>
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
+              Student emails
+              <Pill tone={email.needsUpdate ? 'warn' : email.on ? 'good' : 'muted'}>{email.needsUpdate ? 'Needs the database update' : email.on ? 'On' : 'Not set up'}</Pill>
+            </p>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              {email.on
+                ? `From ${email.from}. ${email.sent} of ${email.limit} sent in the last 24 hours.`
+                : 'Add the mailbox to switch this on: docs/AUTH_SETUP.md, section 6.'}{' '}
+              Approvals, returned photos and fees always go by email. The rest go when no phone alert got through.
+            </p>
+          </div>
+          {email.on && canEdit && (
+            <button type="button" disabled={testing} onClick={() => void sendTest()} className={ghostBtn}>
+              {testing ? 'Sending…' : 'Send me a test'}
+            </button>
           )}
         </section>
       )}
@@ -355,10 +398,12 @@ export default function RemindersTab({
                       {row.urgent && <span className="text-[11.5px] font-medium text-red-300">Urgent</span>}
                       {row.read_at && <span className="text-[12px] text-emerald-300">Read</span>}
                       {row.forwarded_at && <span className="text-[12px] text-sky-300">Forwarded</span>}
+                      {row.email_status === 'sent' && <span className="text-[12px] text-emerald-300">Emailed</span>}
                     </p>
                     <p className="mt-0.5 text-xs font-medium text-zinc-200">{row.title}</p>
                     <p className="text-xs text-zinc-400">{row.body}</p>
                     {row.error && <p className="mt-0.5 text-[11.5px] text-red-300">{row.error}</p>}
+                    {row.email_error && <p className="mt-0.5 text-[11.5px] text-red-300">Email: {row.email_error}</p>}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <Pill tone={meta.tone}>{meta.label}</Pill>

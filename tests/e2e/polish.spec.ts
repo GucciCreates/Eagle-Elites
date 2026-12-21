@@ -121,5 +121,29 @@ test('the emails keep the parts Supabase fills in, and nothing mail apps strip',
   expect(read('confirm-signup')).toContain('{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email');
   expect(read('confirm-signup')).toContain('{{ .Token }}');
   expect(read('reset-password')).toContain('{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery');
-  for (const name of ['confirm-signup', 'reset-password']) expect(read(name)).not.toMatch(/<style|<script|class=|display:\s*flex|ConfirmationURL/);
+  expect(read('invite-driver')).toContain('{{ .SiteURL }}/driver/reset-password?token_hash={{ .TokenHash }}&amp;type=invite');
+  for (const name of fs.readdirSync('docs/emails').map((file) => file.replace('.html', ''))) expect(read(name)).not.toMatch(/<style|<script|class=|display:\s*flex|ConfirmationURL/);
+});
+
+test('a new driver’s invitation link opens “set a password”, and so does a reset link', async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  const user = { id: 'd9', aud: 'authenticated', role: 'authenticated', email: 'driver@example.test', user_metadata: {}, app_metadata: {}, created_at: '2026-12-09T05:00:00Z' };
+  await page.route('**/auth/v1/verify*', (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    return body.token_hash === 'good'
+      ? route.fulfill({ json: { access_token: 'a.b.c', token_type: 'bearer', expires_in: 3600, refresh_token: 'r', user } })
+      : route.fulfill({ status: 403, json: { code: 403, error_code: 'otp_expired', msg: 'Email link is invalid or has expired' } });
+  });
+  await page.goto('/driver/reset-password?token_hash=good&type=invite');
+  await expect(page.getByRole('heading', { name: 'Set a new driver password' })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ token_hash: 'good', type: 'invite' });
+
+  await page.goto('/auth/reset-password?token_hash=good&type=recovery');
+  await expect(page.getByRole('heading', { name: 'Set a new password' })).toBeVisible();
+  expect(sent.at(-1)).toMatchObject({ token_hash: 'good', type: 'recovery' });
+
+  await page.goto('/auth/reset-password?token_hash=old&type=recovery');
+  await expect(page.getByText(/invalid or has expired/)).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
 });

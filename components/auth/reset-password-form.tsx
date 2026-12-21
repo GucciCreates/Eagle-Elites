@@ -123,9 +123,10 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
     if (hasRecoveryCallback && !linkError) {
       void (async () => {
         try {
-          if (tokenHash && type === 'recovery') {
+          // 'invite' is a new driver choosing their first password.
+          if (tokenHash && (type === 'recovery' || type === 'invite')) {
             const { error: verifyError } = await supabase.auth.verifyOtp({
-              type: 'recovery',
+              type,
               token_hash: tokenHash,
             });
             if (!active) return;
@@ -265,7 +266,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
           <>
             If an account exists for{' '}
             <span className="font-medium text-white">{sentTo}</span>, a reset
-            link is on its way. Open it on this device to choose a new password.
+            link is on its way. Open it on any phone or computer to choose a new password.
           </>
         }
         footer={footer}

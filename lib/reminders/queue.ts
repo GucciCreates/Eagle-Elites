@@ -5,6 +5,7 @@ import { addDays, getPakistanDate, getPakistanTime, weekdayOf } from '@/lib/date
 import { feeDate, feeReminderFor, REMIND_DAYS, type FeeFields } from '@/lib/fees';
 import { formatPkr } from '@/lib/money';
 import { monthlyFee } from '@/lib/onboarding/pricing';
+import { sendInboxEmails, type EmailResult } from '@/lib/email/outbox';
 import { refreshFeeStatus } from '@/lib/ops/fee-month';
 import { isMissingSchema } from '@/lib/ops/publish-plan';
 import { fetchWeek } from '@/lib/ops/riding';
@@ -45,7 +46,7 @@ export type DrainResult = {
   expired: number;
   deferred: number;
   skipped?: string;
-};
+} & Partial<EmailResult>;
 
 const CHUNK = 200;
 const DEFAULT_TTL = 12 * 60 * 60;
@@ -88,7 +89,7 @@ export async function enqueueMessages(
  * Messages for users with no phone alerts subscribed become `no_device` so
  * the office sees them in Setup › Reminders and can forward them on WhatsApp.
  */
-export async function drainInboxQueue(service: SupabaseClient, now = new Date()): Promise<DrainResult> {
+async function drainPhoneAlerts(service: SupabaseClient, now: Date): Promise<DrainResult> {
   const result: DrainResult = { sent: 0, noDevice: 0, held: 0, failed: 0, expired: 0, deferred: 0 };
   const nowIso = now.toISOString();
   const today = getPakistanDate(now);
@@ -233,6 +234,16 @@ export async function drainInboxQueue(service: SupabaseClient, now = new Date())
   }
 
   return result;
+}
+
+/** Sends what is due: phone alerts first, then email for students (lib/email/outbox.ts). */
+export async function drainInboxQueue(service: SupabaseClient, now = new Date()): Promise<DrainResult> {
+  const alerts = await drainPhoneAlerts(service, now);
+  const email = await sendInboxEmails(service, now).catch((error: unknown): EmailResult => {
+    console.error('[reminders] email failed', error instanceof Error ? error.message : error);
+    return { emailed: 0, emailFailed: 0, emailNote: 'Email could not be sent' };
+  });
+  return { ...alerts, ...email };
 }
 
 export type StaffRole = 'owner' | 'operations' | 'accounts';

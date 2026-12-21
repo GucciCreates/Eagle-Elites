@@ -85,6 +85,16 @@ export function whatsappForwardLink(
   return `https://wa.me/${e164}?text=${encodeURIComponent(text)}`;
 }
 
+/** Too important to rest on a phone alert alone: these always go by email too. */
+export const ALWAYS_EMAIL = ['approved', 'application_back', 'photo_back', 'fee_due', 'fee_overdue'];
+
+/** Whether a student's message also goes by email, once the phone alerts have run. */
+export function shouldEmail(row: { kind: string; status: string; read_at: string | null; forwarded_at: string | null }): boolean {
+  if (ALWAYS_EMAIL.includes(row.kind)) return row.status !== 'queued' && row.status !== 'expired';
+  // Everything else only when no phone was reached and nobody has seen it yet.
+  return (row.status === 'no_device' || row.status === 'failed') && !row.read_at && !row.forwarded_at;
+}
+
 const KIND_LABELS: Record<string, string> = {
   approved: 'Approved',
   application_back: 'Application',

@@ -73,14 +73,24 @@ hour** to around 100.
 
 ## 3. Supabase → Authentication → Emails → Templates
 
-The two branded emails are ready to paste, as whole files. For each one: open
-the template in Supabase, switch the body to **Source**, delete what is there,
-paste the file and save.
+Supabase only lets you edit these once section 2 is done. The branded emails
+are ready to paste, as whole files. For each one: open the template in
+Supabase, switch the body to **Source**, delete what is there, paste the file
+and save. For the two under **Security**, also switch the email on.
+
+The files are made from `lib/email/auth-emails.ts`. Change the words there, run
+`npx vitest run tests/unit/emails.test.ts -u`, then paste again.
 
 | Template | Subject | Body: paste all of |
 |---|---|---|
 | **Confirm sign up** | `Confirm your Eagles Elite account` | [emails/confirm-signup.html](emails/confirm-signup.html) |
 | **Reset password** | `Reset your Eagles Elite password` | [emails/reset-password.html](emails/reset-password.html) |
+| **Invite user** (new drivers) | `Your Eagles Elite driver account` | [emails/invite-driver.html](emails/invite-driver.html) |
+| **Magic link or OTP** | `Your Eagles Elite sign-in link` | [emails/magic-link.html](emails/magic-link.html) |
+| **Change email address** | `Confirm your new email for Eagles Elite` | [emails/change-email.html](emails/change-email.html) |
+| **Reauthentication** | `Your Eagles Elite code` | [emails/reauthentication.html](emails/reauthentication.html) |
+| Security › **Password changed** | `Your Eagles Elite password was changed` | [emails/password-changed.html](emails/password-changed.html) |
+| Security › **Email address changed** | `Your Eagles Elite email was changed` | [emails/email-changed.html](emails/email-changed.html) |
 
 Leave everything inside `{{ … }}` as it is. Supabase fills those in:
 
@@ -96,8 +106,8 @@ laptop and opens the email on their phone gets "link expired".
 
 The emails say "Valid for 60 minutes". That is Supabase's default (**Providers
 → Email → Email OTP expiration**, 3600 seconds); if you change it there,
-change the words too. The seal in the emails loads from the live site, so it
-shows once the site has been published.
+change the words too. The picture in the emails loads from the live site
+(`public/brand/email-header.png`), so it shows once the site is published.
 
 After pasting, sign up with a personal address and ask for one password reset,
 and open both on a phone.
@@ -119,9 +129,33 @@ sign-in isn't switched on yet") instead of failing silently.
 
 ## 5. Supabase → Authentication → Providers → Email
 
-- **Confirm email:** on (recommended). Students confirm their address, then
+- **Confirm email:** on, but only **after** section 2 works. Turned on without a
+  working sender, new students can't get in at all. Students confirm their address, then
   the link signs them in and opens onboarding.
 - **Minimum password length:** 8, to match the sign-up form.
+
+## 6. Student messages by email
+
+The app can also email students their messages: approvals, returned photos and
+fees always, and everything else when no phone alert reached them. It uses the
+same business Gmail, with a second app password so either can be cancelled on
+its own.
+
+1. Run `supabase/migrations/20261230000000_email.sql` in Supabase.
+2. Make another app password (section 2, step 3) and name it `Vercel`.
+3. In Vercel → the project → **Settings → Environment Variables**, add these for
+   **Production**, then redeploy:
+
+   | Name | Value |
+   |---|---|
+   | `EMAIL_USER` | the business Gmail address |
+   | `EMAIL_PASSWORD` | the 16-letter app password (mark it Sensitive) |
+
+4. In the admin dashboard, **Setup → Announcements → Reminders → Send me a test**.
+
+The app stops at 350 emails in 24 hours, so password resets always have room
+(Gmail allows about 500). Change it with `EMAIL_DAILY_LIMIT`. To switch student
+emails off, delete `EMAIL_PASSWORD` in Vercel and redeploy.
 
 ## How each flow works now
 
@@ -130,5 +164,6 @@ sign-in isn't switched on yet") instead of failing silently.
 | Sign up with email | Form → "Check your email" (type the code there, or resend) → link or code signs them in → choose your ride |
 | Sign up with Google | Google screen → choose your ride |
 | Log in before confirming | "Please confirm your email first" with a resend button |
-| Forgot password | Email → link opens "Set a new password" → log in |
+| Forgot password | Email → link opens "Set a new password" on any device → log in |
+| New driver | Office adds the driver → invitation email → "Set a new driver password" → log in |
 | Expired or used link | Login page explains it and how to get a new one |

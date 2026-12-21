@@ -54,6 +54,25 @@ test.describe('signed-in staff', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the office sees whether student emails are on, and can send itself a test', async ({ page }) => {
+    const calls: string[] = [];
+    await page.route('**/api/admin/reminders/email', (route) => {
+      calls.push(route.request().method());
+      return route.fulfill({
+        json: route.request().method() === 'POST' ? { ok: true, to: 'office@example.test' } : { ok: true, on: true, from: 'office@example.test', limit: 350, sent: 12, needsUpdate: false },
+      });
+    });
+    await page.goto('/admin/dashboard');
+    await openAdmin(page, 'Setup', /^Announcements/);
+    await page.getByRole('button', { name: /^Reminders/ }).or(page.getByRole('tab', { name: /^Reminders/ })).first().click();
+    const card = page.getByRole('region', { name: 'Student emails' });
+    await expect(card).toContainText('12 of 350 sent in the last 24 hours');
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/email-card.png`, fullPage: true });
+    await card.getByRole('button', { name: 'Send me a test' }).click();
+    await expect(page.getByText('Test sent to office@example.test. Check spam too.')).toBeVisible();
+    expect(calls).toContain('POST');
+  });
+
   test('admin Fees, Messages and Announcements tabs open', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/admin/dashboard');
