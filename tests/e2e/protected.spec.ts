@@ -154,10 +154,12 @@ test.describe('signed-in staff', () => {
     await openAdmin(page, 'Setup', 'Rules');
     await expect(page.getByRole('heading', { name: 'Nightly summary', exact: true })).toBeVisible();
     await expect(page.getByRole('list', { name: 'Cutoffs through the day' }).getByText('Plan goes out')).toBeVisible();
-    await expect(page.getByText('Not connected')).toBeVisible();
+    // Without the server key (as in CI) the page can't ask, and says so instead.
+    await expect(page.getByText(/^(Not connected|Can’t check)$/)).toBeVisible();
     await expect(page.getByLabel('Tomorrow’s pickup time')).toHaveValue('21:00');
     await expect(page.getByLabel('Later returns today')).toHaveValue('13:20');
-    expect(errors).toEqual([]);
+    // The WhatsApp check answers 503 when the server key is missing (as in CI).
+    expect(errors.filter((e) => !/status of 503/.test(e))).toEqual([]);
   });
 
   test('admin on a phone: bottom bar switches sections without sideways scrolling', async ({ page }) => {
