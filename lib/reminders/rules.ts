@@ -101,6 +101,7 @@ const KIND_LABELS: Record<string, string> = {
   owner_summary: 'Nightly summary',
   owner_digest: 'Weekly digest',
   shift_warning: 'Shifts to check',
+  plan_failed: 'Plan failed',
 };
 
 /** Short human label for a reminder kind in the office log. */

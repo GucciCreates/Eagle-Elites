@@ -1172,4 +1172,17 @@ check "approving still works after the undo" "UPDATE 1" "$(q "update profiles se
 check "and it can be applied again" "" "$(sqlfile supabase/migrations/20261226000000_reminders.sql)"
 check "twice" "" "$(sqlfile supabase/migrations/20261226000000_reminders.sql)"
 
+echo "--- A week inside a semester splits it, and later days follow the later half"
+check "the QA update applies here" "" "$(sqlfile supabase/migrations/20261227000000_qa_db_hardening.sql)"
+check "the split fix applies here" "" "$(sqlfile supabase/migrations/20261228000000_split_booking_days.sql)"
+$P -c "select set_config('ee.run_admin', 'on', false); delete from ride_skips where student_id = '$L2'; delete from weekly_schedules where student_id = '$L2'; delete from ride_bookings where student_id = '$L2'" >/dev/null
+book $L2 semester $FROM "$(every "$WEEK")" >/dev/null
+WK=$(day 16); WK_END=$($P -c "select '$WK'::date + 7 - extract(isodow from '$WK'::date)::int")
+book $L2 week $WK "$(every "$WEEK")" >/dev/null
+check "semester, then the week, then the rest of the semester" "semester:$FROM week:$($P -c "select '$WK'::date - (extract(isodow from '$WK'::date)::int - 1)") semester:$($P -c "select '$WK_END'::date + 1")" "$($P -c "select string_agg(kind || ':' || starts_on, ' ' order by starts_on) from ride_bookings where student_id = '$L2'")"
+check "no day after the week points at the first half" "0" "$($P -c "select count(*) from weekly_schedules w join ride_bookings b on b.id = w.booking_id where w.student_id = '$L2' and schedule_row_date(w.week_start, w.day_of_week) > '$WK_END' and b.starts_on = '$FROM'")"
+check "they point at the later half" "t" "$($P -c "select count(*) > 0 from weekly_schedules w join ride_bookings b on b.id = w.booking_id where w.student_id = '$L2' and b.starts_on > '$WK_END'")"
+check "the split fix can be undone" "" "$(sqlfile supabase/rollback/20261228000000_split_booking_days_rollback.sql)"
+check "and applied again" "" "$(sqlfile supabase/migrations/20261228000000_split_booking_days.sql)"
+
 echo; echo "$pass passed, $fail failed"
