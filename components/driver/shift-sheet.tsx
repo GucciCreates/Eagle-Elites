@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import Icon from '@/components/ui/icons';
+import StudentPhoto from '@/components/ui/student-photo';
 import BottomSheet from '@/components/driver/bottom-sheet';
 import { GenderTag, CountPill, MainButton, tickLabel } from '@/components/driver/kit';
 import Manifest, { ShiftPills } from '@/components/driver/manifest';
@@ -359,23 +360,31 @@ function Ping({ shift, place, told, disabled, onPing }: { shift: Shift; place: P
 /** A rider at the gate, small enough that a full van fits on a screen or two. */
 function GateTile({ rider, onToggle, onRemove }: { rider: ShiftRider; onToggle: () => void; onRemove: () => void }) {
   const here = isPresent(rider);
+  const absent = !rider.walkOn && !here;
   return (
     <button
       type="button"
       aria-label={rider.walkOn ? `Undo ${rider.name}, came after all` : tickLabel(rider)}
       onClick={rider.walkOn ? onRemove : onToggle}
-      className="d-press flex min-h-[54px] w-full items-center justify-between gap-2 rounded-2xl border border-[var(--d-line)] px-3 py-1.5 text-left"
+      className={`d-press flex min-h-[54px] w-full items-center justify-between gap-2 rounded-2xl border px-2.5 py-1.5 text-left transition ${
+        absent ? 'border-[var(--d-bad-line)]/45 bg-[var(--d-bad-soft)]' : 'border-[var(--d-line)]'
+      }`}
     >
-      <span className="min-w-0 text-[15.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{rider.name} <GenderTag gender={rider.gender} /></span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        {rider.photoPath && <StudentPhoto name={rider.name} path={rider.photoPath} size="xs" />}
+        <span className="min-w-0 text-[14.5px] font-semibold leading-snug [overflow-wrap:anywhere]">
+          {rider.name} <GenderTag gender={rider.gender} />
+        </span>
+      </span>
       {rider.walkOn ? (
-        <span className="shrink-0 text-[13.5px] font-semibold text-[var(--d-muted)]">Undo</span>
+        <span className="shrink-0 text-[13px] font-semibold text-[var(--d-muted)]">Undo</span>
       ) : here ? (
-        <span data-tick="on" className="d-tick grid h-8 w-8 shrink-0 place-items-center rounded-full">
-          <Icon name="check" size={17} strokeWidth={2.5} />
+        <span data-tick="on" className="d-tick grid h-7 w-7 shrink-0 place-items-center rounded-full">
+          <Icon name="check" size={16} strokeWidth={2.5} />
         </span>
       ) : (
-        <span data-tick="off" className="d-tick flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[13.5px] font-semibold">
-          <Icon name="close" size={13} strokeWidth={2.6} /> {rider.status === 'told' ? 'Cancelled' : 'Absent'}
+        <span data-tick="off" className="d-tick flex min-h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[12.5px] font-semibold">
+          <Icon name="close" size={12} strokeWidth={2.6} /> {rider.status === 'told' ? 'Cancelled' : 'Absent'}
         </span>
       )}
     </button>

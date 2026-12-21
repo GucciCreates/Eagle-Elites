@@ -618,7 +618,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]" data-admin-theme={theme}>
+    <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[14.25rem_minmax(0,1fr)]" data-admin-theme={theme}>
       <GlobalSearch supabase={supabase} students={students} drivers={drivers} vans={coasters} onOpenTab={changeTab} open={searching} onOpenChange={setSearching} />
       <AdminSidebar
         groups={navGroups}
@@ -635,25 +635,29 @@ export default function AdminDashboard() {
       <div className="min-w-0">
         <AdminTopBar onSearch={() => setSearching(true)} theme={theme} onToggleTheme={toggleTheme} onLogout={() => void logout()} />
         <AdminHeader section={navGroup.label} title={pageInfo.title} hint={pageHint} vans={{ active: vansActive, total: inService.length }}>
+          {activeTab === 'overview' && (
+            <button type="button" onClick={() => changeTab('board')} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-yellow-400 px-3.5 text-xs font-semibold text-black transition hover:bg-yellow-300">
+              Open Board <span aria-hidden="true">→</span>
+            </button>
+          )}
+          {activeTab === 'vehicles' && (
+            <label className="relative hidden md:block">
+              <span className="sr-only">Filter vans</span>
+              <Icon name="search" size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input type="search" value={vanQuery} onChange={(event) => setVanQuery(event.target.value)} placeholder="Filter by status, route…" className="h-9 w-48 rounded-lg border border-zinc-700 bg-zinc-950 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400" />
+            </label>
+          )}
           {activeTab === 'vehicles' && canEditOps && (
-            <button type="button" onClick={() => setAddingVan(true)} className="order-last flex min-h-10 sm:order-none items-center gap-1.5 rounded-lg bg-yellow-400 px-4 text-[13px] font-semibold text-black">
-              <Icon name="plus" size={16} /> Add vehicle
+            <button type="button" onClick={() => setAddingVan(true)} className="order-last inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-yellow-400 px-3.5 text-xs font-semibold text-black transition hover:bg-yellow-300 sm:order-none">
+              <Icon name="plus" size={15} /> Add vehicle
             </button>
           )}
         </AdminHeader>
         <div className="sticky top-[3.75rem] z-30 mx-auto max-w-[90rem] px-4 sm:px-6 lg:top-0">
           <ConnectionBanner app="admin" online={online} className="mt-3" />
         </div>
-        <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-4 sm:px-6 lg:pb-8">
-        <SectionTabs group={navGroup} activeTab={activeTab} onOpenTab={changeTab} phoneOnly={navGroup.key === 'today'}>
-          {activeTab === 'vehicles' && (
-            <label className="relative hidden pb-2 md:block">
-              <span className="sr-only">Filter vans</span>
-              <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-[18px] -translate-y-1/2 text-zinc-500" />
-              <input type="search" value={vanQuery} onChange={(event) => setVanQuery(event.target.value)} placeholder="Filter by status, route…" className="h-9 w-56 rounded-lg border border-zinc-700 bg-zinc-950 pl-9 pr-2 text-[13px] text-white outline-none focus:border-yellow-400" />
-            </label>
-          )}
-        </SectionTabs>
+        <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-5 sm:px-6 lg:pb-8">
+        <SectionTabs group={navGroup} activeTab={activeTab} onOpenTab={changeTab} phoneOnly />
 
         {isTabPending && <SectionLoading variant="bar" />}
 
@@ -694,7 +698,7 @@ export default function AdminDashboard() {
         {activeTab === 'staff' && staffRole === 'owner' && <StaffTab />}
         {activeTab === 'signups' && <SignupsTab />}
 
-        {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} departuresPosted={departureSlots.some((slot) => slot.slot_date === today)} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
+        {activeTab === 'overview' && <OverviewTab supabase={supabase} students={students} routes={routes} coasters={coasters} drivers={drivers} holidays={holidays} applications={applications} staffRole={staffRole} todayAssignments={todayAssignments} selectedDepartureIds={selectedDepartureIds} departuresPosted={departureSlots.some((slot) => slot.slot_date === today)} activeStudentCount={activeStudentCount} unreadMessages={unreadMessages} vansActive={vansActive} vansTotal={inService.length} today={today} changeTab={changeTab} setStudentRouteFilter={setStudentRouteFilter} setStudentPage={setStudentPage} />}
 
         {activeTab === 'schedule' && <NextWeek supabase={supabase} />}
         {activeTab === 'older' && sub === 'week-list' && (

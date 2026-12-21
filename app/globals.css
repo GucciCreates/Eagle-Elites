@@ -776,14 +776,14 @@ select {
   }
 }
 
-/* Admin surfaces: near-black canvas, one card colour, one hairline. */
+/* Admin surfaces: crisp 3-step matte obsidian depth. */
 .admin-shell[data-admin-theme='dark'] {
-  background: #06080c;
-  color: #f5f7fb;
+  background: #090c10;
+  color: #f1f5f9;
 }
 
 .admin-shell .ee-admin-side {
-  background: #0a0d13;
+  background: #0b0f15;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950'],
@@ -791,27 +791,50 @@ select {
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/70'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/60'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/50'] {
-  background-color: #11161e !important;
+  background-color: #0a0e14 !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/80'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/75'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/70'] {
-  background-color: #0d1219 !important;
+  background-color: #0f141b !important;
 }
 
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800'] {
-  background-color: #1a212c !important;
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800'],
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800/80'],
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800/60'] {
+  background-color: #161c26 !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='border-zinc-800'],
 .admin-shell[data-admin-theme='dark'] [class*='divide-zinc-800'] > :not(:last-child) {
-  border-color: #222a36 !important;
+  border-color: #1e2633 !important;
 }
 
 .admin-shell[data-admin-theme='dark'] [class~='border-zinc-700'] {
-  border-color: #2d3644 !important;
+  border-color: #293342 !important;
+}
+
+/* Monochrome active nav & segmented controls in both admin themes. */
+.admin-shell[data-admin-theme='dark'] .ee-nav-active {
+  background-color: #161c26;
+  color: #f8fafc;
+}
+.admin-shell[data-admin-theme='light'] .ee-nav-active {
+  background-color: #f1f3f6;
+  color: #0f172a;
+}
+
+.admin-shell[data-admin-theme='dark'] .ee-seg-active {
+  background-color: #161c26;
+  color: #f8fafc;
+  box-shadow: inset 0 0 0 1px #293342;
+}
+.admin-shell[data-admin-theme='light'] .ee-seg-active {
+  background-color: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), inset 0 0 0 1px #d5dbe3;
 }
 
 /* A row that scrolls sideways without showing a bar. */
@@ -824,17 +847,17 @@ select {
 
 /* The office's own map (components/admin/fleet-map.tsx). */
 .ee-fleet-map {
-  --fm-ground: #0f151c;
-  --fm-hills: #11211e;
-  --fm-lake: #0a1a26;
-  --fm-grid: #1a222d;
-  --fm-road: #27303d;
-  --fm-main: #38424f;
-  --fm-text: #7d8896;
+  --fm-ground: #0b1017;
+  --fm-hills: #101e1c;
+  --fm-lake: #0a1824;
+  --fm-grid: #151e2b;
+  --fm-road: #202a38;
+  --fm-main: #2e3b4e;
+  --fm-text: #7c8798;
   --fm-city: #b6bfca;
   --fm-campus: #8f99a6;
   --fm-ink: #e5e9ef;
-  --fm-tag: #161d27;
+  --fm-tag: #121822;
   background: var(--fm-ground);
 }
 .admin-shell[data-admin-theme='light'] {
@@ -885,12 +908,13 @@ select {
 
 /* Admin-only light palette. Dark remains the saved default. */
 .admin-shell[data-admin-theme='light'] {
-  --admin-canvas: #f4f6f9;
+  --admin-canvas: #f5f6f8;
   --admin-surface: #ffffff;
-  --admin-inset: #f7f8fa;
-  --admin-stroke: #e1e5ec;
-  --admin-ink: #202939;
-  --admin-muted: #697586;
+  --admin-inset: #f1f3f6;
+  --admin-pill: #eef0f4;
+  --admin-stroke: #e4e7ec;
+  --admin-ink: #0f172a;
+  --admin-muted: #64748b;
   background: var(--admin-canvas) !important;
   color: var(--admin-ink) !important;
   color-scheme: light;
@@ -904,16 +928,24 @@ select {
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/70'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/60'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/50'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/80'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/80'] {
+  background-color: var(--admin-inset) !important;
+}
+
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/80'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/75'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/70'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-700'],
 .admin-shell[data-admin-theme='light'] [class~='bg-[#05070b]'],
 .admin-shell[data-admin-theme='light'] [class~='bg-[#090d13]/80'] {
   background-color: var(--admin-surface) !important;
+}
+
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/80'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/60'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-700'] {
+  background-color: var(--admin-pill) !important;
 }
 
 .admin-shell[data-admin-theme='light'] [class~='bg-white/[0.1]'],
@@ -954,24 +986,30 @@ select {
 .admin-shell[data-admin-theme='light'] [class*='text-yellow-200'],
 .admin-shell[data-admin-theme='light'] [class*='text-yellow-300'],
 .admin-shell[data-admin-theme='light'] [class*='text-yellow-400'],
+.admin-shell[data-admin-theme='light'] [class*='text-amber-50'],
+.admin-shell[data-admin-theme='light'] [class*='text-amber-100'],
 .admin-shell[data-admin-theme='light'] [class*='text-amber-200'],
 .admin-shell[data-admin-theme='light'] [class*='text-[#e8bb40]'] {
-  color: #80620a !important;
+  color: #7a5908 !important;
 }
 
+.admin-shell[data-admin-theme='light'] [class*='text-red-100'],
 .admin-shell[data-admin-theme='light'] [class*='text-red-200'],
 .admin-shell[data-admin-theme='light'] [class*='text-red-300'],
 .admin-shell[data-admin-theme='light'] [class*='text-red-400'] {
   color: #a83232 !important;
 }
 
+.admin-shell[data-admin-theme='light'] [class*='text-emerald-100'],
 .admin-shell[data-admin-theme='light'] [class*='text-emerald-200'],
 .admin-shell[data-admin-theme='light'] [class*='text-emerald-300'] {
   color: #18734b !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-sky-200'] {
-  color: #17618a !important;
+.admin-shell[data-admin-theme='light'] [class*='text-sky-100'],
+.admin-shell[data-admin-theme='light'] [class*='text-sky-200'],
+.admin-shell[data-admin-theme='light'] [class*='text-sky-300'] {
+  color: #0c5a8a !important;
 }
 
 .admin-shell[data-admin-theme='light'] [class*='bg-yellow-400/'],
@@ -995,13 +1033,28 @@ select {
   background-color: #f7efdc !important;
 }
 
+.admin-shell[data-admin-theme='light'] [class*='bg-sky-400/'],
+.admin-shell[data-admin-theme='light'] [class*='bg-sky-500/'] {
+  background-color: #e6f4fb !important;
+}
+
+.admin-shell[data-admin-theme='light'] [class*='bg-blue-500/'] {
+  background-color: #e8f0fe !important;
+}
+
 .admin-shell[data-admin-theme='light'] [class~='bg-red-950'],
 .admin-shell[data-admin-theme='light'] [class~='bg-red-900'] {
   background-color: #fae9e7 !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class~='bg-red-500'][class*='text-white'] {
+.admin-shell[data-admin-theme='light'] [class~='bg-red-500'][class*='text-white'],
+.admin-shell[data-admin-theme='light'] [class~='bg-emerald-500'][class*='text-white'],
+.admin-shell[data-admin-theme='light'] [class~='bg-[#0f9f78]'][class*='text-white'] {
   color: #fff !important;
+}
+
+.admin-shell[data-admin-theme='light'] [class~='bg-yellow-400'] {
+  color: #090b10 !important;
 }
 
 .admin-shell[data-admin-theme='light'] input,

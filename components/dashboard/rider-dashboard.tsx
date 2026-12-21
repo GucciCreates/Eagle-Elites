@@ -111,6 +111,7 @@ const TABS: { key: Tab; label: string; icon: IconName }[] = [
 /** Last known route and departure group, per rider, to start loading early. */
 const ROUTE_KEY = "ee-rider-route-";
 const SEEN_KEY = "ee-announcements-seen";
+const THEME_KEY = "ee-student-theme";
 const missing = (message?: string) =>
   /does not exist|schema cache|could not find/i.test(message ?? "");
 
@@ -239,6 +240,24 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const [today] = useState(() => getPakistanDate());
   const [now] = useState(() => getPakistanTime());
   const [tab, setTab] = useState<Tab>("home");
+  const [studentTheme, setStudentTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === "light") window.setTimeout(() => setStudentTheme("light"), 0);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const toggleTheme = () => {
+    const next = studentTheme === "light" ? "dark" : "light";
+    setStudentTheme(next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  };
   // Each section opens at its top. A layout effect, so a card that scrolls
   // itself into view (a day under Book, My record) still wins.
   const shownTab = useRef(tab);
@@ -1084,7 +1103,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   /* ---------------------------------------------------------------- view */
 
   return (
-    <div className="st-app min-h-screen">
+    <div className="st-app min-h-screen" data-student-theme={studentTheme}>
       <Toast toast={toast} onClose={closeToast} />
 
       {demo && (
@@ -1172,6 +1191,15 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   <time dateTime={today}>{datePill}</time>
                 </p>
               )}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={studentTheme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+                title={studentTheme === "light" ? "Dark mode" : "Light mode"}
+                className="st-press grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--st-line)] bg-[var(--st-card)] text-zinc-200"
+              >
+                <Icon name={studentTheme === "light" ? "moon" : "sun"} size={18} />
+              </button>
               <button
                 type="button"
                 onClick={openNews}

@@ -88,12 +88,8 @@ export default function PassportCropper({
   };
 
   return (
-    <Sheet title="Adjust your passport photo" onClose={onCancel}>
-      <p className="text-[14px] leading-5 text-zinc-300">
-        Center your face inside the frame. Face forward, plain background, good light, no sunglasses or cap.
-      </p>
-
-      <div className="mt-4 flex flex-col items-center">
+    <Sheet title="Passport photo" onClose={onCancel}>
+      <div className="mt-2 flex flex-col items-center">
         <div
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -144,8 +140,8 @@ export default function PassportCropper({
           </svg>
         </div>
 
-        <label className="mt-4 flex w-full max-w-[260px] items-center gap-3 text-[13.5px] text-zinc-300">
-          <span className="shrink-0">Zoom</span>
+        <label className="mt-5 flex w-full max-w-[230px] items-center gap-3 text-[13px] text-[var(--st-muted)]">
+          <span className="sr-only">Zoom</span>
           <input
             type="range"
             min={1}
@@ -157,11 +153,14 @@ export default function PassportCropper({
             className="w-full accent-[var(--st-gold)]"
           />
         </label>
+        <p className="mt-3 text-center text-[13px] text-[var(--st-muted)]">
+          Face forward · Plain background · Good light
+        </p>
       </div>
 
       <div className="mt-5 grid gap-2.5">
         <PrimaryButton busy={saving} disabled={!natural || saving} onClick={() => void handleConfirm()}>
-          Use this photo
+          Use photo
         </PrimaryButton>
         <GhostButton onClick={onCancel}>Cancel</GhostButton>
       </div>

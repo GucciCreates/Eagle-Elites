@@ -26,15 +26,15 @@ export function Panel({ eyebrow, title, hint, action, children, id }: { eyebrow?
     <section className={card} aria-labelledby={id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">{eyebrow}</p>}
-          <h2 id={id} className="mt-1 text-xl font-semibold text-white">
+          {eyebrow && <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-400">{eyebrow}</p>}
+          <h2 id={id} className={`${eyebrow ? 'mt-0.5' : ''} text-[15px] font-semibold text-white`}>
             {title}
           </h2>
-          {hint && <p className="mt-1 max-w-2xl text-sm text-zinc-400">{hint}</p>}
+          {hint && <p className="mt-0.5 max-w-2xl text-xs text-zinc-400">{hint}</p>}
         </div>
         {action}
       </div>
-      <div className="mt-5">{children}</div>
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
@@ -60,18 +60,18 @@ const PILL = {
 } as const;
 
 export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold ${PILL[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${PILL[tone]}`}>{children}</span>;
 }
 
 /** A big number with a label, for the top of a section. */
 export function Stat({ label, value, tone = 'text-white', icon }: { label: string; value: ReactNode; tone?: string; icon?: IconName }) {
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
-      <p className="flex items-center gap-1.5 text-xs text-zinc-400">
-        {icon && <Icon name={icon} size={14} />}
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5">
+      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">
+        {icon && <Icon name={icon} size={13} />}
         {label}
       </p>
-      <p className={`ee-mono mt-1 text-lg font-semibold tabular-nums sm:text-2xl ${tone}`}>{value}</p>
+      <p className={`ee-mono mt-1.5 text-xl font-semibold tabular-nums ${tone}`}>{value}</p>
     </div>
   );
 }
@@ -123,7 +123,7 @@ export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { s
 /** Two or more choices in a row (filters inside a section). */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { key: T; label: string; count?: number }[]; onChange: (value: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-1.5">
+    <div role="tablist" aria-label={label} className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 p-1">
       {options.map((option) => {
         const on = option.key === value;
         return (
@@ -133,11 +133,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             role="tab"
             aria-selected={on}
             onClick={() => onChange(option.key)}
-            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${on ? 'bg-yellow-400 text-black' : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800'}`}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-xs transition ${on ? 'ee-seg-active font-medium' : 'font-medium text-zinc-400 hover:text-white'}`}
           >
             {option.label}
             {option.count !== undefined && option.count > 0 && (
-              <span className={`rounded-full px-1.5 text-[10px] ${on ? 'bg-black/20' : 'bg-zinc-700'}`}>{option.count}</span>
+              <span className={`ee-mono rounded px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${on ? 'bg-zinc-800 text-zinc-200' : 'text-zinc-500'}`}>{option.count}</span>
             )}
           </button>
         );

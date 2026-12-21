@@ -154,46 +154,48 @@ export default function MorningChecklist({
   };
 
   return (
-    <section aria-labelledby="checklist-title" className={`${panel} p-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="checklist-title" className="text-[15px] font-semibold text-white">Morning readiness checklist</h2>
-        {holidayToday && <span className="rounded-full bg-sky-400/10 px-3 py-1 text-xs font-semibold text-sky-200">No service today: {holidayToday}</span>}
+    <section aria-labelledby="checklist-title" className={`${panel} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+        <h2 id="checklist-title" className="text-sm font-semibold text-white">Morning readiness</h2>
+        {holidayToday && <span className="rounded-full bg-sky-400/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">No service: {holidayToday}</span>}
       </div>
 
+      <div className="px-4 py-2">
       {!loaded ? (
-        <p className="mt-3 text-sm text-zinc-500">Checking today…</p>
+        <p className="py-3 text-xs text-zinc-500">Checking today…</p>
       ) : (
         <>
-          <ul className="mt-1 divide-y divide-zinc-800">
+          <ul className="divide-y divide-zinc-800">
             {ready.map((line) => (
               <li key={line.key}>
-                <button type="button" onClick={() => onOpenTab(line.tab)} className="flex min-h-11 w-full items-center gap-2.5 text-left text-[13.5px] text-zinc-200 hover:text-white">
-                  <Icon name={line.ok ? 'check' : 'clock'} size={17} strokeWidth={2.2} className={`shrink-0 ${line.ok ? 'text-emerald-300' : 'text-amber-200'}`} />
+                <button type="button" onClick={() => onOpenTab(line.tab)} className="flex min-h-10 w-full items-center gap-2.5 text-left text-[13px] text-zinc-200 transition hover:text-white">
+                  <Icon name={line.ok ? 'check' : 'clock'} size={15} strokeWidth={2.2} className={`shrink-0 ${line.ok ? 'text-emerald-400' : 'text-amber-300'}`} />
                   <span className="min-w-0 flex-1">{line.text}</span>
-                  {line.side && <span className={`ee-mono text-[13px] ${line.ok ? 'text-emerald-300' : 'text-amber-200'}`}>{line.side}</span>}
+                  {line.side && <span className={`ee-mono text-xs tabular-nums ${line.ok ? 'text-emerald-300' : 'text-amber-200'}`}>{line.side}</span>}
                 </button>
               </li>
             ))}
           </ul>
           {items.length === 0 ? (
-            <p className="mt-2 flex items-center gap-2 border-t border-zinc-800 pt-3 text-[13px] text-emerald-200">
-              <Icon name="check" size={16} /> Nothing else to sort out today.
+            <p className="flex items-center gap-2 border-t border-zinc-800 py-3 text-xs text-emerald-300">
+              <Icon name="check" size={14} /> Nothing else to sort out today.
             </p>
           ) : (
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mb-2 mt-2 space-y-1.5">
               {items.map((item) => (
                 <li key={item.key}>
                   <button
                     type="button"
                     onClick={() => (item.key === 'problems' ? document.getElementById('driver-problems')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : onOpenTab(item.tab))}
-                    className="flex w-full items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-left transition hover:border-zinc-600"
+                    className="relative flex w-full items-center gap-3 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 text-left transition hover:border-zinc-600"
                   >
-                    <span className={`grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold ${item.tone === 'urgent' ? 'bg-red-500/15 text-red-200' : 'bg-amber-400/10 text-amber-200'}`}>{item.count}</span>
+                    <span aria-hidden="true" className={`absolute inset-y-1.5 left-0 w-[3px] rounded-r ${item.tone === 'urgent' ? 'bg-red-500' : 'bg-amber-400'}`} />
+                    <span className={`ee-mono pl-1 text-xs font-semibold tabular-nums ${item.tone === 'urgent' ? 'text-red-300' : 'text-amber-200'}`}>{item.count}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[13px] text-zinc-100">{item.label}</span>
-                      {item.detail && <span className="block truncate text-xs text-zinc-500">{item.detail}</span>}
+                      <span className="block text-[12.5px] text-zinc-100">{item.label}</span>
+                      {item.detail && <span className="block truncate text-[11.5px] text-zinc-500">{item.detail}</span>}
                     </span>
-                    <Icon name="arrow-right" size={15} className="shrink-0 text-zinc-500" />
+                    <Icon name="arrow-right" size={14} className="shrink-0 text-zinc-500" />
                   </button>
                 </li>
               ))}
@@ -203,18 +205,19 @@ export default function MorningChecklist({
       )}
 
       {!opsReady && loaded && (
-        <p className="mt-4 text-xs text-zinc-500">Driver problem reports and vehicle checks appear here once the driver-operations database update is applied.</p>
+        <p className="py-2 text-xs text-zinc-500">Driver problem reports and vehicle checks appear here once the driver-operations database update is applied.</p>
       )}
 
       {(openProblems.length > 0 || failedChecks.length > 0) && (
-        <div id="driver-problems" className="mt-5 space-y-2 scroll-mt-28">
-          <h3 className="text-sm font-semibold text-white">From drivers today</h3>
+        <div id="driver-problems" className="mb-2 mt-3 space-y-2 border-t border-zinc-800 pt-3 scroll-mt-28">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">From drivers today</h3>
           {openProblems.map((problem) => {
             const phone = driverPhone(problem.driver_id);
             return (
-              <div key={problem.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-red-100">
+              <div key={problem.id} className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5">
+                <span aria-hidden="true" className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-red-500" />
+                <div className="min-w-0 pl-1">
+                  <p className="text-[13px] font-medium text-red-200">
                     {PROBLEM_LABELS[problem.problem_type ?? 'other']} · {driverName(problem.driver_id)} · {problem.leg} · {time(problem.created_at)}
                   </p>
                   <p className="text-xs text-zinc-400">
@@ -223,16 +226,16 @@ export default function MorningChecklist({
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {problem.riders_notified === 0 && (
-                    <button type="button" onClick={() => onOpenTab('announcements')} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                    <button type="button" onClick={() => onOpenTab('announcements')} className="ee-btn ee-btn-secondary min-h-8 px-2.5 text-xs">
                       Notify riders
                     </button>
                   )}
                   {phone && (
-                    <a href={`tel:${phone}`} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
-                      <Icon name="phone" size={15} /> Call
+                    <a href={`tel:${phone}`} className="ee-btn ee-btn-secondary min-h-8 px-2.5 text-xs">
+                      <Icon name="phone" size={14} /> Call
                     </a>
                   )}
-                  <button type="button" disabled={resolving === problem.id} aria-busy={resolving === problem.id} data-loading={resolving === problem.id ? 'true' : undefined} onClick={() => void resolve(problem.id)} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                  <button type="button" disabled={resolving === problem.id} aria-busy={resolving === problem.id} data-loading={resolving === problem.id ? 'true' : undefined} onClick={() => void resolve(problem.id)} className="ee-btn ee-btn-secondary min-h-8 px-2.5 text-xs">
                     Mark handled
                   </button>
                 </div>
@@ -240,9 +243,10 @@ export default function MorningChecklist({
             );
           })}
           {failedChecks.map((check) => (
-            <div key={check.driver_id} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${isHeld(check) ? 'border-red-500/20 bg-red-500/[0.05]' : 'border-amber-400/20 bg-amber-400/[0.05]'}`}>
-              <div className="min-w-0">
-                <p className={`text-sm font-medium ${isHeld(check) ? 'text-red-100' : 'text-amber-100'}`}>
+            <div key={check.driver_id} className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950/60 px-3.5 py-2.5">
+              <span aria-hidden="true" className={`absolute inset-y-1.5 left-0 w-[3px] rounded-r ${isHeld(check) ? 'bg-red-500' : 'bg-amber-400'}`} />
+              <div className="min-w-0 pl-1">
+                <p className={`text-[13px] font-medium ${isHeld(check) ? 'text-red-200' : 'text-amber-200'}`}>
                   {isHeld(check) ? 'Van on hold' : 'Vehicle check'} · {vehicleName(check.coaster_id)} · {driverName(check.driver_id)}
                 </p>
                 <p className="text-xs text-zinc-400">
@@ -254,11 +258,11 @@ export default function MorningChecklist({
               {isHeld(check) && (
                 <div className="flex flex-wrap gap-2">
                   {driverPhone(check.driver_id) && (
-                    <a href={`tel:${driverPhone(check.driver_id)}`} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
-                      <Icon name="phone" size={15} /> Call
+                    <a href={`tel:${driverPhone(check.driver_id)}`} className="ee-btn ee-btn-secondary min-h-8 px-2.5 text-xs">
+                      <Icon name="phone" size={14} /> Call
                     </a>
                   )}
-                  <button type="button" disabled={resolving === check.driver_id} aria-busy={resolving === check.driver_id} onClick={() => void clearVan(check.driver_id)} className="ee-btn ee-btn-secondary min-h-10 px-3 text-xs">
+                  <button type="button" disabled={resolving === check.driver_id} aria-busy={resolving === check.driver_id} onClick={() => void clearVan(check.driver_id)} className="ee-btn ee-btn-secondary min-h-8 px-2.5 text-xs">
                     Fixed, clear the van
                   </button>
                 </div>
@@ -268,6 +272,7 @@ export default function MorningChecklist({
           {clearError && <p role="alert" className="text-xs text-red-200">{clearError}</p>}
         </div>
       )}
+      </div>
     </section>
   );
 }

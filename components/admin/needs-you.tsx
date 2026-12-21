@@ -61,6 +61,7 @@ export default function NeedsYou({
   onOpenTab,
   canDecideLeave = false,
   onReady,
+  onSummary,
   handledProblems = [],
 }: {
   supabase: SupabaseClient;
@@ -75,6 +76,8 @@ export default function NeedsYou({
   canDecideLeave?: boolean;
   /** Called once there is something to show (last visit's numbers or fresh ones). */
   onReady?: () => void;
+  /** Reports waiting and urgent counts to the Overview KPI bar. */
+  onSummary?: (summary: { waiting: number; urgent: number }) => void;
   /** Driver problems marked handled since this loaded. */
   handledProblems?: string[];
 }) {
@@ -215,7 +218,12 @@ export default function NeedsYou({
     { key: 'fees', tab: 'extra-rides', icon: 'receipt', count: counts.fees, one: 'extra-day fee not paid yet', many: 'extra-day fees not paid yet', tone: 'warn', action: 'See who' },
   ];
   const waiting = items.filter((item) => item.count > 0);
+  const urgentCount = waiting.filter((item) => item.tone === 'bad').length;
   const shown = showAll ? waiting : waiting.slice(0, FIRST);
+
+  useEffect(() => {
+    if (loaded) onSummary?.({ waiting: waiting.length, urgent: urgentCount });
+  }, [loaded, onSummary, urgentCount, waiting.length]);
 
   const open = (item: Item) => {
     if (item.key === 'leave' && canDecideLeave && leaves.length > 0) setShowLeave((value) => !value);
@@ -225,53 +233,61 @@ export default function NeedsYou({
     } else onOpenTab(item.tab);
   };
 
-  const tone = { warn: 'text-amber-200 bg-amber-400/10', bad: 'text-red-200 bg-red-500/10', info: 'text-sky-200 bg-sky-500/10' };
+  const accent = { bad: 'bg-red-500', warn: 'bg-amber-400', info: 'bg-zinc-500' };
+  const countTone = { bad: 'text-red-300', warn: 'text-amber-200', info: 'text-zinc-300' };
 
   return (
-    <section aria-labelledby="needs-you-title">
-      <div className="mb-2.5 flex min-h-7 items-center justify-between gap-3">
-        <h2 id="needs-you-title" className="text-[15px] font-semibold text-white">
-          Needs you{loaded && waiting.length > 0 ? ` — ${waiting.length} item${waiting.length === 1 ? '' : 's'}` : ''}
-        </h2>
-        {loaded && waiting.length === 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
-            <Icon name="check" size={14} /> All clear
-          </span>
-        )}
+    <section aria-labelledby="needs-you-title" className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80">
+      <div className="flex min-h-11 items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
+        <div className="flex items-center gap-2">
+          <h2 id="needs-you-title" className="text-sm font-semibold text-white">
+            Needs you
+          </h2>
+          {loaded && waiting.length > 0 && (
+            <span className="ee-mono rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300 tabular-nums">
+              {waiting.length} item{waiting.length === 1 ? '' : 's'}
+            </span>
+          )}
+          {loaded && waiting.length === 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+              <Icon name="check" size={12} /> All clear
+            </span>
+          )}
+        </div>
         {waiting.length > FIRST && (
-          <button type="button" onClick={() => setShowAll((value) => !value)} className="min-h-7 rounded-md px-2 text-xs font-medium text-yellow-300 hover:bg-white/[0.04]">
+          <button type="button" onClick={() => setShowAll((value) => !value)} className="rounded-md px-2 py-1 text-xs font-medium text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
             {showAll ? 'Show fewer' : `Show ${waiting.length - FIRST} more`}
           </button>
         )}
       </div>
       {!loaded ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="divide-y divide-zinc-800">
           {[0, 1, 2].map((index) => (
-            <span key={index} className="h-[58px] animate-pulse rounded-xl bg-zinc-800/60" />
+            <div key={index} className="flex h-11 items-center gap-3 px-4">
+              <span className="h-3.5 w-6 animate-pulse rounded bg-zinc-800" />
+              <span className="h-3.5 w-56 animate-pulse rounded bg-zinc-800" />
+            </div>
           ))}
         </div>
       ) : waiting.length === 0 ? (
-        <p className="rounded-xl border border-zinc-800 bg-zinc-900/80 px-4 py-4 text-sm text-zinc-400">Nothing is waiting on you right now.</p>
+        <p className="px-4 py-4 text-xs text-zinc-400">Nothing is waiting on you right now.</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((item, index) => (
-            <li key={item.key} className="ee-enter" style={{ animationDelay: `${index * 40}ms` }}>
+        <ul className="divide-y divide-zinc-800">
+          {shown.map((item) => (
+            <li key={item.key}>
               <button
                 type="button"
                 aria-expanded={item.key === 'leave' && canDecideLeave && leaves.length > 0 ? showLeave : undefined}
                 onClick={() => open(item)}
-                className="group flex min-h-[58px] w-full items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-2.5 text-left transition hover:border-zinc-600"
+                className="group relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/[0.025]"
               >
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tone[item.tone]}`}>
-                  <Icon name={item.icon} size={17} />
+                <span aria-hidden="true" className={`absolute inset-y-2 left-0 w-[3px] rounded-r ${accent[item.tone]}`} />
+                <span className={`ee-mono w-5 shrink-0 pl-1 text-xs font-semibold tabular-nums ${countTone[item.tone]}`}>{item.count}</span>
+                <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-100">
+                  {item.count === 1 ? item.one : item.many}
+                  {item.detail && <span className="text-zinc-400"> · {item.detail}</span>}
                 </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px] leading-snug text-zinc-100">
-                    <span className="font-semibold text-white">{item.count}</span> {item.count === 1 ? item.one : item.many}
-                  </span>
-                  {item.detail && <span className="block truncate text-xs text-zinc-400">{item.detail}</span>}
-                </span>
-                <span className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition ${index === 0 ? 'border-yellow-400/40 bg-yellow-400/10 text-yellow-200' : 'border-zinc-700 text-zinc-200 group-hover:border-zinc-500'}`}>
+                <span className="shrink-0 whitespace-nowrap text-xs font-medium text-zinc-400 transition group-hover:text-white">
                   {item.action} <span aria-hidden="true">→</span>
                 </span>
               </button>
@@ -280,13 +296,13 @@ export default function NeedsYou({
         </ul>
       )}
       {loaded && showLeave && leaves.length > 0 && (
-        <div className="ee-enter mt-3 rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5">
-          <p className="text-xs font-medium text-zinc-400">Driver leave requests</p>
-          <ul className="mt-2 grid gap-2">
+        <div className="border-t border-zinc-800 bg-zinc-950/60 p-3.5">
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Driver leave requests</p>
+          <ul className="mt-2 divide-y divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-900/80">
             {leaves.map((leave) => (
-              <li key={leave.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+              <li key={leave.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-white">{driverName(leave)}</p>
+                  <p className="truncate text-[13px] font-medium text-white">{driverName(leave)}</p>
                   <p className="text-xs text-zinc-400">
                     {shortDate(leave.start_date)}
                     {leave.end_date !== leave.start_date ? ` to ${shortDate(leave.end_date)}` : ''}
@@ -298,7 +314,7 @@ export default function NeedsYou({
                     type="button"
                     disabled={deciding === leave.id}
                     onClick={() => void decide(leave, 'approved')}
-                    className="min-h-10 rounded-lg bg-emerald-500/15 px-3 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                    className="min-h-8 rounded-lg bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-50"
                   >
                     Approve
                   </button>
@@ -306,7 +322,7 @@ export default function NeedsYou({
                     type="button"
                     disabled={deciding === leave.id}
                     onClick={() => void decide(leave, 'declined')}
-                    className="min-h-10 rounded-lg border border-zinc-700 px-3 text-sm font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+                    className="min-h-8 rounded-lg border border-zinc-700 px-3 text-xs font-medium text-zinc-200 transition hover:border-zinc-500 disabled:opacity-50"
                   >
                     Decline
                   </button>
@@ -317,7 +333,7 @@ export default function NeedsYou({
         </div>
       )}
       {leaveNote && (
-        <p role="status" className="mt-3 text-sm text-zinc-300">
+        <p role="status" className="border-t border-zinc-800 px-4 py-2.5 text-xs text-zinc-300">
           {leaveNote}
         </p>
       )}

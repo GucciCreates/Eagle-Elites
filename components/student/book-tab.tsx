@@ -257,10 +257,10 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
                       aria-label={`${dayLabel(day)}: ${past ? 'past' : state}`}
                       onClick={() => onDate(day)}
                       className={`st-press flex min-h-[50px] w-full flex-col items-center justify-center gap-1 rounded-xl border leading-none disabled:opacity-30 ${
-                        day === date ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)]' : riding ? 'border-transparent bg-[#1c2530]' : 'border-transparent'
+                        day === date ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)]' : 'border-transparent hover:bg-white/[0.04]'
                       }`}
                     >
-                      <span className={`text-[16px] tabular-nums ${day === today ? 'font-extrabold text-[var(--st-gold-text)]' : riding ? 'font-semibold text-white' : 'text-[var(--st-muted)]'} ${off && !closed ? 'line-through' : ''}`}>{Number(day.slice(8))}</span>
+                      <span className={`text-[15.5px] tabular-nums ${day === today ? 'font-extrabold text-[var(--st-gold-text)]' : riding ? 'font-semibold text-white' : 'text-[var(--st-muted)]'} ${off && !closed ? 'line-through' : ''}`}>{Number(day.slice(8))}</span>
                       <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${riding ? 'bg-emerald-400' : off && !closed ? 'bg-[var(--st-gold)]' : closed ? 'bg-sky-400' : 'bg-transparent'}`} />
                     </button>
                   </td>
@@ -426,18 +426,18 @@ function DayCard({
   );
 }
 
-/** One end of the day: a ringed dot on the gold line, the time and the place. */
+/** One end of the day: a minimal dot on a thin gold line, the time and the place. */
 function TimelineStop({ time, place, label, line = false, struck }: { time: string; place: string; label: string; line?: boolean; struck: boolean }) {
   return (
-    <li className="relative pb-4 pl-9">
-      {line && <span aria-hidden="true" className="absolute bottom-[-5px] left-[9px] top-5 w-0.5 bg-[var(--st-gold)]" />}
-      <span aria-hidden="true" className="absolute left-0 top-0.5 grid h-5 w-5 place-items-center rounded-full border-2 border-[var(--st-gold)]">
-        <span className="h-2.5 w-2.5 rounded-full bg-[var(--st-gold)]" />
-      </span>
-      <p className={`truncate text-[16px] font-semibold leading-6 ${struck ? 'line-through' : ''}`}>
-        <span className="tabular-nums text-[var(--st-gold)]">{time ? paddedTime(time) : '—'}</span> · {place}
+    <li className="relative pb-4 pl-7">
+      {line && <span aria-hidden="true" className="absolute bottom-[-6px] left-[5px] top-4 w-px bg-[var(--st-gold)]" />}
+      <span aria-hidden="true" className="absolute left-[1.5px] top-2 h-2.5 w-2.5 rounded-full bg-[var(--st-gold)]" />
+      <p className={`truncate text-[15.5px] font-semibold leading-6 ${struck ? 'line-through' : ''}`}>
+        <span className="ee-mono tabular-nums text-[var(--st-gold-text)]">{time ? paddedTime(time) : '—'}</span>
+        <span aria-hidden="true" className="mx-1.5 text-[var(--st-muted)]">·</span>
+        {place}
       </p>
-      <p className="text-[13.5px] text-[var(--st-muted)]">{label}</p>
+      <p className="text-[13px] text-[var(--st-muted)]">{label}</p>
     </li>
   );
 }

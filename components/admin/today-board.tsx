@@ -11,7 +11,7 @@ import { PROBLEM_LABELS, type ProblemType, type TripKind, type TripLeg } from '@
 import { todayTrips } from '@/lib/admin/today-data';
 import { feeState, type FeeFields } from '@/lib/fees';
 import { monthlyFee } from '@/lib/onboarding/pricing';
-import { Pill, pkr, timeOf } from './kit';
+import { pkr, timeOf } from './kit';
 import { panel } from './ui';
 
 type Trip = {
@@ -166,24 +166,32 @@ export function LiveFleet({
     [vans],
   );
 
+  const STATUS_DOT: Record<VanStatus['tone'], string> = {
+    good: 'bg-emerald-500',
+    warn: 'bg-amber-400',
+    bad: 'bg-red-500',
+    info: 'bg-sky-400',
+    muted: 'bg-zinc-500',
+  };
+
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <section aria-labelledby="fleet-map-title" className={`${panel} flex flex-col overflow-hidden`}>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-3.5">
-          <h2 id="fleet-map-title" className="text-[15px] font-semibold text-white">
-            Live fleet map <span className="text-zinc-400">— Islamabad / Rawalpindi / Wah Cantt</span>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-3">
+          <h2 id="fleet-map-title" className="text-sm font-semibold text-white">
+            Live fleet map <span className="font-normal text-zinc-400">— Islamabad / Rawalpindi</span>
           </h2>
           {loadedAt > 0 && vans.length > 0 && (
-            <p className="text-xs text-zinc-400">
-              {onMap.length} of {vans.length} on the map
+            <p className="ee-mono text-xs text-zinc-400 tabular-nums">
+              {onMap.length} of {vans.length} on map
             </p>
           )}
         </div>
-        <div className="relative min-h-80 flex-1">
+        <div className="relative min-h-72 flex-1">
           <FleetMap vans={onMap} selected={selected} onSelect={setSelected} />
           <div className="pointer-events-none absolute bottom-3 left-3 right-16">
             {picked ? (
-              <p className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-300">
+              <p className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 shadow-sm">
                 <span className="ee-mono font-semibold text-white">{picked.number}</span>
                 {picked.driver && <span>{picked.driver}</span>}
                 <span className="text-zinc-400">{placeText(picked, loadedAt)}</span>
@@ -196,35 +204,35 @@ export function LiveFleet({
             ) : (
               loadedAt > 0 &&
               onMap.length === 0 && (
-                <p className="inline-block rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs text-zinc-300">No van is on the road. They appear here when a driver starts a trip.</p>
+                <p className="inline-block rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 shadow-sm">No van is on the road. They appear here when a driver starts a trip.</p>
               )
             )}
           </div>
         </div>
       </section>
 
-      <section aria-labelledby="van-board-title" className={`${panel} flex flex-col`}>
-        <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-3.5">
-          <div>
-            <h2 id="van-board-title" className="text-[15px] font-semibold text-white">
-              Live van status board
-            </h2>
-            <p className="mt-0.5 text-xs text-zinc-400">Today&apos;s vans, problems first</p>
-          </div>
-          <button type="button" onClick={() => onOpenTab('attendance')} className="min-h-8 shrink-0 rounded-md border border-zinc-700 px-2.5 text-xs font-medium text-zinc-300 hover:border-zinc-500 hover:text-white">
-            Attendance
+      <section aria-labelledby="van-board-title" className={`${panel} flex flex-col overflow-hidden`}>
+        <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+          <h2 id="van-board-title" className="text-sm font-semibold text-white">
+            Live vans
+          </h2>
+          <button type="button" onClick={() => onOpenTab('attendance')} className="text-xs font-medium text-zinc-400 transition hover:text-white">
+            Attendance →
           </button>
         </div>
         {loadedAt === 0 ? (
-          <div className="grid gap-2.5 p-4 pt-2">
+          <div className="divide-y divide-zinc-800">
             {[0, 1, 2].map((index) => (
-              <span key={index} className="h-[68px] animate-pulse rounded-xl bg-zinc-800/60" />
+              <div key={index} className="flex h-14 items-center justify-between px-4">
+                <span className="h-4 w-40 animate-pulse rounded bg-zinc-800" />
+                <span className="h-4 w-12 animate-pulse rounded bg-zinc-800" />
+              </div>
             ))}
           </div>
         ) : vans.length === 0 ? (
-          <p className="px-4 pb-5 pt-2 text-sm text-zinc-400">No vans planned for today.</p>
+          <p className="px-4 py-6 text-xs text-zinc-400">No vans planned for today.</p>
         ) : (
-          <ul className="grid gap-2.5 overflow-y-auto p-4 pt-2 xl:max-h-[22rem]">
+          <ul className="divide-y divide-zinc-800 overflow-y-auto xl:max-h-[21rem]">
             {vans.map((van) => (
               <li key={van.key}>
                 <button
@@ -233,26 +241,24 @@ export function LiveFleet({
                   disabled={!van.spot}
                   title={placeText(van, loadedAt)}
                   onClick={() => setSelected((current) => (current === van.key ? null : van.key))}
-                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition enabled:hover:border-zinc-500 ${selected === van.key ? 'border-yellow-400/60 bg-yellow-400/[0.06]' : 'border-zinc-800 bg-zinc-950/60'}`}
+                  className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition enabled:hover:bg-white/[0.025] ${selected === van.key ? 'bg-yellow-400/[0.06]' : ''}`}
                 >
+                  <span className="ee-mono shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-white">{van.number}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="ee-mono rounded bg-zinc-800 px-1.5 py-0.5 text-xs font-semibold text-white">{van.number}</span>
-                      <Pill tone={van.status.tone}>{statusText(van)}</Pill>
+                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-100">
+                      <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[van.status.tone]}`} />
+                      <span className="truncate">{statusText(van)}</span>
                     </span>
-                    <span className="mt-1.5 block truncate text-xs text-zinc-400">
+                    <span className="mt-0.5 block truncate text-[11.5px] text-zinc-400">
                       {van.route ?? 'No route'}
                       {van.driver ? ` · ${van.driver}` : ''}
                     </span>
                   </span>
-                  <span className="shrink-0 text-right text-xs">
-                    <span className="block text-zinc-200">
-                      <span className="ee-mono font-semibold">
-                        {van.onBoard}/{van.riders}
-                      </span>{' '}
-                      onboard
+                  <span className="shrink-0 text-right">
+                    <span className="ee-mono block text-xs font-semibold text-zinc-200 tabular-nums">
+                      {van.onBoard}/{van.riders}
                     </span>
-                    {van.status.at && <span className="ee-mono mt-1 block text-[11px] text-zinc-500">{timeOf(van.status.at)}</span>}
+                    {van.status.at && <span className="ee-mono block text-[10.5px] text-zinc-500 tabular-nums">{timeOf(van.status.at)}</span>}
                   </span>
                 </button>
               </li>
@@ -272,11 +278,14 @@ export function RouteMoney({
   students,
   routes,
   onOpenTab,
+  onSummary,
 }: {
   supabase: SupabaseClient;
   students: (FeeFields & { id: string; institution: string | null; route_id: string | null; status?: string; wants_ac?: boolean | null })[];
   routes: { id: string; price: number }[];
   onOpenTab: (tab: string) => void;
+  /** Reports collected total and paid share to the Overview KPI bar. */
+  onSummary?: (summary: { collected: number; paidShare: number }) => void;
 }) {
   const [money, setMoney] = useState<{ paid: Map<string, number>; spent: number } | null>(null);
 
@@ -317,26 +326,31 @@ export function RouteMoney({
     };
   }, [money, routes, students]);
 
+  useEffect(() => {
+    if (money) onSummary?.({ collected: summary.collected, paidShare: summary.paidShare });
+  }, [money, onSummary, summary.collected, summary.paidShare]);
+
   return (
-    <section aria-labelledby="route-money-title" className={`${panel} p-4`}>
-      <div className="flex items-start justify-between gap-3">
-        <h2 id="route-money-title" className="text-[15px] font-semibold text-white">
-          Route health &amp; monthly money
+    <section aria-labelledby="route-money-title" className={`${panel} overflow-hidden`}>
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+        <h2 id="route-money-title" className="text-sm font-semibold text-white">
+          Monthly money
         </h2>
-        <button type="button" onClick={() => onOpenTab('fees')} className="-mt-1 min-h-8 shrink-0 rounded-md px-2 text-xs font-medium text-yellow-300 hover:bg-white/[0.04]">
+        <button type="button" onClick={() => onOpenTab('fees')} className="text-xs font-medium text-zinc-400 transition hover:text-white">
           Fees →
         </button>
       </div>
+      <div className="p-4">
       {!money ? (
-        <div className="mt-3 h-36 animate-pulse rounded-xl bg-zinc-800/60" />
+        <div className="h-32 animate-pulse rounded-lg bg-zinc-800/60" />
       ) : (
         <>
-          <p className="ee-mono mt-2 text-base font-semibold text-white">
-            {compact(summary.collected)} collected · {summary.paidShare}% paid up
+          <p className="ee-mono text-sm font-semibold text-white tabular-nums">
+            {compact(summary.collected)} collected <span className="font-normal text-zinc-400">· {summary.paidShare}% paid</span>
           </p>
-          <ul className="mt-3 grid gap-2">
+          <ul className="mt-3.5 grid gap-2.5">
             {summary.campuses.map((campus) => (
-              <li key={campus.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)_5.25rem] items-center gap-3 text-xs">
+              <li key={campus.label} className="grid grid-cols-[6.5rem_minmax(0,1fr)_5rem] items-center gap-3 text-xs">
                 <span className="truncate text-zinc-400" title={campus.label}>
                   {campus.label}
                 </span>
@@ -344,18 +358,18 @@ export function RouteMoney({
                   <span className="bg-emerald-500" style={{ width: `${(campus.collected / summary.biggest) * 100}%` }} />
                   <span className="bg-yellow-400" style={{ width: `${(campus.due / summary.biggest) * 100}%` }} />
                 </span>
-                <span className="ee-mono text-right text-zinc-200">{compact(campus.collected)}</span>
+                <span className="ee-mono text-right text-zinc-200 tabular-nums">{compact(campus.collected)}</span>
               </li>
             ))}
           </ul>
-          <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" /> Collected
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Collected
             </span>
             <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-yellow-400" /> Still due
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-yellow-400" /> Still due
             </span>
-            <span className="ml-auto flex flex-wrap gap-x-4 gap-y-1">
+            <span className="ml-auto flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
               <span>
                 <span className="ee-mono font-semibold text-zinc-200">{summary.unpaid}</span> unpaid
               </span>
@@ -366,6 +380,7 @@ export function RouteMoney({
           </div>
         </>
       )}
+      </div>
     </section>
   );
 }

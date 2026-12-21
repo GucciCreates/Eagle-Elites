@@ -85,7 +85,13 @@ export default function SectorsTab({ canEdit, view: shown, onView, onRoutesChang
     <div className="space-y-4">
       {steps.some((step) => !step.done) && (
         <section aria-label="Getting started" className="rounded-2xl border border-yellow-400/20 bg-yellow-400/[0.04] p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-white">Three steps, then the app makes the timetable</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-white">Three steps, then the app makes the timetable</h2>
+            <span className="ee-mono text-xs text-zinc-400">{steps.filter((step) => step.done).length} of {steps.length} done</span>
+          </div>
+          <div aria-hidden="true" className="mt-2.5 h-1 overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-full rounded-full bg-yellow-400 transition-all" style={{ width: `${Math.round((steps.filter((step) => step.done).length / Math.max(1, steps.length)) * 100)}%` }} />
+          </div>
           <ol className="mt-3 grid gap-2">
             {steps.map((step, index) => (
               <li key={step.view} className="flex items-center gap-3 text-sm">
@@ -298,9 +304,31 @@ function RouteList({ setup, canEdit, save, supabase }: ListProps) {
                         {!route.active && <Pill tone="muted">Off</Pill>}
                         {canEdit && <button type="button" disabled={Boolean(draft)} onClick={() => setDraft(routeDraft(setup, route))} className={ghostBtn}>Edit<span className="sr-only"> {route.name}</span></button>}
                       </div>
-                      <p className="mt-2 text-sm leading-6 text-zinc-300">{stops.length ? stops.map((stop) => stop.name).join(' → ') : 'No stops yet'}</p>
-                      <p className="mt-2 text-xs text-zinc-400">{links.length ? `Goes to ${links.map((link) => `${setup.sectors.find((sector) => sector.id === link.sector_id)?.name ?? 'a sector'} (${link.minutes} min)`).join(', ')}` : 'Choose the sectors it goes to'}</p>
-                      {near.length > 0 && <p className="mt-1 text-xs text-zinc-500">Close to {near.map((other) => other.name).join(', ')}</p>}
+                      {stops.length ? (
+                        <ol aria-label={`Stops on ${route.name}`} className="mt-2.5 flex flex-wrap gap-1.5">
+                          {stops.map((stop, index) => (
+                            <li key={stop.id} className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-0.5 text-xs text-zinc-200">
+                              <span className="ee-mono text-[10px] text-zinc-400">{index + 1}</span>
+                              <span>{stop.name}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="mt-2 text-xs text-zinc-500">No stops yet</p>
+                      )}
+                      {links.length > 0 ? (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5">
+                          {links.map((link) => (
+                            <span key={`${link.home_route_id}:${link.sector_id}`} className="rounded-md border border-zinc-800 bg-zinc-950/60 px-2 py-0.5 text-xs text-zinc-300">
+                              {setup.sectors.find((sector) => sector.id === link.sector_id)?.name ?? 'Sector'}
+                              <span className="ee-mono ml-1.5 text-zinc-500">{link.minutes} min</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-2 text-xs text-zinc-400">Choose the sectors it goes to</p>
+                      )}
+                      {near.length > 0 && <p className="mt-2 text-xs text-zinc-500">Close to {near.map((other) => other.name).join(', ')}</p>}
                     </article>
                   );
                 })}
@@ -443,10 +471,10 @@ function ShiftList({ setup, canEdit, save, supabase }: ListProps) {
                       const off = setup.runs.filter((run) => run.shift_id === shift.id && run.kept_off).length;
                       return (
                         <article key={shift.id} className="flex items-center gap-3 rounded-xl border border-zinc-800 bg-zinc-950/50 p-3">
-                          <p className="ee-mono w-[5.25rem] shrink-0 text-sm font-semibold text-white">{formatTime12(shift.at_time)}</p>
+                          <span className="ee-mono shrink-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-semibold text-white">{formatTime12(shift.at_time)}</span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-medium text-zinc-100">{shift.name}</p>
-                            <p className="text-xs text-zinc-500">
+                            <p className="mt-0.5 text-xs text-zinc-500">
                               {weekdaysLabel(shift.weekdays)}
                               {shift.extra_minutes > 0 && ` · leaves ${shift.extra_minutes} min earlier`}
                               {own.map((time) => ` · ${setup.places.find((place) => place.id === time.route_id)?.name ?? 'One place'} ${formatTime12(time.at_time)}`)}

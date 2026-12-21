@@ -75,6 +75,9 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
   const shifts = board?.shifts ?? [];
   const onLeg = shifts.filter((shift) => shift.leg === leg);
   const going = (list: BoardShift[]) => list.reduce((sum, shift) => sum + shift.lists.reduce((count, item) => count + item.riders.length, 0), 0);
+  const arrivingCount = going(shifts.filter((shift) => shift.leg === 'morning'));
+  const departingCount = going(shifts.filter((shift) => shift.leg === 'evening'));
+  const plannedVans = new Set(shifts.flatMap((shift) => shift.vans.map((van) => van.vanId))).size;
   const untold = shifts.filter((shift) => !shift.published && shift.vans.length > 0 && going([shift]) > 0);
   const changed = shifts.filter((shift) => shift.published && shift.fixes.some((fix) => fix.kind !== 'none'));
   const look = shifts.filter((shift) => ['look', 'short'].includes(shiftState(shift))).length;
@@ -100,12 +103,38 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
             </button>
           )}
         </div>
-        <p className="mt-3 text-sm text-zinc-400">
-          <span className="font-medium text-zinc-200">{pretty(date)}</span>
-          {board && ` · ${students(going(shifts.filter((shift) => shift.leg === 'morning')))} arriving, ${going(shifts.filter((shift) => shift.leg === 'evening'))} going home`}
-          {board && (look ? <span className="text-amber-200"> · {look} {look === 1 ? 'shift needs' : 'shifts need'} a look</span> : toSend === 0 && going(shifts) > 0 ? ' · everyone has been told their van' : '')}
-        </p>
-        {board && date > today && toSend > 0 && <p className="mt-1 text-xs text-zinc-500">The app tells students by itself at about 9:30 PM the evening before, with the vans shown here, approved or not.</p>}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3.5">
+          <p className="text-sm font-medium text-zinc-200">{pretty(date)}</p>
+          {board && date > today && toSend > 0 && (
+            <p className="text-xs text-zinc-500">Auto-sends around 9:30 PM the evening before.</p>
+          )}
+        </div>
+        {board && (
+          <dl className="mt-3 grid grid-cols-2 divide-y divide-zinc-800 border-t border-zinc-800 pt-3 sm:flex sm:flex-wrap sm:items-center sm:divide-x sm:divide-y-0">
+            <div className="flex items-baseline gap-1.5 py-1.5 sm:py-0 sm:pr-5">
+              <dd className="ee-mono text-base font-semibold text-white">{arrivingCount}</dd>
+              <dt className="text-xs text-zinc-400">Arriving</dt>
+            </div>
+            <div className="flex items-baseline gap-1.5 py-1.5 sm:px-5 sm:py-0">
+              <dd className="ee-mono text-base font-semibold text-white">{departingCount}</dd>
+              <dt className="text-xs text-zinc-400">Going home</dt>
+            </div>
+            <div className="flex items-baseline gap-1.5 py-1.5 sm:px-5 sm:py-0">
+              <dd className="ee-mono text-base font-semibold text-white">{plannedVans}</dd>
+              <dt className="text-xs text-zinc-400">Vans</dt>
+            </div>
+            <div className="flex items-center gap-1.5 py-1.5 sm:pl-5 sm:py-0">
+              <dt className="sr-only">Status</dt>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${look ? 'bg-amber-400' : going(shifts) > 0 && toSend === 0 ? 'bg-emerald-400' : 'bg-zinc-500'}`}
+              />
+              <dd className={`text-xs font-semibold ${look ? 'text-amber-200' : going(shifts) > 0 && toSend === 0 ? 'text-emerald-300' : 'text-zinc-300'}`}>
+                {look ? `${look} need${look === 1 ? 's' : ''} a look` : going(shifts) > 0 && toSend === 0 ? 'All told' : 'All clear'}
+              </dd>
+            </div>
+          </dl>
+        )}
       </section>
 
       {error && <p role="alert" className="rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{error} {!day && <button type="button" onClick={() => void load()} className="ml-2 underline">Try again</button>}</p>}
@@ -189,26 +218,52 @@ function ShiftCard({ shift, day, sector, canEdit, busy, act }: { shift: BoardShi
   const approve = (vans: SavedVan[], every: boolean) =>
     act({ action: 'approve', shift: shift.id, vans, every }, (answer) => `${shift.name} approved${every ? ` for every ${weekday}` : ''}.${answer.published ? ' Students have been told.' : ''}`);
   const onRoad = shift.vans.some((van) => van.started);
+  const accent: Record<ShiftState, string> = {
+    short: 'border-l-red-400',
+    look: 'border-l-amber-400',
+    published: 'border-l-emerald-400',
+    approved: 'border-l-emerald-400',
+    ready: 'border-l-yellow-400/70',
+    empty: 'border-l-zinc-700',
+  };
+  const hasShort = shift.fixes.some((fix) => fix.kind === 'none');
 
   return (
-    <article aria-label={`${sector} ${shift.name}`} className={`rounded-2xl border bg-zinc-900/80 p-4 sm:p-5 ${state === 'short' ? 'border-red-500/30' : state === 'look' ? 'border-amber-400/30' : 'border-zinc-800'}`}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <article aria-label={`${sector} ${shift.name}`} className={`rounded-2xl border border-zinc-800 border-l-[3px] bg-zinc-900/80 p-4 sm:p-5 ${accent[state]}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold text-white">{shift.name} <span className="ee-mono ml-1 font-medium text-yellow-200">{formatTime12(shift.time)}</span></h3>
-          <p className="mt-0.5 text-sm text-zinc-400">{students(total)}{total > 0 && ` in ${shift.vans.length} van${shift.vans.length === 1 ? '' : 's'}`}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-white">{shift.name}</h3>
+            <span className="ee-mono rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-0.5 text-xs font-semibold text-yellow-200">{formatTime12(shift.time)}</span>
+          </div>
+          <p className="mt-1 text-xs text-zinc-400">{students(total)}{total > 0 && ` · ${shift.vans.length} van${shift.vans.length === 1 ? '' : 's'}`}</p>
         </div>
         {shift.chosen === 'app' && <Pill tone="warn">Chosen by the app</Pill>}
         <Pill tone={STATE[state].tone}>{STATE[state].text}</Pill>
       </div>
 
       {shift.fixes.length > 0 && (
-        <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3">
-          <ul className="grid gap-1.5 text-sm text-amber-50">{shift.fixes.map((fix) => <li key={`${fix.runId}:${fix.kind}:${fix.text}`} className={fix.kind === 'none' ? 'text-red-200' : ''}>{fix.text}</li>)}</ul>
+        <div className={`mt-3 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${hasShort ? 'border-red-500/25 bg-red-500/[0.06]' : 'border-amber-400/25 bg-amber-400/[0.05]'}`}>
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <Icon name="alert" size={16} className={`mt-0.5 shrink-0 ${hasShort ? 'text-red-300' : 'text-amber-200'}`} />
+            <ul className="grid gap-1 text-[13.5px] leading-relaxed text-amber-50">{shift.fixes.map((fix) => <li key={`${fix.runId}:${fix.kind}:${fix.text}`} className={fix.kind === 'none' ? 'text-red-200' : ''}>{fix.text}</li>)}</ul>
+          </div>
+          {canEdit && total > 0 && !editing && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {shift.fixes.some((fix) => fix.kind !== 'none') && shift.vans.length > 0 && (
+                <>
+                  <button type="button" disabled={Boolean(busy)} aria-busy={working} data-loading={working ? 'true' : undefined} onClick={() => void approve(toSaved(shift.vans), false)} className="ee-btn ee-btn-primary !min-h-9 !px-3.5 !text-xs">Approve</button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void approve(toSaved(shift.vans), true)} className="ee-btn ee-btn-secondary !min-h-9 !px-3 !text-xs">Every {weekday}</button>
+                </>
+              )}
+              <button type="button" disabled={Boolean(busy)} onClick={() => setEditing(true)} className={`${ghostBtn} min-h-9 px-3 text-xs`}>Change</button>
+            </div>
+          )}
         </div>
       )}
-      {canEdit && total > 0 && !editing && (
+      {canEdit && total > 0 && !editing && shift.fixes.length === 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {(shift.fixes.some((fix) => fix.kind !== 'none') || shift.chosen === 'app') && shift.vans.length > 0 && (
+          {shift.chosen === 'app' && shift.vans.length > 0 && (
             <>
               <button type="button" disabled={Boolean(busy)} aria-busy={working} data-loading={working ? 'true' : undefined} onClick={() => void approve(toSaved(shift.vans), false)} className="ee-btn ee-btn-primary">Approve</button>
               <button type="button" disabled={Boolean(busy)} onClick={() => void approve(toSaved(shift.vans), true)} className="ee-btn ee-btn-secondary">Approve for every {weekday}</button>
@@ -241,21 +296,51 @@ function VanCard({ load, shift, day, sector }: { load: { van: VanPlan | null; ri
   const driver = day.drivers.find((item) => item.id === load.van?.driverId);
   const lists = [...new Set(load.riders.map((rider) => rider.list.name))];
   const seats = van?.seats ?? 0;
-  const full = load.van !== null && load.riders.length >= seats;
+  const over = load.van !== null && load.riders.length > seats;
+  const full = load.van !== null && load.riders.length === seats;
   return (
-    <section aria-label={van ? `Van ${van.number}` : 'Students without a van'} className={`rounded-xl border p-3 ${load.van ? 'border-zinc-800 bg-zinc-950/60' : 'border-red-500/30 bg-red-500/[0.05]'}`}>
-      <div className="flex items-start gap-3">
+    <section aria-label={van ? `Van ${van.number}` : 'Students without a van'} className={`rounded-xl border p-3.5 ${load.van ? 'border-zinc-800 bg-zinc-950/60' : 'border-red-500/30 bg-red-500/[0.05]'}`}>
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 className="truncate text-[15px] font-semibold text-white">{van ? <><Icon name="bus" size={16} className="mr-1.5 inline text-yellow-300" /><span className="ee-mono">{van.number}</span></> : 'No van'}</h4>
-          <p className="mt-0.5 truncate text-xs text-zinc-400">
-            {load.van ? (driver?.name ?? 'Driver not set') : 'Choose one with “Change vans”'}
-            {load.van && van?.standbyLabel && <span className="text-zinc-500"> · Standby: {van.standbyLabel}</span>}
-          </p>
+          {van ? (
+            <h4 className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-sm font-semibold text-white">
+              <Icon name="bus" size={14} className="shrink-0 text-yellow-300" />
+              <span className="ee-mono truncate">{van.number}</span>
+            </h4>
+          ) : (
+            <h4 className="text-[15px] font-semibold text-red-200">No van</h4>
+          )}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+            <span className="truncate">{load.van ? (driver?.name ?? 'Driver not set') : 'Choose one with “Change vans”'}</span>
+            {load.van && van?.standbyLabel && (
+              <span className="rounded-md border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[11px] text-zinc-400">Standby: {van.standbyLabel}</span>
+            )}
+          </div>
         </div>
-        {load.van ? <span className={`ee-mono text-sm tabular-nums ${full ? 'text-amber-200' : 'text-zinc-300'}`}>{load.riders.length}/{seats}</span> : <Pill tone="bad">{load.riders.length}</Pill>}
+        {load.van ? (
+          <span className={`ee-mono shrink-0 text-sm font-semibold tabular-nums ${over ? 'text-red-300' : full ? 'text-amber-200' : 'text-zinc-300'}`}>
+            {load.riders.length}/{seats}
+          </span>
+        ) : (
+          <Pill tone="bad">{load.riders.length}</Pill>
+        )}
       </div>
-      {load.van && <div aria-hidden="true" className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-zinc-800"><div className={`h-full rounded-full ${full ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (load.riders.length / Math.max(1, seats)) * 100)}%` }} /></div>}
-      <p className="mt-2.5 text-sm text-zinc-200">{lists.join(' + ') || 'Nobody yet'}</p>
+      {load.van && (
+        <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-zinc-800">
+          <div className={`h-full rounded-full ${over ? 'bg-red-400' : full ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (load.riders.length / Math.max(1, seats)) * 100)}%` }} />
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {lists.length ? (
+          lists.map((name) => (
+            <span key={name} className="rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-0.5 text-xs font-medium text-zinc-200">
+              {name}
+            </span>
+          ))
+        ) : (
+          <span className="text-xs text-zinc-500">Nobody yet</span>
+        )}
+      </div>
       <ListActions riders={load.riders} van={van?.number ?? null} driver={driver?.name ?? null} shift={shift} day={day} sector={sector} />
     </section>
   );
@@ -264,6 +349,7 @@ function VanCard({ load, shift, day, sector }: { load: { van: VanPlan | null; ri
 /** The names, and the button that copies them for the driver. */
 function ListActions({ riders, van, driver, shift, day, sector }: { riders: VanLoad['riders']; van: string | null; driver: string | null; shift: BoardShift; day: RunDay; sector: string }) {
   const say = useToaster();
+  const [open, setOpen] = useState(false);
   const campusName = (id: string | null | undefined) => day.campuses.find((campus) => campus.id === id)?.name ?? 'Campus not set';
   const copy = async () => {
     const text = copyText({ day: pretty(day.date), shift, sector, van, driver, riders, campusName, clock: formatTime12, copiedAt: formatTime12(getPakistanTime()) });
@@ -278,14 +364,27 @@ function ListActions({ riders, van, driver, shift, day, sector }: { riders: VanL
   const place = (rider: VanLoad['riders'][number]) => (shift.leg === 'morning' ? stopNameOf(rider) : campusName(rider.campusId));
   const groups = [...new Set(riders.map((rider) => `${rider.time ?? ''}|${place(rider)}`))].map((key) => ({ key, time: key.split('|')[0], place: key.split('|')[1], riders: riders.filter((rider) => `${rider.time ?? ''}|${place(rider)}` === key) }));
   return (
-    <>
-      <details className="mt-2">
-        <summary className="flex min-h-10 cursor-pointer items-center text-sm text-sky-300">See {students(riders.length)}</summary>
-        <div className="grid gap-3 pb-1 pt-1">
+    <div className="mt-3 border-t border-zinc-800 pt-2.5">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+          className="inline-flex min-h-9 flex-1 items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 text-xs font-medium text-zinc-200 transition hover:border-zinc-600"
+        >
+          <span>Students ({riders.length})</span>
+          <Icon name={open ? 'minus' : 'plus'} size={14} className="shrink-0 text-zinc-400" />
+        </button>
+        <button type="button" onClick={() => void copy()} className={`${ghostBtn} min-h-9 shrink-0 px-3 text-xs`}>
+          <Icon name="copy" size={14} /> Copy list
+        </button>
+      </div>
+      {open && (
+        <div className="mt-3 grid gap-3 border-l border-zinc-800 pl-3">
           {groups.map((group) => (
             <div key={group.key}>
               <p className="flex justify-between gap-3 text-xs font-medium text-zinc-400"><span>{group.place}</span><span className="ee-mono">{group.time && formatTime12(group.time)}</span></p>
-              <ul className="mt-1 grid gap-1">
+              <ul className="mt-1.5 grid gap-1.5">
                 {group.riders.map((rider) => (
                   <li key={rider.id} className="flex items-center justify-between gap-3 text-sm text-zinc-100">
                     <span className="flex min-w-0 items-center gap-2">
@@ -299,9 +398,8 @@ function ListActions({ riders, van, driver, shift, day, sector }: { riders: VanL
             </div>
           ))}
         </div>
-      </details>
-      <button type="button" onClick={() => void copy()} className={`${ghostBtn} mt-1.5 min-h-11 w-full text-sm`}><Icon name="copy" size={15} /> Copy list</button>
-    </>
+      )}
+    </div>
   );
 }
 

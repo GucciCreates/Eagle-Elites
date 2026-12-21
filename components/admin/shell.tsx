@@ -23,9 +23,9 @@ export function SearchTrigger({ onOpen, compact = false }: { onOpen: () => void;
       type="button"
       onClick={onOpen}
       aria-label="Search students, drivers and vans"
-      className={`flex items-center gap-2.5 rounded-lg border border-zinc-700 bg-zinc-950/60 text-zinc-400 transition hover:border-zinc-500 hover:text-white ${compact ? 'h-10 w-10 justify-center' : 'h-10 w-full px-3 text-left text-[13px]'}`}
+      className={`flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 text-zinc-400 transition hover:border-zinc-600 hover:text-white ${compact ? 'h-9 w-9 justify-center' : 'h-9 w-full px-2.5 text-left text-[12.5px]'}`}
     >
-      <Icon name="search" size={17} className="shrink-0" />
+      <Icon name="search" size={15} className="shrink-0" />
       {!compact && (
         <>
           <span className="min-w-0 flex-1 truncate">Search riders, vans…</span>
@@ -57,9 +57,18 @@ function ThemeSwitch({ theme, onToggle }: { theme: 'dark' | 'light'; onToggle: (
 function Avatar({ name }: { name: string }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
   return (
-    <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-yellow-400/15 text-[11px] font-bold text-yellow-200">
+    <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[10px] font-semibold text-zinc-200">
       {initials || 'EE'}
     </span>
+  );
+}
+
+/** Tiny inline chevron for expandable sidebar groups. */
+function NavChevron({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`shrink-0 text-zinc-500 transition-transform ${open ? 'rotate-90' : ''}`}>
+      <path d="M4.5 2.5 8 6l-3.5 3.5" />
+    </svg>
   );
 }
 
@@ -91,17 +100,17 @@ export function AdminSidebar({
   const [folded, setFolded] = useState<string | null>(null);
   return (
     <aside aria-label="Admin sections" className="ee-admin-side sticky top-0 hidden h-screen flex-col border-r border-zinc-800 lg:flex">
-      <div className="flex items-center gap-3 px-5 py-5">
-        <Emblem width={42} />
+      <div className="flex items-center gap-2.5 px-4 py-4">
+        <Emblem width={34} />
         <span className="leading-tight">
-          <span className="block text-[15px] font-semibold text-white">Eagles Elite</span>
-          <span className="block text-xs text-zinc-400">Operations</span>
+          <span className="block text-[14px] font-semibold tracking-tight text-white">Eagles Elite</span>
+          <span className="block text-[11px] text-zinc-400">Operations</span>
         </span>
       </div>
-      <div className="border-y border-zinc-800 px-3.5 py-3.5">
+      <div className="px-3 pb-3">
         <SearchTrigger onOpen={onSearch} />
       </div>
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
+      <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2">
         {groups.map((group) => {
           const active = group.key === activeGroup;
           const open = active && folded !== group.key;
@@ -117,32 +126,29 @@ export function AdminSidebar({
                     onOpenTab(group.tabs[0].key);
                   }
                 }}
-                className={`relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition ${active ? 'bg-yellow-400/10 text-yellow-300' : 'text-zinc-300 hover:bg-white/[0.04] hover:text-white'}`}
+                className={`relative flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition ${active ? 'font-semibold text-white' : 'font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
               >
-                {active && <span aria-hidden="true" className="absolute inset-y-0 -left-2.5 w-[3px] bg-yellow-400" />}
-                <Icon name={group.icon} size={18} className="shrink-0" />
+                {active && <span aria-hidden="true" className="absolute inset-y-1.5 -left-2.5 w-[2.5px] rounded-r bg-yellow-400" />}
+                <Icon name={group.icon} size={16} className={`shrink-0 ${active ? 'text-yellow-400' : ''}`} />
                 <span className="min-w-0 flex-1 truncate">{group.label}</span>
-                {active ? (
-                  <span aria-hidden="true" className="text-[10px] font-semibold uppercase tracking-wide">Active</span>
-                ) : (
-                  group.attention > 0 && (
-                    <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                      {many(group.attention)}
-                      <span className="sr-only"> waiting</span>
-                    </span>
-                  )
+                {group.attention > 0 && (
+                  <span className="ee-mono rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-red-300 tabular-nums">
+                    {many(group.attention)}
+                    <span className="sr-only"> waiting</span>
+                  </span>
                 )}
+                <NavChevron open={open} />
               </button>
               {open && (
-                <ul className="ml-[21px] mt-1 border-l border-zinc-800 pb-1.5 pl-3">
+                <ul className="ml-[19px] mt-0.5 space-y-0.5 border-l border-zinc-800 pb-1.5 pl-2.5">
                   {group.tabs.map((tab) => {
                     const on = tab.key === activeTab;
                     if (tab.href)
                       return (
                         <li key={tab.key}>
-                          <Link href={tab.href} className="flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
+                          <Link href={tab.href} className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12.5px] text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
                             <span className="min-w-0 flex-1 truncate">{tab.label}</span>
-                            <Icon name="arrow-right" size={13} />
+                            <Icon name="arrow-right" size={12} />
                           </Link>
                         </li>
                       );
@@ -152,10 +158,14 @@ export function AdminSidebar({
                           type="button"
                           aria-current={on ? 'page' : undefined}
                           onClick={() => onOpenTab(tab.key)}
-                          className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition ${on ? 'font-medium text-yellow-300' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
+                          className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12.5px] transition ${on ? 'ee-nav-active font-medium' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
                         >
                           <span className="min-w-0 flex-1 truncate">{tab.label}</span>
-                          {tab.urgent && Boolean(tab.count) && <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{many(tab.count ?? 0)}</span>}
+                          {Boolean(tab.count) && (
+                            <span className={`ee-mono rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums ${tab.urgent ? 'bg-red-500/15 text-red-300' : 'bg-zinc-800 text-zinc-400'}`}>
+                              {many(tab.count ?? 0)}
+                            </span>
+                          )}
                         </button>
                       </li>
                     );
@@ -166,15 +176,15 @@ export function AdminSidebar({
           );
         })}
       </ul>
-      <div className="flex items-center gap-2.5 border-t border-zinc-800 px-4 py-3">
+      <div className="flex items-center gap-2 border-t border-zinc-800 px-3 py-2.5">
         <Avatar name={name} />
         <p className="min-w-0 flex-1 leading-tight" title={`${name} · ${role}`}>
-          <span className="block truncate text-[13px] font-medium text-zinc-200">{name}</span>
-          <span className="block text-[11px] text-zinc-400">{role}</span>
+          <span className="block truncate text-[12.5px] font-medium text-zinc-200">{name}</span>
+          <span className="block truncate text-[10.5px] text-zinc-400">{role}</span>
         </p>
         <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
-        <button type="button" onClick={onLogout} aria-label="Log out" title="Log out" className="-mr-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white">
-          <Icon name="logout" size={16} />
+        <button type="button" onClick={onLogout} aria-label="Log out" title="Log out" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-400 transition hover:bg-white/[0.06] hover:text-white">
+          <Icon name="logout" size={15} />
         </button>
       </div>
     </aside>
@@ -202,7 +212,7 @@ export function AdminTopBar({ onSearch, theme, onToggleTheme, onLogout }: { onSe
   );
 }
 
-/** The date and time in Pakistan, e.g. "Tue, 12 Dec · 07:42 AM PKT". */
+/** The time in Pakistan, e.g. "02:05 PM PKT", with the full date on hover. */
 function PakistanClock() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
@@ -214,34 +224,40 @@ function PakistanClock() {
       window.clearInterval(timer);
     };
   }, []);
-  if (!now) return <span className="ee-mono h-4" />;
+  if (!now) return <span className="ee-mono h-4 w-20" />;
   const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', ...options }).format(now);
+  const full = `${part({ weekday: 'short' })}, ${part({ day: 'numeric', month: 'short' })} · ${part({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()} PKT`;
   return (
-    <time dateTime={now.toISOString()} className="ee-mono whitespace-nowrap text-xs text-zinc-400 sm:text-[13px]">
-      {part({ weekday: 'short' })}, {part({ day: 'numeric', month: 'short' })} · {part({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()} PKT
+    <time dateTime={now.toISOString()} title={full} className="ee-mono whitespace-nowrap text-xs text-zinc-400 tabular-nums">
+      {part({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()} PKT
     </time>
   );
 }
 
-/** Where you are, what it's for, the time, and how many vans are in service. */
+/** Slim 56px top bar: page title, live fleet pulse, clock, and the page's primary button. */
 export function AdminHeader({ section, title, hint, vans, children }: { section: string; title: string; hint: string; vans: { active: number; total: number }; /** The page's main button. */ children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-b border-zinc-800 px-4 py-4 sm:px-6 lg:min-h-[88px]">
-      <div className="min-w-0">
-        <h1 className="text-lg font-semibold leading-snug tracking-tight text-white sm:text-xl">
-          {section} · {title}
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-zinc-800 px-4 py-2.5 sm:px-6 lg:min-h-14">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="text-xs font-medium text-zinc-400 lg:hidden">{section} ·</span>
+        <h1 title={hint} className="truncate text-[17px] font-semibold leading-snug tracking-tight text-white">
+          {title}
         </h1>
-        <p className="mt-0.5 text-[13px] text-zinc-400">{hint}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="hidden items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 sm:flex">
+          {vans.total > 0 && (
+            <>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-zinc-200 tabular-nums">
+                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${vans.active === vans.total ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                {vans.active}/{vans.total} vans active
+              </span>
+              <span aria-hidden="true" className="h-3 w-px bg-zinc-800" />
+            </>
+          )}
+          <PakistanClock />
+        </div>
         {children}
-        <PakistanClock />
-        {vans.total > 0 && (
-          <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${vans.active === vans.total ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'}`}>
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
-            {vans.active}/{vans.total} vans active
-          </span>
-        )}
       </div>
     </header>
   );

@@ -2,12 +2,12 @@
    tokens; everything here respects prefers-reduced-motion (see bottom). */
 
 .st-app {
-  --st-bg: #06080c;
-  --st-card: #121821;
-  --st-raised: #1a212c;
-  --st-line: #262d3a;
-  --st-line-strong: #394354;
-  --st-muted: #8e97a6;
+  --st-bg: #090c10;
+  --st-card: #10141b;
+  --st-raised: #171d27;
+  --st-line: #1d232d;
+  --st-line-strong: #2d3544;
+  --st-muted: #8b94a3;
   --st-gold: #e8bb40;
   --st-gold-soft: rgba(232, 187, 64, 0.12);
   --st-gold-text: #f1cf6c;
@@ -26,7 +26,111 @@
   border: 1px solid var(--st-line);
   background: var(--st-card);
   border-radius: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+/* Crisp minimalistic light theme (matches Admin & Driver daylight modes). */
+.st-app[data-student-theme='light'] {
+  --st-bg: #f8f9fb;
+  --st-card: #ffffff;
+  --st-raised: #f1f4f8;
+  --st-line: #e6e9ef;
+  --st-line-strong: #cfd6e1;
+  --st-muted: #647082;
+  --st-gold: #d9a426;
+  --st-gold-soft: rgba(217, 164, 38, 0.14);
+  --st-gold-text: #8a6209;
+  --st-good: #0f9f78;
+  --st-good-soft: rgba(15, 159, 120, 0.11);
+  --st-good-text: #0b7457;
+  --st-bad-soft: rgba(220, 38, 38, 0.1);
+  --st-bad-text: #b42318;
+  --st-info-soft: rgba(2, 132, 199, 0.1);
+  --st-info-text: #0c5a8a;
+  background: var(--st-bg);
+  color: #141923;
+  color-scheme: light;
+}
+
+.st-app[data-student-theme='light'] .st-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.st-app[data-student-theme='light'] header[class*='bg-[rgba(6,8,12'],
+.st-app[data-student-theme='light'] nav[class*='bg-[rgba(10,13,18'] {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: var(--st-line) !important;
+}
+
+.st-app[data-student-theme='light'] [class*='text-white'],
+.st-app[data-student-theme='light'] [class*='text-zinc-100'],
+.st-app[data-student-theme='light'] [class*='text-zinc-200'],
+.st-app[data-student-theme='light'] [class*='text-zinc-300'] {
+  color: #141923 !important;
+}
+
+.st-app[data-student-theme='light'] [class*='text-zinc-400'],
+.st-app[data-student-theme='light'] [class*='text-zinc-500'] {
+  color: var(--st-muted) !important;
+}
+
+.st-app[data-student-theme='light'] [class*='text-yellow-100'],
+.st-app[data-student-theme='light'] [class*='text-yellow-200'],
+.st-app[data-student-theme='light'] [class*='text-yellow-300'] {
+  color: #8a6209 !important;
+}
+
+.st-app[data-student-theme='light'] [class*='bg-white/[0.035]'],
+.st-app[data-student-theme='light'] [class*='bg-white/[0.04]'],
+.st-app[data-student-theme='light'] [class*='bg-white/[0.07]'],
+.st-app[data-student-theme='light'] [class*='bg-black/25'],
+.st-app[data-student-theme='light'] [class~='bg-[#262e3b]'],
+.st-app[data-student-theme='light'] [class~='bg-[#1d2129]'] {
+  background-color: var(--st-raised) !important;
+}
+
+.st-app[data-student-theme='light'] [class*='border-white/10'] {
+  border-color: var(--st-line) !important;
+}
+
+.st-app[data-student-theme='light'] [class~='bg-emerald-500'][class*='text-white'],
+.st-app[data-student-theme='light'] [class~='bg-red-500'][class*='text-white'] {
+  color: #fff !important;
+}
+
+.st-app[data-student-theme='light'] [class~='bg-[var(--st-gold)]'],
+.st-app[data-student-theme='light'] [class~='bg-yellow-400'] {
+  color: #06080c !important;
+}
+
+.st-app[data-student-theme='light'] .st-switch {
+  background: #d2d8e2;
+}
+
+.st-app[data-student-theme='light'] .st-id {
+  border-color: var(--st-line);
+  background: linear-gradient(135deg, #ffffff 0%, #f4f6fa 100%);
+}
+
+.st-app[data-student-theme='light'] .st-photo {
+  background: var(--st-raised);
+}
+
+.st-app[data-student-theme='light'] .st-photo-state {
+  background: rgba(20, 25, 35, 0.82);
+  color: #fff !important;
+}
+
+.st-app[data-student-theme='light'] input,
+.st-app[data-student-theme='light'] select,
+.st-app[data-student-theme='light'] textarea {
+  background-color: #ffffff !important;
+  color: #141923 !important;
+  border-color: #cfd6e1 !important;
+}
+
+.st-app[data-student-theme='light'] [class*='![background:radial-gradient'] {
+  background: var(--st-card) !important;
 }
 
 /* Boarding pass: a dashed tear line with a notch cut from each edge. */

@@ -516,13 +516,13 @@ export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: {
           autoComplete="off"
           autoCorrect="off"
           placeholder="First 3 letters or more"
-          className="mt-2 block min-h-16 w-full rounded-2xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-xl outline-none focus:border-[var(--d-gold)]"
+          className="mt-2 block min-h-12 w-full rounded-xl border border-[var(--d-line)] bg-[var(--d-bg)] px-4 text-[17px] outline-none focus:border-[var(--d-gold)]"
         />
       </label>
       <ul aria-label="Students found" className="mt-4 grid gap-2.5">
         {word.length >= 3 &&
           (rows ?? []).map((row) => (
-            <li key={row.student_id} className={`rounded-2xl border px-4 py-3 ${row.state === 'other' ? 'border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
+            <li key={row.student_id} className={`rounded-2xl border px-3.5 py-3 ${row.state === 'other' ? 'border-[1.5px] border-[var(--d-gold)] bg-[var(--d-gold-soft)]' : 'border-[var(--d-line)]'}`}>
               <div className="flex items-center gap-3">
                 <StudentPhoto name={row.full_name} path={row.photo_path} size="md" rounded={row.photo_path ? 'portrait' : 'circle'} />
                 <div className="min-w-0 flex-1">
