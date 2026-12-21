@@ -71,6 +71,15 @@ function formatExpenseDate(dateString: string) {
 }
 
 export default function AccountingDashboard() {
+  // The same day or night choice as the dashboard. The loader covers the first paint.
+  const [theme] = useState<'dark' | 'light'>(() => {
+    if (typeof window === 'undefined') return 'light';
+    try {
+      return window.localStorage.getItem('eagle-admin-theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [routes, setRoutes] = useState<Route[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -330,13 +339,13 @@ export default function AccountingDashboard() {
   );
 
   if (loading)
-    return <BrandLoader label="Loading accounts" detail="Adding up fees and expenses" preview="admin" />;
+    return <BrandLoader label="Loading accounts" detail="Adding up fees and expenses" preview="admin" app="admin" />;
 
   return (
-    <div className="min-h-screen bg-[#06080c]">
+    <div className="admin-shell min-h-screen text-white" data-admin-theme={theme}>
       {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b border-white/[0.07] bg-[#0b0f14]/90 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <nav className="sticky top-0 z-50 ee-admin-side border-b border-zinc-800">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.push('/admin/dashboard')}
@@ -349,7 +358,7 @@ export default function AccountingDashboard() {
           </div>
 
           {/* Period toggle */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
             <div className="flex gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-1">
               {(['monthly', 'weekly'] as const).map((v) => (
                 <button
@@ -366,7 +375,7 @@ export default function AccountingDashboard() {
                 await supabase.auth.signOut();
                 router.push('/admin/login');
               }}
-              className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs rounded-lg transition border border-zinc-700"
+              className="whitespace-nowrap px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 text-xs rounded-lg transition border border-zinc-700"
             >
               Log out
             </button>
@@ -421,7 +430,7 @@ export default function AccountingDashboard() {
               onClick={() => setActiveTab(tab.key as TabKey)}
               className={`min-h-9 rounded-xl px-4 py-2 text-sm font-semibold transition whitespace-nowrap ${
                 activeTab === tab.key
-                  ? 'bg-yellow-400 text-[#15110a]'
+                  ? 'bg-yellow-400 text-black'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
@@ -447,7 +456,7 @@ export default function AccountingDashboard() {
                   label: 'Collected',
                   value: totalCollected,
                   icon: 'check' as IconName,
-                  color: 'text-green-400',
+                  color: 'text-emerald-300',
                   sub: `${Math.round((totalCollected / (totalExpected || 1)) * 100)}% collection rate`,
                 },
                 {
@@ -471,19 +480,19 @@ export default function AccountingDashboard() {
                 >
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <p className="text-xs text-zinc-500">{kpi.label}</p>
-                    <IconTile name={kpi.icon} tone={kpi.color.includes('red') ? 'red' : kpi.color.includes('green') ? 'green' : 'gold'} />
+                    <IconTile name={kpi.icon} tone={kpi.color.includes('red') ? 'red' : kpi.color.includes('emerald') ? 'green' : 'gold'} />
                   </div>
-                  <p className={`text-2xl font-extrabold ${kpi.color}`}>
+                  <p className={`whitespace-nowrap text-xl font-extrabold tabular-nums sm:text-2xl ${kpi.color}`}>
                     {formatPKR(kpi.value)}
                   </p>
-                  <p className="text-zinc-600 text-xs mt-1">{kpi.sub}</p>
+                  <p className="text-zinc-400 text-xs mt-1">{kpi.sub}</p>
                 </div>
               ))}
             </div>
 
             {/* Leakage warning */}
             {leakage > 0 && (
-              <div className="bg-red-950/40 border border-red-800/50 rounded-2xl p-4 flex items-center justify-between">
+              <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-red-400 font-bold">
                     {formatPKR(leakage)} still to collect
@@ -494,7 +503,7 @@ export default function AccountingDashboard() {
                 </div>
                 <button
                   onClick={() => router.push('/admin/dashboard?tab=fees')}
-                  className="shrink-0 px-4 py-2 bg-red-800 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition"
+                  className="shrink-0 px-4 py-2 border border-[var(--p-line-strong)] bg-[var(--p-card)] text-[var(--p-bad)] hover:border-[var(--p-bad)] text-sm font-bold rounded-xl transition"
                 >
                   See who
                 </button>
@@ -609,8 +618,8 @@ export default function AccountingDashboard() {
                     <span
                       className={`text-sm font-bold px-3 py-1 rounded-full border ${
                         route.profit >= 0
-                          ? 'bg-green-950 text-green-400 border-green-800'
-                          : 'bg-red-950 text-red-400 border-red-800'
+                          ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                          : 'bg-red-500/10 text-red-300 border-red-500/30'
                       }`}
                     >
                       {route.profit >= 0 ? '+' : ''}
@@ -622,7 +631,7 @@ export default function AccountingDashboard() {
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs">
                       <span className="text-zinc-500">Revenue collected</span>
-                      <span className="text-green-400 font-semibold">
+                      <span className="text-emerald-300 font-semibold">
                         {formatPKR(route.collected)}
                       </span>
                     </div>
@@ -673,7 +682,7 @@ export default function AccountingDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="block text-xs text-zinc-400 uppercase tracking-widest">
+                  <label className="block text-xs text-zinc-400">
                     Category
                   </label>
                   <select aria-label="Category"
@@ -695,7 +704,7 @@ export default function AccountingDashboard() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs text-zinc-400 uppercase tracking-widest">
+                  <label className="block text-xs text-zinc-400">
                     Amount (PKR)
                   </label>
                   <input aria-label="Amount (PKR)"
@@ -713,7 +722,7 @@ export default function AccountingDashboard() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs text-zinc-400 uppercase tracking-widest">
+                  <label className="block text-xs text-zinc-400">
                     Route (optional)
                   </label>
                   <select aria-label="Route (optional)"
@@ -738,7 +747,7 @@ export default function AccountingDashboard() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs text-zinc-400 uppercase tracking-widest">
+                  <label className="block text-xs text-zinc-400">
                     Date
                   </label>
                   <input aria-label="Date"
@@ -756,7 +765,7 @@ export default function AccountingDashboard() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="block text-xs text-zinc-400 uppercase tracking-widest">
+                <label className="block text-xs text-zinc-400">
                   Month
                 </label>
                 <select aria-label="Month"
@@ -791,7 +800,7 @@ export default function AccountingDashboard() {
               />
 
               {expenseSuccess && (
-                <div className="bg-green-950/60 border border-green-800 text-green-400 px-4 py-3 rounded-xl text-sm">
+                <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-4 py-3 rounded-xl text-sm">
                   Expense logged successfully.
                 </div>
               )}
@@ -891,7 +900,7 @@ export default function AccountingDashboard() {
                       </p>
                       <button
                         onClick={() => handleDeleteExpense(exp.id)}
-                        className="w-7 h-7 bg-zinc-700 hover:bg-red-950 text-zinc-400 hover:text-red-400 rounded-lg flex items-center justify-center transition text-xs"
+                        className="w-7 h-7 bg-zinc-700 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 rounded-lg flex items-center justify-center transition text-xs"
                       >
                         ×
                       </button>
@@ -994,7 +1003,7 @@ export default function AccountingDashboard() {
                 >
                   <p className="text-zinc-300 text-sm font-medium">{d.label}</p>
                   <div className="flex items-center gap-4 text-xs">
-                    <span className="text-green-400">
+                    <span className="text-emerald-300">
                       {formatPKR(d.revenue)}
                     </span>
                     <span className="text-red-400">

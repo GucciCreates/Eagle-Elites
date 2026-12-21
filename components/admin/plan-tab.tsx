@@ -109,7 +109,7 @@ export default function PlanTab({ canPublish, onPublished }: { canPublish: boole
   return (
     <div className="space-y-6">
       <section className={card} aria-labelledby="plan-title">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Trips in one go</p>
+        <p className="text-xs font-semibold text-yellow-300">Trips in one go</p>
         <h2 id="plan-title" className="mt-1 text-xl font-semibold text-white">Plan a day</h2>
         <p className="mt-1 max-w-2xl text-sm text-zinc-400">
           {usesRuns

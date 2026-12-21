@@ -26,22 +26,17 @@ const DEMO: Data = {
 };
 
 const TONE = {
-  good: 'border-emerald-300/20 bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
-  info: 'border-sky-300/20 bg-[var(--st-info-soft)] text-[var(--st-info-text)]',
-  warn: 'border-yellow-300/25 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
-  bad: 'border-red-300/25 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
+  good: 'border-transparent bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  info: 'border-transparent bg-[var(--st-info-soft)] text-[var(--st-info-text)]',
+  warn: 'border-transparent bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  bad: 'border-transparent bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
 } as const;
 
 /** "3 rides · 0 missed · 1 skipped" */
 const summary = (card: ReportCard) => `${card.rides} ${card.rides === 1 ? 'ride' : 'rides'} · ${card.missed} missed · ${card.skipped} skipped`;
 
-/** The card itself: emerald at a full score, warmer as it drops. */
-const SURFACE = {
-  good: 'border-emerald-400/25 [background:linear-gradient(90deg,rgba(74,222,128,0.14),rgba(74,222,128,0.07)),var(--st-card)]',
-  info: 'border-sky-300/25 [background:linear-gradient(90deg,rgba(56,189,248,0.12),rgba(56,189,248,0.05)),var(--st-card)]',
-  warn: 'border-yellow-300/30 [background:linear-gradient(90deg,rgba(232,187,64,0.13),rgba(232,187,64,0.05)),var(--st-card)]',
-  bad: 'border-red-300/30 [background:linear-gradient(90deg,rgba(248,113,113,0.14),rgba(248,113,113,0.06)),var(--st-card)]',
-} as const;
+/** The ring: forest at a good score, warmer as it drops. */
+const RING = { good: 'var(--st-good)', info: 'var(--st-good)', warn: 'var(--st-gold)', bad: 'var(--st-bad-text)' } as const;
 
 /**
  * Me › "My record": this month's score with clean rides in a row, and a
@@ -129,7 +124,7 @@ export default function RecordCard({
   const lastName = monthLabel(addDays(`${month}-01`, -1)).split(' ')[0];
 
   return (
-    <section ref={section} tabIndex={-1} aria-labelledby="record-title" aria-busy={!data} className={`st-rise-3 scroll-mt-24 rounded-[18px] border px-4 py-4 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] outline-none ${SURFACE[tone]} ${className}`}>
+    <section ref={section} tabIndex={-1} aria-labelledby="record-title" aria-busy={!data} className={`st-card st-rise-3 scroll-mt-24 px-4 py-4 outline-none ${className}`}>
       <h2 id="record-title" className="sr-only">My record</h2>
       {!data ? (
         <p className="min-h-[46px] text-sm text-[var(--st-muted)]">Loading your record…</p>
@@ -137,7 +132,7 @@ export default function RecordCard({
         <>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[16px] font-semibold leading-snug">{score === null ? 'Your record' : `Your ${name} score`}</p>
+              <p className="text-[17px] font-bold leading-snug tracking-tight">{score === null ? 'Your record' : `Your ${name} score`}</p>
               {rides && (
                 <p className="mt-0.5 text-[13.5px] text-zinc-300">
                   {rides.streak === 0 ? 'Be at your stop on time to start a streak.' : `${rides.streak} clean ${rides.streak === 1 ? 'ride' : 'rides'} in a row`}
@@ -145,9 +140,12 @@ export default function RecordCard({
               )}
             </div>
             {score !== null && (
-              <p className={`shrink-0 font-semibold ${TONE[tone].split(' ').pop()}`}>
-                <span className="ee-mono text-[30px] leading-none">{score}</span>
-                <span aria-hidden="true" className="ee-mono text-[14px] opacity-75">/{FULL_SCORE}</span>
+              <p className="relative grid h-[84px] w-[84px] shrink-0 place-items-center">
+                <svg aria-hidden="true" viewBox="0 0 84 84" className="absolute inset-0 -rotate-90">
+                  <circle cx="42" cy="42" r="37" fill="none" stroke="var(--st-line)" strokeWidth="8" />
+                  <circle className="st-ring" cx="42" cy="42" r="37" fill="none" stroke={RING[tone]} strokeWidth="8" pathLength={FULL_SCORE} strokeDasharray={FULL_SCORE} strokeDashoffset={FULL_SCORE - score} />
+                </svg>
+                <span className="text-[26px] font-extrabold leading-none tracking-tight tabular-nums">{score}</span>
                 <span className="sr-only"> out of {FULL_SCORE}</span>
               </p>
             )}
@@ -161,7 +159,7 @@ export default function RecordCard({
           )}
 
           {open && (
-            <div id="record-details" className="mt-4 border-t border-white/10 pt-4">
+            <div id="record-details" className="mt-4 border-t border-[var(--st-line)] pt-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 text-sm text-zinc-300">
                   <p>Everyone starts again at {FULL_SCORE} on the 1st.</p>
@@ -178,7 +176,7 @@ export default function RecordCard({
                   )}
                   <p className="mt-1 text-xs text-[var(--st-muted)]">Only you and the office see this.</p>
                 </div>
-                <button type="button" onClick={() => setRulesOpen(true)} className="st-press min-h-10 shrink-0 rounded-full border border-white/20 px-3 text-sm font-semibold">
+                <button type="button" onClick={() => setRulesOpen(true)} className="st-press min-h-10 shrink-0 rounded-full border border-[var(--st-line-strong)] px-3 text-sm font-semibold">
                   Rules
                 </button>
               </div>
@@ -225,7 +223,7 @@ export default function RecordCard({
             aria-expanded={open}
             aria-controls={open ? 'record-details' : undefined}
             onClick={() => setOpen((value) => !value)}
-            className="st-press mt-2 -mb-2 flex min-h-11 items-center gap-1.5 text-sm font-semibold text-zinc-200"
+            className="st-press mt-2 -mb-2 flex min-h-11 items-center gap-1.5 text-sm font-bold text-[var(--st-info-text)]"
           >
             {open ? 'Hide details' : strikes.some(canAppeal) ? 'See what happened and appeal' : 'See details'}
             <Glyph name="chevron" size={15} className={`transition-transform ${open ? '-rotate-90' : 'rotate-90'}`} />

@@ -26,8 +26,7 @@ export default function SiteFooter({ whatsapp = WHATSAPP_GENERAL }: { whatsapp?:
               </div>
             </div>
             <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-1">
-              <Link href="/#campuses" className={linkClass}>Campuses</Link>
-              <Link href="/#fares" className={linkClass}>Fares</Link>
+              <Link href="/#fares" className={linkClass}>Campuses &amp; fares</Link>
               <Link href="/#fleet" className={linkClass}>Fleet</Link>
               <Link href="/#faq" className={linkClass}>FAQ</Link>
               <a href={whatsapp} target="_blank" rel="noopener noreferrer" className={linkClass}>WhatsApp</a>

@@ -64,7 +64,7 @@ export default function SignupsTab() {
   return (
     <div className="space-y-6">
       <section className={card} aria-labelledby="signups-title">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Started, not finished</p>
+        <p className="text-xs font-semibold text-yellow-300">Started, not finished</p>
         <h2 id="signups-title" className="mt-1 text-xl font-semibold text-white">Unfinished sign-ups</h2>
         <p className="mt-1 text-sm text-zinc-400">People who opened an account but never sent their application. A short reminder often brings them back.</p>
         {rows && rows.length > 0 && (

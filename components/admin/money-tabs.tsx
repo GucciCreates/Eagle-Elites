@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon from '@/components/ui/icons';
 import { CostBreakdown, MonthTiles, useMonthMoney } from './month-money';
 import { createClient } from '@/lib/supabase/client';
+import { institutionLogo } from '@/lib/public/institutions';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import { isCleanMonth, monthScore, WARN_BELOW, type Strike } from '@/lib/punctuality';
@@ -39,7 +40,7 @@ type Receipt = {
   status: 'pending' | 'accepted' | 'rejected';
   review_note: string | null;
   created_at: string;
-  profiles: { full_name: string; fee_due_date: string | null; payment_reference?: string | null; wants_ac?: boolean | null; routes: { name: string; price: number | null } | null } | null;
+  profiles: { full_name: string; institution?: string | null; fee_due_date: string | null; payment_reference?: string | null; wants_ac?: boolean | null; routes: { name: string; price: number | null } | null } | null;
 };
 
 /**
@@ -63,7 +64,7 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
   useEffect(() => {
     void supabase
       .from('fee_receipts')
-      .select('id, student_id, fee_month, amount_pkr, method, paid_to, paid_on, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, fee_due_date, payment_reference, wants_ac, routes(name, price))')
+      .select('id, student_id, fee_month, amount_pkr, method, paid_to, paid_on, transaction_id, proof_path, status, review_note, created_at, profiles(full_name, institution, fee_due_date, payment_reference, wants_ac, routes(name, price))')
       .order('created_at', { ascending: false })
       .limit(300)
       .then(({ data, error }) => {
@@ -245,20 +246,28 @@ const CHECK_BADGE: Record<ReceiptCheck['key'], [pass: string | null, fail: strin
 };
 const sentAt = (iso: string) => `${shortDate(iso)}, ${timeOf(iso)}`;
 
+/** The rider's university, when there's a logo for it. */
+function CampusLogo({ name, size }: { name: string | null | undefined; size: number }) {
+  const logo = name ? institutionLogo(name) : null;
+  // eslint-disable-next-line @next/next/no-img-element -- small, already sized university logo
+  return logo ? <img src={logo} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full bg-[#fff] object-contain p-0.5" /> : null;
+}
+
 /** One receipt in the queue. Choosing it opens the screenshot and the checks. */
 function ReceiptRow({ receipt, checks, on, onOpen }: { receipt: Receipt; checks: ReceiptCheck[]; on: boolean; onOpen: () => void }) {
-  const badge = 'rounded-md border px-2 py-0.5 text-xs';
+  const badge = 'rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none';
   return (
     <li>
       <button type="button" aria-pressed={on} onClick={onOpen} className={`block w-full rounded-xl border p-3.5 text-left transition border-zinc-800 bg-zinc-950/60 ${on ? 'ee-picked' : 'hover:border-zinc-600'}`}>
-        <span className="flex items-start justify-between gap-3">
-          <span className="min-w-0 text-[15px] font-semibold text-white">
+        <span className="flex items-center justify-between gap-3">
+          <CampusLogo name={receipt.profiles?.institution} size={36} />
+          <span className="min-w-0 flex-1 text-[15px] font-bold text-white">
             <span className="break-words">{receipt.profiles?.full_name ?? 'Student'}</span> · <span className="ee-mono whitespace-nowrap">{pkr(receipt.amount_pkr)}</span>
           </span>
           {receipt.status !== 'pending' ? (
             <Pill tone={receipt.status === 'accepted' ? 'good' : 'bad'}>{receipt.status === 'accepted' ? 'Accepted' : 'Rejected'}</Pill>
           ) : (
-            on && <span className="hidden shrink-0 rounded-md border border-yellow-400/40 bg-yellow-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-yellow-300 xl:block">SELECTED</span>
+            on && <span className="hidden shrink-0 rounded-full bg-yellow-400 px-2.5 py-1 text-[12px] font-bold leading-none text-black xl:block">Open</span>
           )}
         </span>
         <span className="mt-1 block text-xs text-zinc-400">
@@ -268,9 +277,9 @@ function ReceiptRow({ receipt, checks, on, onOpen }: { receipt: Receipt; checks:
           <span className="mt-2.5 flex flex-wrap gap-1.5">
             {checks.map((check) => {
               const [pass, fail] = CHECK_BADGE[check.key];
-              if (check.ok) return pass && <span key={check.key} className={`${badge} border-emerald-400/30 bg-emerald-500/10 text-emerald-200`}>{pass}</span>;
+              if (check.ok) return pass && <span key={check.key} className={`${badge} bg-emerald-500/10 text-emerald-200`}>{pass}</span>;
               return (
-                <span key={check.key} className={`${badge} border-amber-400/40 bg-amber-400/10 text-amber-200`}>
+                <span key={check.key} className={`${badge} bg-amber-400/10 text-amber-200`}>
                   {fail}
                 </span>
               );
@@ -306,12 +315,18 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
       {open && <button type="button" aria-label="Close receipt" onClick={onClose} className="fixed inset-0 z-[45] bg-black/60 xl:hidden" />}
       <section
         aria-labelledby="preview-title"
-        className={`${open ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] rounded-b-none' : 'hidden'} flex-col rounded-2xl border border-zinc-800 bg-zinc-900 xl:static xl:z-auto xl:flex xl:max-h-none xl:rounded-2xl`}
+        className={`${open ? 'fixed inset-x-0 bottom-0 z-50 flex max-h-[90dvh] rounded-b-none' : 'hidden'} flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900 xl:static xl:z-auto xl:flex xl:max-h-none xl:rounded-2xl`}
       >
+        <span aria-hidden="true" className="ee-four block h-1.5 shrink-0" />
         <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
-          <h2 id="preview-title" className="text-[15px] font-semibold text-white">
-            Receipt preview <span className="font-normal text-zinc-400">— {name}</span>
-          </h2>
+          <div className="min-w-0 flex-1">
+            <h2 id="preview-title" className="text-[18px] font-extrabold tracking-[-0.02em] text-white">
+              <span className="sr-only">Receipt preview, </span>
+              {name}
+            </h2>
+            <p aria-hidden="true" className="ee-mono mt-1 text-[28px] font-extrabold leading-none tracking-[-0.035em] text-white">{pkr(receipt.amount_pkr)}</p>
+          </div>
+          <CampusLogo name={receipt.profiles?.institution} size={44} />
           <button type="button" aria-label="Close" onClick={onClose} className="-mr-1.5 grid h-9 w-9 place-items-center rounded-lg text-zinc-400 hover:text-white xl:hidden">
             <Icon name="close" size={18} />
           </button>
@@ -373,12 +388,12 @@ function ReceiptPreview({ supabase, receipt, checks, busy, open, onClose, onRevi
                     </p>
                   )}
                 </div>
-                <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2.5">
-                  <button type="button" disabled={busy} onClick={() => onReview('accepted', note)} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-sm font-semibold text-emerald-950 disabled:opacity-50">
-                    <Icon name="check" size={16} /> Accept & mark paid
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => (note.trim().length < 3 ? setNeedsNote(true) : onReview('rejected', note))} className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/10 px-3 text-sm font-semibold text-red-200 disabled:opacity-50">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5">
+                  <button type="button" disabled={busy} onClick={() => (note.trim().length < 3 ? setNeedsNote(true) : onReview('rejected', note))} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-700 px-3 text-[15px] font-bold text-red-200 disabled:opacity-50">
                     <Icon name="close" size={15} /> Reject
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => onReview('accepted', note)} className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-yellow-400 px-3 text-[15px] font-bold text-black shadow-[inset_0_-2px_0_rgba(138,98,0,0.28)] disabled:opacity-50">
+                    <Icon name="check" size={16} /> Accept & mark paid
                   </button>
                 </div>
               </>
@@ -740,7 +755,7 @@ export function CleanMonthTab() {
           </ul>
           <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[34rem] text-left text-sm">
-              <thead className="text-xs uppercase text-zinc-500">
+              <thead className="text-[13px] text-zinc-400">
                 <tr>
                   <th className="pb-2">Student</th>
                   <th className="pb-2">Score</th>

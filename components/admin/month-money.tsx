@@ -67,7 +67,7 @@ export function MonthTiles({ money, month, pending }: { money: MonthMoney | null
   );
 }
 
-const COST_COLOUR: Record<string, string> = { fuel: 'bg-[#2fa97c]', pay: 'bg-yellow-400', repair: 'bg-[#e0743a]', tolls: 'bg-[#38a3b8]', rent: 'bg-[#8b7bd8]', other: 'bg-zinc-600' };
+const COST_COLOUR: Record<string, string> = { fuel: 'bg-[#1e9b47]', pay: 'bg-yellow-400', repair: 'bg-[#a4583c]', tolls: 'bg-[#8ecdf0]', rent: 'bg-[#1f6f99]', other: 'bg-zinc-600' };
 
 /** Where the month's money went, as one bar. */
 export function CostBreakdown({ money, month }: { money: MonthMoney | null; month: string }) {

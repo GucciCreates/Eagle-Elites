@@ -10,7 +10,7 @@ import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton, Sheet 
 import type { Bookings } from '@/components/student/use-bookings';
 import type { DaysOff, SeatPause } from '@/components/student/use-days-off';
 import { addDays, getPakistanDate, getPakistanTime } from '@/lib/date/pakistan';
-import { formatTime, paddedTime, type PickupPoint } from '@/lib/dashboard/student';
+import { formatTime, type PickupPoint } from '@/lib/dashboard/student';
 import { dayStatus, isoWeekday, pickupOpen, returnOpen, type DayStatus } from '@/lib/schedule-cutoffs';
 import { formatClock } from '@/lib/settings/operations';
 import { runOptions } from '@/lib/runs/timetable';
@@ -222,13 +222,13 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
   return (
     <section aria-labelledby="calendar-title" className="st-card st-rise-2 p-3 sm:p-5">
       <div className="flex items-center justify-between px-1">
-        <h2 id="calendar-title" aria-live="polite" className="text-[16.5px] font-semibold">{monthName(month)}</h2>
+        <h2 id="calendar-title" aria-live="polite" className="text-[18px] font-extrabold tracking-tight">{monthName(month)}</h2>
         <div className="flex gap-2">
           <button type="button" onClick={() => move(-1)} disabled={month <= thisMonth} aria-label="Month before" className="st-press grid h-11 w-11 place-items-center rounded-full border border-[var(--st-line)] disabled:opacity-35"><Icon name="arrow-left" size={18} /></button>
           <button type="button" onClick={() => move(1)} disabled={month.slice(0, 7) >= lastMonth} aria-label="Next month" className="st-press grid h-11 w-11 place-items-center rounded-full border border-[var(--st-line)] disabled:opacity-35"><Icon name="arrow-right" size={18} /></button>
         </div>
       </div>
-      <table className="mt-2 w-full table-fixed border-separate border-spacing-0.5 sm:border-spacing-1">
+      <table className="mt-2 w-full table-fixed border-separate border-spacing-1 sm:border-spacing-1.5">
         <thead>
           <tr>
             {WEEKDAY_NAMES.map((name) => (
@@ -247,6 +247,16 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
                 const past = day < today;
                 const state = closed ? `no service, ${closed}` : !ride ? 'no ride' : (off ?? `pickup ${formatTime(ride.arrival_time)}`);
                 const riding = ride && !closed && !off;
+                const tile =
+                  day === today
+                    ? 'bg-[var(--p-ink)] font-extrabold text-[var(--st-card)]'
+                    : closed
+                      ? 'bg-[var(--st-info-soft)] text-[var(--st-info-text)]'
+                      : off
+                        ? 'bg-[var(--p-earth-soft)] text-[var(--p-earth)]'
+                        : riding
+                          ? 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]'
+                          : 'text-[var(--st-muted)]';
                 return (
                   <td key={column} className="p-0">
                     <button
@@ -256,12 +266,9 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
                       aria-current={day === today ? 'date' : undefined}
                       aria-label={`${dayLabel(day)}: ${past ? 'past' : state}`}
                       onClick={() => onDate(day)}
-                      className={`st-press flex min-h-[50px] w-full flex-col items-center justify-center gap-1 rounded-xl border leading-none disabled:opacity-30 ${
-                        day === date ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)]' : 'border-transparent hover:bg-white/[0.04]'
-                      }`}
+                      className={`st-press grid min-h-[44px] w-full place-items-center rounded-xl text-[15.5px] font-semibold leading-none tabular-nums disabled:opacity-35 ${past ? 'text-[var(--st-muted)]' : tile} ${off && !closed && !past ? 'line-through' : ''} ${day === date ? 'ring-2 ring-[var(--st-gold)] ring-offset-2 ring-offset-[var(--st-card)]' : ''}`}
                     >
-                      <span className={`text-[15.5px] tabular-nums ${day === today ? 'font-extrabold text-[var(--st-gold-text)]' : riding ? 'font-semibold text-white' : 'text-[var(--st-muted)]'} ${off && !closed ? 'line-through' : ''}`}>{Number(day.slice(8))}</span>
-                      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${riding ? 'bg-emerald-400' : off && !closed ? 'bg-[var(--st-gold)]' : closed ? 'bg-sky-400' : 'bg-transparent'}`} />
+                      {Number(day.slice(8))}
                     </button>
                   </td>
                 );
@@ -271,8 +278,8 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
         </tbody>
       </table>
       <p aria-hidden="true" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12.5px] text-[var(--st-muted)]">
-        {[['bg-emerald-400', 'Riding'], ['bg-[var(--st-gold)]', 'Not riding'], ['bg-sky-400', 'No service']].map(([dot, text]) => (
-          <span key={text} className="flex items-center gap-1.5"><span className={`h-1.5 w-1.5 rounded-full ${dot}`} />{text}</span>
+        {[['bg-[#9ed8b0]', 'Riding'], ['bg-[#e3b3a1]', 'Not riding'], ['bg-[#a9daf3]', 'No service']].map(([dot, text]) => (
+          <span key={text} className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded ${dot}`} />{text}</span>
         ))}
       </p>
       <p className="mt-1.5 px-1 text-[13px] leading-5 text-[var(--st-muted)]">
@@ -285,9 +292,9 @@ function Calendar({ rides, date, onDate, daysOff, closedOn, lastRide, semesterEn
 /* ---------------------------------------------------------------- one day */
 
 const PILL_TONE: Record<DayStatus['tone'], string> = {
-  open: 'bg-emerald-400/[0.14] text-[var(--st-good)]',
-  partial: 'bg-yellow-300/[0.16] text-[var(--st-gold-text)]',
-  locked: 'bg-white/[0.07] text-zinc-300',
+  open: 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  partial: 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  locked: 'bg-[var(--st-raised)] text-[var(--st-muted)]',
 };
 
 function DayCard({
@@ -351,26 +358,26 @@ function DayCard({
   const pill = closed ? null : off ? { tone: 'partial' as const, text: pause ? 'Seat paused' : 'Not riding' } : status;
   return (
     <section aria-labelledby="day-title" className="st-card st-rise overflow-hidden">
-      <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-[var(--st-line)] bg-white/[0.035] px-4 py-2.5">
-        <h2 id="day-title" className="shrink-0 text-[15.5px] font-semibold">{date === today ? 'Today' : dayLabel(date)}</h2>
-        {pill && <span className={`inline-flex min-h-7 min-w-0 items-center rounded-lg px-2.5 text-[13px] font-medium leading-tight ${PILL_TONE[pill.tone]}`}>{pill.text}</span>}
+      <div className="flex min-h-[54px] items-center justify-between gap-3 px-4 pt-3">
+        <h2 id="day-title" className="shrink-0 text-[18px] font-extrabold tracking-tight">{date === today ? 'Today' : dayLabel(date)}</h2>
+        {pill && <span className={`inline-flex min-h-7 min-w-0 items-center rounded-full px-3 text-[13px] font-medium leading-tight ${PILL_TONE[pill.tone]}`}>{pill.text}</span>}
       </div>
-      <div className="p-4">
+      <div className="p-4 pt-3">
         {closed ? (
           <p className="text-[15px] leading-6 text-zinc-300">No service: {closed}</p>
         ) : !saved ? (
           <>
             <p className="text-[15px] text-zinc-300">{firstRide && date < firstRide ? `Your first riding day is ${dayLabel(firstRide)}.` : isoWeekday(date) === 7 ? 'No rides on Sundays.' : canPickup ? 'No ride booked.' : 'No ride booked, and pickup has closed.'}</p>
             {canPickup && isoWeekday(date) !== 7 && !(firstRide && date < firstRide) && (
-              <GhostButton onClick={onEdit} className="mt-3 w-full text-[var(--st-gold-text)]">
+              <GhostButton onClick={onEdit} className="mt-3 w-full">
                 <Icon name="plus" size={18} /> Add a ride
               </GhostButton>
             )}
           </>
         ) : (
           <>
-            <ol className={off ? 'opacity-55' : ''}>
-              <TimelineStop time={saved.arrival_time} place={saved.pickup_points?.name ?? 'Your stop'} label={runName(saved.morning_run_id) ? `Pickup · ${runName(saved.morning_run_id)}` : 'Pickup'} line struck={off} />
+            <ol className={`mb-3.5 grid grid-cols-2 gap-2.5 ${off ? 'opacity-60' : ''}`}>
+              <TimelineStop time={saved.arrival_time} place={saved.pickup_points?.name ?? 'Your stop'} label={runName(saved.morning_run_id) ? `Pickup · ${runName(saved.morning_run_id)}` : 'Pickup'} morning struck={off} />
               <TimelineStop time={saved.departure_time} place={campus ?? 'Campus'} label={runName(saved.evening_run_id) ? `Return · ${runName(saved.evening_run_id)}` : 'Return'} struck={off} />
             </ol>
             {lost.length > 0 && !off && (
@@ -383,7 +390,7 @@ function DayCard({
             ) : (
               <div className="flex flex-wrap gap-2.5">
                 {(canPickup || canReturn) && !skipped && (
-                  <GhostButton onClick={onEdit} aria-label={`Change ${dayLabel(date)}`} className="min-w-[8rem] flex-1 text-[var(--st-gold-text)]">
+                  <GhostButton onClick={onEdit} aria-label={`Change ${dayLabel(date)}`} className="min-w-[8rem] flex-1">
                     <Glyph name="edit" size={18} /> {canPickup ? 'Change' : 'Change return'}
                   </GhostButton>
                 )}
@@ -426,18 +433,13 @@ function DayCard({
   );
 }
 
-/** One end of the day: a minimal dot on a thin gold line, the time and the place. */
-function TimelineStop({ time, place, label, line = false, struck }: { time: string; place: string; label: string; line?: boolean; struck: boolean }) {
+/** One end of the day: gold for the morning, brown for the way back. */
+function TimelineStop({ time, place, label, morning = false, struck }: { time: string; place: string; label: string; morning?: boolean; struck: boolean }) {
   return (
-    <li className="relative pb-4 pl-7">
-      {line && <span aria-hidden="true" className="absolute bottom-[-6px] left-[5px] top-4 w-px bg-[var(--st-gold)]" />}
-      <span aria-hidden="true" className="absolute left-[1.5px] top-2 h-2.5 w-2.5 rounded-full bg-[var(--st-gold)]" />
-      <p className={`truncate text-[15.5px] font-semibold leading-6 ${struck ? 'line-through' : ''}`}>
-        <span className="ee-mono tabular-nums text-[var(--st-gold-text)]">{time ? paddedTime(time) : '—'}</span>
-        <span aria-hidden="true" className="mx-1.5 text-[var(--st-muted)]">·</span>
-        {place}
-      </p>
-      <p className="text-[13px] text-[var(--st-muted)]">{label}</p>
+    <li className={`min-w-0 rounded-[13px] px-3.5 py-3 ${morning ? 'bg-[var(--st-gold-soft)]' : 'bg-[var(--p-earth-soft)]'}`}>
+      <p className={`text-[13px] font-bold ${morning ? 'text-[var(--st-gold-text)]' : 'text-[var(--p-earth)]'}`}>{label}</p>
+      <p className={`mt-0.5 whitespace-nowrap text-[22px] font-extrabold leading-tight tracking-[-0.03em] tabular-nums ${struck ? 'line-through' : ''}`}>{time ? formatTime(time) : '—'}</p>
+      <p className="mt-0.5 line-clamp-2 text-[13px] leading-[1.35] text-[var(--st-muted)]">{place}</p>
     </li>
   );
 }
@@ -543,7 +545,7 @@ function LongerBreaks({ daysOff, bookings, canStop, say }: { daysOff: DaysOff; b
         {daysOff.pauses.map((pause) => {
           const started = pause.start_date < daysOff.earliest;
           return (
-            <div key={pause.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-yellow-300/25 bg-[var(--st-gold-soft)] px-3.5 py-3">
+            <div key={pause.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-[var(--st-gold-soft)] px-3.5 py-3">
               <Glyph name="pause" size={18} className="text-[var(--st-gold-text)]" />
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-semibold">{dayLabel(pause.start_date)} to {dayLabel(pause.end_date)}</p>
@@ -568,7 +570,7 @@ function LongerBreaks({ daysOff, bookings, canStop, say }: { daysOff: DaysOff; b
 function RowButton({ icon, label, onClick }: { icon: 'calendar' | 'close'; label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="st-press flex min-h-12 w-full items-center gap-2.5 rounded-xl border border-[var(--st-line-strong)] px-3.5 text-left text-[15px] font-semibold text-zinc-200">
-      <Icon name={icon} size={18} className="shrink-0 text-[var(--st-gold)]" />
+      <Icon name={icon} size={18} className="shrink-0 text-[var(--st-info-text)]" />
       <span className="min-w-0 flex-1">{label}</span>
       <Glyph name="chevron" size={16} className="shrink-0 text-[var(--st-muted)]" />
     </button>
@@ -583,7 +585,7 @@ function StopSheet({ daysOff, bookings, onClose, say }: { daysOff: DaysOff; book
     <Sheet title="Stop my rides" subtitle="Takes away every booked ride from this day on." onClose={onClose}>
       <label className="block text-sm font-semibold text-zinc-300">
         First day without a ride
-        <input type="date" min={daysOff.earliest} value={from} onChange={(event) => event.target.value && setFrom(event.target.value)} className={`${inputClass} mt-2 [color-scheme:dark]`} />
+        <input type="date" min={daysOff.earliest} value={from} onChange={(event) => event.target.value && setFrom(event.target.value)} className={`${inputClass} mt-2`} />
       </label>
       <p className="mt-3 text-[14px] leading-5 text-[var(--st-muted)]">You can book again at any time. Leaving for good? Tell the office in Me, so your fee stops too.</p>
       {error && <div className="mt-3"><Notice tone="error">{error}</Notice></div>}
@@ -633,11 +635,11 @@ function PauseSheet({ daysOff, onClose, say }: { daysOff: DaysOff; onClose: () =
         <div className="grid grid-cols-2 gap-3">
           <label className="min-w-0 text-sm font-semibold text-zinc-300">
             First day away
-            <input type="date" min={daysOff.earliest} value={start} onChange={(event) => event.target.value && setStart(event.target.value)} className={`${inputClass} mt-2 [color-scheme:dark]`} />
+            <input type="date" min={daysOff.earliest} value={start} onChange={(event) => event.target.value && setStart(event.target.value)} className={`${inputClass} mt-2`} />
           </label>
           <label className="min-w-0 text-sm font-semibold text-zinc-300">
             Last day away
-            <input type="date" min={start} value={end} onChange={(event) => event.target.value && setEnd(event.target.value)} className={`${inputClass} mt-2 [color-scheme:dark]`} />
+            <input type="date" min={start} value={end} onChange={(event) => event.target.value && setEnd(event.target.value)} className={`${inputClass} mt-2`} />
           </label>
         </div>
         <p className="text-sm text-[var(--st-muted)]" aria-live="polite">{length > 0 ? `${plural(length, 'day')} · back on ${dayLabel(addDays(end, 1))}` : 'Choose your dates'}</p>

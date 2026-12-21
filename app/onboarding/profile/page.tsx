@@ -633,7 +633,7 @@ export default function OnboardingProfile() {
                       aria-checked={form.gender === option}
                       aria-invalid={errors.gender && index === 0 ? true : undefined}
                       onClick={() => set('gender', option)}
-                      className={`min-h-12 rounded-xl border text-[15px] font-semibold transition ${form.gender === option ? 'border-yellow-400 bg-yellow-400/15 text-yellow-100' : `${errors.gender ? 'border-red-500/60' : 'border-zinc-800 hover:border-zinc-600'} bg-[#0b1018] text-zinc-200`}`}
+                      className={`min-h-12 rounded-xl border text-[15px] font-semibold transition ${form.gender === option ? 'border-yellow-400 bg-[var(--p-sun-soft)] text-white' : `${errors.gender ? 'border-red-500/60' : 'border-zinc-800 hover:border-zinc-600'} bg-[#0b1018] text-zinc-200`}`}
                     >
                       {option === 'female' ? 'Female' : 'Male'}
                     </button>
@@ -642,7 +642,7 @@ export default function OnboardingProfile() {
                 {errors.gender ? <p id="gender-error" className="mt-1.5 text-[13px] text-red-300">{errors.gender}</p> : <p className="mt-1.5 text-[13px] text-zinc-400">Helps the driver with seating.</p>}
               </div>
 
-              <label className="flex items-start gap-3 rounded-xl border border-zinc-800 bg-[#0b1018] px-4 py-3.5 text-[14.5px] leading-6 text-zinc-300">
+              <label className="flex items-start gap-3 rounded-xl border border-[var(--p-line-strong)] bg-[var(--p-card)] px-4 py-3.5 text-[14.5px] leading-6 text-zinc-300">
                 <input type="checkbox" checked={form.whatsappOptIn} onChange={(e) => set('whatsappOptIn', e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-yellow-400" />
                 <span>
                   Send me WhatsApp updates on this number (approval, fee reminders, holidays, vehicle changes). You can turn this off anytime.
@@ -681,7 +681,7 @@ export default function OnboardingProfile() {
                 </div>
               </fieldset>
 
-              <div className={`rounded-xl border ${errors.agreement ? 'border-red-400/60' : 'border-zinc-800'} bg-[#0b1018]`}>
+              <div className={`rounded-xl border ${errors.agreement ? 'border-red-400/60' : 'border-[var(--p-line-strong)]'} bg-[var(--p-card)]`}>
                 <details className="group [&_summary::-webkit-details-marker]:hidden">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
                     Read the ride rules

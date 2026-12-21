@@ -28,12 +28,12 @@ export default function Stepper({ current, captions = false }: { current: number
               <span
                 className={`relative flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border text-[13.5px] font-semibold ${
                   active
-                    ? 'border-yellow-400 bg-yellow-400/15 px-3.5 text-yellow-200 shadow-[0_0_22px_rgba(232,187,64,0.28)]'
-                    : `w-9 ${captions ? '' : 'lg:w-auto lg:px-3.5'} ${done ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300' : 'border-zinc-700 bg-[#10151d] text-zinc-400'}`
+                    ? 'border-yellow-400 bg-[var(--p-sun-soft)] px-3.5 text-yellow-200'
+                    : `w-9 ${captions ? '' : 'lg:w-auto lg:px-3.5'} ${done ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-300' : 'border-zinc-700 bg-[var(--p-card)] text-zinc-400'}`
                 }`}
               >
                 {done && <Icon name="check" size={15} strokeWidth={2.2} />}
-                {active && <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-yellow-400 shadow-[0_0_0_3px_rgba(232,187,64,0.25)]" />}
+                {active && <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-yellow-400" />}
                 {!done && !active && <span aria-hidden="true" className={captions ? '' : 'lg:hidden'}>{step}</span>}
                 <span
                   className={

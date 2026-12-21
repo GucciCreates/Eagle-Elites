@@ -106,12 +106,12 @@ export function SafetyCard({ supabase, demo, say }: { supabase: SupabaseClient; 
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="st-press st-rise-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-red-300/25 bg-[var(--st-bad-soft)] px-4 text-left text-[var(--st-bad-text)]"
+        className="st-press st-rise-4 flex min-h-[70px] w-full items-center gap-3.5 rounded-[18px] bg-[var(--st-bad-soft)] px-4 text-left text-[var(--st-bad-text)]"
       >
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-red-600 text-sm font-extrabold text-white">SOS</span>
+        <span className="st-solid grid h-11 w-11 shrink-0 place-items-center rounded-full bg-red-600 text-[13px] font-extrabold">SOS</span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-bold">Safety and SOS</span>
-          <span className="block text-xs opacity-90">Emergency help or report a problem privately</span>
+          <span className="block text-[13px]">Emergency help or report a problem privately</span>
         </span>
       </button>
       {open && <SafetySheet supabase={supabase} demo={demo} say={say} onClose={() => setOpen(false)} />}

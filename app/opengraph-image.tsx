@@ -22,25 +22,26 @@ export default async function Image() {
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: 72,
-          color: 'white',
+          position: 'relative',
+          color: '#101418',
           background:
-            'radial-gradient(circle at 12% 12%, rgba(250,204,21,0.28), transparent 42%), radial-gradient(circle at 90% 85%, rgba(56,189,248,0.16), transparent 40%), #070b10',
+            'linear-gradient(#dff1fb, #fbfaf6 75%)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
           <img src={`data:image/png;base64,${logo}`} width={112} height={112} alt="" />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ fontSize: 34, fontWeight: 800 }}>Eagles Elite</div>
-            <div style={{ fontSize: 18, letterSpacing: 4, color: '#a1a1aa' }}>STUDENT & STAFF TRANSPORT</div>
+            <div style={{ fontSize: 24, color: '#56606b' }}>Student & staff transport</div>
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 84, fontWeight: 900, lineHeight: 1, letterSpacing: -3 }}>Your daily ride to campus,</div>
-          <div style={{ fontSize: 84, fontWeight: 900, lineHeight: 1.1, letterSpacing: -3, color: '#facc15' }}>handled.</div>
+          <div style={{ fontSize: 84, fontWeight: 900, lineHeight: 1.1, letterSpacing: -3}}>handled.</div>
         </div>
 
-        <div style={{ display: 'flex', gap: 16, fontSize: 24, color: '#e4e4e7' }}>
+        <div style={{ display: 'flex', gap: 16, fontSize: 24, color: '#101418' }}>
           {CHIPS.map((t) => (
             <div
               key={t}
@@ -48,12 +49,17 @@ export default async function Image() {
                 display: 'flex',
                 padding: '12px 22px',
                 borderRadius: 999,
-                border: '1px solid rgba(255,255,255,0.18)',
-                background: 'rgba(255,255,255,0.05)',
+                border: '1px solid #cfcbc0',
+                background: '#ffffff',
               }}
             >
               {t}
             </div>
+          ))}
+        </div>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 16, display: 'flex' }}>
+          {['#f4b400', '#8fd0f2', '#1e9b47', '#a4583c'].map((colour) => (
+            <div key={colour} style={{ flex: 1, background: colour }} />
           ))}
         </div>
       </div>

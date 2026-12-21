@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import Hills from '@/components/brand/hills';
 import Icon from '@/components/ui/icons';
 import { Emblem } from '@/components/brand/logo';
 import { BRAND } from '@/lib/brand';
@@ -17,7 +18,8 @@ const DOORS = [
 /** One link in the public footer leads here, so riders don't see staff doors. */
 export default function StaffPage() {
   return (
-    <main className="flex min-h-[80vh] items-center justify-center bg-[#070b10] px-5 py-16 text-white">
+    <main className="ee-paper ee-sky relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-5 pb-32 sm:pb-44 pt-16">
+      <Hills wide bus={62} className="-z-10" />
       <section className="w-full max-w-md">
         <Link href="/" className="inline-flex items-center gap-2.5 rounded-full">
           <Emblem width={40} />
@@ -30,9 +32,9 @@ export default function StaffPage() {
               <Link
                 prefetch={false}
                 href={door.href}
-                className="group flex min-h-20 items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.02] px-4 transition hover:border-yellow-300/40"
+                className="group flex min-h-20 items-center gap-4 rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] px-4 transition hover:border-yellow-400"
               >
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-yellow-300/[0.1] text-yellow-300">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--p-sun-soft)] text-yellow-300">
                   <Icon name={door.icon} size={22} />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -46,7 +48,7 @@ export default function StaffPage() {
         </ul>
         <p className="mt-8 text-sm text-zinc-400">
           Riding with us?{' '}
-          <Link prefetch={false} href="/auth/login" className="font-semibold text-yellow-200 underline-offset-4 hover:underline">
+          <Link prefetch={false} href="/auth/login" className="font-semibold text-sky-200 underline-offset-4 hover:underline">
             Rider log in
           </Link>
         </p>

@@ -21,7 +21,7 @@ export default function SignupCta() {
   if (session.state === 'signed-in') {
     return (
       <div className="shrink-0" data-page-cta>
-        <Link prefetch={false} href={session.href} className="ee-btn ee-btn-primary ee-btn-lg w-full sm:w-auto">
+        <Link prefetch={false} href={session.href} className="ee-btn ee-btn-sun ee-btn-lg w-full sm:w-auto">
           {session.label} <Icon name="arrow-right" size={18} />
         </Link>
       </div>
@@ -44,14 +44,14 @@ export default function SignupCta() {
     <div className="w-full shrink-0 lg:w-auto" data-page-cta>
       <div className="grid gap-3 sm:grid-cols-2">
         <GoogleButton large onClick={() => void google()} loading={loading} />
-        <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-primary ee-btn-lg whitespace-nowrap">
+        <Link prefetch={false} href="/auth/signup" className="ee-btn ee-btn-sun ee-btn-lg whitespace-nowrap">
           Sign up with email
         </Link>
       </div>
       {error && <p role="alert" className="mt-3 text-[15px] text-red-200">{error}</p>}
       <p className="mt-3 text-[15px] text-zinc-300 lg:text-right">
         Already riding with us?{' '}
-        <Link prefetch={false} href="/auth/login" className="font-semibold text-yellow-200 underline-offset-4 hover:underline">
+        <Link prefetch={false} href="/auth/login" className="font-semibold text-[#F4B400] underline-offset-4 hover:underline">
           Log in
         </Link>
       </p>

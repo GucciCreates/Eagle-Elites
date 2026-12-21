@@ -177,7 +177,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
       <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
+            <p className="text-xs font-semibold text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
             <h2 className="mt-1 text-xl font-semibold text-white">Today&apos;s departure overview</h2>
             <p className="mt-1 text-sm text-zinc-400">Vehicle planning by university, department, and departure slot.</p>
           </div>
@@ -203,7 +203,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
       <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
+            <p className="text-xs font-semibold text-yellow-300">Today · {shortDate(getPakistanDate())}</p>
             <h2 className="mt-1 text-xl font-semibold text-white">Students without a departure selection</h2>
             <p className="mt-1 text-sm text-zinc-400">Only students in groups with slots posted for today are included.</p>
           </div>
@@ -250,7 +250,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
               }))
             }
             placeholder="University"
-            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
           <input aria-label="Department"
             value={newGroup.department}
@@ -261,7 +261,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
               }))
             }
             placeholder="Department"
-            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
           <input aria-label="Optional note"
             value={newGroup.description}
@@ -272,13 +272,13 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
               }))
             }
             placeholder="Optional note"
-            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
           <button
             type="button"
             onClick={handleAddDepartureGroup}
             disabled={addingGroup}
-            className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-4 py-3 text-sm font-semibold text-slate-950"
+            className="rounded-xl bg-yellow-400 px-4 py-3 text-sm font-semibold text-black"
           >
             {addingGroup ? 'Adding...' : 'Add'}
           </button>
@@ -434,7 +434,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
               type="button"
               onClick={handleSaveDepartureSlots}
               disabled={savingSlots}
-              className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)]"
+              className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black"
             >
               {savingSlots ? 'Posting...' : 'Post Slots for This Group →'}
             </button>
@@ -486,7 +486,7 @@ export default function DeparturesTab({ canEdit = true, students, departureSelec
                           slot.status,
                         )
                       }
-                      className={`rounded-full px-2 py-1 text-[10px] font-medium ${
+                      className={`rounded-full px-2 py-1 text-[11.5px] font-medium ${
                         slot.status === 'available'
                           ? 'bg-emerald-500/15 text-emerald-300'
                           : 'bg-red-500/15 text-red-300'

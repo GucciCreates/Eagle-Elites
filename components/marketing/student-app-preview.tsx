@@ -5,7 +5,7 @@ import Icon from '@/components/ui/icons';
  * Animated standalone titanium iPhone cutout showcasing the live Student App:
  * morphing Dynamic Island, curved Margalla/Islamabad sector vector map with an
  * auto-rotating gliding Coaster van, dual GPS radar pulses, animated ETA bar,
- * and floating verified-driver / live-telemetry pills.
+ * and a floating driver-checks pill. Sample details match the app's own demo.
  * Pure SVG/CSS (zero Supabase or heavy client libs).
  */
 export default function StudentAppPreview({
@@ -40,23 +40,8 @@ export default function StudentAppPreview({
           <Icon name="check" size={14} strokeWidth={2.6} />
         </span>
         <div className="leading-tight">
-          <p className="text-[11.5px] font-bold text-[#101418]">Driver verified</p>
-          <p className="text-[10.5px] text-[#56606B]">SECP · Daily check OK</p>
-        </div>
-      </div>
-
-      {/* Upper-right floating live GPS telemetry pill (clear of driver card & progress bar) */}
-      <div
-        aria-hidden="true"
-        className="ee-float-b absolute -right-8 top-[108px] z-30 hidden items-center gap-2 rounded-2xl border border-[#D6ECF8] bg-white/95 px-3 py-2 shadow-[0_14px_30px_-14px_rgba(31,111,153,0.26)] backdrop-blur-md xl:flex"
-      >
-        <span className="relative flex h-2.5 w-2.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1E9B47] opacity-75" />
-          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#1E9B47]" />
-        </span>
-        <div className="leading-tight">
-          <p className="ee-mono text-[11.5px] font-bold text-[#101418]">38 km/h</p>
-          <p className="text-[10px] font-medium text-[#1F6F99]">Live GPS feed</p>
+          <p className="text-[11.5px] font-bold text-[#101418]">Driver checked</p>
+          <p className="text-[10.5px] text-[#56606B]">ID, licence, police</p>
         </div>
       </div>
 
@@ -76,7 +61,7 @@ export default function StudentAppPreview({
                     <span className="h-1.5 w-1.5 rounded-full bg-[#1E9B47]" />
                     <span className="ee-island-text">Van · 6m</span>
                   </span>
-                  <span className="ee-island-text ee-mono whitespace-nowrap text-[#F4B400]">LEB-4412</span>
+                  <span className="ee-island-text ee-mono whitespace-nowrap text-[#F4B400]">EE-12</span>
                 </div>
               </div>
               <div aria-hidden="true" className="flex w-9 items-center justify-end gap-1 text-[#101418]">
@@ -213,12 +198,12 @@ export default function StudentAppPreview({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#101418] text-[12px] font-bold text-[#F4B400]">
-                    TM
+                    IA
                   </div>
                   <div className="min-w-0 leading-tight">
-                    <p className="truncate text-[13px] font-bold text-[#101418]">Tariq Mahmood</p>
+                    <p className="truncate text-[13px] font-bold text-[#101418]">Imran Ali</p>
                     <p className="ee-mono mt-0.5 truncate text-[11px] text-[#56606B]">
-                      LEB-4412 · {timeLabel}
+                      EE-12 · {timeLabel}
                     </p>
                   </div>
                 </div>

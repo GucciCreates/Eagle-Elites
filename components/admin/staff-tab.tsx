@@ -43,7 +43,7 @@ export default function StaffTab() {
   return (
     <div className="space-y-6">
       <section className={card} aria-labelledby="staff-title">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Who can do what</p>
+        <p className="text-xs font-semibold text-yellow-300">Who can do what</p>
         <h2 id="staff-title" className="mt-1 text-xl font-semibold text-white">Staff roles</h2>
         <dl className="mt-4 grid gap-2 sm:grid-cols-3">
           {(Object.keys(ROLE_INFO) as Role[]).map((role) => (
@@ -66,7 +66,7 @@ export default function StaffTab() {
               <li key={member.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="min-w-0 text-sm text-zinc-100">
                   {member.email}
-                  {member.you && <span className="ml-2 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">You</span>}
+                  {member.you && <span className="ml-2 rounded-full bg-zinc-800 px-2 py-0.5 text-[12px] text-zinc-400">You</span>}
                 </span>
                 <select
                   aria-label={`Role for ${member.email}`}

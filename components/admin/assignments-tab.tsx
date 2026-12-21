@@ -104,7 +104,7 @@ export default function AssignmentsTab({ canEdit = true, students, routes, coast
   return (
     <div className="space-y-5">
     <section className="rounded-2xl border border-yellow-500/20 bg-zinc-900/80 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><EditArea canEdit={canEdit}><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></EditArea></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold text-yellow-300">Seat confirmation{assignDate && ` · ${shortDate(assignDate)}`}</p><h2 className="mt-1 text-xl font-semibold text-white">{todayAssignments.filter((row) => row.seat_confirmed).length} confirmed · {todayAssignments.filter((row) => !row.seat_confirmed).length} awaiting</h2></div><EditArea canEdit={canEdit}><button type="button" disabled={!todayAssignments.some((row) => !row.seat_confirmed)} onClick={() => void handleSeatReminder()} className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-semibold text-zinc-950 disabled:opacity-40">Remind unconfirmed students</button></EditArea></div>
       {todayAssignments.length > 0 && <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{todayAssignments.filter((row) => !row.seat_confirmed).map((row) => <p key={row.student_id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 px-3 py-2 text-sm text-zinc-300">{students.find((student) => student.id === row.student_id)?.full_name ?? 'Student'}</p>)}</div>}
       {todayAssignments.length === 0 && <p className="mt-3 text-sm text-zinc-500">Save vehicle assignments for this day to track seat confirmations.</p>}
     </section>
@@ -226,7 +226,7 @@ export default function AssignmentsTab({ canEdit = true, students, routes, coast
           <button
             type="button"
             onClick={handleSaveAssignments}
-            className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)]"
+            className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black"
           >
             {savingAssignment ? 'Saving...' : 'Save All Assignments →'}
           </button>

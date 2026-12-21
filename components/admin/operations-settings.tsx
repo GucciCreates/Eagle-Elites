@@ -23,9 +23,9 @@ function CutoffTimeline({ form }: { form: OperationsSettings }) {
         return (
           <li key={step.kind + step.time} className="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center">
             {joined && <span aria-hidden="true" className={`absolute left-1/2 top-[9px] h-0.5 w-full ${gold ? 'bg-yellow-400' : 'bg-sky-400'}`} />}
-            <span aria-hidden="true" className={`relative h-5 w-5 rounded-full border-2 border-yellow-400 ${gold ? 'bg-yellow-400' : 'bg-sky-400'} ${step.kind === 'publish' ? 'shadow-[0_0_0_4px_rgba(232,187,64,0.25)]' : 'shadow-[inset_0_0_0_2px_#0d1219]'}`} />
+            <span aria-hidden="true" className={`relative h-5 w-5 rounded-full border-2 border-yellow-400 ${gold ? 'bg-yellow-400' : 'bg-sky-400'} ${step.kind === 'publish' ? 'shadow-[0_0_0_4px_rgba(244,180,0,0.3)]' : 'shadow-[inset_0_0_0_2px_#0d1219]'}`} />
             <span className="ee-mono mt-2 whitespace-nowrap text-[12px] font-semibold text-white sm:text-[13px]">{paddedTime(step.time)}</span>
-            <span className="mt-0.5 text-[11px] leading-tight text-zinc-400 sm:text-xs">{step.label}</span>
+            <span className="mt-0.5 text-[12px] leading-tight text-zinc-400 sm:text-xs">{step.label}</span>
           </li>
         );
       })}

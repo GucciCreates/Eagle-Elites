@@ -7,12 +7,12 @@ import { PASSWORD_MIN_LENGTH, passwordStrength } from '@/lib/auth/form';
 
 // 16px text on phones: anything smaller makes iPhones zoom in on every field.
 export const inputClass =
-  'w-full min-h-12 rounded-xl border bg-[#0b1018] px-4 py-3 text-base text-white placeholder:text-zinc-500 transition outline-none! focus:ring-4 disabled:opacity-60 sm:text-[15px]';
+  'w-full min-h-12 rounded-xl border bg-[var(--p-card)] px-4 py-3 text-base text-white placeholder:text-zinc-500 transition outline-none! focus:ring-4 disabled:opacity-60 sm:text-[15px]';
 
 export function stateClass(error?: string) {
   return error
     ? 'border-red-500/60 focus:border-red-400 focus:ring-red-500/15'
-    : 'border-zinc-800 hover:border-zinc-600 focus:border-yellow-400 focus:ring-yellow-400/15';
+    : 'border-[var(--p-line-strong)] hover:border-zinc-500 focus:border-yellow-400 focus:ring-yellow-400/15';
 }
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> & {
@@ -116,7 +116,7 @@ export function Alert({
   const styles = {
     error: 'border-red-500/30 bg-red-500/10 text-red-200',
     success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
-    info: 'border-yellow-400/25 bg-yellow-400/10 text-yellow-100',
+    info: 'border-yellow-400/60 bg-yellow-400/10 text-yellow-100',
   }[tone];
 
   return (
@@ -160,4 +160,4 @@ export function SubmitButton({
 }
 
 export const linkClass =
-  'rounded font-medium text-yellow-400 transition hover:text-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40';
+  'rounded font-semibold text-sky-200 underline-offset-4 transition hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40';

@@ -37,7 +37,7 @@ export default function MissedVanSheet({ supabase, vehicle, onMoved, onClose }: 
   };
 
   const call = (
-    <a href={`tel:+${CONTACTS[0].e164}`} className="st-press flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--st-gold)] px-5 text-[15px] font-bold text-[#06080c]">
+    <a href={`tel:+${CONTACTS[0].e164}`} className="st-press flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--st-gold)] px-5 text-[15px] font-bold text-[#101418]">
       <Icon name="phone" size={18} /> Call the office
     </a>
   );

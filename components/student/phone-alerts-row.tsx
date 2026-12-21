@@ -60,7 +60,7 @@ export default function PhoneAlertsRow({ supabase, studentId, demo, say }: { sup
   return (
     <div className="py-4">
       <div className="flex items-center gap-3.5">
-        <Icon name="bell" size={26} className="shrink-0 text-[var(--st-gold)]" />
+        <Icon name="bell" size={26} className="shrink-0 text-[var(--st-info-text)]" />
         <div className="min-w-0 flex-1">
           <h3 className="text-[15.5px] font-semibold">Phone alerts</h3>
           <p className="mt-0.5 text-[13.5px] leading-5 text-[var(--st-muted)]">Van on the way, van is here, delays and next week’s rides.</p>
@@ -95,7 +95,7 @@ export function PhoneAlertsAsk({ supabase, studentId, demo, say }: { supabase: S
   }, [demo]);
   if (state !== 'off' && state !== 'needs-install') return null;
   return (
-    <div className="mt-4 rounded-2xl border border-yellow-300/25 bg-[var(--st-gold-soft)] p-4">
+    <div className="mt-4 rounded-2xl bg-[var(--st-gold-soft)] p-4">
       <p className="text-[15px] font-semibold">Get told when your van is coming</p>
       {state === 'needs-install' ? (
         <p className="mt-1 text-[14px] leading-5 text-zinc-300">On iPhone, put Eagles Elite on your home screen first: tap Share, then “Add to Home Screen”, and open it from there.</p>

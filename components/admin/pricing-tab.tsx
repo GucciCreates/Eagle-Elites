@@ -136,7 +136,7 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
                           [route.id]: event.target.value,
                         }))
                       }
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-800 pl-12 pr-4 py-2.5 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-800 pl-12 pr-4 py-2.5 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
                       placeholder="Enter new price"
                     />
                   </div>
@@ -145,7 +145,7 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
                     type="button"
                     onClick={() => handleUpdatePrice(route.id)}
                     disabled={savingPrice === route.id}
-                    className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:brightness-105 disabled:opacity-40"
+                    className="rounded-xl bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black transition hover:brightness-105 disabled:opacity-40"
                   >
                     {savingPrice === route.id ? '...' : 'Update →'}
                   </button>
@@ -170,14 +170,14 @@ export default function PricingTab({ routes, setRoutes }: { routes: Route[]; set
             value={newRouteName}
             onChange={(event) => setNewRouteName(event.target.value)}
             placeholder="Route name"
-            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
           <input aria-label="Price"
             type="number"
             value={newRoutePrice}
             onChange={(event) => setNewRoutePrice(event.target.value)}
             placeholder="Price"
-            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
           <button
             type="button"

@@ -79,7 +79,7 @@ test('step 2: campus picks the route, the summary adds up, and times are left to
 
   await page.getByLabel('Campus', { exact: true }).selectOption('NUST');
   await expect(page.getByLabel('Route', { exact: true })).toHaveValue('r2');
-  await expect(page.getByText('Only 3 seats left')).toBeVisible();
+  await expect(page.getByText(/seats? (left|open)/)).toHaveCount(0);
   await page.getByLabel('Pickup area').selectOption({ label: 'Saddar' });
   await expect(page.getByText('Morning pickup')).toHaveCount(0);
   await expect(page.getByText(/choose your pickup and return times in your dashboard/)).toBeVisible();

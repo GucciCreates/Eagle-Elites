@@ -15,11 +15,11 @@ export default function Logo({
       <Emblem width={size} alt={showWordmark ? '' : BRAND.name} />
       {showWordmark && (
         <span className="leading-tight">
-          <span className="block text-sm font-extrabold tracking-tight text-white">
+          <span className="block text-[16px] font-extrabold tracking-[-0.02em] text-white">
             {BRAND.name}
           </span>
           {subtitle && (
-            <span className="block text-[10px] uppercase tracking-[0.2em] text-zinc-400">
+            <span className="block text-[12.5px] text-zinc-400">
               {subtitle}
             </span>
           )}

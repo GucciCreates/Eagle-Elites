@@ -225,11 +225,11 @@ export default function AdminDashboard() {
   const attendanceTabOpen = activeTab === 'attendance' || activeTab === 'drivers';
   const [activeNavGroup, setActiveNavGroup] = useState('today');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    if (typeof window === 'undefined') return 'dark';
+    if (typeof window === 'undefined') return 'light';
     try {
-      return window.localStorage.getItem('eagle-admin-theme') === 'light' ? 'light' : 'dark';
+      return window.localStorage.getItem('eagle-admin-theme') === 'dark' ? 'dark' : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
   const [studentRouteFilter, setStudentRouteFilter] = useState('all');
@@ -645,11 +645,11 @@ export default function AdminDashboard() {
   };
 
   if (loading) {
-    return <BrandLoader label="Loading the command center" detail="Syncing vans, riders and fees" preview="admin" />;
+    return <BrandLoader label="Loading the command center" detail="Syncing vans, riders and fees" preview="admin" app="admin" />;
   }
 
   return (
-    <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[14.25rem_minmax(0,1fr)]" data-admin-theme={theme}>
+    <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]" data-admin-theme={theme}>
       <GlobalSearch supabase={supabase} students={searchableStudents} drivers={drivers} vans={coasters} onOpenTab={changeTab} open={searching} onOpenChange={setSearching} />
       <AdminSidebar
         groups={navGroups}
@@ -667,7 +667,7 @@ export default function AdminDashboard() {
         <AdminTopBar onSearch={() => setSearching(true)} theme={theme} onToggleTheme={toggleTheme} onLogout={() => void logout()} />
         <AdminHeader section={navGroup.label} title={pageInfo.title} hint={pageHint} vans={{ active: vansActive, total: inService.length }}>
           {activeTab === 'overview' && (
-            <button type="button" onClick={() => changeTab('board')} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-yellow-400 px-3.5 text-xs font-semibold text-black transition hover:bg-yellow-300">
+            <button type="button" onClick={() => changeTab('board')} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-yellow-400 px-4 text-[14px] font-bold text-black shadow-[inset_0_-2px_0_rgba(138,98,0,0.28)] transition hover:bg-yellow-300">
               Open Board <span aria-hidden="true">→</span>
             </button>
           )}
@@ -679,7 +679,7 @@ export default function AdminDashboard() {
             </label>
           )}
           {activeTab === 'vehicles' && canEditOps && (
-            <button type="button" onClick={() => setAddingVan(true)} className="order-last inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-yellow-400 px-3.5 text-xs font-semibold text-black transition hover:bg-yellow-300 sm:order-none">
+            <button type="button" onClick={() => setAddingVan(true)} className="order-last inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-yellow-400 px-4 text-[14px] font-bold text-black shadow-[inset_0_-2px_0_rgba(138,98,0,0.28)] transition hover:bg-yellow-300 sm:order-none">
               <Icon name="plus" size={15} /> Add vehicle
             </button>
           )}
@@ -737,10 +737,10 @@ export default function AdminDashboard() {
           <div className="space-y-4">
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Operations · Monday to Sunday</p><h2 className="mt-1 text-xl font-semibold text-white">Weekly travel schedule</h2><p className="mt-1 text-sm text-zinc-400">Daily headcounts by route, with scheduled vehicles and drivers.</p></div>
+              <div><p className="text-xs font-semibold text-yellow-300">Operations · Monday to Sunday</p><h2 className="mt-1 text-xl font-semibold text-white">Weekly travel schedule</h2><p className="mt-1 text-sm text-zinc-400">Daily headcounts by route, with scheduled vehicles and drivers.</p></div>
               <button type="button" onClick={() => changeTab('assignments')} className="rounded-xl border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:border-yellow-400">Assignments →</button>
             </div>
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">Next week student plan · from {shortDate(getPakistanWeekStart(1))}</h3>
+            <h3 className="mb-3 text-sm font-semibold text-zinc-400">Next week student plan · from {shortDate(getPakistanWeekStart(1))}</h3>
             <div className="mb-6 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((weekday) => {
                 const rows = weeklyPlan.filter((row) => row.day_of_week.toLowerCase() === weekday.toLowerCase());
@@ -765,7 +765,7 @@ export default function AdminDashboard() {
                 );
               })}
             </div>
-            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">Assigned vehicles this week</h3>
+            <h3 className="mb-3 text-sm font-semibold text-zinc-400">Assigned vehicles this week</h3>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 7 }, (_, index) => {
                 const start = new Date(`${getPakistanWeekStart()}T00:00:00Z`);
@@ -857,7 +857,7 @@ export default function AdminDashboard() {
             <MissedRiders supabase={supabase} canEdit={canEditOps} />
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-yellow-300">Driver-reported trip record</p><h2 className="mt-1 text-xl font-semibold text-white">Trip attendance</h2><p className="mt-1 text-sm text-zinc-400">Record who boarded for each student assigned to the selected date.</p></div>
+                <div><p className="text-xs font-semibold text-yellow-300">Driver-reported trip record</p><h2 className="mt-1 text-xl font-semibold text-white">Trip attendance</h2><p className="mt-1 text-sm text-zinc-400">Record who boarded for each student assigned to the selected date.</p></div>
                 <label className="text-xs text-zinc-400">Trip date<input aria-label="Trip date" type="date" value={attendanceDate} onChange={(event) => { setAttendanceDate(event.target.value); setAttendanceMonth(event.target.value.slice(0, 7)); }} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label>
               </div>
               {attendanceError && <p role="alert" className="mt-4 rounded-xl border border-red-500/20 bg-red-500/[0.05] px-4 py-3 text-sm text-red-200">{attendanceError}</p>}
@@ -866,8 +866,8 @@ export default function AdminDashboard() {
 
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Monthly attendance report</h2><p className="mt-1 text-sm text-zinc-400">Trip attendance totals for each student.</p></div><label className="text-xs text-zinc-400">Month<input aria-label="Report month" type="month" value={attendanceMonth} onChange={(event) => setAttendanceMonth(event.target.value)} className="mt-1 block rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-white" /></label></div>
-              <ul className="divide-y divide-zinc-800 sm:hidden">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <li key={student.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{present + absent} / {records.length} trips recorded</p></div><p className="shrink-0 text-sm"><span className="text-emerald-300">{present} present</span><span className="text-zinc-600"> · </span><span className="text-red-300">{absent} absent</span></p></li>; })}</ul>
-              <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[36rem] text-left text-sm"><thead className="text-xs uppercase text-zinc-500"><tr><th className="pb-2">Student</th><th className="pb-2">Trips recorded</th><th className="pb-2">Present</th><th className="pb-2">Absent</th></tr></thead><tbody className="divide-y divide-zinc-800">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <tr key={student.id}><td className="py-2.5"><p className="font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{student.cnic_last4 || student.email}</p></td><td className="py-2.5 text-zinc-300">{present + absent} / {records.length}</td><td className="py-2.5 text-emerald-300">{present}</td><td className="py-2.5 text-red-300">{absent}</td></tr>; })}</tbody></table></div>
+              <ul className="divide-y divide-zinc-800 sm:hidden">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <li key={student.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{present + absent} / {records.length} trips recorded</p></div><p className="shrink-0 text-sm"><span className="text-emerald-300">{present} present</span><span className="text-zinc-400"> · </span><span className="text-red-300">{absent} absent</span></p></li>; })}</ul>
+              <div className="hidden overflow-x-auto sm:block"><table className="w-full min-w-[36rem] text-left text-sm"><thead className="text-[13px] text-zinc-400"><tr><th className="pb-2">Student</th><th className="pb-2">Trips recorded</th><th className="pb-2">Present</th><th className="pb-2">Absent</th></tr></thead><tbody className="divide-y divide-zinc-800">{students.map((student) => { const records = attendanceMonthRows.filter((row) => row.student_id === student.id); const present = records.filter((row) => row.attendance_status === 'present').length; const absent = records.filter((row) => row.attendance_status === 'absent').length; return <tr key={student.id}><td className="py-2.5"><p className="font-medium text-zinc-200">{student.full_name}</p><p className="text-xs text-zinc-500">{student.cnic_last4 || student.email}</p></td><td className="py-2.5 text-zinc-300">{present + absent} / {records.length}</td><td className="py-2.5 text-emerald-300">{present}</td><td className="py-2.5 text-red-300">{absent}</td></tr>; })}</tbody></table></div>
             </section>
           </div>
         )}
@@ -889,7 +889,7 @@ export default function AdminDashboard() {
         {activeTab === 'reports' && sub === 'activity' && (
           <section className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
             <div className="mb-5 flex items-center justify-between gap-3"><div><h2 className="text-xl font-semibold text-white">Admin activity</h2><p className="text-sm text-zinc-400">Recent actions recorded for the admin team.</p></div><button type="button" onClick={async () => { const { data } = await supabase.from('admin_activity_log').select('id, action, details, created_at').order('created_at', { ascending: false }).limit(100); if (data) setActivityEntries(data as ActivityEntry[]); }} className="rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300">Refresh</button></div>
-            {activityEntries.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">Activity will appear here as admins manage applications, fees, messages, and departure slots.</p> : <ol className="space-y-2">{activityEntries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><span className="text-sm text-zinc-200">{entry.action}{entry.details.count ? ` · ${entry.details.count} students` : ''}{entry.details.student_name ? ` · ${entry.details.student_name}` : ''}{entry.details.title ? ` · ${entry.details.title}` : ''}{entry.details.group ? ` · ${entry.details.group}` : ''}</span><span className="ml-auto flex flex-col items-end gap-1"><span className="text-[10px] text-zinc-500">{String(entry.details.admin ?? 'Admin')}</span><time className="text-xs text-zinc-500">{new Date(entry.created_at).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>}
+            {activityEntries.length === 0 ? <p className="rounded-xl border border-dashed border-zinc-700 px-4 py-8 text-center text-sm text-zinc-400">Activity will appear here as admins manage applications, fees, messages, and departure slots.</p> : <ol className="space-y-2">{activityEntries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-4 py-3"><span className="text-sm text-zinc-200">{entry.action}{entry.details.count ? ` · ${entry.details.count} students` : ''}{entry.details.student_name ? ` · ${entry.details.student_name}` : ''}{entry.details.title ? ` · ${entry.details.title}` : ''}{entry.details.group ? ` · ${entry.details.group}` : ''}</span><span className="ml-auto flex flex-col items-end gap-1"><span className="text-[12px] text-zinc-500">{String(entry.details.admin ?? 'Admin')}</span><time className="text-xs text-zinc-500">{new Date(entry.created_at).toLocaleString('en-PK', { dateStyle: 'medium', timeStyle: 'short' })}</time></span></li>)}</ol>}
           </section>
         )}
 

@@ -103,7 +103,7 @@ export function MainButton({ ink = false, className = '', children, ...props }: 
 
 /** "18 / 19 On Board" */
 export function CountPill({ children }: { children: ReactNode }) {
-  return <p className="whitespace-nowrap rounded-full border border-[var(--d-line)] bg-[var(--d-raised)] px-3 py-1 text-[14px] font-semibold">{children}</p>;
+  return <p className="whitespace-nowrap rounded-full bg-[var(--d-good-soft)] px-3 py-1.5 text-[14px] font-bold text-[var(--d-good-text)]">{children}</p>;
 }
 
 /** What a tap on this rider does, for screen readers. */
@@ -122,7 +122,7 @@ export function Tick({ rider, onToggle }: { rider: ShiftRider; onToggle: () => v
         event.stopPropagation();
         onToggle();
       }}
-      className="d-tick d-hit d-press flex min-h-9 min-w-[98px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold"
+      className="d-tick d-hit d-press flex min-h-10 min-w-[104px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-[15px] font-semibold"
     >
       {!out && <Icon name={here ? 'check' : 'close'} size={16} strokeWidth={2.5} />}
       {here ? 'Present' : out ? 'Not coming' : 'Absent'}

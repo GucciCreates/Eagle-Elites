@@ -126,7 +126,7 @@ export default function SwipeConfirm({
       onClick={click}
       disabled={busy}
       aria-label={armed ? 'Tap again to confirm your seat' : `${label}. Tap twice to confirm.`}
-      className={`st-swipe relative h-[62px] w-full touch-none select-none overflow-hidden rounded-full bg-[var(--st-gold)] text-left shadow-[0_10px_26px_rgba(232,187,64,0.18)] ${armed ? 'st-swipe-nudge' : ''}`}
+      className={`st-swipe relative h-[62px] w-full touch-none select-none overflow-hidden rounded-full bg-[var(--st-gold)] text-left ${armed ? 'st-swipe-nudge' : ''}`}
       data-dragging={dragging || undefined}
     >
       <span
@@ -135,7 +135,7 @@ export default function SwipeConfirm({
         style={{ width: done ? 0 : `calc(${KNOB + INSET * 2}px + (100% - ${KNOB + INSET * 2}px) * ${shown})` }}
       />
       <span
-        className="absolute inset-0 flex items-center justify-center pl-[60px] pr-3 text-[14.5px] min-[400px]:text-[15.5px] font-bold text-[#06080c]"
+        className="absolute inset-0 flex items-center justify-center pl-[60px] pr-3 text-[14.5px] min-[400px]:text-[15.5px] font-bold text-[#101418]"
         style={{ opacity: done ? 1 : Math.max(0, 1 - shown * 1.6) }}
       >
         {text}
@@ -144,7 +144,7 @@ export default function SwipeConfirm({
       <span
         aria-hidden="true"
         className={`st-swipe-knob absolute top-[5px] grid h-[52px] w-[52px] place-items-center rounded-full shadow-[0_3px_10px_rgba(0,0,0,0.28)] ${
-          done ? 'bg-[#06080c] text-[var(--st-gold)]' : 'bg-[#f7dc8c] text-[#06080c]'
+          done ? 'bg-[#101418] text-[var(--st-gold)]' : 'bg-white text-[#101418]'
         }`}
         style={{ left: knobX }}
       >

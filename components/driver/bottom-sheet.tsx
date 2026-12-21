@@ -3,7 +3,7 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react';
 
 /** The half-open sheet, in pixels of a screen this tall. `.d-panel` in globals.css says the same. */
-export const halfHeight = (screen: number) => Math.round(Math.max(screen * 0.54, 352));
+export const halfHeight = (screen: number) => Math.round(Math.max(screen * 0.58, 384));
 const FULL = 0.85;
 
 /**
@@ -49,7 +49,7 @@ export default function BottomSheet({ full, onFull, header, footer, children, la
   return (
     <section ref={panel} aria-label={label} data-full={full || undefined} className="d-panel absolute inset-x-0 bottom-0 z-20 mx-auto flex w-full max-w-xl flex-col rounded-t-[28px] bg-[var(--d-card)]">
       <div className="shrink-0 touch-none" onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-        <button type="button" aria-expanded={full} aria-label={full ? 'Show only this stop' : 'Show the whole shift'} onClick={() => onFull(!full)} className="grid h-7 w-full place-items-center">
+        <button type="button" aria-expanded={full} aria-label={full ? 'Show only this stop' : 'Show the whole shift'} onClick={() => onFull(!full)} className="relative z-10 grid h-7 w-full place-items-center">
           <span aria-hidden="true" className="h-[5px] w-14 rounded-full bg-[var(--d-handle)]" />
         </button>
         {header}

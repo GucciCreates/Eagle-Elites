@@ -26,8 +26,8 @@ export function Panel({ eyebrow, title, hint, action, children, id }: { eyebrow?
     <section className={card} aria-labelledby={id}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          {eyebrow && <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-400">{eyebrow}</p>}
-          <h2 id={id} className={`${eyebrow ? 'mt-0.5' : ''} text-[15px] font-semibold text-white`}>
+          {eyebrow && <p className="text-[12px] font-medium text-zinc-400">{eyebrow}</p>}
+          <h2 id={id} className={`${eyebrow ? 'mt-0.5' : ''} text-[17px] font-bold tracking-tight text-white`}>
             {title}
           </h2>
           {hint && <p className="mt-0.5 max-w-2xl text-xs text-zinc-400">{hint}</p>}
@@ -56,22 +56,23 @@ const PILL = {
   warn: 'bg-amber-400/15 text-amber-200',
   bad: 'bg-red-500/15 text-red-200',
   info: 'bg-sky-500/15 text-sky-200',
+  look: 'bg-[var(--p-earth-soft)] text-[var(--p-earth)]',
   muted: 'bg-zinc-800 text-zinc-300',
 } as const;
 
 export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
-  return <span className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[11px] font-medium ${PILL[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none ${PILL[tone]}`}>{children}</span>;
 }
 
 /** A big number with a label, for the top of a section. */
 export function Stat({ label, value, tone = 'text-white', icon }: { label: string; value: ReactNode; tone?: string; icon?: IconName }) {
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-3.5">
-      <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">
+      <p className="flex items-center gap-1.5 text-[12px] font-medium text-zinc-400">
         {icon && <Icon name={icon} size={13} />}
         {label}
       </p>
-      <p className={`ee-mono mt-1.5 text-xl font-semibold tabular-nums ${tone}`}>{value}</p>
+      <p className={`ee-mono mt-1.5 text-[22px] font-extrabold tracking-[-0.03em] tabular-nums ${tone}`}>{value}</p>
     </div>
   );
 }
@@ -125,7 +126,7 @@ export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { s
 /** Two or more choices in a row (filters inside a section). */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { key: T; label: string; count?: number }[]; onChange: (value: T) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950/60 p-1">
+    <div role="tablist" aria-label={label} className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-zinc-800 p-1">
       {options.map((option) => {
         const on = option.key === value;
         return (
@@ -135,11 +136,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             role="tab"
             aria-selected={on}
             onClick={() => onChange(option.key)}
-            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-3 text-xs transition ${on ? 'ee-seg-active font-medium' : 'font-medium text-zinc-400 hover:text-white'}`}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-[13.5px] transition ${on ? 'ee-seg-active font-bold' : 'font-medium text-zinc-400 hover:text-white'}`}
           >
             {option.label}
             {option.count !== undefined && option.count > 0 && (
-              <span className={`ee-mono rounded px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${on ? 'bg-zinc-800 text-zinc-200' : 'text-zinc-500'}`}>{option.count}</span>
+              <span className={`ee-mono rounded px-1.5 py-0.5 text-[11.5px] leading-none tabular-nums ${on ? 'bg-zinc-800 text-zinc-200' : 'text-zinc-400'}`}>{option.count}</span>
             )}
           </button>
         );
@@ -156,7 +157,7 @@ export function useAdminId(supabase: SupabaseClient) {
   return id;
 }
 
-/** On or off, with the gold thumb used across the admin app. */
+/** On or off: green when it's on, like every switch in the apps. */
 export function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <button
@@ -166,7 +167,7 @@ export function Switch({ on, label, disabled, onChange }: { on: boolean; label: 
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-60 ${on ? 'border-yellow-400 bg-yellow-400' : 'border-zinc-700 bg-zinc-800'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full border transition disabled:opacity-60 ${on ? 'border-emerald-500 bg-emerald-500' : 'border-zinc-700 bg-zinc-800'}`}
     >
       <span aria-hidden="true" className={`absolute top-1/2 h-4 w-4 -translate-y-1/2 rounded-full transition-all ${on ? 'left-6 bg-[#fff]' : 'left-1 bg-zinc-400'}`} />
     </button>

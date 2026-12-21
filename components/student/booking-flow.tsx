@@ -267,7 +267,7 @@ export default function BookingFlow({
             ) : (
               <label className="block text-[15.5px] font-semibold">
                 {kind === 'day' ? 'Which day?' : 'Starting on'}
-                <input type="date" min={earliest} max={addDays(today, 200)} value={from} onChange={(event) => { if (event.target.value) setFrom(event.target.value); setError(''); }} className={`${inputClass} mt-2 [color-scheme:dark]`} />
+                <input type="date" min={earliest} max={addDays(today, 200)} value={from} onChange={(event) => { if (event.target.value) setFrom(event.target.value); setError(''); }} className={`${inputClass} mt-2`} />
               </label>
             )}
             <RangeLine kind={kind} from={from < earliest ? earliest : from} semester={semesterOn(from)} />
@@ -363,7 +363,7 @@ function Summary({ plan, kind, preview }: { plan: WeekPlan; kind: RideKind; prev
   const off = offGroups(preview.off);
   return (
     <div className="st-card st-rise overflow-hidden">
-      <div className="p-5 ![background:radial-gradient(ellipse_at_92%_0%,rgba(232,187,64,0.2),transparent_52%)]">
+      <div className="bg-[var(--st-gold-soft)] p-5">
         <p className="text-[34px] font-extrabold leading-tight tracking-tight">{kind === 'day' && preview.days === 1 ? 'One day' : count(preview.days, 'day')}</p>
         <p className="mt-0.5 text-[15px] text-zinc-300">{preview.first && preview.last ? (preview.first === preview.last ? dayLabel(preview.first) : `${dayLabel(preview.first)} to ${dayLabel(preview.last)}`) : 'All of these days are off'}</p>
       </div>

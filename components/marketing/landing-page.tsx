@@ -2,7 +2,7 @@ import Icon from '@/components/ui/icons';
 import FaqList from '@/components/marketing/faq-list';
 import FaresBoard from '@/components/marketing/fare-calculator';
 import FleetShowcase from '@/components/marketing/fleet-showcase';
-import { CampusCards, FinalCta, JoinAndParents, SectionHeading, TrustStrip } from '@/components/marketing/sections';
+import { FinalCta, JoinAndParents, SectionHeading, TrustStrip } from '@/components/marketing/sections';
 import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import TransitHero from '@/components/marketing/transit-hero';
@@ -54,7 +54,7 @@ const FAQ = [
   },
   {
     q: 'What vehicles do you use?',
-    a: 'Coasters, Executive Coasters (extra legroom), Toyota Hiace, Hiace Grand Cabin (high roof, AC) and Mercedes vans. The vehicle for your trip is shown in your dashboard before you leave.',
+    a: 'Coasters with 27–28 seats, and Toyota Hiace and Mercedes Panther vans with 17–18. Executive Coasters have extra legroom, and Hiace Grand Cabins have a high roof and AC. The vehicle for your trip is shown in your dashboard before you leave.',
   },
   {
     q: 'What else is in the rider dashboard?',
@@ -70,12 +70,11 @@ export default function LandingPage({ data }: { data: LandingData }) {
   const faresHeading = (
     <SectionHeading
       id="fares-title"
-      eyebrow={flatFare && routes.length > 1 ? 'One flat fare · Any campus' : 'Transparent pricing'}
-      title="Clear monthly fares. Zero hidden charges."
+      title="Pick your campus. See your fare."
       body={
         flatFare && routes.length > 1
-          ? 'Same monthly fare to every university across Islamabad, Rawalpindi and Wah Cantt. Pick your campus:'
-          : 'One monthly fare per route. Pick your campus to see pickup times and reserve your seat.'
+          ? 'Every campus has the same monthly fare, with no hidden charges.'
+          : 'One monthly fare for each route, with no hidden charges.'
       }
     />
   );
@@ -115,11 +114,10 @@ export default function LandingPage({ data }: { data: LandingData }) {
         {/* Band 1: Hero & instant area search */}
         <TransitHero routes={routes} zones={pickupZones} stops={pickupStops} cities={BRAND.cities} registration={BRAND.registration} />
 
-        {/* Band 2: Trust strip & campuses */}
+        {/* Band 2: Trust strip */}
         <TrustStrip className="max-sm:order-2" />
-        <CampusCards id="campuses" institutions={institutions} routes={routes} title="Campuses we drive to" className="pt-12 max-sm:order-2 sm:pt-16" />
 
-        {/* Band 3: Transparent monthly fares */}
+        {/* Band 3: Campuses and their monthly fares, straight from the office's settings */}
         <section id="fares" aria-labelledby="fares-title" className="scroll-mt-24 px-5 py-12 max-sm:order-1 sm:px-8 sm:py-16">
           <div className="mx-auto max-w-6xl">
             {!routesAvailable || routes.length === 0 ? (
@@ -136,7 +134,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
                 </div>
               </>
             ) : (
-              <FaresBoard routes={routes} heading={faresHeading} />
+              <FaresBoard routes={routes} heading={faresHeading} institutions={institutions} />
             )}
           </div>
         </section>
@@ -150,16 +148,16 @@ export default function LandingPage({ data }: { data: LandingData }) {
         </div>
 
         {/* Band 6: Compact FAQ & Final CTA */}
-        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 px-5 pt-14 max-sm:order-2 sm:px-8 sm:pt-20">
+        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 px-5 pt-10 max-sm:order-2 sm:px-8 sm:pt-14">
           <div className="mx-auto max-w-6xl">
             <div id="contact" className="flex scroll-mt-24 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <SectionHeading id="faq-title" title="Questions riders and parents ask" body="Can’t find yours? Send it to us and a person will answer." />
               <div className="flex shrink-0 flex-wrap gap-2.5">
-                <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp min-h-10 px-4 text-[14px]">
-                  <Icon name="whatsapp" size={17} /> WhatsApp support
+                <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp min-h-11 px-4 text-[14.5px]">
+                  <Icon name="whatsapp" size={19} /> WhatsApp support
                 </a>
-                <a href={`mailto:${BRAND.email}`} className="ee-btn ee-btn-ink-outline min-h-10 bg-white px-4 text-[14px]">
-                  <Icon name="mail" size={16} /> Email us
+                <a href={`mailto:${BRAND.email}`} className="ee-btn ee-btn-ink-outline min-h-11 bg-white px-4 text-[14.5px]">
+                  <Icon name="mail" size={17} /> Email us
                 </a>
               </div>
             </div>

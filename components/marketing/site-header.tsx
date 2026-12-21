@@ -8,8 +8,7 @@ import { useSessionDestination } from '@/lib/auth/use-session-destination';
 import { BRAND } from '@/lib/brand';
 
 const NAV = [
-  ['Campuses', '/#campuses'],
-  ['Fares', '/#fares'],
+  ['Campuses & fares', '/#fares'],
   ['Fleet', '/#fleet'],
   ['For parents', '/#parents'],
   ['FAQ', '/#faq'],

@@ -143,7 +143,7 @@ export function FuelSheet({
             type="button"
             aria-pressed={kind === value}
             onClick={() => setKind(value)}
-            className={`d-press flex min-h-12 items-center justify-center gap-2 rounded-xl text-lg font-bold ${kind === value ? 'bg-[var(--d-gold)] text-[#06080c]' : 'text-[var(--d-muted)]'}`}
+            className={`d-press flex min-h-12 items-center justify-center gap-2 rounded-xl text-lg font-bold ${kind === value ? 'bg-[var(--d-gold)] text-[#101418]' : 'text-[var(--d-muted)]'}`}
           >
             <Icon name={value === 'fuel' ? 'fuel' : 'wrench'} size={20} />
             {value === 'fuel' ? 'Fuel' : 'Repair'}
@@ -409,7 +409,7 @@ function StopPreview({ shift }: { shift: Shift }) {
         const people = headcount(shift, place);
         return (
           <li key={place.key} className={`flex min-h-12 items-center gap-3 py-2 text-[16px] ${people ? '' : 'text-[var(--d-muted)]'}`}>
-            <Icon name={place.kind === 'campus' ? 'flag' : 'pin'} size={18} className={people ? 'shrink-0 text-[var(--d-gold-text)]' : 'shrink-0'} />
+            <Icon name={place.kind === 'campus' ? 'flag' : 'pin'} size={18} className={people ? 'shrink-0 text-[var(--p-river)]' : 'shrink-0'} />
             <span className="min-w-0 flex-1 font-medium leading-snug">{place.name}</span>
             <span className="shrink-0 text-right text-[15px]">
               {people ? `${people} rider${people === 1 ? '' : 's'}` : 'Skip'}
@@ -587,8 +587,8 @@ export function CountSheet({ expected, onSave, onNames, onClose }: { expected: n
         </p>
       )}
       <div className="grid gap-2.5">
-        {off !== 0 && <button type="button" onClick={onNames} className="d-main d-press min-h-14 rounded-full text-[17px] font-bold text-[#06080c]">Check the names</button>}
-        <button type="button" onClick={() => onSave(count)} className={`d-press min-h-14 rounded-full text-[17px] font-bold ${off ? 'border border-[var(--d-line)]' : 'd-main text-[#06080c]'}`}>{off ? `Leave with ${count} anyway` : `${count} inside, leave`}</button>
+        {off !== 0 && <button type="button" onClick={onNames} className="d-main d-press min-h-14 rounded-full text-[17px] font-bold text-[#101418]">Check the names</button>}
+        <button type="button" onClick={() => onSave(count)} className={`d-press min-h-14 rounded-full text-[17px] font-bold ${off ? 'border border-[var(--d-line)]' : 'd-main text-[#101418]'}`}>{off ? `Leave with ${count} anyway` : `${count} inside, leave`}</button>
       </div>
     </Sheet>
   );

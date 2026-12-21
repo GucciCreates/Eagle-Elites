@@ -3,11 +3,11 @@
 import type { ReactNode } from 'react';
 import { inputClass, stateClass } from '@/components/auth/form-ui';
 
-export const cardClass = 'rounded-2xl border border-white/10 bg-[#0d1219] p-4 sm:p-6';
+export const cardClass = 'rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] p-4 sm:p-6';
 
 /** A heading over a group of fields. */
 export function GroupTitle({ children, id }: { children: ReactNode; id?: string }) {
-  return <h2 id={id} className="mb-3 text-[15px] font-semibold text-white">{children}</h2>;
+  return <h2 id={id} className="mb-3 text-[16px] font-bold tracking-[-0.01em] text-white">{children}</h2>;
 }
 
 /** Two or more choices in one bar, one of them on. */
@@ -23,14 +23,14 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[#1a212b] p-1">
+    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-[var(--p-inset)] p-1">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`min-h-11 rounded-lg px-2 text-[14.5px] font-semibold leading-5 transition ${option.value === value ? 'bg-yellow-400 text-[#15110a]' : 'text-zinc-300 hover:text-white'}`}
+          className={`min-h-11 rounded-lg px-2 text-[14.5px] font-semibold leading-5 transition ${option.value === value ? 'bg-yellow-400 text-[#101418]' : 'text-zinc-300 hover:text-white'}`}
         >
           {option.label}
         </button>
@@ -95,7 +95,7 @@ export function SwitchCard({ checked, onChange, icon, title, note }: { checked: 
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition ${checked ? 'border-yellow-400/70 bg-yellow-400/[0.09]' : 'border-zinc-700 bg-[#0b1018] hover:border-zinc-500'}`}
+      className={`flex w-full items-center gap-3.5 rounded-xl border px-4 py-3.5 text-left transition ${checked ? 'border-yellow-400 bg-[var(--p-sun-soft)]' : 'border-[var(--p-line-strong)] bg-[var(--p-card)] hover:border-zinc-500'}`}
     >
       <span className={checked ? 'text-yellow-300' : 'text-zinc-400'}>{icon}</span>
       <span className="min-w-0 flex-1">
@@ -103,7 +103,7 @@ export function SwitchCard({ checked, onChange, icon, title, note }: { checked: 
         <span className="mt-0.5 block text-[13.5px] leading-5 text-zinc-400">{note}</span>
       </span>
       <span aria-hidden="true" className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-yellow-400' : 'bg-zinc-700'}`}>
-        <span className={`absolute top-1 h-5 w-5 rounded-full transition-all ${checked ? 'left-6 bg-[#15110a]' : 'left-1 bg-zinc-300'}`} />
+        <span className={`absolute top-1 h-5 w-5 rounded-full transition-all ${checked ? 'left-6 bg-[#101418]' : 'left-1 bg-[#fff]'}`} />
       </span>
     </button>
   );

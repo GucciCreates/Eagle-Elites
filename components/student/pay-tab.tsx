@@ -122,16 +122,17 @@ export default function PayTab({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <section aria-label="Fee status" className={`st-card st-rise relative overflow-hidden p-5 ${WALLET[status.tone]}`}>
+        <section aria-label="Fee status" className="st-card st-rise relative overflow-hidden p-5 pt-6">
+          <span aria-hidden="true" className="ee-four absolute inset-x-0 top-0 h-1.5" />
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <p className="ee-mono text-[14px] uppercase tracking-tight text-[var(--st-muted)]">{status.label}</p>
-            <p className={`inline-flex min-h-8 items-center rounded-full border px-3 text-[13.5px] font-medium ${WALLET_PILL[status.tone]}`}>{status.pill}</p>
+            <p className="text-[15px] text-[var(--st-muted)]">{status.label}</p>
+            <p className={`inline-flex min-h-7 items-center rounded-full px-3 text-[13.5px] font-semibold ${WALLET_PILL[status.tone]}`}>{status.pill}</p>
           </div>
-          <p className="mt-3 text-[34px] font-extrabold leading-tight tracking-tight">{monthlyFee != null ? pkr(monthlyFee * Math.max(1, joining ? 1 : fee.owed)) : 'Fee not set yet'}</p>
+          <p className="mt-1.5 text-[38px] font-extrabold leading-tight tracking-[-0.035em]">{monthlyFee != null ? pkr(monthlyFee * Math.max(1, joining ? 1 : fee.owed)) : 'Fee not set yet'}</p>
           {!joining && fee.owed > 1 && monthlyFee != null && <p className="text-[14.5px] text-zinc-300">{fee.owed} months at {pkr(monthlyFee)}</p>}
           {status.text && <p className="mt-1 text-[14.5px] text-zinc-300">{status.text}</p>}
           {!joining && (
-            <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-4">
+            <dl className="mt-4 grid grid-cols-2 gap-3">
               <div>
                 <dt className="text-[13.5px] text-[var(--st-muted)]">Joined on</dt>
                 <dd className="mt-0.5 text-[15.5px] font-semibold">{joinedOn ? feeDate(joinedOn, today) : 'Not set'}</dd>
@@ -210,7 +211,7 @@ export default function PayTab({
       </div>
 
       <section aria-labelledby="history-title" className="st-rise-3">
-        <h2 id="history-title" className="mb-3 px-1 text-[15px] font-medium text-[var(--st-muted)] lg:mt-1">Payments and receipts</h2>
+        <h2 id="history-title" className="mb-3 px-1 text-[18px] font-extrabold tracking-tight lg:mt-1">Payments and receipts</h2>
         <div className="st-card px-4 py-1">
         {history.length === 0 ? (
           <p className="py-6 text-center text-sm text-[var(--st-muted)]">Your payments will show here.</p>
@@ -221,7 +222,7 @@ export default function PayTab({
               const from = payment?.period_start ?? (payment ?? receipt)!.fee_month;
               return (
                 <li key={key} className="flex min-h-16 items-center gap-3 py-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#262e3b] text-zinc-200">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--st-info-soft)] text-[var(--st-info-text)]">
                     <Icon name={receipt ? 'receipt' : 'wallet'} size={18} />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -237,8 +238,8 @@ export default function PayTab({
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="ee-mono text-sm">{pkr(receipt ? receipt.amount_pkr : payment!.amount)}</p>
-                    <span className={`mt-1 inline-block rounded-full border border-current/30 px-2.5 py-0.5 text-[12.5px] font-semibold ${shown.tone}`}>{shown.text}</span>
+                    <p className="text-[15px] font-bold tabular-nums">{pkr(receipt ? receipt.amount_pkr : payment!.amount)}</p>
+                    <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[12.5px] font-semibold ${shown.tone}`}>{shown.text}</span>
                   </div>
                 </li>
               );
@@ -259,13 +260,14 @@ function Steps({ receipt }: { receipt: FeeReceipt }) {
     { text: 'Paid', note: null, done: false },
   ];
   return (
-    <ol aria-label="Payment progress" className="mt-4 grid gap-3 border-t border-white/10 pt-4">
+    <ol aria-label="Payment progress" className="mt-4 border-t-[1.5px] border-dashed border-[var(--st-line-strong)] pt-4">
       {steps.map((step, index) => (
-        <li key={step.text} aria-current={index === 1 ? 'step' : undefined} className="flex items-start gap-3">
-          <span aria-hidden="true" className={`mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full border ${step.done ? 'border-transparent bg-[var(--st-good)] text-[#06080c]' : index === 1 ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)]' : 'border-[var(--st-line-strong)]'}`}>
-            {step.done && <Icon name="check" size={14} strokeWidth={3} />}
+        <li key={step.text} aria-current={index === 1 ? 'step' : undefined} className="relative flex items-start gap-3.5 pb-5 last:pb-0">
+          {index < 2 && <span aria-hidden="true" className={`absolute bottom-0 left-[12.5px] top-7 w-[3px] ${step.done ? 'bg-[var(--st-good)]' : 'bg-[var(--st-line)]'}`} />}
+          <span aria-hidden="true" className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${step.done ? 'st-solid bg-[var(--p-good-solid)]' : index === 1 ? 'bg-[var(--st-gold)] text-[#101418]' : 'border-2 border-[var(--st-line-strong)]'}`}>
+            {step.done ? <Icon name="check" size={15} strokeWidth={3} /> : index === 1 ? <Icon name="clock" size={15} strokeWidth={2.2} /> : null}
           </span>
-          <span className={`text-[15px] font-semibold ${index === 2 ? 'text-[var(--st-muted)]' : ''}`}>
+          <span className={`pt-0.5 text-[15px] font-bold leading-5 ${index === 2 ? 'text-[var(--st-muted)]' : ''}`}>
             {step.text}
             {step.note && <span className="block text-[13.5px] font-normal text-[var(--st-muted)]">{step.note}</span>}
           </span>
@@ -289,15 +291,10 @@ function feeStatus({ fee, today, joining, pausedForFee, checking }: { fee: FeeSt
   return { label, pill: 'Paid', text: `Paid until ${day(fee.paidUntil)}.`, tone: fee.state === 'soon' ? 'gold' : 'good' };
 }
 
-const WALLET = {
-  good: '!border-emerald-400/25 ![background:radial-gradient(ellipse_at_100%_0%,rgba(74,222,128,0.18),transparent_55%),var(--st-card)]',
-  gold: '![background:radial-gradient(ellipse_at_92%_0%,rgba(232,187,64,0.26),transparent_52%),var(--st-card)]',
-  red: '!border-red-300/25 ![background:radial-gradient(ellipse_at_92%_0%,rgba(248,113,113,0.2),transparent_52%),var(--st-card)]',
-} as const;
 const WALLET_PILL = {
-  good: 'border-emerald-400/50 bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
-  gold: 'border-yellow-300/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
-  red: 'border-red-300/40 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
+  good: 'bg-[var(--st-good-soft)] text-[var(--st-good-text)]',
+  gold: 'bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
+  red: 'bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
 } as const;
 
 /** `spaced` keeps the spaces in a name; account numbers are copied without them. */
@@ -464,7 +461,7 @@ function ReceiptForm({
           </label>
           <label className="min-w-0 text-sm font-semibold text-zinc-300">
             Date you paid
-            <input type="date" value={paidOn} min={addDays(today, -120)} max={today} onChange={(event) => { setPaidOn(event.target.value); setError(''); }} className={`${inputClass} mt-2 [color-scheme:dark]`} />
+            <input type="date" value={paidOn} min={addDays(today, -120)} max={today} onChange={(event) => { setPaidOn(event.target.value); setError(''); }} className={`${inputClass} mt-2`} />
           </label>
         </div>
         <label className="st-press flex min-h-16 cursor-pointer items-center gap-3 rounded-2xl border-2 border-dashed border-[var(--st-line-strong)] px-4 focus-within:border-[var(--st-gold)] hover:border-yellow-300/40">

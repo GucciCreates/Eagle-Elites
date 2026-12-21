@@ -62,7 +62,7 @@ export default function OnboardingPending() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount and poll every 30s
   }, [router, supabase]);
 
-  const card = 'mx-auto w-full max-w-[38rem] overflow-hidden rounded-2xl border border-white/10 border-t-[3px] bg-[#0d1219] px-4 py-8 sm:px-7 sm:py-9';
+  const card = 'mx-auto w-full max-w-[38rem] overflow-hidden rounded-2xl border border-[var(--p-line)] border-t-[3px] bg-[var(--p-card)] px-4 py-8 sm:px-7 sm:py-9';
 
   if (loadError && !profile) {
     return (
@@ -103,7 +103,7 @@ export default function OnboardingPending() {
         <span aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-full border-2 border-red-400/70 bg-red-500/10 text-red-300">
           <Icon name="alert" size={30} />
         </span>
-        <h1 className="mt-5 text-balance text-center text-[1.6rem] font-bold leading-tight tracking-tight sm:text-[1.85rem]">Your application needs a fix</h1>
+        <h1 className="mt-5 text-balance text-center text-[1.6rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[1.85rem]">Your application needs a fix</h1>
         <p className="mt-2 text-center text-[15.5px] leading-6 text-zinc-400">Nothing is lost. Update the details below and resubmit.</p>
         <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-[15px] leading-6 text-red-100">
           <p className="font-semibold text-red-200">{reason?.label ?? 'Reason'}</p>

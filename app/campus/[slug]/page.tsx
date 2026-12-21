@@ -63,7 +63,6 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
     <div>
       <SectionHeading
         id="campus-fares-title"
-        eyebrow="Transparent pricing"
         title={campus.direct.length ? `Fares to ${campus.short}` : 'Our routes'}
         body={
           campus.direct.length
@@ -88,11 +87,11 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
         {/* Brand Landscape campus hero */}
         <section className="relative isolate -mt-[4.25rem] overflow-hidden pt-[4.25rem] sm:-mt-[5rem] sm:pt-[5rem]">
           <HeroBackdrop />
-          <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-24 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12 lg:pb-28">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-28 pt-6 sm:px-8 sm:pb-[calc(11.2vw+1.25rem)] sm:pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12">
             <div className="ee-stagger min-w-0">
               <nav aria-label="Breadcrumb" className="text-[13px] text-[#56606B]">
                 <Link href="/" className="hover:text-[#101418]">Home</Link>
-                <span aria-hidden="true" className="mx-1.5 text-[#E4E2DC]">/</span>
+                <span aria-hidden="true" className="mx-1.5 text-[#56606B]">/</span>
                 <span className="font-semibold text-[#101418]" aria-current="page">{campus.short}</span>
               </nav>
               <h1 className="ee-display mt-5 max-w-[15ch] text-[2.6rem] leading-[1.06] tracking-tight text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">

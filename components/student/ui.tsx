@@ -105,7 +105,7 @@ export function PrimaryButton({ children, busy, className = '', ...props }: Reac
       type="button"
       aria-busy={busy || undefined}
       {...props}
-      className={`st-press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--st-gold)] px-5 text-base font-bold text-[#06080c] shadow-[0_10px_26px_rgba(232,187,64,0.18)] disabled:opacity-50 disabled:shadow-none ${className}`}
+      className={`st-press flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[var(--st-gold)] px-5 text-base font-bold text-[#101418] shadow-[inset_0_-2px_0_rgba(138,98,0,0.28)] disabled:opacity-50 ${className}`}
     >
       {children}
     </button>
@@ -118,7 +118,7 @@ export function GhostButton({ children, className = '', ...props }: React.Button
     <button
       type="button"
       {...props}
-      className={`st-press flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-4 text-[15px] font-semibold ${hasText ? '' : 'text-zinc-100'} hover:border-yellow-300/30 disabled:opacity-50 ${className}`}
+      className={`st-press flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--st-line-strong)] bg-[var(--st-card)] px-4 text-[15px] font-semibold ${hasText ? '' : 'text-zinc-100'} hover:bg-[var(--st-raised)] disabled:opacity-50 ${className}`}
     >
       {children}
     </button>

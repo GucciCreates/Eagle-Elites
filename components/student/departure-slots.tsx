@@ -47,7 +47,7 @@ export default function DepartureSlots({
               onClick={() => onSelect(slot.id)}
               className={`st-press flex items-center gap-3 rounded-2xl border p-3.5 text-left disabled:opacity-50 ${on ? 'border-[var(--st-gold)] bg-[var(--st-gold-soft)]' : 'border-[var(--st-line-strong)]'}`}
             >
-              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-[var(--st-gold)] bg-[var(--st-gold)] text-[#06080c]' : 'border-zinc-600'}`}>
+              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-[var(--st-gold)] bg-[var(--st-gold)] text-[#101418]' : 'border-zinc-600'}`}>
                 {on && <Icon name="check" size={14} strokeWidth={3} />}
               </span>
               <span className="min-w-0">

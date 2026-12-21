@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import Icon from '@/components/ui/icons';
 import StudentPhoto from '@/components/ui/student-photo';
+import Hills from '@/components/brand/hills';
 import BottomSheet from '@/components/driver/bottom-sheet';
 import { GenderTag, CountPill, MainButton, tickLabel } from '@/components/driver/kit';
 import Manifest, { ShiftPills } from '@/components/driver/manifest';
@@ -27,6 +28,9 @@ export type SheetActions = {
   onPick: (shiftId: string) => void;
   onChoose: (key: string) => void;
 };
+
+/** The main button, with "Not on list?" under it; beside it on a short phone, to leave room for the riders. */
+const FOOT = 'flex flex-col gap-0.5 [@media(max-height:720px)]:flex-row-reverse [@media(max-height:720px)]:items-center [@media(max-height:720px)]:gap-2';
 
 const spaced = (name: string) => name.replace(/\s*,\s*/g, ' · ');
 const people = (count: number) => `${count} rider${count === 1 ? '' : 's'}`;
@@ -95,12 +99,26 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
         about={`all:${shift.id}`}
         full
         onFull={onFull}
-        header={<ShiftPills shifts={shifts} picked={shift.id} nowId={nowId} onPick={actions.onPick} />}
+        header={
+          <>
+            {/* Off on a short phone: the list needs the room. */}
+            <div className="relative -mt-7 overflow-hidden rounded-t-[28px] bg-[linear-gradient(var(--p-sky),var(--d-card))] px-5 pb-[82px] pt-8 [@media(max-height:720px)]:pb-3">
+              <h1 className="text-[26px] font-extrabold leading-tight tracking-[-0.03em]">Whole shift</h1>
+              <p className="mt-0.5 text-[15px] text-[var(--d-muted)]">{shiftTitle(shift)}</p>
+              <div className="[@media(max-height:720px)]:hidden">
+                <Hills bus={shift.finishedAt ? 94 : 4 + (here ? (shift.places.findIndex((place) => place.key === here.key) / Math.max(1, shift.places.length - 1)) * 90 : 0)} className="-mb-1" />
+              </div>
+            </div>
+            <div className="pt-3">
+              <ShiftPills shifts={shifts} picked={shift.id} nowId={nowId} onPick={actions.onPick} />
+            </div>
+          </>
+        }
         footer={
           (canFind || !shift.finishedAt) && (
             <div className={`grid items-center gap-2.5 ${canFind && !shift.finishedAt ? 'grid-cols-2' : ''}`}>
               {canFind && (
-                <button type="button" onClick={actions.onFind} className="d-press flex min-h-[54px] items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--d-line)] px-2 text-[15px] font-semibold leading-tight">
+                <button type="button" onClick={actions.onFind} className="d-press flex min-h-[54px] items-center justify-center gap-1 whitespace-nowrap rounded-2xl border border-[var(--d-line)] bg-[var(--d-card)] px-2 text-[15px] font-bold leading-tight">
                   <Icon name="search" size={18} className="shrink-0" /> Find Their Van
                 </button>
               )}
@@ -117,7 +135,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
   }
 
   const find = canFind && (
-      <button type="button" onClick={actions.onFind} className="d-press -ml-2 flex min-h-12 shrink-0 items-center gap-1 rounded-full px-2 text-[15.5px] font-semibold text-[var(--d-muted)]">
+      <button type="button" onClick={actions.onFind} className="d-press flex min-h-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[15.5px] font-bold text-[var(--p-river)]">
         <Icon name="search" size={18} /> Not on list?
       </button>
     );
@@ -142,10 +160,12 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
         full={false}
         onFull={onFull}
         header={
+          <>
           <Head title={spaced(place.name)} sub={`${place.time ? `${paddedTime(place.time)} · ` : ''}Stop ${index} of ${total}`}>
             {counter}
-            <Ping shift={shift} place={place} told={told[`${shift.id}:${place.key}`]} disabled={stopped} onPing={() => actions.onPing(place)} />
           </Head>
+            <Ping shift={shift} place={place} told={told[`${shift.id}:${place.key}`]} disabled={stopped} onPing={() => actions.onPing(place)} />
+          </>
         }
         footer={
           <>
@@ -156,12 +176,12 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
             ) : (
               skipped.length > 0 && <Note>Skipping {skipped.map((item) => stopShort(item.name)).join(', ')} — 0 riding</Note>
             )}
-            <div className="flex items-center justify-between gap-3">
-              {find}
-              <MainButton disabled={stopped} onClick={() => actions.onLeave(place)} className="ml-auto min-w-0">
+            <div className={FOOT}>
+              <MainButton disabled={stopped} onClick={() => actions.onLeave(place)} className="w-full min-w-0">
                 <span className="min-w-0 text-balance [overflow-wrap:anywhere]">{!to ? 'Done at this stop' : to.kind === 'stop' ? <>Next Stop: <Whole name={stopShort(to.name)} /></> : <>Next: <Whole name={campusShort(to.name)} /></>}</span>
                 <Icon name="arrow-right" size={20} strokeWidth={2.2} className="shrink-0" />
               </MainButton>
+              {find}
             </div>
           </>
         }
@@ -191,7 +211,7 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
           <Head title={step.phase === 'road' ? 'On the way home' : `${campusLabel(place.name)} Boarding`} sub={step.phase === 'road' ? 'Who is on board is saved. Nothing to tap at the stops.' : 'All Present by default · Tap no-shows only'} plain>
             {counter}
             {canFind && (
-              <button type="button" onClick={actions.onFind} className="d-hit d-press flex min-h-9 items-center gap-1 rounded-full border border-[var(--d-line)] px-3 text-[14.5px] font-semibold text-[var(--d-muted)]">
+              <button type="button" onClick={actions.onFind} className="d-hit d-press flex min-h-9 items-center gap-1 rounded-full border border-[var(--d-line)] px-3 text-[14.5px] font-bold text-[var(--p-river)]">
                 <Icon name="search" size={16} /> Not on list?
               </button>
             )}
@@ -253,15 +273,15 @@ export default function ShiftSheet({ shift, shifts, nowId, chosen, told, clock, 
           </Head>
         }
         footer={
-          <div className="flex items-center justify-between gap-3">
+          <div className={FOOT}>
             {step.last ? (
               end
             ) : (
               <>
-                {find}
-                <MainButton onClick={() => actions.onLeave(place)} className="ml-auto">
+                <MainButton onClick={() => actions.onLeave(place)} className="w-full">
                   Next: {'place' in next ? campusShort(next.place.name) : 'campus'} <Icon name="arrow-right" size={20} strokeWidth={2.2} />
                 </MainButton>
+                {find}
               </>
             )}
           </div>
@@ -324,8 +344,8 @@ function Head({ title, sub, plain = false, children }: { title: string; sub?: st
   return (
     <header className="flex items-start justify-between gap-3 px-5 pb-3.5 pt-0.5">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]">{title}</h1>
-        {sub && <p className={`mt-1.5 leading-snug text-[var(--d-muted)] ${plain ? 'text-[14.5px]' : 'ee-mono text-[13.5px]'}`}>{sub.split(' · ').map((part, index, all) => <span key={part} className="inline-block whitespace-pre">{part + (index < all.length - 1 ? ' · ' : '')}</span>)}</p>}
+        <h1 className="text-[24px] font-extrabold leading-tight tracking-[-0.025em] [overflow-wrap:anywhere]">{title}</h1>
+        {sub && <p className={`mt-1.5 leading-snug text-[var(--d-muted)] ${plain ? 'text-[14.5px]' : 'text-[15px]'}`}>{sub.split(' · ').map((part, index, all) => <span key={part} className="inline-block whitespace-pre">{part + (index < all.length - 1 ? ' · ' : '')}</span>)}</p>}
       </div>
       {children && <div className="flex shrink-0 flex-col items-end gap-2">{children}</div>}
     </header>
@@ -335,14 +355,14 @@ function Head({ title, sub, plain = false, children }: { title: string; sub?: st
 const Note = ({ warn = false, children }: { warn?: boolean; children: ReactNode }) => <p className={`mb-2 text-[14.5px] ${warn ? 'font-semibold text-[var(--d-gold-text)]' : 'text-[var(--d-muted)]'}`}>{children}</p>;
 
 const Fix = ({ onFull }: { onFull: () => void }) => (
-  <button type="button" onClick={onFull} className="d-press mx-3 flex min-h-12 items-center gap-2 rounded-full px-2 text-[15.5px] font-semibold text-[var(--d-gold-text)]">
+  <button type="button" onClick={onFull} className="d-press mx-3 flex min-h-12 items-center gap-2 rounded-full px-2 text-[15.5px] font-semibold text-[var(--p-river)]">
     <Icon name="list" size={18} /> See everyone or fix a mistake
   </button>
 );
 
 /** Tells the riders at this stop that the van is here. Once it has, it says how many heard. */
 function Ping({ shift, place, told, disabled, onPing }: { shift: Shift; place: Place; told: ToldState | undefined; disabled: boolean; onPing: () => void }) {
-  const look = 'flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-semibold';
+  const look = 'mx-5 mb-3 flex min-h-11 w-[calc(100%-2.5rem)] items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[16px] font-bold';
   if (told !== undefined || arrivedAt(shift, place)) {
     return (
       <p role="status" className={`${look} bg-[var(--d-good-soft)] text-[var(--d-good-text)]`}>
@@ -351,7 +371,8 @@ function Ping({ shift, place, told, disabled, onPing }: { shift: Shift; place: P
     );
   }
   return (
-    <button type="button" disabled={disabled} onClick={onPing} className={`${look} d-hit d-press border border-[var(--d-gold)]/45 bg-[var(--d-gold-soft)] text-[var(--d-gold-text)] disabled:opacity-45`}>
+    <button type="button" disabled={disabled} onClick={onPing} className={`${look} d-hit d-press bg-[var(--p-river-soft)] text-[var(--p-river)] disabled:opacity-45`}>
+      <Icon name="bell" size={19} />
       Ping Stop (Arrived)
     </button>
   );

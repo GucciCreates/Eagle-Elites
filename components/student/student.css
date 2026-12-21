@@ -2,68 +2,36 @@
    tokens; everything here respects prefers-reduced-motion (see bottom). */
 
 .st-app {
-  --st-bg: #090c10;
-  --st-card: #10141b;
-  --st-raised: #171d27;
-  --st-line: #1d232d;
-  --st-line-strong: #2d3544;
-  --st-muted: #8b94a3;
-  --st-gold: #e8bb40;
-  --st-gold-soft: rgba(232, 187, 64, 0.12);
-  --st-gold-text: #f1cf6c;
-  --st-good: #4ade80;
-  --st-good-soft: rgba(74, 222, 128, 0.12);
-  --st-good-text: #86efac;
-  --st-bad-soft: rgba(248, 113, 113, 0.12);
-  --st-bad-text: #fca5a5;
-  --st-info-soft: rgba(96, 165, 250, 0.12);
-  --st-info-text: #93c5fd;
+  --st-bg: var(--p-bg);
+  --st-card: var(--p-card);
+  --st-raised: var(--p-inset);
+  --st-line: var(--p-line);
+  --st-line-strong: var(--p-line-strong);
+  --st-muted: var(--p-mute);
+  --st-gold: var(--p-sun);
+  --st-gold-soft: var(--p-sun-soft);
+  --st-gold-text: var(--p-sun-ink);
+  --st-good: var(--p-good);
+  --st-good-soft: var(--p-good-soft);
+  --st-good-text: var(--p-good-ink);
+  --st-bad-soft: var(--p-bad-soft);
+  --st-bad-text: var(--p-bad);
+  --st-info-soft: var(--p-river-soft);
+  --st-info-text: var(--p-river);
   background: var(--st-bg);
-  color: #fff;
+  color: var(--p-ink);
 }
 
 .st-card {
   border: 1px solid var(--st-line);
   background: var(--st-card);
   border-radius: 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
-/* Crisp minimalistic light theme (matches Admin & Driver daylight modes). */
-.st-app[data-student-theme='light'] {
-  --st-bg: #f8f9fb;
-  --st-card: #ffffff;
-  --st-raised: #f1f4f8;
-  --st-line: #e6e9ef;
-  --st-line-strong: #cfd6e1;
-  --st-muted: #647082;
-  --st-gold: #d9a426;
-  --st-gold-soft: rgba(217, 164, 38, 0.14);
-  --st-gold-text: #8a6209;
-  --st-good: #0f9f78;
-  --st-good-soft: rgba(15, 159, 120, 0.11);
-  --st-good-text: #0b7457;
-  --st-bad-soft: rgba(220, 38, 38, 0.1);
-  --st-bad-text: #b42318;
-  --st-info-soft: rgba(2, 132, 199, 0.1);
-  --st-info-text: #0c5a8a;
-  background: var(--st-bg);
-  color: #141923;
-  color-scheme: light;
-}
-
-.st-app[data-student-theme='light'] .st-card {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-.st-app[data-student-theme='light'] header[class*='bg-[rgba(6,8,12'],
-.st-app[data-student-theme='light'] nav[class*='bg-[rgba(10,13,18'] {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-color: var(--st-line) !important;
-}
-
+/* By day: the screens are written with light-on-dark classes, so those are
+   turned to ink here. The colours above change by themselves. */
 .st-app[data-student-theme='light'] :is([class~='text-white'], [class~='text-zinc-100'], [class~='text-zinc-200'], [class~='text-zinc-300']) {
-  color: #141923 !important;
+  color: var(--p-ink) !important;
 }
 
 .st-app[data-student-theme='light'] :is([class~='text-zinc-400'], [class~='text-zinc-500']) {
@@ -71,11 +39,11 @@
 }
 
 .st-app[data-student-theme='light'] [class~='text-zinc-700'] {
-  color: #cbd5e1 !important;
+  color: #c9c5ba !important;
 }
 
 .st-app[data-student-theme='light'] :is([class~='text-yellow-100'], [class~='text-yellow-200'], [class~='text-yellow-300']) {
-  color: #8a6209 !important;
+  color: var(--st-gold-text) !important;
 }
 
 .st-app[data-student-theme='light'] :is(
@@ -95,7 +63,7 @@
 }
 
 .st-app[data-student-theme='light'] [class~='hover:text-white']:hover {
-  color: #141923 !important;
+  color: var(--p-ink) !important;
 }
 
 .st-app[data-student-theme='light'] :is([class~='border-white/10'], [class~='border-white/15'], [class~='border-white/20']) {
@@ -112,16 +80,11 @@
 }
 
 .st-app[data-student-theme='light'] :is([class~='bg-[var(--st-gold)]'], [class~='bg-yellow-400']) {
-  color: #06080c !important;
+  color: #101418 !important;
 }
 
 .st-app[data-student-theme='light'] .st-switch:not([aria-checked='true']) {
-  background: #d2d8e2;
-}
-
-.st-app[data-student-theme='light'] .st-id {
-  border-color: var(--st-line);
-  background: linear-gradient(135deg, #ffffff 0%, #f4f6fa 100%);
+  background: #c9c5ba;
 }
 
 .st-app[data-student-theme='light'] .st-photo {
@@ -129,16 +92,16 @@
 }
 
 .st-app[data-student-theme='light'] .st-photo-state {
-  background: rgba(20, 25, 35, 0.82);
+  background: rgba(16, 20, 24, 0.82);
   color: #fff !important;
 }
 
 .st-app[data-student-theme='light'] input,
 .st-app[data-student-theme='light'] select,
 .st-app[data-student-theme='light'] textarea {
-  background-color: #ffffff !important;
-  color: #141923 !important;
-  border-color: #cfd6e1 !important;
+  background-color: var(--st-card) !important;
+  color: var(--p-ink) !important;
+  border-color: var(--st-line-strong) !important;
   color-scheme: light !important;
 }
 
@@ -147,35 +110,29 @@
   border-color: transparent !important;
 }
 
-.st-app[data-student-theme='light'] [class*='![background:radial-gradient'] {
-  background: var(--st-card) !important;
+/* White on a solid brand colour, day and night. */
+.st-app .st-solid {
+  color: #fff !important;
 }
 
-/* Boarding pass: a dashed tear line with a notch cut from each edge. */
-.st-perforation {
-  position: relative;
-  margin: 0 18px;
-  border-top: 2px dashed var(--st-line-strong);
+/* The sketch map (live-route-card.tsx). */
+.st-map {
+  --sm-ground: #1a2329;
+  --sm-road: #2d3941;
+  --sm-green: #1c3328;
+  --sm-route: #2fa6de;
+  background: var(--sm-ground);
 }
-.st-perforation::before,
-.st-perforation::after {
-  content: '';
-  position: absolute;
-  top: -13px;
-  height: 24px;
-  width: 24px;
-  border-radius: 999px;
-  border: 1px solid var(--st-line);
-  background: var(--st-bg);
+.st-app[data-student-theme='light'] .st-map {
+  --sm-ground: #f1eee6;
+  --sm-road: #ffffff;
+  --sm-green: #d9ebd3;
+  --sm-route: #1f6f99;
 }
-/* Half of each notch sits outside the card; the clip hides its outer edge. */
-.st-perforation::before {
-  left: -31px;
-  clip-path: inset(-1px -1px -1px 12px);
-}
-.st-perforation::after {
-  right: -31px;
-  clip-path: inset(-1px 12px -1px -1px);
+
+/* The coaster on Home's hills moves with the trip. */
+.ee-land-bus {
+  transition: left 1.1s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .st-press {
@@ -250,13 +207,10 @@
   width: 52px;
   flex: none;
   border-radius: 999px;
-  background: #343b47;
+  background: #44515b;
   transition: background-color 200ms;
 }
 .st-switch[aria-checked='true'] {
-  background: var(--st-gold);
-}
-.st-switch-good .st-switch[aria-checked='true'] {
   background: var(--st-good);
 }
 .st-switch::after {
@@ -374,12 +328,12 @@
 
 /* "Van is here": a soft glow ring so the gold card is hard to miss. */
 .st-arrived {
-  box-shadow: 0 0 0 0 rgba(232, 187, 64, 0.55);
+  box-shadow: 0 0 0 0 rgba(244, 180, 0, 0.55);
   animation: st-arrived 2s ease-out infinite;
 }
 @keyframes st-arrived {
-  0% { box-shadow: 0 0 0 0 rgba(232, 187, 64, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 14px rgba(232, 187, 64, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(244, 180, 0, 0.55); }
+  70%, 100% { box-shadow: 0 0 0 14px rgba(244, 180, 0, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -390,48 +344,33 @@
   }
 }
 
-/* The open section in the phone tab bar: a gold line on the bar's edge and a soft glow under it. */
-.st-tab-on::before {
-  content: '';
-  position: absolute;
-  inset: 0 12%;
-  border-top: 2px solid var(--st-gold);
-  background: radial-gradient(ellipse at 50% 0%, rgba(232, 187, 64, 0.22), transparent 70%);
-  pointer-events: none;
+/* The open section in the phone tab bar: the sun behind its icon. */
+.st-tab-icon {
+  display: grid;
+  height: 30px;
+  width: 58px;
+  place-items: center;
+  border-radius: 999px;
+  transition: background-color 200ms;
 }
-
-/* The rider's card on Me: brushed steel with a gold corner. */
-.st-app .st-id {
-  border-color: #39414e;
-  background: linear-gradient(135deg, #2a313c 0%, #1a212b 42%, #232a35 60%, #161c25 100%);
-}
-.st-id-corner {
-  position: absolute;
-  bottom: -1px;
-  right: -1px;
-  height: 56px;
-  width: 64px;
-  border: solid var(--st-gold);
-  border-width: 0 5px 5px 0;
-  border-bottom-right-radius: 18px;
-  clip-path: polygon(100% 0, 100% 100%, 0 100%, 6px calc(100% - 5px), calc(100% - 5px) calc(100% - 5px), calc(100% - 5px) 6px);
-  pointer-events: none;
+.st-tab-on .st-tab-icon {
+  background: var(--st-gold);
+  color: #101418;
 }
 
 /* Joining: the boarding pass is grey until the office says yes, then gold. */
 .st-join-pass {
   border-radius: 20px;
   border: 1px solid var(--st-line-strong);
-  background: linear-gradient(140deg, #2b313a, #1b2028);
-  color: #c3c9d2;
+  background: var(--st-raised);
+  color: var(--st-muted);
   padding: 16px 18px;
   transition: background 0.5s, color 0.5s;
 }
 .st-join-pass.is-gold {
-  border-color: #f3d27a;
-  background: linear-gradient(140deg, #f4d780, #dca92c);
-  color: #1a1407;
-  box-shadow: 0 18px 44px rgba(232, 187, 64, 0.28);
+  border-color: var(--st-gold);
+  background: var(--st-gold);
+  color: #101418;
 }
 .st-join-stamp {
   border: 1.5px solid currentColor;
@@ -455,13 +394,13 @@
   overflow: hidden;
   border: 2px dashed var(--st-line-strong);
   border-radius: 14px;
-  background: #0b1016;
+  background: var(--st-raised);
 }
 .st-photo.is-in {
   border: 2px solid var(--st-good);
 }
 .st-photo.is-bad {
-  border: 2px solid #f87171;
+  border: 2px solid var(--st-bad-text);
 }
 .st-photo-state {
   position: absolute;
@@ -472,7 +411,7 @@
   gap: 4px;
   min-height: 28px;
   border-radius: 9px;
-  background: rgba(6, 8, 12, 0.86);
+  background: rgba(16, 20, 24, 0.86);
   font-size: 13px;
   font-weight: 600;
   color: #fff;

@@ -93,9 +93,7 @@ export default function WhatsAppOptInRow({
             </p>
           )}
         </div>
-        <span className="st-switch-good flex">
-          <Switch checked={enabled} disabled={saving} label="WhatsApp trip updates" onChange={(value) => void save(value)} />
-        </span>
+        <Switch checked={enabled} disabled={saving} label="WhatsApp trip updates" onChange={(value) => void save(value)} />
       </div>
 
       {editing && (

@@ -35,12 +35,12 @@ export default function RiderRow({ rider, small = false, onToggle, onRemove }: {
         )}
       </div>
       {tel && !small && (
-        <a href={tel} aria-label={`Call ${rider.name}`} onClick={(event) => event.stopPropagation()} className="d-hit d-press grid h-9 w-9 shrink-0 place-items-center rounded-full border border-[var(--d-line)] text-[var(--d-muted)]">
+        <a href={tel} aria-label={`Call ${rider.name}`} onClick={(event) => event.stopPropagation()} className="d-hit d-press grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[var(--d-line)]">
           <Icon name="phone" size={17} />
         </a>
       )}
       {rider.walkOn ? (
-        <button type="button" aria-label={`Undo ${rider.name}`} onClick={onRemove} className="d-hit d-press min-h-9 min-w-[98px] shrink-0 rounded-full border border-[var(--d-line)] px-3 text-[15px] font-semibold">
+        <button type="button" aria-label={`Undo ${rider.name}`} onClick={onRemove} className="d-hit d-press min-h-10 min-w-[104px] shrink-0 rounded-full border border-[var(--d-line)] px-3 text-[15px] font-semibold">
           Undo
         </button>
       ) : (

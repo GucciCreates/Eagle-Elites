@@ -211,7 +211,7 @@ export default function WhatsAppTab() {
           </ul>
           <div className="mt-3 hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase tracking-wider text-zinc-500">
+              <thead className="text-xs text-zinc-500">
                 <tr>
                   <th className="py-2 pr-4">When</th>
                   <th className="pr-4">Event</th>

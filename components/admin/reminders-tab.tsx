@@ -202,7 +202,7 @@ export default function RemindersTab({
       {/* Row 1: Unified 3-stat phone-alert coverage strip */}
       <section aria-label="Phone alert adoption" className="grid grid-cols-1 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Students on phone alerts</p>
+          <p className="text-[12px] font-medium text-zinc-400">Students on phone alerts</p>
           <p className="ee-mono mt-1 text-2xl font-semibold text-white tabular-nums">
             {counts ? `${counts.students_on} / ${counts.students}` : '—'}
           </p>
@@ -211,14 +211,14 @@ export default function RemindersTab({
           </p>
         </div>
         <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Drivers on phone alerts</p>
+          <p className="text-[12px] font-medium text-zinc-400">Drivers on phone alerts</p>
           <p className="ee-mono mt-1 text-2xl font-semibold text-white tabular-nums">
             {counts ? `${counts.drivers_on} / ${counts.drivers}` : '—'}
           </p>
           <p className="mt-0.5 text-xs text-zinc-400">Leave &amp; shift reminders</p>
         </div>
         <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Staff on phone alerts</p>
+          <p className="text-[12px] font-medium text-zinc-400">Staff on phone alerts</p>
           <p className="ee-mono mt-1 text-2xl font-semibold text-white tabular-nums">
             {counts ? `${counts.staff_on} / ${counts.staff}` : '—'}
           </p>
@@ -253,7 +253,7 @@ export default function RemindersTab({
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-3">
             <div className="flex items-center gap-2">
               <h2 id="forward-title" className="text-sm font-semibold text-white">Forward on WhatsApp</h2>
-              <span className="ee-mono rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-medium text-amber-200 tabular-nums">
+              <span className="ee-mono rounded-full bg-amber-400/15 px-2 py-0.5 text-[12px] font-medium text-amber-200 tabular-nums">
                 {toForward.length}
               </span>
             </div>
@@ -269,7 +269,7 @@ export default function RemindersTab({
                   <div className="min-w-0 flex-1 pl-1">
                     <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-white">
                       <span>{person?.name ?? 'User'}</span>
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-300">{reminderKindLabel(row.kind)}</span>
+                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[11.5px] font-medium text-zinc-300">{reminderKindLabel(row.kind)}</span>
                       {person?.role && <span className="text-xs font-normal text-zinc-400">{person.role}</span>}
                     </p>
                     <p className="mt-0.5 text-xs text-zinc-300">{row.title} — <span className="text-zinc-400">{row.body}</span></p>
@@ -351,10 +351,10 @@ export default function RemindersTab({
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2 text-[13px]">
                       <span className="font-medium text-white">{person?.name ?? 'Office'}</span>
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-300">{reminderKindLabel(row.kind)}</span>
-                      {row.urgent && <span className="text-[10.5px] font-medium text-red-300">Urgent</span>}
-                      {row.read_at && <span className="text-[11px] text-emerald-300">Read</span>}
-                      {row.forwarded_at && <span className="text-[11px] text-sky-300">Forwarded</span>}
+                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[11.5px] font-medium text-zinc-300">{reminderKindLabel(row.kind)}</span>
+                      {row.urgent && <span className="text-[11.5px] font-medium text-red-300">Urgent</span>}
+                      {row.read_at && <span className="text-[12px] text-emerald-300">Read</span>}
+                      {row.forwarded_at && <span className="text-[12px] text-sky-300">Forwarded</span>}
                     </p>
                     <p className="mt-0.5 text-xs font-medium text-zinc-200">{row.title}</p>
                     <p className="text-xs text-zinc-400">{row.body}</p>
@@ -362,7 +362,7 @@ export default function RemindersTab({
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <Pill tone={meta.tone}>{meta.label}</Pill>
-                    <span className="ee-mono text-[11px] text-zinc-500 tabular-nums">{formatStamp(row.sent_at ?? row.created_at)}</span>
+                    <span className="ee-mono text-[12px] text-zinc-500 tabular-nums">{formatStamp(row.sent_at ?? row.created_at)}</span>
                   </div>
                 </li>
               );
@@ -386,7 +386,7 @@ export default function RemindersTab({
             <p className="mb-2 text-zinc-400">
               After running <code className="ee-mono text-zinc-200">supabase/migrations/20261226000000_reminders.sql</code> in Supabase SQL Editor, save these two Vault secrets once to turn on the 5-minute clock:
             </p>
-            <pre className="ee-mono overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-[11.5px] text-zinc-200">
+            <pre className="ee-mono overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 p-3 text-[12px] text-zinc-200">
 {`select vault.create_secret('https://<your-live-site>/api/cron/tick', 'reminder_clock_url');
 select vault.create_secret('<your-CRON_SECRET-from-Vercel>', 'reminder_clock_secret');`}
             </pre>

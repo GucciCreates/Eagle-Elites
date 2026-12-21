@@ -131,8 +131,8 @@ export default function OverviewTab({
   const unassignedActiveStudents = students.filter((student) => student.status === 'active' && !student.route_id).length;
 
   const holidayBanner = upcomingHoliday && (
-    <div className="flex items-center gap-3 rounded-xl border border-yellow-400/20 bg-yellow-400/[0.08] px-4 py-3 text-[13px] text-yellow-100">
-      <Icon name="calendar" size={16} className="shrink-0 text-yellow-300" />
+    <div className="flex items-center gap-3 rounded-xl bg-[var(--p-river-soft)] px-4 py-3 text-[14px] text-[var(--p-river)]">
+      <Icon name="calendar" size={16} className="shrink-0" />
       <span>
         {upcomingHoliday.date === today ? 'No service today' : 'Next no-service day'}: <span className="font-semibold">{upcomingHoliday.reason}</span>
         {upcomingHoliday.date !== today && (
@@ -150,39 +150,39 @@ export default function OverviewTab({
       {holidayBanner}
 
       {/* Row 1: Unified hairline-divided KPI strip */}
-      <section aria-label="Today's summary" className={`grid grid-cols-2 divide-y divide-zinc-800 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80 lg:divide-x lg:divide-y-0 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+      <section aria-label="Today's summary" className={`grid grid-cols-2 divide-y divide-zinc-800 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80 lg:divide-x lg:divide-y-0 ${canSeeMoney ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">On vans today</p>
-          <p className="ee-mono mt-1 text-2xl font-semibold tracking-tight text-white tabular-nums">{ridersToday}</p>
-          <p className="mt-0.5 truncate text-xs text-zinc-400">{ridersSub}</p>
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--p-river)]"><Icon name="users" size={17} className="shrink-0" /> On vans today</p>
+          <p className="ee-mono mt-1 text-[27px] font-extrabold leading-tight tracking-[-0.035em] text-white tabular-nums">{ridersToday}</p>
+          <p className="mt-0.5 truncate text-[13px] text-zinc-400">{ridersSub}</p>
         </div>
         <div className="border-l border-zinc-800 px-4 py-3.5 sm:px-5 lg:border-l-0">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Vans live</p>
-          <p className="ee-mono mt-1 flex items-center gap-2 text-2xl font-semibold tracking-tight text-white tabular-nums">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--p-good-ink)]"><Icon name="bus" size={17} className="shrink-0" /> Vans live</p>
+          <p className="ee-mono mt-1 flex items-center gap-2 text-[27px] font-extrabold leading-tight tracking-[-0.035em] text-white tabular-nums">
             <span>
-              {vansActive} / {vansTotal}
+              {vansActive} of {vansTotal}
             </span>
             {vansTotal > 0 && <span aria-hidden="true" className={`h-2 w-2 rounded-full ${vansActive === vansTotal ? 'bg-emerald-500' : 'bg-amber-400'}`} />}
           </p>
-          <p className="mt-0.5 truncate text-xs text-zinc-400">{standbyVans > 0 ? `${standbyVans} on standby` : 'All vans in service'}</p>
+          <p className="mt-0.5 truncate text-[13px] text-zinc-400">{standbyVans > 0 ? `${standbyVans} on standby` : 'All vans in service'}</p>
         </div>
         <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Needs attention</p>
-          <p className="ee-mono mt-1 flex items-center gap-2 text-2xl font-semibold tracking-tight text-white tabular-nums">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--p-bad)]"><Icon name="alert" size={17} className="shrink-0" /> Needs attention</p>
+          <p className="ee-mono mt-1 flex items-center gap-2 text-[27px] font-extrabold leading-tight tracking-[-0.035em] text-white tabular-nums">
             <span>{needsSummary ? needsSummary.waiting : '—'}</span>
             {needsSummary && (
               <span aria-hidden="true" className={`h-2 w-2 rounded-full ${needsSummary.urgent > 0 ? 'bg-red-500' : needsSummary.waiting > 0 ? 'bg-amber-400' : 'bg-emerald-500'}`} />
             )}
           </p>
-          <p className="mt-0.5 truncate text-xs text-zinc-400">
+          <p className="mt-0.5 truncate text-[13px] text-zinc-400">
             {!needsSummary ? 'Checking…' : needsSummary.urgent > 0 ? `${needsSummary.urgent} urgent` : needsSummary.waiting > 0 ? 'Non-urgent items' : 'All caught up'}
           </p>
         </div>
         {canSeeMoney && (
           <div className="border-l border-zinc-800 px-4 py-3.5 sm:px-5 lg:border-l-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Month collected</p>
-            <p className="ee-mono mt-1 text-2xl font-semibold tracking-tight text-white tabular-nums">{moneySummary ? compact(moneySummary.collected) : '—'}</p>
-            <p className="mt-0.5 truncate text-xs text-zinc-400">{moneySummary ? `${moneySummary.paidShare}% paid up` : 'Loading…'}</p>
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--p-earth)]"><Icon name="wallet" size={17} className="shrink-0" /> Month collected</p>
+            <p className="ee-mono mt-1 text-[27px] font-extrabold leading-tight tracking-[-0.035em] text-white tabular-nums">{moneySummary ? compact(moneySummary.collected) : '—'}</p>
+            <p className="mt-0.5 truncate text-[13px] text-zinc-400">{moneySummary ? `${moneySummary.paidShare}% paid up` : 'Loading…'}</p>
           </div>
         )}
       </section>
@@ -221,7 +221,7 @@ export default function OverviewTab({
       </div>
 
       {/* Row 5: Collapsed single-line Route summary bar */}
-      <section aria-label="Route summary" className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80">
+      <section aria-label="Route summary" className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-zinc-400">
             <span className="font-semibold text-white">Route summary</span>
@@ -276,7 +276,7 @@ export default function OverviewTab({
                               {routeStudents.length} enrolled · {activeCount} active · PKR {route.price.toLocaleString()} / mo
                             </p>
                           </div>
-                          <span className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
+                          <span className={`shrink-0 rounded-md px-2 py-0.5 text-[12px] font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
                         </div>
                         <p className={`mt-1.5 text-xs ${overCapacity ? 'font-medium text-red-300' : 'text-zinc-300'}`}>
                           Today: {assignedCount} assigned{capacity ? ` / ${capacity} seats` : ''} · {vehicle ? `Van ${vehicle.coaster_number}` : 'No van'}
@@ -298,7 +298,7 @@ export default function OverviewTab({
                 </ul>
                 <div className="hidden overflow-x-auto sm:block">
                   <table className="w-full min-w-[720px] text-left">
-                    <thead className="bg-zinc-950/60 text-[10.5px] font-medium uppercase tracking-[0.1em] text-zinc-400">
+                    <thead className="bg-zinc-950/60 text-[11.5px] font-medium text-zinc-400">
                       <tr>
                         <th className="px-5 py-2.5">Route</th>
                         <th className="px-4 py-2.5">Active</th>
@@ -315,11 +315,11 @@ export default function OverviewTab({
                           <tr key={route.id} className="transition hover:bg-white/[0.025]">
                             <td className="px-5 py-3">
                               <p className="text-[13px] font-medium text-white">{route.name}</p>
-                              <p className="text-[11.5px] text-zinc-400">{routeStudents.length} enrolled</p>
+                              <p className="text-[12px] text-zinc-400">{routeStudents.length} enrolled</p>
                             </td>
                             <td className="ee-mono px-4 py-3 text-[13px] font-medium text-white tabular-nums">{activeCount}</td>
                             <td className="px-4 py-3">
-                              <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
+                              <span className={`inline-flex rounded-md px-2 py-0.5 text-[12px] font-medium ${unpaid ? 'bg-red-400/10 text-red-200' : 'bg-emerald-400/10 text-emerald-200'}`}>{unpaid} unpaid</span>
                             </td>
                             <td className="px-4 py-3">
                               <p className={`ee-mono text-xs tabular-nums ${overCapacity ? 'font-medium text-red-300' : 'text-zinc-200'}`}>

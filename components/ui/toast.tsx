@@ -19,9 +19,9 @@ export type ToastTone = 'ok' | 'warn' | 'error';
 export type ToastMessage = { id: number; tone: ToastTone; text: string; undo?: () => void };
 
 const TONE_CLASS: Record<ToastTone, string> = {
-  ok: 'bg-[#14532d] text-[#dcfce7]',
-  warn: 'bg-[#713f12] text-[#fef3c7]',
-  error: 'bg-[#7f1d1d] text-[#fee2e2]',
+  ok: 'bg-[#15703a] text-[#fff]',
+  warn: 'bg-[#f4b400] text-[#101418]',
+  error: 'bg-[#b42318] text-[#fff]',
 };
 
 const SIZE_CLASS = {
@@ -65,7 +65,7 @@ export function Toast({
         <div
           key={toast.id}
           role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`${motionClass} pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl px-4 font-semibold shadow-[0_16px_40px_rgba(0,0,0,0.45)] ${sizing.box} ${TONE_CLASS[toast.tone]}`}
+          className={`${motionClass} pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl px-4 font-semibold shadow-[0_14px_34px_rgba(16,20,24,0.25)] ${sizing.box} ${TONE_CLASS[toast.tone]}`}
         >
           <Icon name={icons[toast.tone]} size={sizing.icon} className="shrink-0" />
           <span className="min-w-0 flex-1">{toast.text}</span>
@@ -76,7 +76,7 @@ export function Toast({
                 toast.undo?.();
                 onClose();
               }}
-              className={`${pressClass} shrink-0 rounded-xl bg-white/15 font-bold ${sizing.undo}`}
+              className={`${pressClass} shrink-0 rounded-xl bg-current/15 font-bold ${sizing.undo}`}
             >
               Undo
             </button>
@@ -85,7 +85,7 @@ export function Toast({
             type="button"
             onClick={onClose}
             aria-label="Dismiss"
-            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg opacity-70 transition hover:bg-white/10 hover:opacity-100"
+            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg opacity-70 transition hover:bg-current/10 hover:opacity-100"
           >
             <span aria-hidden="true" className="text-lg leading-none">×</span>
           </button>

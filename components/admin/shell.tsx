@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Emblem } from '@/components/brand/logo';
+import Hills from '@/components/brand/hills';
 import Link from 'next/link';
 import Icon, { type IconName } from '@/components/ui/icons';
 
@@ -23,13 +24,13 @@ export function SearchTrigger({ onOpen, compact = false }: { onOpen: () => void;
       type="button"
       onClick={onOpen}
       aria-label="Search students, drivers and vans"
-      className={`flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 text-zinc-400 transition hover:border-zinc-600 hover:text-white ${compact ? 'h-9 w-9 justify-center' : 'h-9 w-full px-2.5 text-left text-[12.5px]'}`}
+      className={`flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 text-zinc-400 transition hover:border-zinc-600 hover:text-white ${compact ? 'h-10 w-10 justify-center' : 'h-10 w-full px-3 text-left text-[13.5px]'}`}
     >
       <Icon name="search" size={15} className="shrink-0" />
       {!compact && (
         <>
           <span className="min-w-0 flex-1 truncate">Search riders, vans…</span>
-          <kbd className="ee-mono shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">⌘K</kbd>
+          <kbd className="ee-mono shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[12px] text-zinc-400">⌘K</kbd>
         </>
       )}
     </button>
@@ -46,10 +47,9 @@ function ThemeSwitch({ theme, onToggle }: { theme: 'dark' | 'light'; onToggle: (
       aria-label="Light mode"
       title={light ? 'Switch to dark' : 'Switch to light'}
       onClick={onToggle}
-      className="relative flex h-[22px] w-11 shrink-0 items-center rounded-full border border-zinc-700 bg-zinc-800 px-0.5"
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-white/[0.06] hover:text-white"
     >
-      <span aria-hidden="true" className={`grid h-4 w-4 place-items-center rounded-full bg-zinc-500 transition-transform ${light ? 'translate-x-[22px]' : ''}`} />
-      <Icon name={light ? 'moon' : 'sun'} size={13} className={`absolute text-zinc-400 ${light ? 'left-1.5' : 'right-1.5'}`} />
+      <Icon name={light ? 'moon' : 'sun'} size={17} />
     </button>
   );
 }
@@ -57,7 +57,7 @@ function ThemeSwitch({ theme, onToggle }: { theme: 'dark' | 'light'; onToggle: (
 function Avatar({ name }: { name: string }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
   return (
-    <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[10px] font-semibold text-zinc-200">
+    <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--p-river-soft)] text-[12px] font-bold text-[var(--p-river)]">
       {initials || 'EE'}
     </span>
   );
@@ -101,10 +101,10 @@ export function AdminSidebar({
   return (
     <aside aria-label="Admin sections" className="ee-admin-side sticky top-0 hidden h-screen flex-col border-r border-zinc-800 lg:flex">
       <div className="flex items-center gap-2.5 px-4 py-4">
-        <Emblem width={34} />
+        <Emblem width={40} />
         <span className="leading-tight">
-          <span className="block text-[14px] font-semibold tracking-tight text-white">Eagles Elite</span>
-          <span className="block text-[11px] text-zinc-400">Operations</span>
+          <span className="block text-[16px] font-extrabold tracking-[-0.02em] text-white">Eagles Elite</span>
+          <span className="block text-[12.5px] text-zinc-400">Operations</span>
         </span>
       </div>
       <div className="px-3 pb-3">
@@ -126,13 +126,12 @@ export function AdminSidebar({
                     onOpenTab(group.tabs[0].key);
                   }
                 }}
-                className={`relative flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition ${active ? 'font-semibold text-white' : 'font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
+                className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[14px] transition ${active ? 'font-bold text-white' : 'font-semibold text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
               >
-                {active && <span aria-hidden="true" className="absolute inset-y-1.5 -left-2.5 w-[2.5px] rounded-r bg-yellow-400" />}
-                <Icon name={group.icon} size={16} className={`shrink-0 ${active ? 'text-yellow-400' : ''}`} />
+                <Icon name={group.icon} size={18} className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{group.label}</span>
                 {group.attention > 0 && (
-                  <span className="ee-mono rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-red-300 tabular-nums">
+                  <span className="ee-mono min-w-5 rounded-full bg-red-600 px-1.5 py-1 text-center text-[12px] font-bold leading-none text-white tabular-nums">
                     {many(group.attention)}
                     <span className="sr-only"> waiting</span>
                   </span>
@@ -146,7 +145,7 @@ export function AdminSidebar({
                     if (tab.href)
                       return (
                         <li key={tab.key}>
-                          <Link href={tab.href} className="flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12.5px] text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
+                          <Link href={tab.href} className="flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-[13.5px] font-medium text-zinc-400 transition hover:bg-white/[0.04] hover:text-white">
                             <span className="min-w-0 flex-1 truncate">{tab.label}</span>
                             <Icon name="arrow-right" size={12} />
                           </Link>
@@ -158,11 +157,11 @@ export function AdminSidebar({
                           type="button"
                           aria-current={on ? 'page' : undefined}
                           onClick={() => onOpenTab(tab.key)}
-                          className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[12.5px] transition ${on ? 'ee-nav-active font-medium' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
+                          className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-3 text-left text-[13.5px] transition ${on ? 'ee-nav-active font-bold' : 'font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white'}`}
                         >
                           <span className="min-w-0 flex-1 truncate">{tab.label}</span>
                           {Boolean(tab.count) && (
-                            <span className={`ee-mono rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums ${tab.urgent ? 'bg-red-500/15 text-red-300' : 'bg-zinc-800 text-zinc-400'}`}>
+                            <span className={`ee-mono rounded-full px-1.5 py-0.5 text-[11.5px] font-semibold leading-none tabular-nums ${tab.urgent ? 'bg-red-600 text-[#fff]' : 'bg-zinc-800 text-zinc-400'}`}>
                               {many(tab.count ?? 0)}
                             </span>
                           )}
@@ -176,15 +175,19 @@ export function AdminSidebar({
           );
         })}
       </ul>
-      <div className="flex items-center gap-2 border-t border-zinc-800 px-3 py-2.5">
+      {/* The seal's hills, when the screen is tall enough to spare the room. */}
+      <div className="relative h-20 shrink-0 overflow-hidden [@media(max-height:720px)]:hidden">
+        <Hills />
+      </div>
+      <div className="flex items-center gap-2 border-t border-zinc-800 px-3 py-3">
         <Avatar name={name} />
         <p className="min-w-0 flex-1 leading-tight" title={`${name} · ${role}`}>
-          <span className="block truncate text-[12.5px] font-medium text-zinc-200">{name}</span>
-          <span className="block truncate text-[10.5px] text-zinc-400">{role}</span>
+          <span className="block truncate text-[14px] font-bold text-white">{name}</span>
+          <span className="block truncate text-[12.5px] text-zinc-400">{role}</span>
         </p>
         <ThemeSwitch theme={theme} onToggle={onToggleTheme} />
-        <button type="button" onClick={onLogout} aria-label="Log out" title="Log out" className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-zinc-400 transition hover:bg-white/[0.06] hover:text-white">
-          <Icon name="logout" size={15} />
+        <button type="button" onClick={onLogout} aria-label="Log out" title="Log out" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 transition hover:bg-white/[0.06] hover:text-white">
+          <Icon name="logout" size={17} />
         </button>
       </div>
     </aside>
@@ -198,8 +201,8 @@ export function AdminTopBar({ onSearch, theme, onToggleTheme, onLogout }: { onSe
     <div className="ee-admin-side sticky top-0 z-40 flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5 lg:hidden">
       <Emblem width={38} />
       <p className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[15px] font-semibold text-white">Eagles Elite</span>
-        <span className="block text-[11px] text-zinc-400">Operations</span>
+        <span className="block truncate text-[16px] font-extrabold tracking-[-0.02em] text-white">Eagles Elite</span>
+        <span className="block text-[12px] text-zinc-400">Operations</span>
       </p>
       <SearchTrigger onOpen={onSearch} compact />
       <button type="button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={onToggleTheme} className={icon}>
@@ -228,7 +231,7 @@ function PakistanClock() {
   const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', ...options }).format(now);
   const full = `${part({ weekday: 'short' })}, ${part({ day: 'numeric', month: 'short' })} · ${part({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()} PKT`;
   return (
-    <time dateTime={now.toISOString()} title={full} className="ee-mono whitespace-nowrap text-xs text-zinc-400 tabular-nums">
+    <time dateTime={now.toISOString()} title={full} className="ee-mono whitespace-nowrap text-[13px] text-zinc-400 tabular-nums">
       {part({ hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase()} PKT
     </time>
   );
@@ -237,22 +240,21 @@ function PakistanClock() {
 /** Slim 56px top bar: page title, live fleet pulse, clock, and the page's primary button. */
 export function AdminHeader({ section, title, hint, vans, children }: { section: string; title: string; hint: string; vans: { active: number; total: number }; /** The page's main button. */ children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-zinc-800 px-4 py-2.5 sm:px-6 lg:min-h-14">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-zinc-800 bg-zinc-900 px-4 py-2.5 sm:px-6 lg:min-h-16">
       <div className="flex min-w-0 items-center gap-2">
         <span className="text-xs font-medium text-zinc-400 lg:hidden">{section} ·</span>
-        <h1 title={hint} className="truncate text-[17px] font-semibold leading-snug tracking-tight text-white">
+        <h1 title={hint} className="truncate text-[19px] font-extrabold leading-snug tracking-[-0.025em] text-white lg:text-[22px]">
           {title}
         </h1>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="hidden items-center gap-2.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 sm:flex">
+        <div className="hidden items-center gap-3 sm:flex">
           {vans.total > 0 && (
             <>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-zinc-200 tabular-nums">
-                <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${vans.active === vans.total ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                {vans.active}/{vans.total} vans active
+              <span className="inline-flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full bg-[var(--p-good-soft)] px-3 text-[13px] font-semibold text-[var(--p-good-ink)] tabular-nums">
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${vans.active === vans.total ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+                {vans.active} of {vans.total} vans active
               </span>
-              <span aria-hidden="true" className="h-3 w-px bg-zinc-800" />
             </>
           )}
           <PakistanClock />
@@ -290,11 +292,11 @@ export function SectionTabs({ group, activeTab, onOpenTab, phoneOnly = false, ch
               type="button"
               aria-current={on ? 'page' : undefined}
               onClick={() => onOpenTab(tab.key)}
-              className={`relative flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 text-[13px] font-medium transition ${on ? 'text-yellow-300' : 'text-zinc-400 hover:text-white'}`}
+              className={`relative flex min-h-11 shrink-0 items-center gap-1.5 px-3.5 text-[14px] transition ${on ? 'font-bold text-white' : 'font-medium text-zinc-400 hover:text-white'}`}
             >
               {tab.label}
-              {Boolean(tab.count) && (tab.urgent ? <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{many(tab.count ?? 0)}</span> : <span className="opacity-80">({tab.count})</span>)}
-              {on && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-yellow-400" />}
+              {Boolean(tab.count) && (tab.urgent ? <span className="rounded-full bg-red-500 px-1.5 py-0.5 text-[11.5px] font-bold leading-none text-white">{many(tab.count ?? 0)}</span> : <span className="opacity-80">({tab.count})</span>)}
+              {on && <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-yellow-400" />}
             </button>
           );
         })}
@@ -317,12 +319,11 @@ export function AdminBottomBar({ groups, activeGroup, onOpenTab }: { groups: (Na
                 type="button"
                 aria-current={on ? 'page' : undefined}
                 onClick={() => onOpenTab(group.tabs[0].key)}
-                className={`relative flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold transition ${on ? 'text-yellow-300' : 'text-zinc-400 hover:text-white'}`}
+                className={`relative flex min-h-16 w-full flex-col items-center justify-center gap-0.5 text-[12px] transition ${on ? 'font-bold text-white' : 'font-semibold text-zinc-400 hover:text-white'}`}
               >
-                {on && <span aria-hidden="true" className="ee-pop absolute top-0 h-0.5 w-8 rounded-full bg-yellow-400" />}
-                <span className="relative">
-                  <Icon name={group.icon} size={22} />
-                  {group.attention > 0 && <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[9px] font-bold leading-4 text-white">{many(group.attention)}</span>}
+                <span className={`relative grid h-[30px] w-[54px] place-items-center rounded-full ${on ? 'bg-yellow-400 text-black' : ''}`}>
+                  <Icon name={group.icon} size={20} />
+                  {group.attention > 0 && <span className="absolute -top-1 right-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[11.5px] font-bold leading-4 text-white">{many(group.attention)}</span>}
                 </span>
                 {group.short}
               </button>

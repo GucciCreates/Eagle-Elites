@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',
-    background_color: '#070b10',
-    theme_color: '#070b10',
+    background_color: '#fbfaf6',
+    theme_color: '#fbfaf6',
     // All made from the official seal. The maskable one is full white, so Android can cut any shape.
     icons: [
       { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

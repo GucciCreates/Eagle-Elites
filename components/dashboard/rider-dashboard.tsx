@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import BrandLoader from "@/components/ui/brand-loader";
 import ConnectionBanner, { useOnline } from "@/components/ui/connection-banner";
 import Logo, { Emblem } from "@/components/brand/logo";
+import Hills from "@/components/brand/hills";
 import Icon, { type IconName } from "@/components/ui/icons";
 import { Sheet, Toast, type StudentToast } from "@/components/student/ui";
 import HomeTab, {
@@ -257,11 +258,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     };
   }, []);
   const [tab, setTab] = useState<Tab>("home");
-  const [studentTheme, setStudentTheme] = useState<"dark" | "light">("dark");
+  const [studentTheme, setStudentTheme] = useState<"dark" | "light">("light");
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(THEME_KEY);
-      if (saved === "light") window.setTimeout(() => setStudentTheme("light"), 0);
+      if (saved === "dark") window.setTimeout(() => setStudentTheme("dark"), 0);
     } catch {
       /* storage unavailable */
     }
@@ -898,7 +899,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   });
 
   if (loading || !profile)
-    return <BrandLoader label="Loading your daily dashboard" preview="boarding-pass" />;
+    return <BrandLoader label="Loading your daily dashboard" preview="boarding-pass" app="student" />;
 
   /* ---------------------------------------------------------------- derived */
 
@@ -1158,11 +1159,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
           rated,
         })
       : null;
-  // "Mon, 14 Dec"
-  const datePill = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "short",
+  // "Monday, 14 December"
+  const dateLine = new Date(`${today}T12:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "long",
     day: "numeric",
-    month: "short",
+    month: "long",
     timeZone: "UTC",
   });
   const title = {
@@ -1188,12 +1189,12 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       {demo && (
         <div
           role="status"
-          className="border-b border-yellow-400/20 bg-yellow-400/[0.08] px-4 py-2.5 text-center text-sm text-yellow-100"
+          className="border-b border-[var(--st-line)] bg-[var(--st-info-soft)] px-4 py-2.5 text-center text-sm text-[var(--st-info-text)]"
         >
           You&apos;re viewing a demo with sample data. Nothing here is saved.{" "}
           <Link
             href="/auth/signup"
-            className="font-semibold underline underline-offset-4 hover:text-white"
+            className="font-semibold underline underline-offset-4"
           >
             Create your account
           </Link>
@@ -1202,18 +1203,18 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
       <div className="mx-auto flex w-full max-w-6xl">
         {/* Desktop sidebar */}
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-[var(--st-line)] px-4 py-6 lg:flex">
+        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-hidden border-r border-[var(--st-line)] bg-[var(--st-card)] px-4 py-6 lg:flex">
           <div className="mb-6 px-2">
             <Logo size={42} subtitle="Student" />
           </div>
-          <nav aria-label="Sections" className="grid gap-1">
+          <nav aria-label="Sections" className="relative z-10 grid gap-1">
             {TABS.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
                 aria-current={tab === item.key ? "page" : undefined}
-                className={`st-press flex min-h-12 items-center gap-3 rounded-xl px-4 text-[15px] font-semibold ${tab === item.key ? "bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]" : "text-zinc-400 hover:bg-white/[0.04] hover:text-white"}`}
+                className={`st-press flex min-h-12 items-center gap-3 rounded-xl px-4 text-[15px] font-semibold ${tab === item.key ? "bg-[var(--st-gold)] text-[#101418]" : "text-zinc-400 hover:bg-white/[0.04] hover:text-white"}`}
               >
                 <Icon name={item.icon} size={20} />
                 {item.label}
@@ -1224,30 +1225,34 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   />
                 )}
                 {item.key === "me" && agreement.needed && (
-                  <span className="ml-auto h-2 w-2 rounded-full bg-[var(--st-gold)]" aria-hidden="true" />
+                  <span className="ml-auto h-2 w-2 rounded-full bg-[var(--st-info-text)]" aria-hidden="true" />
                 )}
               </button>
             ))}
           </nav>
+          <Hills />
         </aside>
 
         <div className="min-w-0 flex-1">
-          <header className="sticky top-0 z-40 bg-[rgba(6,8,12,0.88)] backdrop-blur-xl">
-            <div className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:py-5">
+          <header className={`sticky top-0 z-40 ${tab === "home" && !joining ? "bg-[var(--p-sky)] lg:bg-[var(--st-bg)]" : "bg-[var(--st-bg)]"}`}>
+            <div className="flex items-center gap-2 px-4 py-3 sm:px-6 lg:py-4">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span className="shrink-0 lg:hidden">
                   <Emblem width={38} />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-[13px] font-medium leading-tight text-[var(--st-gold)]">
-                    <span className="lg:hidden">Eagles Elite</span>
-                    <span className="hidden lg:inline">
-                      {route?.name ?? profile.institution ?? "Eagles Elite"}
-                    </span>
-                  </p>
-                  <h1 className="line-clamp-2 text-[15px] font-semibold leading-tight tracking-[-0.01em] min-[440px]:text-[17px] sm:text-xl lg:text-[26px] lg:font-bold lg:tracking-tight">
+                  <h1 className="line-clamp-2 text-[17px] font-extrabold leading-tight tracking-[-0.02em] min-[400px]:text-[20px] lg:text-[26px]">
                     {title}
                   </h1>
+                  {tab === "home" ? (
+                    <p className="truncate text-[13px] leading-5 text-[var(--st-muted)] lg:text-sm">
+                      <time dateTime={today}>{dateLine}</time>
+                    </p>
+                  ) : (
+                    <p className="hidden truncate text-sm text-[var(--st-muted)] lg:block">
+                      {route?.name ?? profile.institution ?? "Eagles Elite"}
+                    </p>
+                  )}
                 </div>
               </div>
               {/* The score is in Me; the top bar flags it only once it's low. */}
@@ -1264,12 +1269,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   <Icon name="flag" size={16} />
                   <span aria-hidden="true">{score}</span>
                 </button>
-              ) : (
-                <p className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--st-line)] bg-[var(--st-card)] px-3 text-[13px] font-medium text-zinc-200">
-                  <Icon name="calendar" size={15} className="hidden text-zinc-400 min-[440px]:block" />
-                  <time dateTime={today}>{datePill}</time>
-                </p>
-              )}
+              ) : null}
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -1287,14 +1287,14 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               >
                 <Icon name="bell" size={19} />
                 {unread > 0 && (
-                  <span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-[var(--st-gold)] ring-2 ring-[var(--st-bg)]" />
+                  <span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-red-500 ring-2 ring-[var(--st-card)]" />
                 )}
               </button>
               <button
                 type="button"
                 onClick={() => setTab("me")}
                 aria-label="My profile"
-                className="st-press hidden h-11 w-11 shrink-0 place-items-center rounded-full border border-yellow-300/40 bg-[var(--st-gold-soft)] text-sm font-bold text-[var(--st-gold-text)] lg:grid"
+                className="st-press hidden h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--p-ink)] text-sm font-bold text-[var(--st-card)] lg:grid"
               >
                 {initials(profile.full_name)}
               </button>
@@ -1304,7 +1304,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
 
           <main
             key={tab}
-            className="px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:pb-10 lg:pt-3"
+            className="px-4 pb-[calc(6.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-6 lg:pb-10 lg:pt-3"
           >
             {joining && tab === "home" && (
               <JoinHome
@@ -1551,7 +1551,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       {/* Phone tab bar */}
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--st-line)] bg-[rgba(10,13,18,0.94)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--st-line)] bg-[var(--st-card)] pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4 px-4">
           {TABS.map((item) => {
@@ -1562,9 +1562,11 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 type="button"
                 onClick={() => setTab(item.key)}
                 aria-current={active ? "page" : undefined}
-                className={`st-press relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[12px] font-medium ${active ? "st-tab-on text-[var(--st-gold)]" : "text-[var(--st-muted)]"}`}
+                className={`st-press relative flex min-h-[68px] flex-col items-center justify-center gap-0.5 text-[12.5px] ${active ? "st-tab-on font-bold" : "font-semibold text-[var(--st-muted)]"}`}
               >
-                <Icon name={item.icon} size={23} />
+                <span className="st-tab-icon">
+                  <Icon name={item.icon} size={21} />
+                </span>
                 {item.label}
                 {item.key === "fees" && owes && !liveReceipt && (
                   <span
@@ -1573,7 +1575,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   />
                 )}
                 {item.key === "me" && agreement.needed && (
-                  <span className="absolute right-[calc(50%-1.15rem)] top-2.5 h-2 w-2 rounded-full bg-[var(--st-gold)]" aria-hidden="true" />
+                  <span className="absolute right-[calc(50%-1.15rem)] top-2.5 h-2 w-2 rounded-full bg-[var(--st-info-text)]" aria-hidden="true" />
                 )}
               </button>
             );

@@ -45,7 +45,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
   const suggestions = allAreas ? zones : zones.slice(0, 4);
   const chip =
-    'min-h-9 rounded-full border border-[#E4E2DC] bg-[#FBFAF6] px-3 text-[13px] font-medium text-[#101418] transition hover:border-[#2FA6DE] hover:bg-[#EAF6FD]';
+    'min-h-10 rounded-full border border-[#E4E2DC] bg-[#FBFAF6] px-3.5 text-[13.5px] font-medium text-[#101418] transition hover:border-[#2FA6DE] hover:bg-[#EAF6FD]';
   const fareLine = fareSummary(routes.map((route) => route.price));
   const flatFare = routes.length > 1 && routes.every((route) => route.price === routes[0].price);
   const placeList = cities.length > 1 ? `${cities.slice(0, -1).join(', ')} and ${cities.at(-1)}` : cities[0];
@@ -58,7 +58,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
       className="relative isolate -mt-[4.25rem] scroll-mt-24 overflow-hidden pt-[4.25rem] sm:-mt-[5rem] sm:pt-[5rem]"
     >
       <HeroBackdrop />
-      <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-24 pt-8 sm:px-8 sm:pt-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12 lg:pb-28">
+      <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-28 pt-6 sm:px-8 sm:pb-[calc(11.2vw+1.25rem)] sm:pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12">
         <div className="ee-stagger min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E2DC] bg-white/95 px-3.5 py-1.5 text-[13px] font-medium text-[#101418] shadow-[0_1px_2px_rgba(16,20,24,0.05)]">
             <Icon name="shield" size={15} className="shrink-0 text-[#1E9B47]" />
@@ -149,7 +149,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                                 <span>{campusLabel(route.name)}</span>
                               </p>
                               <p className="mt-0.5 text-[13.5px] text-[#56606B]">
-                                <span className="ee-mono font-semibold text-[#101418]">{formatPkr(route.price)}</span> a month
+                                <span className="font-semibold tabular-nums text-[#101418]">{formatPkr(route.price)}</span> a month
                               </p>
                             </div>
                             {route.seatsLeft === 0 ? (
@@ -229,7 +229,11 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                 )}
 
                 {answer.kind !== 'covered' && zones.length > 0 && (
-                  <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <div
+                    className={`mt-3.5 flex items-center gap-2 ${
+                      answer.kind === 'idle' && !allAreas ? 'max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&>*]:shrink-0 sm:flex-wrap' : 'flex-wrap'
+                    }`}
+                  >
                     {(answer.kind === 'not-listed' ? zones : suggestions).map((zone) => (
                       <button key={zone} type="button" onClick={() => setQuery(zone)} className={chip}>
                         {zone}
@@ -240,7 +244,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                         type="button"
                         aria-expanded={allAreas}
                         onClick={() => setAllAreas((v) => !v)}
-                        className="min-h-9 rounded-full px-2 text-[13px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
+                        className="min-h-10 rounded-full px-2 text-[13.5px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
                       >
                         {allAreas ? 'Fewer' : `All ${zones.length} areas`}
                       </button>

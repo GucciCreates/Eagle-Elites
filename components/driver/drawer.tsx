@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
-import { faultsOf } from '@/components/driver/kit';
+import { CHECK_ITEMS, faultsOf } from '@/components/driver/kit';
 import { fetchShifts } from '@/components/driver/use-driver-day';
 import { BRAND } from '@/lib/brand';
 import { addDays } from '@/lib/date/pakistan';
@@ -96,12 +96,12 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
     <div className="d-fade fixed inset-0 z-40 flex bg-black/55 backdrop-blur-[3px]">
       <div ref={panel} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1} className="d-drawer flex h-full w-[82%] max-w-[26rem] flex-col border-r border-[var(--d-hair)] bg-[var(--d-drawer)] outline-none">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[max(1.5rem,env(safe-area-inset-top))]">
-          <header className="border-b border-[var(--d-hair)] px-5 pb-5">
+          <header className="px-5 pb-4">
             <div className="flex items-center gap-3.5">
               {/* eslint-disable-next-line @next/next/no-img-element -- small, already sized brand file */}
               <img src={BRAND.logoSrc} alt={BRAND.name} width={58} height={58} className="h-[58px] w-[58px] shrink-0 rounded-full ring-1 ring-black/15" />
               <div className="min-w-0">
-                <p className="text-[20px] font-bold leading-tight [overflow-wrap:anywhere]">{name}</p>
+                <p className="text-[22px] font-extrabold leading-tight tracking-[-0.02em] [overflow-wrap:anywhere]">{name}</p>
                 {vehicle && <p className="mt-0.5 text-[15.5px] text-[var(--d-muted)]">{vehicle}</p>}
               </div>
             </div>
@@ -109,13 +109,15 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
               <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${waiting || !online ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-good)]'}`} />
               {waiting ? `${waiting} tap${waiting === 1 ? '' : 's'} waiting ${online ? 'to send' : 'for signal'}` : online ? 'All ticks synced · Offline ready' : 'No signal · taps are saved here'}
             </p>
+            <span aria-hidden="true" className="ee-four mt-4 block h-1.5 rounded-full" />
           </header>
 
-          <div className="divide-y divide-[var(--d-hair)] px-5">
-            <div className="flex items-start justify-between gap-3 py-4">
+          <div className="px-5">
+            <div className={`rounded-[18px] px-4 pb-3 pt-3.5 ${good ? 'bg-[var(--d-good-soft)]' : held ? 'bg-[var(--d-bad-soft)]' : 'bg-[var(--d-gold-soft)]'}`}>
+            <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p id="van-check" className="text-[17px] font-semibold">Morning Van Check</p>
-                <button type="button" onClick={onDefect} className="-my-1 min-h-11 text-left text-[15px] text-[var(--d-muted)] underline decoration-[var(--d-line)] underline-offset-4">
+                <p id="van-check" className={`text-[17px] font-bold ${good ? 'text-[var(--d-good-text)]' : held ? 'text-[var(--d-bad-text)]' : ''}`}>Morning Van Check</p>
+                <button type="button" onClick={onDefect} className="-my-1 min-h-11 text-left text-[15px] underline decoration-current/40 underline-offset-4">
                   Report mechanical issue
                 </button>
               </div>
@@ -128,7 +130,15 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 py-4">
+            {good && (
+              <ul aria-label="Checked" className="mt-1.5 flex flex-wrap gap-1.5">
+                {CHECK_ITEMS.map((item) => (
+                  <li key={item.key} className="rounded-full bg-[var(--d-card)] px-3 py-1 text-[13.5px] font-semibold text-[var(--d-good-text)]">{item.label}</li>
+                ))}
+              </ul>
+            )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 border-b border-[var(--d-hair)] py-4">
               <p id="map-mode" className="text-[17px] font-semibold">Daylight Map Mode</p>
               <div role="group" aria-labelledby="map-mode" className="flex rounded-xl bg-[var(--d-raised)] p-1">
                 {MODES.map((item) => (
@@ -171,20 +181,26 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
             )}
           </div>
 
-          <div className="mt-2 divide-y divide-[var(--d-hair)] border-t border-[var(--d-hair)] px-5">
+          <div className="divide-y divide-[var(--d-hair)] border-t border-[var(--d-hair)] px-5">
             {onMessages && (
               <Line
                 icon="bell"
+                tone="river"
                 title="Messages"
                 sub={unreadMessages > 0 ? `${unreadMessages} unread` : 'Leave & shift notices'}
                 onClick={onMessages}
               />
             )}
-            <Line icon="fuel" title="Log Fuel / Repair" sub={spent === null ? undefined : spent ? `Today: ${formatPkr(spent)}` : 'Nothing today'} onClick={onFuel} />
-            <Line icon="alert" title="Report Delay / Problem" sub="Traffic · Breakdown · SOS" bad onClick={onProblem} />
-            <Line icon="calendar" title="Tomorrow’s Shifts" sub={tomorrow ?? undefined} onClick={onTomorrow} />
-            <Line icon="clock" title="Request Leave" onClick={onLeave} />
-            <Line icon="phone" title="Call Dispatcher" sub={office.name} href={office.tel} />
+            <Line icon="fuel" tone="sun" title="Log Fuel / Repair" sub={spent === null ? undefined : spent ? `Today: ${formatPkr(spent)}` : 'Nothing today'} onClick={onFuel} />
+            <Line icon="alert" tone="bad" title="Report Delay / Problem" sub="Traffic · Breakdown · SOS" bad onClick={onProblem} />
+            <Line icon="calendar" tone="river" title="Tomorrow’s Shifts" sub={tomorrow ?? undefined} onClick={onTomorrow} />
+            <Line icon="clock" tone="earth" title="Request Leave" onClick={onLeave} />
+          </div>
+          <div className="px-5 pb-5 pt-3">
+            <a href={office.tel} className="d-press flex min-h-14 w-full items-center justify-center gap-2.5 rounded-2xl border border-[var(--d-line)] bg-[var(--d-card)] px-4 text-[17px] font-bold">
+              <Icon name="phone" size={20} className="shrink-0" />
+              <span>Call Dispatcher <span className="text-[14.5px] font-normal text-[var(--d-muted)]">{office.name}</span></span>
+            </a>
           </div>
         </div>
         <div className="border-t border-[var(--d-hair)] px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5">
@@ -198,24 +214,24 @@ export default function Drawer({ supabase, driverId, name, vehicle, today, check
   );
 }
 
-function Line({ icon, title, sub, bad = false, onClick, href }: { icon: IconName; title: string; sub?: string; bad?: boolean; onClick?: () => void; href?: string }) {
-  const look = 'd-press flex min-h-[62px] w-full items-center gap-3.5 py-2 text-left';
-  const body = (
-    <>
-      <Icon name={icon} size={22} className="shrink-0 text-[var(--d-muted)]" />
+const TILE = {
+  river: 'bg-[var(--p-river-soft)] text-[var(--p-river)]',
+  sun: 'bg-[var(--p-sun-soft)] text-[var(--p-sun-ink)]',
+  earth: 'bg-[var(--p-earth-soft)] text-[var(--p-earth)]',
+  bad: 'bg-[var(--d-bad-soft)] text-[var(--d-bad-text)]',
+} as const;
+
+function Line({ icon, tone, title, sub, bad = false, onClick }: { icon: IconName; tone: keyof typeof TILE; title: string; sub?: string; bad?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="d-press flex min-h-[68px] w-full items-center gap-3.5 py-2 text-left">
+      <span aria-hidden="true" className={`grid h-11 w-11 shrink-0 place-items-center rounded-[13px] ${TILE[tone]}`}>
+        <Icon name={icon} size={21} />
+      </span>
       <span className="grid min-w-0 flex-1">
-        <span className="text-[17px] font-medium">{title}</span>
+        <span className="text-[17px] font-bold">{title}</span>
         {sub && <span className={`text-[14.5px] ${bad ? 'text-[var(--d-bad-text)]' : 'text-[var(--d-muted)]'}`}>{sub}</span>}
       </span>
-    </>
-  );
-  return href ? (
-    <a href={href} className={look}>
-      {body}
-    </a>
-  ) : (
-    <button type="button" onClick={onClick} className={look}>
-      {body}
+      <Icon name="arrow-right" size={18} className="shrink-0 text-[var(--d-muted)]" />
     </button>
   );
 }

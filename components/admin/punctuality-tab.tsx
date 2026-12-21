@@ -206,7 +206,7 @@ export default function PunctualityTab({ canEdit }: { canEdit: boolean }) {
           </ul>
           <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[40rem] text-left text-sm">
-              <thead className="text-xs uppercase text-zinc-500">
+              <thead className="text-[13px] text-zinc-400">
                 <tr>
                   <th className="pb-2">Date</th>
                   <th className="pb-2">Student</th>

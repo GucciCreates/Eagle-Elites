@@ -450,7 +450,7 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
         <div className="space-y-5">
           {stillOwed.length > 0 && (
             <section aria-label="Fees not paid yet">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">Fees not paid yet</h3>
+              <h3 className="mb-2 text-xs font-semibold text-amber-300">Fees not paid yet</h3>
               <ol className="space-y-2">{stillOwed.map((row, index) => item(row, index))}</ol>
             </section>
           )}
@@ -459,7 +459,7 @@ export function ExtraRidesTab({ canEdit }: { canEdit: boolean }) {
           ) : (
             days.map((day) => (
               <section key={day} aria-label={shortDate(day)}>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-zinc-400">{day === today ? 'Today' : shortDate(day)}</h3>
+                <h3 className="mb-2 text-xs font-semibold text-zinc-400">{day === today ? 'Today' : shortDate(day)}</h3>
                 <ol className="space-y-2">{upcoming.filter((row) => row.ride_date === day).map((row, index) => item(row, index))}</ol>
               </section>
             ))

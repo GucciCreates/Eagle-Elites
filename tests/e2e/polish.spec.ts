@@ -11,7 +11,7 @@ test.describe('daylight landing page', () => {
     const preview = page.locator('[aria-label^="Example live tracking screen"]');
     await expect(preview).toBeVisible();
     await expect(preview).toContainText('Van 6 min away');
-    await expect(preview).toContainText('LEB-4412');
+    await expect(preview).toContainText('EE-12');
     expect(errors).toEqual([]);
   });
 
@@ -27,10 +27,10 @@ test.describe('daylight landing page', () => {
   });
 
   test('campus cards display real university logos', async ({ page }) => {
-    await page.goto('/');
-    const logos = page.locator('#campuses img[src^="/institutions/"]');
-    await expect(logos).toHaveCount(4);
-    for (let i = 0; i < 4; i++) {
+    await page.goto('/campus/bahria-university');
+    const logos = page.locator('#campuses-title + ul img[src^="/institutions/"]');
+    await expect(logos).toHaveCount(3);
+    for (let i = 0; i < 3; i++) {
       const naturalWidth = await logos.nth(i).evaluate((img: HTMLImageElement) => img.naturalWidth);
       expect(naturalWidth).toBeGreaterThan(0);
     }
@@ -47,7 +47,9 @@ test.describe('daylight landing page', () => {
 test('the fleet section shows three vehicles with no AC add-on on public pages', async ({ page }) => {
   await page.goto('/');
   const fleet = page.locator('#fleet');
-  await expect(fleet.getByRole('heading', { level: 3 })).toHaveText(['Executive AC Coaster', 'Toyota Hiace Grand Cabin', 'Standard Coaster Shuttle']);
+  await expect(fleet.getByRole('heading', { level: 3 })).toHaveText(['Coaster', 'Toyota Hiace', 'Mercedes Panther']);
+  await expect(fleet).toContainText('27–28 seats');
+  await expect(fleet.getByText('17–18 seats')).toHaveCount(2);
   await expect(fleet).not.toContainText('AC upgrade');
   await expect(page.locator('#fares')).not.toContainText('AC upgrade');
 });
@@ -60,7 +62,8 @@ test('the golden bar runs while a page opens, then leaves', async ({ page }) => 
     const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
     new MutationObserver(() => seen.push(document.querySelector('.ee-route-bar')!.getAttribute('data-state')!)).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] });
   });
-  await page.getByRole('link', { name: /^NUST/ }).first().click();
+  await page.locator('#fares label').filter({ hasText: 'H-11 / NUST' }).click();
+  await page.getByRole('link', { name: 'About rides to NUST' }).click();
   await expect(page).toHaveURL(/\/campus\/nust$/);
   await expect(bar).toHaveAttribute('data-state', 'done');
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toContain('loading');

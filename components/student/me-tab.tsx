@@ -2,17 +2,19 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import Hills from '@/components/brand/hills';
 import Icon from '@/components/ui/icons';
+import StudentPhoto from '@/components/ui/student-photo';
 import PasswordInput from '@/components/password-input';
 import WhatsAppOptInRow from '@/components/student/whatsapp-opt-in-row';
 import PhoneAlertsRow from '@/components/student/phone-alerts-row';
 import { CardHead, Glyph, GhostButton, inputClass, Notice, PrimaryButton } from '@/components/student/ui';
 import { LeavingCard } from '@/components/student/insights';
 import { PASSWORD_MIN_LENGTH, validateNewPassword } from '@/lib/auth/form';
-import { BRAND, CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
+import { CONTACTS, WHATSAPP_GENERAL } from '@/lib/brand';
 import { getPakistanDate } from '@/lib/date/pakistan';
 import { feeState } from '@/lib/fees';
-import { initials } from '@/lib/student/trip-live';
+import { institutionLogo } from '@/lib/public/institutions';
 import type { Profile } from '@/lib/dashboard/student';
 
 type Say = (tone: 'ok' | 'warn' | 'error', text: string) => void;
@@ -50,13 +52,13 @@ export default function MeTab({
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:items-start lg:gap-5">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
         {before}
-        <IdCard profile={profile} routeName={routeName} stopName={stopName} reference={reference} />
+        <IdCard supabase={supabase} demo={demo} profile={profile} routeName={routeName} stopName={stopName} reference={reference} />
         {record}
         {driver}
         <section aria-labelledby="alerts-title" className="st-card st-rise-2 px-4 pb-1 pt-[18px]">
           <div className="flex items-center justify-between gap-3">
             <h2 id="alerts-title" className="text-[16px] font-semibold">Alerts</h2>
-            <Icon name="bell" size={19} className="text-[var(--st-muted)]" />
+            <Icon name="bell" size={19} className="text-[var(--st-info-text)]" />
           </div>
           <div className="divide-y divide-[var(--st-line)]">
             <WhatsAppOptInRow profileId={profile.id} phone={profile.phone} optIn={profile.whatsapp_opt_in} demo={demo} />
@@ -77,8 +79,32 @@ export default function MeTab({
   );
 }
 
+/** The rider's own passport photo, once it's in. Without one the card shows initials. */
+function usePassportPhoto(supabase: SupabaseClient, studentId: string, demo: boolean) {
+  const [path, setPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (demo) return;
+    let live = true;
+    void supabase
+      .from('student_documents')
+      .select('path, status')
+      .eq('student_id', studentId)
+      .eq('kind', 'photo')
+      .maybeSingle()
+      .then(({ data }) => {
+        if (live && data?.path && data.status !== 'rejected') setPath(data.path as string);
+      });
+    return () => {
+      live = false;
+    };
+  }, [demo, studentId, supabase]);
+  return path;
+}
+
 /** The rider's card: who they are, whether they ride and have paid, and where. */
-function IdCard({ profile, routeName, stopName, reference }: { profile: Profile; routeName: string | null; stopName: string | null; reference: string | null }) {
+function IdCard({ supabase, demo, profile, routeName, stopName, reference }: { supabase: SupabaseClient; demo: boolean; profile: Profile; routeName: string | null; stopName: string | null; reference: string | null }) {
+  const photo = usePassportPhoto(supabase, profile.id, demo);
+  const campusLogo = profile.institution ? institutionLogo(profile.institution) : null;
   const active = profile.status === 'active';
   const owes = feeState(profile, getPakistanDate(), 0).owed > 0;
   const details = [
@@ -88,40 +114,43 @@ function IdCard({ profile, routeName, stopName, reference }: { profile: Profile;
     { label: 'Email', value: profile.email },
   ];
   return (
-    <section aria-label="My details" className="st-card st-id st-rise relative overflow-hidden p-5">
-      {/* eslint-disable-next-line @next/next/no-img-element -- already sized brand file */}
-      <img src={BRAND.logoSrc} alt="" width={240} height={240} className="pointer-events-none absolute -bottom-8 -right-12 h-60 w-60 rounded-full opacity-[0.09] grayscale" />
-      <span aria-hidden="true" className="st-id-corner" />
-      <div className="relative flex items-center gap-4">
-        <span className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-full border-[2.5px] border-[var(--st-gold)] bg-[#1d2129] text-[25px] font-bold text-[var(--st-gold)]">{initials(profile.full_name)}</span>
-        <div className="min-w-0 flex-1">
-          <h2 className="line-clamp-2 text-[20px] font-bold leading-tight tracking-tight">{profile.full_name}</h2>
-          <p
-            className={`mt-1.5 inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] font-medium ${
-              active && !owes ? 'border-emerald-400/50 bg-[var(--st-good-soft)] text-[var(--st-good-text)]' : active ? 'border-yellow-300/40 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]' : 'border-[var(--st-line-strong)] text-zinc-300'
-            }`}
-          >
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-current" />
-            {active ? `Active rider · ${owes ? 'Fee due' : 'Fees up to date'}` : 'Not riding yet'}
-          </p>
+    <section aria-label="My details" className="st-card st-rise overflow-hidden">
+      <span aria-hidden="true" className="ee-four block h-1.5" />
+      <div className="ee-sky relative overflow-hidden px-5 pb-[104px] pt-5">
+        <div className="relative z-10 flex items-start gap-4">
+          <StudentPhoto name={profile.full_name} path={photo} size="xl" />
+          <div className="min-w-0 flex-1 pt-0.5">
+            <h2 className="line-clamp-2 text-[21px] font-extrabold leading-tight tracking-[-0.02em]">{profile.full_name}</h2>
+            {routeName && <p className="mt-1 line-clamp-2 text-[14px] leading-5 text-[var(--st-muted)]">{routeName}</p>}
+            <p className={`mt-2 inline-flex min-h-7 items-center gap-1.5 rounded-full bg-[var(--st-card)] px-2.5 text-[13px] font-semibold ${active && !owes ? 'text-[var(--st-good-text)]' : active ? 'text-[var(--st-gold-text)]' : 'text-[var(--st-muted)]'}`}>
+              {active && !owes ? <Icon name="check" size={15} strokeWidth={2.6} /> : <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-current" />}
+              {active ? `Active rider · ${owes ? 'Fee due' : 'Fees up to date'}` : 'Not riding yet'}
+            </p>
+          </div>
+          {campusLogo && (
+            // eslint-disable-next-line @next/next/no-img-element -- small, already sized university logo
+            <img src={campusLogo} alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full bg-white object-contain p-0.5" />
+          )}
         </div>
+        <Hills />
       </div>
+      <div className="p-5 pt-4">
       {reference && (
-        <p className="relative mt-4 flex items-center justify-between gap-3 rounded-xl border border-yellow-300/25 bg-black/25 px-3.5 py-2">
-          <span className="text-[12.5px] uppercase tracking-[0.04em] text-[var(--st-muted)]">Student ref</span>
-          <span className="ee-mono text-[15px] text-[var(--st-gold-text)]">{reference}</span>
+        <p className="flex items-center justify-between gap-3 rounded-xl bg-[var(--st-raised)] px-3.5 py-2.5">
+          <span className="text-[13.5px] text-[var(--st-muted)]">Student ref</span>
+          <span className="text-[15px] font-bold tabular-nums">{reference}</span>
         </p>
       )}
-      <div aria-hidden="true" className="relative mt-4 border-t-2 border-dashed border-[var(--st-line-strong)]" />
-      <dl className="relative mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4">
         {details.map((row) => (
           <div key={row.label} className={`min-w-0 ${row.label === 'Email' ? 'col-span-2' : ''}`}>
-            <dt className="text-[12.5px] uppercase tracking-[0.04em] text-[var(--st-muted)]">{row.label}</dt>
+            <dt className="text-[13px] text-[var(--st-muted)]">{row.label}</dt>
             <dd className="mt-0.5 text-[15.5px] font-semibold leading-snug [overflow-wrap:anywhere]">{row.value}</dd>
           </div>
         ))}
       </dl>
-      <p className="relative mt-4 text-[12.5px] text-[var(--st-muted)]">To change your route or stop, message the office.</p>
+      <p className="mt-4 text-[13px] text-[var(--st-muted)]">To change your route or stop, message the office.</p>
+      </div>
     </section>
   );
 }
@@ -173,11 +202,11 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
     <section aria-labelledby="help-title" className="st-card st-rise-2 p-4 pt-[18px]">
       <h2 id="help-title" className="text-[16px] font-semibold">Need help?</h2>
       <div className="mt-3.5 grid grid-cols-2 gap-3">
-        <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="st-press flex min-h-[50px] items-center justify-center gap-2 rounded-xl border border-emerald-400/60 bg-[var(--st-good-soft)] px-1 text-[14px] font-semibold text-[var(--st-good)] min-[420px]:text-[15px]">
+        <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="st-press flex min-h-[50px] items-center justify-center gap-2 st-solid rounded-xl bg-[#0f8345] px-1 text-[14px] font-bold min-[420px]:text-[15px]">
           <Icon name="whatsapp" size={20} className="shrink-0" /> WhatsApp office
         </a>
-        <a href={`tel:+${CONTACTS[0].e164}`} className="st-press flex min-h-[50px] items-center justify-center gap-2 rounded-xl border border-[var(--st-line-strong)] bg-[var(--st-raised)] px-1 text-[14px] font-semibold min-[420px]:text-[15px]">
-          <Icon name="phone" size={19} className="shrink-0 text-zinc-400" /> Call office
+        <a href={`tel:+${CONTACTS[0].e164}`} className="st-press flex min-h-[50px] items-center justify-center gap-2 rounded-xl border border-[var(--st-line-strong)] bg-[var(--st-card)] px-1 text-[14px] font-bold min-[420px]:text-[15px]">
+          <Icon name="phone" size={19} className="shrink-0" /> Call office
         </a>
       </div>
       <form
@@ -185,7 +214,7 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
           event.preventDefault();
           void send();
         }}
-        className="mt-3.5 flex items-end gap-1 rounded-xl border border-[var(--st-line-strong)] bg-[#0b1016] p-1 pl-4 focus-within:border-[var(--st-gold)]"
+        className="mt-3.5 flex items-end gap-1 rounded-xl border border-[var(--st-line-strong)] bg-[var(--st-card)] p-1 pl-4 focus-within:border-[var(--st-gold)]"
       >
         <label htmlFor="help-message" className="sr-only">
           Message the office
@@ -216,8 +245,8 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
                 </p>
                 <p className="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-zinc-200">{thread.message}</p>
                 {thread.reply && (
-                  <div className="mt-2.5 border-l-2 border-[var(--st-gold)] pl-3">
-                    <p className="text-xs font-semibold text-[var(--st-gold-text)]">Office</p>
+                  <div className="mt-2.5 border-l-2 border-[var(--st-good)] pl-3">
+                    <p className="text-xs font-semibold text-[var(--st-good-text)]">Office</p>
                     <p className="mt-0.5 whitespace-pre-line break-words text-[14px] leading-5 text-white">{thread.reply}</p>
                   </div>
                 )}

@@ -53,12 +53,12 @@ export default function UserMenu({ name }: { name: string }) {
         onClick={() => setOpen((value) => !value)}
         className="flex min-h-11 items-center gap-2.5 rounded-full border border-white/12 bg-white/[0.03] p-1.5 text-[14.5px] font-medium text-zinc-100 transition hover:border-white/25 sm:pr-3"
       >
-        <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-yellow-400/20 text-[12.5px] font-bold text-yellow-200">{initials(name)}</span>
+        <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-[var(--p-river-soft)] text-[12.5px] font-bold text-sky-200">{initials(name)}</span>
         <span className="max-w-40 truncate max-sm:hidden">{name}</span>
         <span aria-hidden="true" className={`mb-0.5 h-1.5 w-1.5 rotate-45 border-b-2 border-r-2 border-zinc-400 max-sm:hidden ${open ? 'translate-y-0.5 rotate-[225deg]' : ''}`} />
       </button>
       {open && (
-        <div className="ee-pop absolute right-0 top-full z-20 mt-2 w-60 rounded-2xl border border-white/12 bg-[#121821] p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+        <div className="ee-pop absolute right-0 top-full z-20 mt-2 w-60 rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] p-1.5 shadow-[0_18px_40px_rgba(16,20,24,0.16)]">
           <p className="truncate px-3 pb-1 pt-2 text-[13px] text-zinc-400 sm:hidden">{name}</p>
           <Link href="/" className={item}><Icon name="home" size={18} /> Back to the website</Link>
           <a href={WHATSAPP_GENERAL} target="_blank" rel="noreferrer" className={item}><Icon name="whatsapp" size={18} /> Ask on WhatsApp</a>

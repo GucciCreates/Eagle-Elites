@@ -11,17 +11,17 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   }, [error]);
   return (
     <html lang="en">
-      <body style={{ margin: 0, minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#06080c', color: '#f5f7fb', fontFamily: 'system-ui, sans-serif' }}>
+      <body style={{ margin: 0, minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'linear-gradient(#dff1fb, #fbfaf6)', color: '#101418', fontFamily: 'system-ui, sans-serif' }}>
         <title>Temporary roadblock | Eagles Elite</title>
         <main role="alert" style={{ maxWidth: 420, padding: 32, textAlign: 'center' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- nothing else is loaded on this screen */}
           <img src="/brand/emblem.png" alt="Eagles Elite" width={84} height={84} style={{ borderRadius: '50%' }} />
           <h1 style={{ fontSize: 28, margin: '16px 0 12px' }}>Temporary roadblock</h1>
-          <p style={{ color: '#8e97a6', lineHeight: 1.6, fontSize: 14 }}>Please try again. If it keeps happening, contact us on WhatsApp at 0322 5166580.</p>
+          <p style={{ color: '#56606b', lineHeight: 1.6, fontSize: 14 }}>Please try again. If it keeps happening, contact us on WhatsApp at 0322 5166580.</p>
           <button
             type="button"
             onClick={() => retry()}
-            style={{ marginTop: 20, minHeight: 48, padding: '0 24px', border: 0, borderRadius: 12, background: '#e8bb40', color: '#15110a', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
+            style={{ marginTop: 20, minHeight: 48, padding: '0 24px', border: 0, borderRadius: 12, background: '#f4b400', color: '#101418', fontWeight: 700, fontSize: 15, cursor: 'pointer' }}
           >
             Try again
           </button>

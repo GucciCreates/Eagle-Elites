@@ -14,7 +14,8 @@ test.describe('public site', () => {
     await expect(airCard).toContainText('Hassan Abdal');
     await expect(airCard).toContainText('PKR 11,000');
     await expect(airCard).toContainText('Full · join waitlist');
-    await expect(fares.locator('label').getByText('Only 3 seats left')).toBeVisible();
+    // Seat counts stay private.
+    await expect(page.locator('body')).not.toContainText(/seats? (left|open)/);
 
     await airCard.click();
     await expect(airUni).toBeChecked();
@@ -33,8 +34,10 @@ test.describe('public site', () => {
     await expect(fares.getByRole('link', { name: /Ask about my stop/ })).toBeVisible();
     await expect(fares.getByRole('link', { name: /Reserve seat on this route/ })).toHaveAttribute('href', '/auth/signup');
 
-    // Campus cards: how many routes go there and when, from the same data.
-    await expect(page.locator('#campuses').getByRole('link', { name: /^NUST/ })).toContainText('1 route · 6:30 – 8:40 AM');
+    // Each campus is listed once: the pass links to its page, and campuses without a route still show.
+    await expect(page.locator('#campuses-title')).toHaveCount(0);
+    await expect(fares.getByRole('link', { name: 'About rides to NUST' })).toHaveAttribute('href', '/campus/nust');
+    await expect(fares.getByRole('link', { name: 'Bahria University' })).toHaveAttribute('href', '/campus/bahria-university');
 
     expect(errors).toEqual([]);
   });
@@ -48,7 +51,7 @@ test.describe('public site', () => {
     await expect(match).toContainText('Covered · morning 6:30 AM, 7:10 AM, 8:40 AM');
     await expect(match).toContainText('H-11 / NUST');
     await expect(match).toContainText('PKR 8,000');
-    await expect(match).toContainText('Only 3 seats left');
+    await expect(match).not.toContainText(/seats? left/);
     await expect(match.getByRole('link', { name: 'Book this route' })).toHaveAttribute('href', '/auth/signup');
     // An area we serve that isn't tied to a route yet still gets a fare and a way to book.
     await page.getByLabel('Is my area covered?').fill('Br 1–3');
@@ -81,6 +84,9 @@ test.describe('public site', () => {
     // Other campuses, not this one.
     await expect(page.getByRole('link', { name: /Air University/ })).toBeVisible();
     await expect(page.locator('#campuses-title + ul').getByRole('link', { name: /^NUST/ })).toHaveCount(0);
+    // How many routes go to each campus and when, from the same data.
+    await page.goto('/campus/bahria-university');
+    await expect(page.locator('#campuses-title + ul').getByRole('link', { name: /^NUST/ })).toContainText('1 route · 6:30 – 8:40 AM');
     expect(errors).toEqual([]);
   });
 
@@ -146,9 +152,9 @@ test.describe('public site', () => {
     await sheet.getByLabel('Pickup').selectOption({ label: '9:50 AM' });
     await sheet.getByRole('button', { name: 'Only this day' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Mon 14 Dec changed' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Mon 14 Dec' })).toContainText('09:50 AM');
+    await expect(page.getByRole('region', { name: 'Mon 14 Dec' })).toContainText('9:50 AM');
     await page.getByRole('button', { name: /^Mon 21 Dec:/ }).click();
-    await expect(page.getByRole('region', { name: 'Mon 21 Dec' })).not.toContainText('09:50 AM');
+    await expect(page.getByRole('region', { name: 'Mon 21 Dec' })).not.toContainText('9:50 AM');
     await expect(page.getByText(/close at 9:00 PM the day before/)).toBeVisible();
   });
 

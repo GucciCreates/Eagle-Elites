@@ -308,7 +308,7 @@ function RouteList({ setup, canEdit, save, supabase }: ListProps) {
                         <ol aria-label={`Stops on ${route.name}`} className="mt-2.5 flex flex-wrap gap-1.5">
                           {stops.map((stop, index) => (
                             <li key={stop.id} className="inline-flex items-center gap-1.5 rounded-md border border-zinc-800 bg-zinc-900/70 px-2 py-0.5 text-xs text-zinc-200">
-                              <span className="ee-mono text-[10px] text-zinc-400">{index + 1}</span>
+                              <span className="ee-mono text-[12px] text-zinc-400">{index + 1}</span>
                               <span>{stop.name}</span>
                             </li>
                           ))}

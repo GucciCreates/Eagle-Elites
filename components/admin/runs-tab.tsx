@@ -189,7 +189,7 @@ function RunCard({ run, picked, canEdit, editing, onToggle, onEdit, onCopy }: { 
       <p className="mt-2.5 text-[13px] leading-6 text-zinc-300">
         {draft.stops.map((stop, index) => (
           <span key={stop.name}>
-            {index > 0 && <span className="text-zinc-600"> → </span>}
+            {index > 0 && <span className="text-zinc-400"> → </span>}
             {stop.name}
             {stop.time && <span className="ee-mono text-xs text-zinc-500"> {formatTime12(stop.time)}</span>}
           </span>

@@ -267,13 +267,13 @@ export default function RiderCard({
                           {name[0]}
                         </span>
                         {rides ? (
-                          <span className="ee-mono mt-1 block text-[10px] leading-[1.45] text-zinc-400">
+                          <span className="ee-mono mt-1 block text-[11.5px] leading-[1.45] text-zinc-400">
                             {shortClock(row.morning_departure)}
                             <br />
                             {shortClock(row.evening_departure)}
                           </span>
                         ) : (
-                          <span className="mt-1 block text-[10px] leading-[2.9] text-zinc-500">Off</span>
+                          <span className="mt-1 block text-[11.5px] leading-[2.9] text-zinc-500">Off</span>
                         )}
                       </li>
                     );

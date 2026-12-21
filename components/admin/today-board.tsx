@@ -178,8 +178,8 @@ export function LiveFleet({
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <section aria-labelledby="fleet-map-title" className={`${panel} flex flex-col overflow-hidden`}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-zinc-800 px-4 py-3">
-          <h2 id="fleet-map-title" className="text-sm font-semibold text-white">
-            Live fleet map <span className="font-normal text-zinc-400">— Islamabad / Rawalpindi</span>
+          <h2 id="fleet-map-title" className="text-[17px] font-bold tracking-tight text-white">
+            Live fleet map <span className="text-[14px] font-normal tracking-normal text-zinc-400">Islamabad and Rawalpindi</span>
           </h2>
           {loadedAt > 0 && vans.length > 0 && (
             <p className="ee-mono text-xs text-zinc-400 tabular-nums">
@@ -213,10 +213,10 @@ export function LiveFleet({
 
       <section aria-labelledby="van-board-title" className={`${panel} flex flex-col overflow-hidden`}>
         <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-          <h2 id="van-board-title" className="text-sm font-semibold text-white">
+          <h2 id="van-board-title" className="text-[17px] font-bold tracking-tight text-white">
             Live vans
           </h2>
-          <button type="button" onClick={() => onOpenTab('attendance')} className="text-xs font-medium text-zinc-400 transition hover:text-white">
+          <button type="button" onClick={() => onOpenTab('attendance')} className="text-[13.5px] font-semibold text-sky-300 underline-offset-2 hover:underline">
             Attendance →
           </button>
         </div>
@@ -243,13 +243,13 @@ export function LiveFleet({
                   onClick={() => setSelected((current) => (current === van.key ? null : van.key))}
                   className={`flex w-full items-center gap-3 px-4 py-2.5 text-left transition enabled:hover:bg-white/[0.025] ${selected === van.key ? 'bg-yellow-400/[0.06]' : ''}`}
                 >
-                  <span className="ee-mono shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-[11px] font-semibold text-white">{van.number}</span>
+                  <span className="ee-plate shrink-0 px-2.5 py-1.5 text-[13px] leading-none">{van.number}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-zinc-100">
+                    <span className="flex items-center gap-1.5 text-[13.5px] font-semibold text-white">
                       <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[van.status.tone]}`} />
                       <span className="truncate">{statusText(van)}</span>
                     </span>
-                    <span className="mt-0.5 block truncate text-[11.5px] text-zinc-400">
+                    <span className="mt-0.5 block truncate text-[13px] text-zinc-400">
                       {van.route ?? 'No route'}
                       {van.driver ? ` · ${van.driver}` : ''}
                     </span>
@@ -258,7 +258,7 @@ export function LiveFleet({
                     <span className="ee-mono block text-xs font-semibold text-zinc-200 tabular-nums">
                       {van.onBoard}/{van.riders}
                     </span>
-                    {van.status.at && <span className="ee-mono block text-[10.5px] text-zinc-500 tabular-nums">{timeOf(van.status.at)}</span>}
+                    {van.status.at && <span className="ee-mono block text-[12px] text-zinc-500 tabular-nums">{timeOf(van.status.at)}</span>}
                   </span>
                 </button>
               </li>
@@ -333,10 +333,10 @@ export function RouteMoney({
   return (
     <section aria-labelledby="route-money-title" className={`${panel} overflow-hidden`}>
       <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-        <h2 id="route-money-title" className="text-sm font-semibold text-white">
+        <h2 id="route-money-title" className="text-[17px] font-bold tracking-tight text-white">
           Monthly money
         </h2>
-        <button type="button" onClick={() => onOpenTab('fees')} className="text-xs font-medium text-zinc-400 transition hover:text-white">
+        <button type="button" onClick={() => onOpenTab('fees')} className="text-[13.5px] font-semibold text-sky-300 underline-offset-2 hover:underline">
           Fees →
         </button>
       </div>

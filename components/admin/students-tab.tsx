@@ -315,7 +315,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                   const on = rider?.id === student.id;
                   const van = vanOf.get(student.id);
                   return (
-                    <tr key={student.id} onClick={() => setOpenRider({ id: student.id, edit: false })} className={`cursor-pointer transition ${on ? 'bg-yellow-400/[0.1] shadow-[inset_3px_0_0_#e8bb40,inset_0_1px_0_#e8bb40,inset_0_-1px_0_#e8bb40]' : 'hover:bg-white/[0.025]'}`}>
+                    <tr key={student.id} onClick={() => setOpenRider({ id: student.id, edit: false })} className={`cursor-pointer transition ${on ? 'bg-yellow-400/[0.1] shadow-[inset_3px_0_0_#f4b400,inset_0_1px_0_#f4b400,inset_0_-1px_0_#f4b400]' : 'hover:bg-white/[0.025]'}`}>
                       {canSeeMoney && (
                         <td className="py-3 pl-4" onClick={(event) => event.stopPropagation()}>
                           <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="block h-4 w-4 accent-yellow-400" />

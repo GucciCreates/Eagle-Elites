@@ -97,7 +97,7 @@ export default function AnnouncementsTab({ canEdit = true, notifications, notifi
             value={announcementTitle}
             onChange={(event) => setAnnouncementTitle(event.target.value)}
             placeholder="Announcement title"
-            className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
 
           <textarea aria-label="Announcement message"
@@ -107,7 +107,7 @@ export default function AnnouncementsTab({ canEdit = true, notifications, notifi
             }
             rows={5}
             placeholder="Write your announcement..."
-            className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-600 outline-none focus:border-yellow-400"
+            className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-3 text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400"
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -140,7 +140,7 @@ export default function AnnouncementsTab({ canEdit = true, notifications, notifi
             type="button"
             onClick={handleSendAnnouncement}
             disabled={sendingAnnouncement || !announcementTitle.trim() || !announcementMessage.trim() || (['university', 'departure_group'].includes(announcementTargetType) && !announcementTargetValue)}
-            className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950 shadow-[0_15px_30px_rgba(232,187,64,0.3)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
           >
             {sendingAnnouncement
               ? 'Sending...'
@@ -171,7 +171,7 @@ export default function AnnouncementsTab({ canEdit = true, notifications, notifi
                   {item.message}
                 </p>
                 <div className="mt-2 flex items-center justify-between gap-3">
-                  <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+                  <p className="text-[12px] text-zinc-500">
                     {new Date(item.created_at).toLocaleDateString(
                       'en-PK',
                       {
@@ -185,7 +185,7 @@ export default function AnnouncementsTab({ canEdit = true, notifications, notifi
                     type="button"
                     disabled={resendingId === item.id}
                     onClick={() => handleResendAnnouncement(item)}
-                    className="rounded-lg border border-zinc-700 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:opacity-50"
+                    className="rounded-lg border border-zinc-700 px-2 py-1 text-[12px] text-zinc-300 transition hover:bg-zinc-800 hover:text-white disabled:opacity-50"
                   >
                     {resendingId === item.id
                       ? 'Sending…'

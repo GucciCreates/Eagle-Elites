@@ -306,7 +306,7 @@ export default function VehiclesTab({ canEdit = true,
                 <p className="mt-3.5 flex min-h-7 items-center gap-2.5 text-[13px] text-zinc-200">
                   {driver ? (
                     <>
-                      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[11px] font-semibold text-yellow-200">
+                      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[12px] font-semibold text-yellow-200">
                         {driver.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('')}
                       </span>
                       <span className="min-w-0 truncate">

@@ -121,7 +121,7 @@ test.describe('runs, from the office to the van', () => {
     await page.clock.setSystemTime(new Date(`${DAY}T02:00:00Z`));
     await phone.goto('/dashboard');
     const ticket = phone.getByRole('region', { name: "Today's ride" });
-    await expect(ticket.getByText('07:10 AM')).toBeVisible();
+    await expect(ticket.getByText('7:10 AM')).toBeVisible();
     await expect(ticket.getByText('EE-07')).toBeVisible();
     await expect(ticket.getByText('Imran Ali')).toBeVisible();
     await shot(phone, 'runs-student-home');

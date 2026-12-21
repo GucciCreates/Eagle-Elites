@@ -233,23 +233,26 @@ export default function NeedsYou({
     } else onOpenTab(item.tab);
   };
 
-  const accent = { bad: 'bg-red-500', warn: 'bg-amber-400', info: 'bg-zinc-500' };
-  const countTone = { bad: 'text-red-300', warn: 'text-amber-200', info: 'text-zinc-300' };
+  const countTone = {
+    bad: 'bg-[var(--p-bad-soft)] text-[var(--p-bad)]',
+    warn: 'bg-[var(--p-sun-soft)] text-[var(--p-sun-ink)]',
+    info: 'bg-[var(--p-river-soft)] text-[var(--p-river)]',
+  };
 
   return (
-    <section aria-labelledby="needs-you-title" className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/80">
+    <section aria-labelledby="needs-you-title" className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900/80">
       <div className="flex min-h-11 items-center justify-between gap-3 border-b border-zinc-800 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <h2 id="needs-you-title" className="text-sm font-semibold text-white">
+          <h2 id="needs-you-title" className="text-[17px] font-bold tracking-tight text-white">
             Needs you
           </h2>
           {loaded && waiting.length > 0 && (
-            <span className="ee-mono rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-300 tabular-nums">
+            <span className="ee-mono rounded-full bg-zinc-800 px-2 py-0.5 text-[12px] font-medium text-zinc-300 tabular-nums">
               {waiting.length} item{waiting.length === 1 ? '' : 's'}
             </span>
           )}
           {loaded && waiting.length === 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[12px] font-medium text-emerald-200">
               <Icon name="check" size={12} /> All clear
             </span>
           )}
@@ -279,15 +282,14 @@ export default function NeedsYou({
                 type="button"
                 aria-expanded={item.key === 'leave' && canDecideLeave && leaves.length > 0 ? showLeave : undefined}
                 onClick={() => open(item)}
-                className="group relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/[0.025]"
+                className="group flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/[0.025]"
               >
-                <span aria-hidden="true" className={`absolute inset-y-2 left-0 w-[3px] rounded-r ${accent[item.tone]}`} />
-                <span className={`ee-mono w-5 shrink-0 pl-1 text-xs font-semibold tabular-nums ${countTone[item.tone]}`}>{item.count}</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-100">
+                <span className={`ee-mono grid h-7 min-w-7 shrink-0 place-items-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums ${countTone[item.tone]}`}>{item.count}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-white">
                   {item.count === 1 ? item.one : item.many}
-                  {item.detail && <span className="text-zinc-400"> · {item.detail}</span>}
+                  {item.detail && <span className="font-normal text-zinc-400"> · {item.detail}</span>}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-xs font-medium text-zinc-400 transition group-hover:text-white">
+                <span className="shrink-0 whitespace-nowrap text-[13.5px] font-semibold text-sky-300 underline-offset-2 group-hover:underline">
                   {item.action} <span aria-hidden="true">→</span>
                 </span>
               </button>
@@ -297,7 +299,7 @@ export default function NeedsYou({
       )}
       {loaded && showLeave && leaves.length > 0 && (
         <div className="border-t border-zinc-800 bg-zinc-950/60 p-3.5">
-          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">Driver leave requests</p>
+          <p className="text-[12px] font-medium text-zinc-400">Driver leave requests</p>
           <ul className="mt-2 divide-y divide-zinc-800 rounded-lg border border-zinc-800 bg-zinc-900/80">
             {leaves.map((leave) => (
               <li key={leave.id} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">

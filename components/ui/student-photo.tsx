@@ -46,7 +46,7 @@ export default function StudentPhoto({
 }: {
   name: string;
   path?: string | null;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   rounded?: 'portrait' | 'circle';
 }) {
   const cached = path ? CACHE.get(path) : undefined;
@@ -82,9 +82,9 @@ export default function StudentPhoto({
 
   const dims =
     rounded === 'circle'
-      ? { xs: 'h-7 w-7 text-[11px]', sm: 'h-8 w-8 text-xs', md: 'h-10 w-10 text-sm', lg: 'h-11 w-11 text-base' }[size]
-      : { xs: 'h-8 w-[25px] text-[10px]', sm: 'h-9 w-[28px] text-[11px]', md: 'h-11 w-[34px] text-xs', lg: 'h-14 w-[44px] text-sm' }[size];
-  const shape = rounded === 'circle' ? 'rounded-full' : 'rounded-md';
+      ? { xs: 'h-7 w-7 text-[11px]', sm: 'h-8 w-8 text-xs', md: 'h-10 w-10 text-sm', lg: 'h-11 w-11 text-base', xl: 'h-20 w-20 text-2xl' }[size]
+      : { xs: 'h-8 w-[25px] text-[10px]', sm: 'h-9 w-[28px] text-[11px]', md: 'h-11 w-[34px] text-xs', lg: 'h-14 w-[44px] text-sm', xl: 'h-[86px] w-[67px] text-2xl' }[size];
+  const shape = rounded === 'circle' ? 'rounded-full' : size === 'xl' ? 'rounded-xl' : 'rounded-md';
 
   if (url) {
     return (
@@ -106,7 +106,7 @@ export default function StudentPhoto({
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center bg-[#0f9f78] font-semibold text-white ${dims} ${shape}`}
+      className={`grid shrink-0 place-items-center bg-[#1f6f99] font-semibold !text-white ${dims} ${shape}`}
     >
       {initials || '?'}
     </span>

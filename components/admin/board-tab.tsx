@@ -19,12 +19,12 @@ type Answer = { day: RunDay | null; published?: { trips: number; riders: number;
 type Act = (body: Record<string, unknown>, done: (answer: Answer) => string) => Promise<boolean>;
 const students = (count: number) => `${count} student${count === 1 ? '' : 's'}`;
 const pretty = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-PK', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const STATE: Record<ShiftState, { tone: 'good' | 'warn' | 'bad' | 'info' | 'muted'; text: string }> = {
+const STATE: Record<ShiftState, { tone: 'good' | 'warn' | 'bad' | 'info' | 'look' | 'muted'; text: string }> = {
   empty: { tone: 'muted', text: 'Nobody yet' },
   published: { tone: 'good', text: 'Students told' },
   approved: { tone: 'good', text: 'Approved' },
   ready: { tone: 'info', text: 'Ready' },
-  look: { tone: 'warn', text: 'Needs a look' },
+  look: { tone: 'look', text: 'Needs a look' },
   short: { tone: 'bad', text: 'No van' },
 };
 
@@ -87,9 +87,9 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
     <div className="space-y-4">
       <section aria-label="Choose the day" className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="flex gap-1.5">
+          <div className="flex gap-1 rounded-xl bg-zinc-800 p-1">
             {[[today, 'Today'], [addDays(today, 1), 'Tomorrow']].map(([value, name]) => (
-              <button key={value} type="button" aria-pressed={date === value} onClick={() => setDate(value)} className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${date === value ? 'bg-yellow-400 text-black' : 'border border-zinc-700 text-zinc-300'}`}>{name}</button>
+              <button key={value} type="button" aria-pressed={date === value} onClick={() => setDate(value)} className={`min-h-9 rounded-lg px-4 text-sm font-semibold ${date === value ? 'ee-seg-active' : 'text-zinc-400 hover:text-white'}`}>{name}</button>
             ))}
           </div>
           <label className="min-w-40">
@@ -104,7 +104,7 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
           )}
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-3.5">
-          <p className="text-sm font-medium text-zinc-200">{pretty(date)}</p>
+          <p className="text-[17px] font-bold tracking-tight text-white">{pretty(date)}</p>
           {board && date > today && toSend > 0 && (
             <p className="text-xs text-zinc-500">Auto-sends around 9:30 PM the evening before.</p>
           )}
@@ -112,24 +112,24 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
         {board && (
           <dl className="mt-3 grid grid-cols-2 divide-y divide-zinc-800 border-t border-zinc-800 pt-3 sm:flex sm:flex-wrap sm:items-center sm:divide-x sm:divide-y-0">
             <div className="flex items-baseline gap-1.5 py-1.5 sm:py-0 sm:pr-5">
-              <dd className="ee-mono text-base font-semibold text-white">{arrivingCount}</dd>
-              <dt className="text-xs text-zinc-400">Arriving</dt>
+              <dd className="ee-mono text-[22px] font-extrabold leading-none tracking-[-0.03em] text-white">{arrivingCount}</dd>
+              <dt className="text-[13.5px] text-zinc-400">Arriving</dt>
             </div>
             <div className="flex items-baseline gap-1.5 py-1.5 sm:px-5 sm:py-0">
-              <dd className="ee-mono text-base font-semibold text-white">{departingCount}</dd>
-              <dt className="text-xs text-zinc-400">Going home</dt>
+              <dd className="ee-mono text-[22px] font-extrabold leading-none tracking-[-0.03em] text-white">{departingCount}</dd>
+              <dt className="text-[13.5px] text-zinc-400">Going home</dt>
             </div>
             <div className="flex items-baseline gap-1.5 py-1.5 sm:px-5 sm:py-0">
-              <dd className="ee-mono text-base font-semibold text-white">{plannedVans}</dd>
-              <dt className="text-xs text-zinc-400">Vans</dt>
+              <dd className="ee-mono text-[22px] font-extrabold leading-none tracking-[-0.03em] text-white">{plannedVans}</dd>
+              <dt className="text-[13.5px] text-zinc-400">Vans</dt>
             </div>
             <div className="flex items-center gap-1.5 py-1.5 sm:pl-5 sm:py-0">
               <dt className="sr-only">Status</dt>
               <span
                 aria-hidden="true"
-                className={`h-2 w-2 shrink-0 rounded-full ${look ? 'bg-amber-400' : going(shifts) > 0 && toSend === 0 ? 'bg-emerald-400' : 'bg-zinc-500'}`}
+                className={`h-2 w-2 shrink-0 rounded-full ${look ? 'bg-[var(--p-earth)]' : going(shifts) > 0 && toSend === 0 ? 'bg-emerald-400' : 'bg-zinc-500'}`}
               />
-              <dd className={`text-xs font-semibold ${look ? 'text-amber-200' : going(shifts) > 0 && toSend === 0 ? 'text-emerald-300' : 'text-zinc-300'}`}>
+              <dd className={`text-[13.5px] font-semibold ${look ? 'text-[var(--p-earth)]' : going(shifts) > 0 && toSend === 0 ? 'text-emerald-300' : 'text-zinc-300'}`}>
                 {look ? `${look} need${look === 1 ? 's' : ''} a look` : going(shifts) > 0 && toSend === 0 ? 'All told' : 'All clear'}
               </dd>
             </div>
@@ -168,7 +168,7 @@ export default function BoardTab({ canEdit, onOpenTab }: { canEdit: boolean; onO
               const here = onLeg.filter((shift) => shift.sectorId === sector.id);
               return (
                 <section key={sector.id} aria-labelledby={`sector-${sector.id}`}>
-                  <h2 id={`sector-${sector.id}`} className="mb-2.5 flex items-baseline gap-2 text-lg font-semibold text-white">{sector.name} <span className="text-sm font-normal text-zinc-400">{students(going(here))}</span></h2>
+                  <h2 id={`sector-${sector.id}`} className="mb-2.5 flex items-baseline gap-2 text-[20px] font-extrabold tracking-[-0.02em] text-white">{sector.name} <span className="text-[15px] tracking-normal font-normal text-zinc-400">{students(going(here))}</span></h2>
                   <div className="grid gap-3">
                     {here.map((shift) => <ShiftCard key={`${date}:${shift.id}`} shift={shift} day={day} sector={sector.name} canEdit={canEdit} busy={busy} act={act} />)}
                   </div>
@@ -218,35 +218,27 @@ function ShiftCard({ shift, day, sector, canEdit, busy, act }: { shift: BoardShi
   const approve = (vans: SavedVan[], every: boolean) =>
     act({ action: 'approve', shift: shift.id, vans, every }, (answer) => `${shift.name} approved${every ? ` for every ${weekday}` : ''}.${answer.published ? ' Students have been told.' : ''}`);
   const onRoad = shift.vans.some((van) => van.started);
-  const accent: Record<ShiftState, string> = {
-    short: 'border-l-red-400',
-    look: 'border-l-amber-400',
-    published: 'border-l-emerald-400',
-    approved: 'border-l-emerald-400',
-    ready: 'border-l-yellow-400/70',
-    empty: 'border-l-zinc-700',
-  };
   const hasShort = shift.fixes.some((fix) => fix.kind === 'none');
 
   return (
-    <article aria-label={`${sector} ${shift.name}`} className={`rounded-2xl border border-zinc-800 border-l-[3px] bg-zinc-900/80 p-4 sm:p-5 ${accent[state]}`}>
+    <article aria-label={`${sector} ${shift.name}`} className="rounded-2xl border border-zinc-800 bg-zinc-900/80 p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold text-white">{shift.name}</h3>
-            <span className="ee-mono rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-0.5 text-xs font-semibold text-yellow-200">{formatTime12(shift.time)}</span>
+            <h3 className="text-[18px] font-extrabold tracking-[-0.02em] text-white">{shift.name}</h3>
+            <span className="ee-mono rounded-full bg-[var(--p-sun-soft)] px-3 py-1 text-[13.5px] font-bold text-[var(--p-sun-ink)]">{formatTime12(shift.time)}</span>
           </div>
-          <p className="mt-1 text-xs text-zinc-400">{students(total)}{total > 0 && ` · ${shift.vans.length} van${shift.vans.length === 1 ? '' : 's'}`}</p>
+          <p className="mt-1 text-[13.5px] text-zinc-400">{students(total)}{total > 0 && ` · ${shift.vans.length} van${shift.vans.length === 1 ? '' : 's'}`}</p>
         </div>
         {shift.chosen === 'app' && <Pill tone="warn">Chosen by the app</Pill>}
         <Pill tone={STATE[state].tone}>{STATE[state].text}</Pill>
       </div>
 
       {shift.fixes.length > 0 && (
-        <div className={`mt-3 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${hasShort ? 'border-red-500/25 bg-red-500/[0.06]' : 'border-amber-400/25 bg-amber-400/[0.05]'}`}>
+        <div className={`mt-3 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between ${hasShort ? 'border-red-500/25 bg-red-500/[0.06]' : 'border-transparent bg-[var(--p-earth-soft)]'}`}>
           <div className="flex min-w-0 flex-1 items-start gap-2.5">
-            <Icon name="alert" size={16} className={`mt-0.5 shrink-0 ${hasShort ? 'text-red-300' : 'text-amber-200'}`} />
-            <ul className="grid gap-1 text-[13.5px] leading-relaxed text-amber-50">{shift.fixes.map((fix) => <li key={`${fix.runId}:${fix.kind}:${fix.text}`} className={fix.kind === 'none' ? 'text-red-200' : ''}>{fix.text}</li>)}</ul>
+            <Icon name="alert" size={16} className={`mt-0.5 shrink-0 ${hasShort ? 'text-red-300' : 'text-[var(--p-earth)]'}`} />
+            <ul className="grid gap-1 text-[13.5px] leading-relaxed text-white">{shift.fixes.map((fix) => <li key={`${fix.runId}:${fix.kind}:${fix.text}`} className={fix.kind === 'none' ? 'text-red-200' : ''}>{fix.text}</li>)}</ul>
           </div>
           {canEdit && total > 0 && !editing && (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -297,37 +289,36 @@ function VanCard({ load, shift, day, sector }: { load: { van: VanPlan | null; ri
   const lists = [...new Set(load.riders.map((rider) => rider.list.name))];
   const seats = van?.seats ?? 0;
   const over = load.van !== null && load.riders.length > seats;
-  const full = load.van !== null && load.riders.length === seats;
+  const full = load.van !== null && load.riders.length > seats * 0.95;
   return (
-    <section aria-label={van ? `Van ${van.number}` : 'Students without a van'} className={`rounded-xl border p-3.5 ${load.van ? 'border-zinc-800 bg-zinc-950/60' : 'border-red-500/30 bg-red-500/[0.05]'}`}>
+    <section aria-label={van ? `Van ${van.number}` : 'Students without a van'} className={`rounded-xl border p-3.5 ${load.van ? 'border-zinc-800' : 'border-red-500/30 bg-red-500/[0.05]'}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           {van ? (
-            <h4 className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-sm font-semibold text-white">
-              <Icon name="bus" size={14} className="shrink-0 text-yellow-300" />
-              <span className="ee-mono truncate">{van.number}</span>
+            <h4 className="ee-plate max-w-full px-2.5 py-1.5 text-[15px] leading-none">
+              <span className="truncate">{van.number}</span>
             </h4>
           ) : (
             <h4 className="text-[15px] font-semibold text-red-200">No van</h4>
           )}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-zinc-400">
             <span className="truncate">{load.van ? (driver?.name ?? 'Driver not set') : 'Choose one with “Change vans”'}</span>
             {load.van && van?.standbyLabel && (
-              <span className="rounded-md border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[11px] text-zinc-400">Standby: {van.standbyLabel}</span>
+              <span className="rounded-md border border-zinc-800 bg-zinc-900/70 px-1.5 py-0.5 text-[12px] text-zinc-400">Standby: {van.standbyLabel}</span>
             )}
           </div>
         </div>
         {load.van ? (
-          <span className={`ee-mono shrink-0 text-sm font-semibold tabular-nums ${over ? 'text-red-300' : full ? 'text-amber-200' : 'text-zinc-300'}`}>
-            {load.riders.length}/{seats}
+          <span className={`ee-mono shrink-0 text-[14.5px] font-bold tabular-nums ${over ? 'text-red-300' : full ? 'text-[var(--p-earth)]' : 'text-white'}`}>
+            {load.riders.length} of {seats}
           </span>
         ) : (
           <Pill tone="bad">{load.riders.length}</Pill>
         )}
       </div>
       {load.van && (
-        <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-zinc-800">
-          <div className={`h-full rounded-full ${over ? 'bg-red-400' : full ? 'bg-amber-400' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (load.riders.length / Math.max(1, seats)) * 100)}%` }} />
+        <div aria-hidden="true" className="mt-3 h-2 overflow-hidden rounded-full bg-zinc-800">
+          <div className={`h-full rounded-full ${over ? 'bg-red-400' : full ? 'bg-[#a4583c]' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, (load.riders.length / Math.max(1, seats)) * 100)}%` }} />
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-1.5">

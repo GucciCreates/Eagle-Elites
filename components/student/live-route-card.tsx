@@ -25,18 +25,63 @@ const readWalk = () => {
   }
 };
 
-type PillTone = 'good' | 'gold' | 'bad' | 'muted';
-const PILL: Record<PillTone, string> = {
-  good: 'border-emerald-400/60 bg-emerald-400/[0.14] text-[var(--st-good)] shadow-[0_0_18px_rgba(74,222,128,0.18)]',
-  gold: 'border-yellow-300/50 bg-[var(--st-gold-soft)] text-[var(--st-gold-text)]',
-  bad: 'border-red-300/50 bg-[var(--st-bad-soft)] text-[var(--st-bad-text)]',
-  muted: 'border-[var(--st-line-strong)] bg-white/[0.04] text-zinc-300',
+export type VanStatus = {
+  tone: 'good' | 'gold' | 'bad' | 'muted';
+  pulse: boolean;
+  /** The small line over the headline. */
+  pill: string;
+  headline: string;
+  text: string | null;
+  km: number | null;
+  eta: number | null;
+  freshLabel: string | null;
 };
 
+/** Where today's van is, in words. Home's header says it; the map card shows it. */
+export function vanStatus({ live, van, atStop, countdown, stopName, campus, times }: {
+  live: LiveTrip | null;
+  van: VanLive | null;
+  /** The driver tapped "I'm here" at this rider's stop. */
+  atStop: boolean;
+  countdown: Countdown | null;
+  stopName: string | null;
+  campus: string | null;
+  times: { pickup: string | null; dropoff: string | null };
+}): VanStatus {
+  const leg = live?.leg ?? 'morning';
+  const stage = live?.stage ?? 'waiting';
+  const moving = stage === 'left' || stage === 'near';
+  const point = moving ? (van?.point ?? null) : null;
+  // Distance and "leave now" only make sense before the morning pickup.
+  const km = point && van?.stop && leg === 'morning' && !atStop ? distanceKm(point, van.stop) : null;
+  const eta = km !== null ? etaMinutes(km, van?.van?.speed_kmh) : null;
+  const fresh = point && van?.van ? freshness(van.van.updated_at, van.now) : null;
+  const stageText = live?.text ?? STAGE_TEXT[leg][stage];
+  const place = stopName?.split(',')[0] ?? null;
+  const way = leg === 'morning' ? (place ? `Coming to ${place}` : null) : place ? `Going to ${place}` : null;
+  const shared = { km, eta, freshLabel: fresh ? (fresh.stale ? `last seen ${fresh.label}` : `updated ${fresh.label}`) : null };
+
+  if (atStop) return { ...shared, tone: 'gold', pulse: true, pill: 'At your stop', headline: 'Time to go', text: place };
+  const main =
+    eta !== null && km !== null
+      ? { pill: stage === 'near' ? 'Almost there' : stageText, headline: `${eta} min away`, text: [way, roadDistanceText(km)].filter(Boolean).join(' · ') }
+      : moving
+        ? { pill: leg === 'morning' ? 'Morning ride' : 'Return ride', headline: stageText, text: way }
+        : stage === 'waiting'
+          ? {
+              pill: stageText,
+              headline: leg === 'morning' ? (countdown?.text ?? `Pickup ${times.pickup ?? 'today'}`) : `Return ${times.dropoff ?? 'today'}`,
+              text: leg === 'morning' ? place : campus ? `From ${campus}` : 'From campus',
+            }
+          : { pill: leg === 'morning' ? 'Morning ride' : 'Return ride', headline: stageText, text: stage === 'done' ? null : leg === 'morning' ? (campus ? `Going to ${campus}` : null) : way };
+  if (live?.problem) return { ...shared, ...main, tone: 'bad', pulse: true, pill: `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}` };
+  if (fresh?.stale) return { ...shared, ...main, tone: 'muted', pulse: false, pill: `Last seen ${fresh.label}` };
+  return { ...shared, ...main, tone: stage === 'waiting' ? (countdown?.urgent ? 'gold' : 'muted') : 'good', pulse: moving };
+}
+
 /**
- * Home's first card: where today's van is. With the driver sharing, a map of
- * the van, its trail and the rider's stop; otherwise how far the trip has
- * got. One card for the live status, the map and when to leave.
+ * Where today's van is. With the driver sharing, a map of the van, its trail
+ * and the rider's stop, and when to leave; otherwise how far the trip has got.
  */
 export default function LiveRouteCard({
   live,
@@ -45,7 +90,7 @@ export default function LiveRouteCard({
   stopName,
   campus,
   atStop,
-  countdown,
+  status,
 }: {
   live: LiveTrip | null;
   van: VanLive | null;
@@ -54,61 +99,26 @@ export default function LiveRouteCard({
   campus: Campus | null;
   /** The driver tapped "I'm here" at this rider's stop. */
   atStop: boolean;
-  countdown: Countdown | null;
+  status: VanStatus;
 }) {
   const leg = live?.leg ?? 'morning';
   const stage = live?.stage ?? 'waiting';
   const moving = stage === 'left' || stage === 'near';
   const point = moving ? (van?.point ?? null) : null;
-  const stop = van?.stop ?? null;
-  // Distance and "leave now" only make sense before the morning pickup.
-  const km = point && stop && leg === 'morning' && !atStop ? distanceKm(point, stop) : null;
-  const eta = km !== null ? etaMinutes(km, van?.van?.speed_kmh) : null;
-  const fresh = point && van?.van ? freshness(van.van.updated_at, van.now) : null;
-
-  const stageText = live?.text ?? STAGE_TEXT[leg][stage];
-  const pill: { tone: PillTone; text: string; pulse: boolean } = live?.problem
-    ? { tone: 'bad', text: `Delay: ${PROBLEM_LABELS[live.problem].toLowerCase()}`, pulse: true }
-    : atStop
-      ? { tone: 'gold', text: 'At your stop', pulse: true }
-      : fresh?.stale
-        ? { tone: 'muted', text: `Last seen ${fresh.label}`, pulse: false }
-        : eta !== null && km !== null
-          ? { tone: 'good', text: `LIVE · ${eta} min away (${roadDistanceText(km)})`, pulse: true }
-          : moving
-            ? { tone: 'good', text: `LIVE · ${stageText}`, pulse: true }
-            : stage === 'waiting'
-              ? { tone: 'muted', text: stageText, pulse: false }
-              : { tone: 'good', text: stageText, pulse: false };
 
   return (
-    <section aria-labelledby="van-title" className="st-card st-rise overflow-hidden">
-      <h2 id="van-title" className="sr-only">Where’s my van</h2>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--st-line)] px-4 py-3.5">
-        <p role="status" className={`inline-flex min-h-7 items-center gap-2 rounded-full border px-2.5 text-[13px] font-semibold ${PILL[pill.tone]}`}>
-          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full bg-current ${pill.pulse ? 'st-live' : ''}`} />
-          {pill.text}
-        </p>
-        <p className="text-[13.5px] font-semibold text-zinc-100">
-          {leg === 'morning' ? 'Morning' : 'Return'}
-          <span className="hidden min-[440px]:inline"> route</span>
-          {vehicle && <span className="ee-mono"> · {vehicle}</span>}
-        </p>
+    <section aria-labelledby="van-title" className="st-card st-rise-3 overflow-hidden">
+      <div className="flex min-h-[54px] items-center justify-between gap-3 px-4 py-2.5">
+        <h2 id="van-title" className="text-[16px] font-bold tracking-tight">Where’s my van</h2>
+        <p className="text-[13.5px] font-medium text-[var(--st-muted)]">{leg === 'morning' ? 'Morning ride' : 'Return ride'}</p>
       </div>
 
       {point && van ? (
-        <RouteMap van={van} vehicle={vehicle} stopName={stopName} campus={campus} eta={eta} km={km} atStop={atStop} freshLabel={fresh ? (fresh.stale ? `last seen ${fresh.label}` : `updated ${fresh.label}`) : null} morning={leg === 'morning'} />
+        <RouteMap van={van} vehicle={vehicle} stopName={stopName} campus={campus} eta={status.eta} km={status.km} atStop={atStop} freshLabel={status.freshLabel} morning={leg === 'morning'} />
       ) : (
-        <div className="px-4 pb-4 pt-6">
+        <div className="px-5 pb-4 pt-4">
           <Track progress={live?.progress ?? 4} moving={moving} leg={leg} />
-          {countdown ? (
-            <p aria-live="polite" className={`mt-4 flex items-center gap-2 text-[15px] font-semibold ${countdown.tone === 'bad' ? 'text-[var(--st-bad-text)]' : countdown.tone === 'gold' ? 'text-[var(--st-gold-text)]' : 'text-zinc-200'}`}>
-              <Icon name="clock" size={16} className={countdown.urgent ? 'st-live' : 'text-[var(--st-muted)]'} />
-              {countdown.text}
-            </p>
-          ) : (
-            moving && <p className="mt-4 text-sm text-[var(--st-muted)]">The driver isn’t sharing the van’s position right now.</p>
-          )}
+          {moving && <p className="mt-4 text-sm text-[var(--st-muted)]">The driver isn’t sharing the van’s position right now.</p>}
         </div>
       )}
     </section>
@@ -119,10 +129,10 @@ export default function LiveRouteCard({
 function Track({ progress, moving, leg }: { progress: number; moving: boolean; leg: TripLeg }) {
   return (
     <div aria-hidden="true">
-      <div className="relative h-1.5 rounded-full bg-white/[0.08]">
-        <div className="st-fill absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-yellow-300/50 to-[var(--st-gold)]" style={{ width: `${progress}%` }} />
+      <div className="relative h-1.5 rounded-full bg-[var(--st-line)]">
+        <div className="st-fill absolute inset-y-0 left-0 rounded-full bg-[var(--st-good)]" style={{ width: `${progress}%` }} />
         <span
-          className={`st-van absolute top-1/2 grid h-8 w-8 place-items-center rounded-full bg-[var(--st-gold)] text-[#06080c] shadow-[0_0_0_6px_rgba(232,187,64,0.18)] ${moving ? 'st-van-bob' : ''}`}
+          className={`st-van absolute top-1/2 grid h-8 w-8 place-items-center rounded-full bg-[var(--st-gold)] text-[#101418] ring-4 ring-[var(--st-card)] ${moving ? 'st-van-bob' : ''}`}
           style={{ left: `${Math.min(Math.max(progress, 5), 95)}%`, transform: 'translate(-50%, -50%)' }}
         >
           <Icon name="van" size={17} />
@@ -183,7 +193,7 @@ function RouteMap({
 
   return (
     <>
-      <div ref={ref} className="relative overflow-hidden bg-[#141a23]" style={{ height: MAP_H }}>
+      <div ref={ref} className="st-map relative overflow-hidden border-t border-[var(--st-line)]" style={{ height: MAP_H }}>
         {street ? (
           <iframe title="Street map showing your van" src={osmEmbed(van.point, van.stop)} loading="lazy" className="block h-full w-full border-0 bg-[var(--st-raised)]" referrerPolicy="no-referrer" />
         ) : (
@@ -230,7 +240,7 @@ function RouteMap({
               </select>
             </label>
             {!notify && (
-              <button type="button" onClick={askNotify} aria-label="Alert me when to leave" title="Alert me when to leave" className="st-press grid h-10 w-10 place-items-center rounded-xl border border-yellow-300/40 text-[var(--st-gold-text)]">
+              <button type="button" onClick={askNotify} aria-label="Alert me when to leave" title="Alert me when to leave" className="st-press grid h-10 w-10 place-items-center rounded-xl border border-[var(--st-line-strong)] text-[var(--st-info-text)]">
                 <Icon name="bell" size={17} />
               </button>
             )}
@@ -306,8 +316,8 @@ function Sketch({ van, vehicle, stopName, campus, eta, km, width }: { van: VanLi
     <svg viewBox={`0 0 ${width} ${MAP_H}`} width={width} height={MAP_H} role="img" aria-label={label} className="block">
       <defs>
         <pattern id="st-blocks" width="132" height="96" patternUnits="userSpaceOnUse" patternTransform="rotate(-31)">
-          <rect width="132" height="96" fill="#2a323f" />
-          <g fill="#19202b">
+          <rect width="132" height="96" fill="var(--sm-road)" />
+          <g fill="var(--sm-ground)">
             <rect x="3" y="3" width="38" height="27" />
             <rect x="43" y="3" width="24" height="27" />
             <rect x="69" y="3" width="28" height="27" />
@@ -322,49 +332,44 @@ function Sketch({ van, vehicle, stopName, campus, eta, km, width }: { van: VanLi
             <rect x="71" y="64" width="26" height="29" />
             <rect x="99" y="64" width="30" height="29" />
           </g>
-          <rect x="69" y="32" width="28" height="28" fill="#17302b" />
+          <rect x="69" y="32" width="28" height="28" fill="var(--sm-green)" />
         </pattern>
-        <radialGradient id="st-map-shade" cx="50%" cy="45%" r="75%">
-          <stop offset="0.4" stopColor="#141a23" stopOpacity="0" />
-          <stop offset="1" stopColor="#0d1219" stopOpacity="0.85" />
-        </radialGradient>
         <filter id="st-glow" x="-30%" y="-30%" width="160%" height="160%">
           <feGaussianBlur stdDeviation="3.5" />
         </filter>
       </defs>
       <rect width={width} height={MAP_H} fill="url(#st-blocks)" />
-      <rect width={width} height={MAP_H} fill="url(#st-map-shade)" />
 
-      {stop && end && <line x1={stop.x} y1={stop.y} x2={end.x} y2={end.y} stroke="#e8bb40" strokeOpacity="0.45" strokeWidth="3" strokeDasharray="1 8" strokeLinecap="round" />}
-      {stop && <line x1={at.x} y1={at.y} x2={stop.x} y2={stop.y} stroke="#e8bb40" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="1 8" strokeLinecap="round" />}
-      <polyline points={trail} fill="none" stroke="#e8bb40" strokeOpacity="0.5" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" filter="url(#st-glow)" />
-      <polyline points={trail} fill="none" stroke="#e8bb40" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      {stop && end && <line x1={stop.x} y1={stop.y} x2={end.x} y2={end.y} stroke="var(--sm-route)" strokeOpacity="0.45" strokeWidth="3" strokeDasharray="1 8" strokeLinecap="round" />}
+      {stop && <line x1={at.x} y1={at.y} x2={stop.x} y2={stop.y} stroke="var(--sm-route)" strokeOpacity="0.75" strokeWidth="3" strokeDasharray="1 8" strokeLinecap="round" />}
+      <polyline points={trail} fill="none" stroke="var(--sm-route)" strokeOpacity="0.5" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" filter="url(#st-glow)" />
+      <polyline points={trail} fill="none" stroke="var(--sm-route)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
       {drawn.trail.slice(0, -1).map((p, index) => (
-        <circle key={index} cx={p.x} cy={p.y} r="4" fill="#8a7030" stroke="#e8bb40" strokeWidth="2" />
+        <circle key={index} cx={p.x} cy={p.y} r="4" fill="var(--sm-ground)" stroke="var(--sm-route)" strokeWidth="2" />
       ))}
 
       {end && showCampus && (
         <g>
-          <circle cx={end.x} cy={end.y} r="5.5" fill="#e8bb40" stroke="#fff" strokeWidth="2.5" />
+          <circle cx={end.x} cy={end.y} r="6.5" fill="#a4583c" stroke="#fff" strokeWidth="2.5" />
           <MapLabel x={end.x} y={end.y} text={showCampus.label} width={width} above={end.y > MAP_H / 2 ? end.y > MAP_H - 44 : end.y > 40} />
         </g>
       )}
       {stop && (
         <g>
-          <circle cx={stop.x} cy={stop.y} r="6.5" fill="#e8bb40" stroke="#fff" strokeWidth="2.5" />
+          <circle cx={stop.x} cy={stop.y} r="7.5" fill="#1e9b47" stroke="#fff" strokeWidth="2.5" />
           <MapLabel x={stop.x} y={stop.y} text={clampText(stopName?.split(',')[0] ?? 'Your stop', 22)} width={width} above={stop.y > MAP_H - 44} />
         </g>
       )}
 
-      <circle cx={at.x} cy={at.y} r="24" fill="#e8bb40" fillOpacity="0.14" className="st-live" />
-      <circle cx={at.x} cy={at.y} r="15" fill="#e8bb40" stroke="#06080c" strokeOpacity="0.5" />
-      <g transform={`translate(${at.x - 9} ${at.y - 9}) scale(0.75)`} fill="none" stroke="#06080c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx={at.x} cy={at.y} r="24" fill="#f4b400" fillOpacity="0.25" className="st-live" />
+      <circle cx={at.x} cy={at.y} r="15" fill="#f4b400" stroke="#101418" strokeWidth="1.5" />
+      <g transform={`translate(${at.x - 9} ${at.y - 9}) scale(0.75)`} fill="none" stroke="#101418" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 7a2 2 0 0 1 2-2h10l5 5v6a1 1 0 0 1-1 1H3V7Zm0 4h17M15 5v6M7 19.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
       </g>
       {vehicle && (
         <g>
-          <rect x={Math.min(Math.max(at.x - 29, 4), width - 62)} y={at.y > 52 ? at.y - 46 : at.y + 22} width="58" height="22" rx="5" fill="#f1cf6c" />
-          <text x={Math.min(Math.max(at.x, 33), width - 33)} y={at.y > 52 ? at.y - 30.5 : at.y + 37.5} textAnchor="middle" fill="#06080c" fontSize="12.5" fontWeight="700" fontFamily="var(--font-plex-mono), monospace">
+          <rect x={Math.min(Math.max(at.x - 29, 4), width - 62)} y={at.y > 52 ? at.y - 46 : at.y + 22} width="58" height="22" rx="5" fill="var(--p-ink)" />
+          <text x={Math.min(Math.max(at.x, 33), width - 33)} y={at.y > 52 ? at.y - 30.5 : at.y + 37.5} textAnchor="middle" fill="var(--st-card)" fontSize="13" fontWeight="800">
             {clampText(vehicle, 8)}
           </text>
         </g>
@@ -379,8 +384,8 @@ function MapLabel({ x, y, text, width, above }: { x: number; y: number; text: st
   const top = above ? y - 35 : y + 12;
   return (
     <g>
-      <rect x={cx - w / 2} y={top} width={w} height="23" rx="5" fill="#1a212c" fillOpacity="0.94" stroke="#3a4456" />
-      <text x={cx} y={top + 15.5} textAnchor="middle" fill="#e6eaf0" fontSize="12" fontWeight="600">
+      <rect x={cx - w / 2} y={top} width={w} height="23" rx="5" fill="var(--st-card)" fillOpacity="0.96" stroke="var(--st-line-strong)" />
+      <text x={cx} y={top + 15.5} textAnchor="middle" fill="var(--p-ink)" fontSize="12" fontWeight="600">
         {text}
       </text>
     </g>

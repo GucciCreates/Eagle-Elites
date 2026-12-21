@@ -90,7 +90,7 @@ export default function MessagesTab({ helpMessages, setHelpMessages, openMessage
                   </p>
                 </div>
                 <span
-                  className={`rounded-full px-2 py-1 text-[10px] font-medium ${
+                  className={`rounded-full px-2 py-1 text-[11.5px] font-medium ${
                     message.status === 'resolved'
                       ? 'bg-emerald-500/15 text-emerald-300'
                       : 'bg-yellow-500/15 text-yellow-300'
@@ -112,7 +112,7 @@ export default function MessagesTab({ helpMessages, setHelpMessages, openMessage
 
               {message.reply && (
                 <div className="mb-3 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-3 text-sm text-zinc-300">
-                  <p className="mb-1 text-xs uppercase tracking-[0.2em] text-zinc-500">
+                  <p className="mb-1 text-xs text-zinc-500">
                     Your reply
                   </p>
                   {message.reply}
@@ -136,7 +136,7 @@ export default function MessagesTab({ helpMessages, setHelpMessages, openMessage
                     type="button"
                     onClick={() => handleSendReply(message.id)}
                     disabled={sendingReply === message.id}
-                    className="rounded-xl bg-[#e8bb40] px-4 py-2.5 text-sm font-bold text-black transition hover:bg-[#f1cf6c] disabled:opacity-60"
+                    className="rounded-xl bg-yellow-400 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-yellow-300 disabled:opacity-60"
                   >
                     {sendingReply === message.id ? '...' : 'Reply'}
                   </button>

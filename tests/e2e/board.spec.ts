@@ -56,7 +56,7 @@ test.describe('the sector board', () => {
     await expect(first.getByLabel('Driver of EE-11')).toBeVisible();
     await shot(page, 'board-editor');
     await first.getByRole('button', { name: 'Save vans' }).click();
-    await expect(first.getByRole('region', { name: 'Van EE-11' }).getByText('11/17')).toBeVisible();
+    await expect(first.getByRole('region', { name: 'Van EE-11' }).getByText('11 of 17')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Departures' }).click();
     await expect(page.getByRole('article', { name: 'E-9 / E-8 / F-8 1st departure' })).toBeVisible();

@@ -157,7 +157,7 @@ export default function MorningChecklist({
     <section aria-labelledby="checklist-title" className={`${panel} overflow-hidden`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
         <h2 id="checklist-title" className="text-sm font-semibold text-white">Morning readiness</h2>
-        {holidayToday && <span className="rounded-full bg-sky-400/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-200">No service: {holidayToday}</span>}
+        {holidayToday && <span className="rounded-full bg-sky-400/10 px-2.5 py-0.5 text-[12px] font-medium text-sky-200">No service: {holidayToday}</span>}
       </div>
 
       <div className="px-4 py-2">
@@ -193,7 +193,7 @@ export default function MorningChecklist({
                     <span className={`ee-mono pl-1 text-xs font-semibold tabular-nums ${item.tone === 'urgent' ? 'text-red-300' : 'text-amber-200'}`}>{item.count}</span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[12.5px] text-zinc-100">{item.label}</span>
-                      {item.detail && <span className="block truncate text-[11.5px] text-zinc-500">{item.detail}</span>}
+                      {item.detail && <span className="block truncate text-[12px] text-zinc-500">{item.detail}</span>}
                     </span>
                     <Icon name="arrow-right" size={14} className="shrink-0 text-zinc-500" />
                   </button>
@@ -210,7 +210,7 @@ export default function MorningChecklist({
 
       {(openProblems.length > 0 || failedChecks.length > 0) && (
         <div id="driver-problems" className="mb-2 mt-3 space-y-2 border-t border-zinc-800 pt-3 scroll-mt-28">
-          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">From drivers today</h3>
+          <h3 className="text-[12px] font-medium text-zinc-400">From drivers today</h3>
           {openProblems.map((problem) => {
             const phone = driverPhone(problem.driver_id);
             return (

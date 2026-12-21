@@ -436,12 +436,12 @@ export default function DriverDashboard() {
         <main className="mx-auto grid w-full max-w-lg flex-1 place-content-center gap-4 px-5 text-center">
           <h1 className="text-2xl font-bold">No connection</h1>
           <p className="text-lg text-[var(--d-muted)]">Your shifts could not load. Check your signal.</p>
-          <button type="button" onClick={() => window.location.reload()} className="d-main d-press min-h-14 rounded-full px-8 text-lg font-bold text-[#06080c]">Try again</button>
+          <button type="button" onClick={() => window.location.reload()} className="d-main d-press min-h-14 rounded-full px-8 text-lg font-bold text-[#101418]">Try again</button>
         </main>
       </Shell>
     );
   }
-  if (!driver || !loaded) return <BrandLoader label="Loading your shifts" />;
+  if (!driver || !loaded) return <BrandLoader label="Loading your shifts" app="driver" />;
 
   const sun = brightScreen(mode, new Date(clockTick));
   const findShift = finding ? shifts.find((item) => item.id === finding) : null;
@@ -501,12 +501,12 @@ export default function DriverDashboard() {
               )}
             </div>
             {shift && !shift.finishedAt && (
-              <button type="button" aria-pressed={onAir} onClick={() => toggleLive(shift)} className={`d-glass d-press flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-semibold ${onAir ? (dark ? 'text-[var(--d-gold-text)]' : 'd-live text-[var(--d-good-text)]') : ''}`}>
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${onAir ? (dark ? 'bg-[var(--d-gold)]' : 'bg-[var(--d-good)]') : 'bg-[var(--d-muted)]'}`} />
+              <button type="button" aria-pressed={onAir} onClick={() => toggleLive(shift)} className={`d-glass d-press flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-semibold ${onAir ? (dark ? 'text-[var(--d-gold-text)]' : 'd-live') : ''}`}>
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${onAir ? (dark ? 'bg-[var(--d-gold)]' : 'bg-white') : 'bg-[var(--d-muted)]'}`} />
                 {onAir ? 'Live' : 'Go Live'}
               </button>
             )}
-            <GlassButton icon="alert" aria-label="Report a delay or problem" onClick={() => setSheet('problem')} />
+            <GlassButton icon="alert" className="text-[var(--d-bad-text)]" aria-label="Report a delay or problem" onClick={() => setSheet('problem')} />
           </div>
           {!full && <div className="mx-auto mt-2.5 max-w-xl">{notes}</div>}
         </div>

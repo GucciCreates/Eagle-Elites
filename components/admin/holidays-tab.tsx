@@ -112,7 +112,7 @@ export default function HolidaysTab({ canEdit = true, holidays, setHolidays, uni
           <button
             type="button"
             onClick={handleAddHoliday}
-            className="rounded-xl bg-gradient-to-r from-[#e8bb40] via-[#f1cf6c] to-[#d39f25] px-5 py-3 text-sm font-semibold text-slate-950"
+            className="rounded-xl bg-yellow-400 px-5 py-3 text-sm font-semibold text-black"
           >
             {addingHoliday ? 'Adding...' : 'Add No-Service Day →'}
           </button>
@@ -151,7 +151,7 @@ export default function HolidaysTab({ canEdit = true, holidays, setHolidays, uni
                 <button
                   type="button"
                   onClick={() => handleDeleteHoliday(holiday.id)}
-                  className="rounded-lg border border-red-800 bg-red-950 px-3 py-1.5 text-xs text-red-300 transition hover:bg-red-900"
+                  className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-300 transition hover:border-red-500/60"
                 >
                   Remove
                 </button>
