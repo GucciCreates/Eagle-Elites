@@ -18,11 +18,9 @@ test.describe('public site', () => {
 
     await airCard.click();
     await expect(airUni).toBeChecked();
-    await fares.getByRole('switch', { name: /AC vehicle upgrade/ }).click();
+    await expect(fares.getByRole('switch')).toHaveCount(0);
     const receipt = fares.locator('dl[aria-live="polite"]');
     await expect(receipt).toContainText('PKR 11,000');
-    await expect(receipt).toContainText('PKR 500'); // AC
-    await expect(receipt).toContainText('PKR 11,500');
     await expect(fares).toContainText('No reservation fee')
     await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 

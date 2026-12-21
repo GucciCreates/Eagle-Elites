@@ -5,13 +5,11 @@ import { useEffect, useState } from 'react';
 import Icon from '@/components/ui/icons';
 import { useSessionDestination } from '@/lib/auth/use-session-destination';
 
-/** Elements that already show the Reserve action; the bar hides while one is on screen. */
 const PAGE_CTA = '[data-page-cta]';
 
 /**
- * Phones only: a frosted bar along the bottom with one clear action (Reserve)
- * and WhatsApp as a green square beside it. It steps aside while the page's own
- * Reserve button is on screen, so the two never show at once.
+ * Phones only: a crisp frosted bar along the bottom with sun-gold Reserve and
+ * WhatsApp. Steps aside whenever a page CTA is visible on screen.
  */
 export default function MobileActionBar({ whatsapp }: { whatsapp: string }) {
   const session = useSessionDestination();
@@ -32,7 +30,7 @@ export default function MobileActionBar({ whatsapp }: { whatsapp: string }) {
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-white/12 bg-[#0d1219]/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-transform duration-300 ease-out md:hidden ${shown ? 'translate-y-0' : 'pointer-events-none translate-y-[110%]'}`}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E4E2DC] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_32px_-16px_rgba(16,20,24,0.18)] backdrop-blur-xl transition-transform duration-300 ease-out md:hidden ${shown ? 'translate-y-0' : 'pointer-events-none translate-y-[110%]'}`}
       inert={!shown}
     >
       <div className="flex items-center gap-3">
@@ -43,9 +41,9 @@ export default function MobileActionBar({ whatsapp }: { whatsapp: string }) {
           aria-label="Chat with us on WhatsApp"
           className="ee-btn ee-btn-whatsapp h-14 w-14 shrink-0 rounded-2xl px-0"
         >
-          <Icon name="whatsapp" size={27} />
+          <Icon name="whatsapp" size={26} />
         </a>
-        <Link prefetch={false} href={signedIn ? session.href : '/auth/signup'} className="ee-btn ee-btn-primary ee-btn-lg flex-1">
+        <Link prefetch={false} href={signedIn ? session.href : '/auth/signup'} className="ee-btn ee-btn-sun ee-btn-lg flex-1">
           {signedIn ? session.label : 'Reserve my seat'} <Icon name="arrow-right" size={18} />
         </Link>
       </div>

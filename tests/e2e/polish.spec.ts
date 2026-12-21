@@ -1,64 +1,55 @@
 import fs from 'node:fs';
-import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { horizontalOverflow, signIn, trackErrors } from './helpers';
 import { serveDriverDay } from './driver-day';
 
-/** The map has a drawing (computers) and cards (phones); both hold the same stops. */
-const map = (page: Page) => page.locator('#corridors [data-corridors]:visible');
-
-test.describe('corridor map', () => {
-  test('a stop shows real times for the chosen campus, and is carried to sign-up', async ({ page }) => {
+test.describe('daylight landing page', () => {
+  test('shows the live tracking phone preview on desktop', async ({ page }) => {
     const errors = trackErrors(page);
+    await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto('/');
-    const card = map(page).getByRole('group', { name: 'B-17 Multi Gardens' });
-    await map(page).getByRole('button', { name: /^NUST/ }).click();
-    await map(page).getByRole('button', { name: 'B-17 Multi Gardens' }).click();
-    await expect(card).toContainText('to NUST');
-    await expect(card).toContainText(/6:30\sAM · 7:10\sAM · 8:40\sAM/);
-    await expect(card).toContainText('Only 3 seats left');
-    await page.keyboard.press('Escape');
-    await expect(card).toHaveCount(0);
-
-    await map(page).getByRole('button', { name: 'B-17 Multi Gardens' }).click();
-    await card.getByRole('link', { name: 'Select this stop' }).click();
-    await expect(page).toHaveURL(/\/auth\/signup$/);
-    const picked = await page.evaluate(() => Object.values({ ...localStorage, ...sessionStorage }).find((value) => value.includes('routeId')));
-    expect(JSON.parse(picked!)).toMatchObject({ routeId: 'r2', stop: 'B-17 MultiGardens' });
+    const preview = page.locator('[aria-label^="Example live tracking screen"]');
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText('Van 6 min away');
+    await expect(preview).toContainText('LEB-4412');
     expect(errors).toEqual([]);
   });
 
-  test('a stop we don’t list is never promised; a corridor can be picked out', async ({ page }) => {
+  test('expands extra FAQ questions on demand', async ({ page }) => {
     await page.goto('/');
-    await map(page).getByRole('button', { name: 'Chaklala' }).click();
-    const card = map(page).getByRole('group', { name: 'Chaklala' });
-    await expect(card.getByRole('link', { name: 'Ask about this stop' })).toHaveAttribute('href', /wa\.me/);
-    await expect(card.getByRole('link', { name: /Select/ })).toHaveCount(0);
-    const filters = page.getByRole('group', { name: 'Show a corridor' });
-    await filters.getByRole('button', { name: 'Islamabad sectors' }).click();
-    await expect(filters.getByRole('button', { name: 'Islamabad sectors' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(card).toHaveCount(0);
-    await expect(map(page).getByRole('button', { name: 'Chaklala' })).toHaveClass(/opacity-40/);
+    const faq = page.locator('#faq');
+    const toggle = faq.getByRole('button', { name: /Show 6 more questions/ });
+    await expect(toggle).toBeVisible();
+    await expect(faq.locator('summary', { hasText: 'What vehicles do you use?' })).toBeHidden();
+    await toggle.click();
+    await expect(faq.locator('summary', { hasText: 'What vehicles do you use?' })).toBeVisible();
+    await expect(faq.getByRole('button', { name: 'Show fewer questions' })).toBeVisible();
   });
 
-  test('phones get one card per corridor, and nothing runs off the screen', async ({ page }) => {
+  test('campus cards display real university logos', async ({ page }) => {
+    await page.goto('/');
+    const logos = page.locator('#campuses img[src^="/institutions/"]');
+    await expect(logos).toHaveCount(4);
+    for (let i = 0; i < 4; i++) {
+      const naturalWidth = await logos.nth(i).evaluate((img: HTMLImageElement) => img.naturalWidth);
+      expect(naturalWidth).toBeGreaterThan(0);
+    }
+  });
+
+  test('fits cleanly on phones without horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await map(page).getByLabel('Going to').selectOption({ label: 'NUST' });
-    await map(page).getByRole('button', { name: 'B-17 Multi Gardens' }).click();
-    await expect(map(page).getByRole('group', { name: 'B-17 Multi Gardens' })).toContainText('Only 3 seats left');
-    await page.getByRole('group', { name: 'Show a corridor' }).getByRole('button', { name: /Rawalpindi/ }).click();
-    await expect(map(page).getByRole('button', { name: 'Saddar Rwp' })).toBeInViewport();
-    await expect(map(page).getByRole('button', { name: 'Taxila' })).toHaveCount(0);
+    await expect(page.locator('#fares')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 });
 
-test('the fleet section shows three vehicles, with the AC price the fares use', async ({ page }) => {
+test('the fleet section shows three vehicles with no AC add-on on public pages', async ({ page }) => {
   await page.goto('/');
   const fleet = page.locator('#fleet');
   await expect(fleet.getByRole('heading', { level: 3 })).toHaveText(['Executive AC Coaster', 'Toyota Hiace Grand Cabin', 'Standard Coaster Shuttle']);
-  await expect(fleet).toContainText('+ PKR 500 / mo AC upgrade');
+  await expect(fleet).not.toContainText('AC upgrade');
+  await expect(page.locator('#fares')).not.toContainText('AC upgrade');
 });
 
 test('the golden bar runs while a page opens, then leaves', async ({ page }) => {

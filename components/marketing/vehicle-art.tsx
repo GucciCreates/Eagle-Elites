@@ -23,7 +23,7 @@ export default function VehicleArt({ kind }: { kind: VehicleKind }) {
           <stop offset="0" stopColor="#ffe9a8" stopOpacity="0.95" /><stop offset="1" stopColor="#ffe9a8" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={`${id}-shadow`}>
-          <stop offset="0" stopColor="#000" stopOpacity="0.7" /><stop offset="1" stopColor="#000" stopOpacity="0" />
+          <stop offset="0" stopColor="#111315" stopOpacity="0.22" /><stop offset="1" stopColor="#111315" stopOpacity="0" />
         </radialGradient>
       </defs>
       <ellipse cx="162" cy="148" rx="148" ry="11" fill={`url(#${id}-shadow)`} />

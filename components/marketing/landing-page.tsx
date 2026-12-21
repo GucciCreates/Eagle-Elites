@@ -1,21 +1,20 @@
 import Icon from '@/components/ui/icons';
-import CorridorMap from '@/components/marketing/corridor-map';
-import DayStory from '@/components/marketing/day-story';
+import FaqList from '@/components/marketing/faq-list';
 import FaresBoard from '@/components/marketing/fare-calculator';
 import FleetShowcase from '@/components/marketing/fleet-showcase';
-import { CampusCards, Eyebrow, FinalCta, JoinAndParents, SectionHeading, TrustStrip } from '@/components/marketing/sections';
+import { CampusCards, FinalCta, JoinAndParents, SectionHeading, TrustStrip } from '@/components/marketing/sections';
 import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import TransitHero from '@/components/marketing/transit-hero';
 import { BRAND, CONTACTS, WHATSAPP_GENERAL, siteUrl } from '@/lib/brand';
-import { formatPkr, EXPECTED_REVIEW_HOURS, AC_SURCHARGE } from '@/lib/onboarding/pricing';
+import { formatPkr, EXPECTED_REVIEW_HOURS } from '@/lib/onboarding/pricing';
 import { fareSummary } from '@/lib/public/fare-summary';
 import type { LandingData } from '@/lib/public/landing-data';
 
 const FAQ = [
   {
     q: 'What do I pay on my first booking?',
-    a: `Nothing when you sign up, and no reservation fee. You ride first: the monthly fee is due on the day you start, with a few days to pay it. AC vehicles add ${formatPkr(AC_SURCHARGE)} a month.`,
+    a: 'Nothing when you sign up, and no reservation fee. You ride first: the monthly fee is due on the day you start, with a few days to pay it.',
   },
   {
     q: 'How do I track the van live?',
@@ -73,12 +72,14 @@ export default function LandingPage({ data }: { data: LandingData }) {
       id="fares-title"
       eyebrow="Transparent pricing"
       title="Clear monthly fares. Zero hidden charges."
-      body={flatFare && routes.length > 1 ? 'The same monthly fare to every campus. Pick yours to see what you pay each month.' : 'One monthly fare per route. Pick yours to see what you pay each month.'}
+      body={
+        flatFare && routes.length > 1
+          ? 'The same monthly fare to every campus. Pick yours to see what you pay each month.'
+          : 'One monthly fare per route. Pick yours to see what you pay each month.'
+      }
     />
   );
 
-  // One object with an @graph, not a bare list: some readers of this data
-  // (browsers, extensions) expect an object and failed on the list.
   const structuredData = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -102,34 +103,33 @@ export default function LandingPage({ data }: { data: LandingData }) {
   };
 
   return (
-    <div id="top" className="relative min-h-screen overflow-x-clip bg-[#06080c] text-white">
+    <div id="top" className="relative min-h-screen overflow-x-clip bg-[#FBFAF6] text-[#101418]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
       />
       <SiteHeader />
 
-      {/* Phones put the fares straight after the area check, then the rest. */}
+      {/* Streamlined 6-band Brand Landscape flow. Phones surface fares right after the area check. */}
       <main className="flex flex-col">
+        {/* Band 1: Hero & instant area search */}
         <TransitHero routes={routes} zones={pickupZones} stops={pickupStops} cities={BRAND.cities} registration={BRAND.registration} />
 
+        {/* Band 2: Trust strip & campuses */}
         <TrustStrip className="max-sm:order-2" />
-
         <CampusCards id="campuses" institutions={institutions} routes={routes} title="Campuses we drive to" className="pt-12 max-sm:order-2 sm:pt-16" />
 
-        <CorridorMap routes={routes} pickupZones={pickupZones} pickupStops={pickupStops} institutions={institutions} className="max-sm:order-2" />
-
-        {/* FARES */}
-        <section id="fares" aria-labelledby="fares-title" className="scroll-mt-20 px-5 py-10 max-sm:order-1 sm:px-8 sm:py-16">
+        {/* Band 3: Transparent monthly fares */}
+        <section id="fares" aria-labelledby="fares-title" className="scroll-mt-24 px-5 py-12 max-sm:order-1 sm:px-8 sm:py-16">
           <div className="mx-auto max-w-6xl">
             {!routesAvailable || routes.length === 0 ? (
               <>
                 {faresHeading}
-                <div className="mt-8 max-w-2xl rounded-2xl border border-amber-300/20 bg-amber-300/5 p-6">
-                  <h3 className="font-semibold text-amber-100">
+                <div className="mt-8 max-w-2xl rounded-2xl border border-[#F4B400]/40 bg-[#FFF6DB] p-6">
+                  <h3 className="font-semibold text-[#101418]">
                     {routesAvailable ? 'Fares are being updated' : 'Route prices are temporarily unavailable'}
                   </h3>
-                  <p className="mt-2 text-[15px] text-zinc-300">Message the team for a current fare and pickup details.</p>
+                  <p className="mt-2 text-[15px] text-[#56606B]">Message the team for a current fare and pickup details.</p>
                   <a className="ee-btn ee-btn-whatsapp mt-4" href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer">
                     <Icon name="whatsapp" size={18} /> Ask for a fare
                   </a>
@@ -141,46 +141,30 @@ export default function LandingPage({ data }: { data: LandingData }) {
           </div>
         </section>
 
+        {/* Band 4: Fleet */}
         <FleetShowcase className="max-sm:order-2" />
 
-        {/* A DAY WITH EAGLES ELITE */}
-        <section id="your-day" aria-labelledby="day-title" className="scroll-mt-20 px-5 pb-14 pt-12 max-sm:order-2 sm:px-8 sm:pb-20 sm:pt-4">
-          <div className="mx-auto max-w-6xl">
-            <Eyebrow as="h2" id="day-title">A day with Eagles Elite</Eyebrow>
-            <DayStory />
-          </div>
-        </section>
-
+        {/* Band 5: How it works & For parents */}
         <div className="max-sm:order-2">
           <JoinAndParents />
         </div>
 
-        {/* FAQ, with the ways to reach us */}
-        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20 px-5 pt-14 max-sm:order-2 sm:px-8 sm:pt-20">
-          <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-7 lg:grid-cols-[1fr_1.05fr] lg:items-start">
-            <div id="contact" className="scroll-mt-24 lg:sticky lg:top-28">
+        {/* Band 6: Compact FAQ & Final CTA */}
+        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 px-5 pt-14 max-sm:order-2 sm:px-8 sm:pt-20">
+          <div className="mx-auto max-w-6xl">
+            <div id="contact" className="flex scroll-mt-24 flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <SectionHeading id="faq-title" title="Questions riders and parents ask" body="Can’t find yours? Send it to us and a person will answer." />
-              <div className="mt-6 flex flex-wrap gap-3">
-                <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp">
-                  <Icon name="whatsapp" size={19} /> WhatsApp support
+              <div className="flex shrink-0 flex-wrap gap-2.5">
+                <a href={WHATSAPP_GENERAL} target="_blank" rel="noopener noreferrer" className="ee-btn ee-btn-whatsapp min-h-10 px-4 text-[14px]">
+                  <Icon name="whatsapp" size={17} /> WhatsApp support
                 </a>
-                <a href={`mailto:${BRAND.email}`} className="ee-btn ee-btn-secondary">
-                  <Icon name="mail" size={18} /> Email us
+                <a href={`mailto:${BRAND.email}`} className="ee-btn ee-btn-ink-outline min-h-10 bg-white px-4 text-[14px]">
+                  <Icon name="mail" size={16} /> Email us
                 </a>
               </div>
             </div>
-            <div className="divide-y divide-white/10 rounded-2xl border border-white/12 bg-[#121821] px-5">
-              {FAQ.map((item, i) => (
-                // The first answer (what you pay at the start) is open: it's the most asked.
-                <details key={item.q} open={i === 0} className="group [&_summary::-webkit-details-marker]:hidden">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-3.5 text-[16px] font-medium text-white transition hover:text-yellow-100">
-                    {item.q}
-                    <Icon name="plus" size={18} className="shrink-0 text-yellow-300 group-open:hidden" />
-                    <Icon name="minus" size={18} className="hidden shrink-0 text-yellow-300 group-open:block" />
-                  </summary>
-                  <p className="ee-enter pb-5 text-[15px] leading-7 text-zinc-300">{item.a}</p>
-                </details>
-              ))}
+            <div className="mt-8 border-t border-[#E4E2DC]">
+              <FaqList items={FAQ} />
             </div>
           </div>
         </section>

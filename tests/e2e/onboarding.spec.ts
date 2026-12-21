@@ -135,15 +135,13 @@ test('step 2 starts with the route picked on the landing page', async ({ page })
   await page.goto('/');
   const fares = page.locator('#fares');
   await fares.locator('label').filter({ hasText: 'H-11 / NUST' }).click();
-  await fares.getByRole('switch', { name: /AC vehicle upgrade/ }).click();
   await fares.getByRole('link', { name: /Reserve seat on this route/ }).click();
   // Sign-up remembers it...
-  await expect(page.locator('p', { hasText: 'Selected:' }).locator('visible=true')).toContainText('H-11 / NUST · PKR 8,500 a month with AC');
+  await expect(page.locator('p', { hasText: 'Selected:' }).locator('visible=true')).toContainText('H-11 / NUST · PKR 8,000 a month');
   // ...and so does step 2, which also works out the campus.
   await page.goto('/onboarding/profile');
   await expect(page.getByLabel('Campus', { exact: true })).toHaveValue('NUST');
   await expect(page.getByLabel('Route', { exact: true })).toHaveValue('r2');
-  await expect(page.getByRole('region', { name: 'Your seat summary' })).toContainText('AC vehicle');
 });
 
 test('CNIC photos: each saves by itself, one can be sent back, and approval opens the dashboard', async ({ page }) => {
