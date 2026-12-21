@@ -109,7 +109,7 @@ function IdCard({ profile, routeName, stopName, reference }: { profile: Profile;
       {reference && (
         <p className="relative mt-4 flex items-center justify-between gap-3 rounded-xl border border-yellow-300/25 bg-black/25 px-3.5 py-2">
           <span className="text-[12.5px] uppercase tracking-[0.04em] text-[var(--st-muted)]">Student ref</span>
-          <span className="ee-mono text-[15px] text-[var(--st-gold)]">{reference}</span>
+          <span className="ee-mono text-[15px] text-[var(--st-gold-text)]">{reference}</span>
         </p>
       )}
       <div aria-hidden="true" className="relative mt-4 border-t-2 border-dashed border-[var(--st-line-strong)]" />
@@ -200,7 +200,7 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
           placeholder="Message the office or report an issue…"
           className="min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-6 text-white outline-none placeholder:text-[15px] placeholder:text-zinc-500"
         />
-        <button type="submit" aria-label="Send message" disabled={!message.trim() || sending} className="st-press grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--st-gold)] disabled:opacity-50">
+        <button type="submit" aria-label="Send message" disabled={!message.trim() || sending} className="st-press grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[var(--st-gold-text)] disabled:opacity-50">
           <Glyph name="send" size={21} className={sending ? 'animate-pulse' : ''} />
         </button>
       </form>
@@ -217,7 +217,7 @@ function HelpCard({ supabase, demo, studentId, say }: { supabase: SupabaseClient
                 <p className="mt-1 whitespace-pre-line break-words text-[14px] leading-5 text-zinc-200">{thread.message}</p>
                 {thread.reply && (
                   <div className="mt-2.5 border-l-2 border-[var(--st-gold)] pl-3">
-                    <p className="text-xs font-semibold text-[var(--st-gold)]">Office</p>
+                    <p className="text-xs font-semibold text-[var(--st-gold-text)]">Office</p>
                     <p className="mt-0.5 whitespace-pre-line break-words text-[14px] leading-5 text-white">{thread.reply}</p>
                   </div>
                 )}

@@ -163,23 +163,37 @@ export async function drainInboxQueue(service: SupabaseClient, now = new Date())
       continue;
     }
     if (decision === 'hold_cap') {
-      await service.from('inbox_messages').update({ status: 'held' }).eq('id', row.id);
-      result.held += 1;
+      const { data: held } = await service.from('inbox_messages').update({ status: 'held' }).eq('id', row.id).eq('status', 'queued').select('id');
+      if (held?.length) result.held += 1;
       continue;
     }
     if (!hasPush.has(row.user_id)) {
-      await service.from('inbox_messages').update({ status: 'no_device' }).eq('id', row.id);
-      result.noDevice += 1;
+      const { data: marked } = await service.from('inbox_messages').update({ status: 'no_device' }).eq('id', row.id).eq('status', 'queued').select('id');
+      if (marked?.length) result.noDevice += 1;
       continue;
     }
     if (!pushConfigured) {
-      await service
+      const { data: marked } = await service
         .from('inbox_messages')
         .update({ status: 'no_device', error: 'Phone alerts not configured' })
-        .eq('id', row.id);
-      result.noDevice += 1;
+        .eq('id', row.id)
+        .eq('status', 'queued')
+        .select('id');
+      if (marked?.length) result.noDevice += 1;
       continue;
     }
+
+    // Atomically claim this row before calling the push service so concurrent
+    // cron ticks (Vercel cron + Supabase pg_cron) never send duplicate alerts.
+    const nextAttempts = row.attempts + 1;
+    const { data: claimed } = await service
+      .from('inbox_messages')
+      .update({ attempts: nextAttempts })
+      .eq('id', row.id)
+      .eq('status', 'queued')
+      .eq('attempts', row.attempts)
+      .select('id');
+    if (!claimed?.length) continue;
 
     const push = await sendPushToUsers(
       service,
@@ -192,26 +206,24 @@ export async function drainInboxQueue(service: SupabaseClient, now = new Date())
       },
       DEFAULT_TTL,
     );
-    const nextAttempts = row.attempts + 1;
 
     if (push.sent > 0) {
       await service
         .from('inbox_messages')
-        .update({ status: 'sent', sent_at: nowIso, attempts: nextAttempts, error: null })
+        .update({ status: 'sent', sent_at: nowIso, error: null })
         .eq('id', row.id);
       result.sent += 1;
       if (!row.urgent) sentTodayByUser.set(row.user_id, sentToday + 1);
     } else if (push.removed > 0 && push.failed === 0) {
       await service
         .from('inbox_messages')
-        .update({ status: 'no_device', attempts: nextAttempts, error: 'Phone alert subscription expired' })
+        .update({ status: 'no_device', error: 'Phone alert subscription expired' })
         .eq('id', row.id);
       result.noDevice += 1;
     } else {
       await service
         .from('inbox_messages')
         .update({
-          attempts: nextAttempts,
           status: nextAttempts >= MAX_ATTEMPTS ? 'failed' : 'queued',
           error: 'Push delivery failed',
         })
@@ -365,37 +377,34 @@ async function enqueueDriverCheckReminders(service: SupabaseClient, today: strin
   return (await enqueueMessages(service, items)).queued;
 }
 
-async function enqueueDriverTomorrowReminders(service: SupabaseClient, today: string) {
+async function enqueueDriverTomorrowReminders(service: SupabaseClient, today: string): Promise<number> {
   const tomorrow = addDays(today, 1);
+  // Keep the claim (-1 sentinel) on non-service days so the 5-minute clock
+  // doesn't re-run 12x every Saturday night or holiday eve.
+  if (weekdayOf(tomorrow) === 'Sunday') return -1;
   const { data: holiday } = await service.from('holidays').select('reason').eq('date', tomorrow).maybeSingle();
-  if (holiday) return 0;
+  if (holiday) return -1;
 
-  const tripsByDriver = new Map<string, number>();
-  const runsRes = await service
-    .from('run_trips')
-    .select('driver_id')
-    .eq('run_date', tomorrow)
-    .not('driver_id', 'is', null)
-    .limit(500);
-  if (!runsRes.error && runsRes.data?.length) {
-    for (const row of runsRes.data as { driver_id: string | null }[]) {
-      if (row.driver_id) tripsByDriver.set(row.driver_id, (tripsByDriver.get(row.driver_id) ?? 0) + 1);
-    }
-  } else {
-    const legacyRes = await service
-      .from('daily_assignments')
-      .select('driver_id')
-      .eq('assignment_date', tomorrow)
-      .not('driver_id', 'is', null)
-      .limit(5000);
-    if (!legacyRes.error) {
-      const seen = new Map<string, number>();
-      for (const row of (legacyRes.data ?? []) as { driver_id: string | null }[]) {
-        if (row.driver_id) seen.set(row.driver_id, (seen.get(row.driver_id) ?? 0) + 1);
-      }
-      for (const [id, count] of seen) tripsByDriver.set(id, count);
+  const [runsRes, legacyRes] = await Promise.all([
+    service.from('run_trips').select('driver_id').eq('run_date', tomorrow).not('driver_id', 'is', null).limit(500),
+    service.from('daily_assignments').select('driver_id').eq('assignment_date', tomorrow).not('driver_id', 'is', null).limit(5000),
+  ]);
+
+  const shiftsByDriver = new Map<string, number>();
+  if (!runsRes.error) {
+    for (const row of (runsRes.data ?? []) as { driver_id: string | null }[]) {
+      if (row.driver_id) shiftsByDriver.set(row.driver_id, (shiftsByDriver.get(row.driver_id) ?? 0) + 1);
     }
   }
+  const ridersByDriver = new Map<string, number>();
+  if (!legacyRes.error) {
+    for (const row of (legacyRes.data ?? []) as { driver_id: string | null }[]) {
+      if (row.driver_id) ridersByDriver.set(row.driver_id, (ridersByDriver.get(row.driver_id) ?? 0) + 1);
+    }
+  }
+
+  const allDriverIds = new Set<string>([...shiftsByDriver.keys(), ...ridersByDriver.keys()]);
+  if (!allDriverIds.size) return 0;
 
   const label = new Date(`${tomorrow}T00:00:00Z`).toLocaleDateString('en-PK', {
     weekday: 'short',
@@ -403,17 +412,25 @@ async function enqueueDriverTomorrowReminders(service: SupabaseClient, today: st
     month: 'short',
     timeZone: 'UTC',
   });
-  const items: QueuedMessageInput[] = [...tripsByDriver.entries()].map(([driverId, count]) => ({
-    user_id: driverId,
-    kind: 'driver_tomorrow',
-    title: `Tomorrow’s schedule (${label})`,
-    body: runsRes.data?.length
-      ? `You have ${count} shift${count === 1 ? '' : 's'} assigned. Open the app to see stops and riders.`
-      : `You have ${count} rider${count === 1 ? '' : 's'} assigned. Open the app to see your plan.`,
-    url: '/driver/dashboard',
-    dedupe_key: `driver_tomorrow:${tomorrow}:${driverId}`,
-    urgent: true,
-  }));
+  const items: QueuedMessageInput[] = [...allDriverIds].map((driverId) => {
+    const shifts = shiftsByDriver.get(driverId) ?? 0;
+    const riders = ridersByDriver.get(driverId) ?? 0;
+    const body =
+      shifts > 0 && riders > 0
+        ? `You have ${shifts} shift${shifts === 1 ? '' : 's'} and ${riders} rider${riders === 1 ? '' : 's'} assigned. Open the app to see stops and riders.`
+        : shifts > 0
+          ? `You have ${shifts} shift${shifts === 1 ? '' : 's'} assigned. Open the app to see stops and riders.`
+          : `You have ${riders} rider${riders === 1 ? '' : 's'} assigned. Open the app to see your plan.`;
+    return {
+      user_id: driverId,
+      kind: 'driver_tomorrow',
+      title: `Tomorrow’s schedule (${label})`,
+      body,
+      url: '/driver/dashboard',
+      dedupe_key: `driver_tomorrow:${tomorrow}:${driverId}`,
+      urgent: true,
+    };
+  });
   return (await enqueueMessages(service, items)).queued;
 }
 
@@ -510,7 +527,7 @@ export async function runReminderJob(service: SupabaseClient, job: DailyReminder
     throw error;
   }
   if (job === 'driver_tomorrow' && queued === 0) await service.from('reminder_runs').delete().eq('kind', job).eq('run_date', date);
-  return queued;
+  return queued < 0 ? 0 : queued;
 }
 
 /** Runs any daily reminder job whose Pakistan-time window is currently open. */

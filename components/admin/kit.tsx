@@ -78,8 +78,10 @@ export function Stat({ label, value, tone = 'text-white', icon }: { label: strin
 
 /** Thumbnail of a private photo (receipt) that opens full size in a new tab. */
 export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { supabase: SupabaseClient; bucket: string; path: string | null; label: string; /** Fills its box instead of a thumbnail. */ big?: boolean }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const sourceKey = `${bucket}:${path ?? ''}`;
+  const [loaded, setLoaded] = useState<{ key: string; url: string | null; failed: boolean }>({ key: sourceKey, url: null, failed: false });
+  const url = loaded.key === sourceKey ? loaded.url : null;
+  const failed = loaded.key === sourceKey ? loaded.failed : false;
   useEffect(() => {
     if (!path) return;
     let cancelled = false;
@@ -88,13 +90,13 @@ export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { s
       .createSignedUrl(path, 600)
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (error || !data?.signedUrl) setFailed(true);
-        else setUrl(data.signedUrl);
+        if (error || !data?.signedUrl) setLoaded({ key: sourceKey, url: null, failed: true });
+        else setLoaded({ key: sourceKey, url: data.signedUrl, failed: false });
       });
     return () => {
       cancelled = true;
     };
-  }, [bucket, path, supabase]);
+  }, [bucket, path, sourceKey, supabase]);
 
   if (!path) return <span className={big ? 'grid h-full min-h-32 place-items-center text-sm text-zinc-400' : 'text-xs text-zinc-500'}>{big ? 'No screenshot was attached' : 'No photo'}</span>;
   if (failed) return <span className={big ? 'grid h-full min-h-32 place-items-center text-sm text-red-300' : 'text-xs text-red-300'}>Photo unavailable</span>;
@@ -108,13 +110,13 @@ export function PrivatePhoto({ supabase, bucket, path, label, big = false }: { s
           <span className="grid h-full min-h-32 place-items-center text-sm font-semibold text-yellow-300">Open the PDF ↗</span>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimisable
-          <img src={url} alt={label} className="max-h-[22rem] w-full object-contain" />
+          <img src={url} alt={label} onError={() => setLoaded({ key: sourceKey, url: null, failed: true })} className="max-h-[22rem] w-full object-contain" />
         )
       ) : pdf ? (
         <span className="grid h-16 w-16 place-items-center rounded-xl border border-zinc-700 text-xs font-semibold text-zinc-300">PDF</span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimisable
-        <img src={url} alt={label} className="h-16 w-16 rounded-xl border border-zinc-700 object-cover transition group-hover:border-yellow-400" />
+        <img src={url} alt={label} onError={() => setLoaded({ key: sourceKey, url: null, failed: true })} className="h-16 w-16 rounded-xl border border-zinc-700 object-cover transition group-hover:border-yellow-400" />
       )}
     </a>
   );
@@ -186,5 +188,5 @@ export function EditArea({ canEdit, children }: { canEdit: boolean; children: Re
 
 export function ViewOnlyNote({ canEdit }: { canEdit: boolean }) {
   if (canEdit) return null;
-  return <p className="rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm text-zinc-300">Your role can see this page but not change it.</p>;
+  return <p className="mb-4 rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm text-zinc-300">Your role can see this page but not change it.</p>;
 }

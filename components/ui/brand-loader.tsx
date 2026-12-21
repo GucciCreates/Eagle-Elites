@@ -60,9 +60,9 @@ function TransitLine({ className = '' }: { className?: string }) {
           <circle cx="40" cy="14" r="6.5" fill="#fbe29a" />
         </g>
       </svg>
-      <p className="ee-mono relative mt-2.5 h-5 text-[11.5px] text-zinc-300 sm:text-[13.5px]">
+      <p className="ee-mono mt-2.5 flex items-center justify-between text-[11.5px] text-zinc-300 sm:text-[13.5px]">
         {STOPS.map((stop) => (
-          <span key={stop.x} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${(stop.x / 520) * 100}%` }}>{stop.label}</span>
+          <span key={stop.x} className="whitespace-nowrap">{stop.label}</span>
         ))}
       </p>
     </div>

@@ -86,7 +86,8 @@ export function feeReminderFor(student: FeeFields, today: string): 'due' | 'over
   const due = student.fee_due_date;
   if (!due) return null;
   if (due === addDays(today, REMIND_DAYS)) return 'due';
-  if (due === addDays(today, -1) && !(student.fee_extended_until && student.fee_extended_until >= today)) return 'overdue';
+  const effectiveDue = student.fee_extended_until && student.fee_extended_until > due ? student.fee_extended_until : due;
+  if (effectiveDue === addDays(today, -1)) return 'overdue';
   return null;
 }
 

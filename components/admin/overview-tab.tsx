@@ -138,7 +138,7 @@ export default function OverviewTab({
         {upcomingHoliday.date !== today && (
           <>
             {' '}on{' '}
-            {new Date(upcomingHoliday.date).toLocaleDateString('en-PK', { weekday: 'long', month: 'long', day: 'numeric' })}
+            {new Date(`${upcomingHoliday.date}T00:00:00Z`).toLocaleDateString('en-PK', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}
           </>
         )}
       </span>

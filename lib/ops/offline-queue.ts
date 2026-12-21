@@ -54,8 +54,8 @@ export function pruneOps(ops: DriverOp[], today: string, yesterday: string) {
  * sent yet; `sending` is the one on its way, which can't be taken back.
  */
 export function addOp(ops: DriverOp[], op: DriverOp, sending: string | null = null): DriverOp[] {
-  if (op.kind === 'check') return [...ops.filter((old) => old.kind !== 'check' || old.id === sending), op];
-  if (op.kind === 'count') return [...ops.filter((old) => old.kind !== 'count' || old.shiftId !== op.shiftId || old.id === sending), op];
+  if (op.kind === 'check') return [...ops.filter((old) => old.kind !== 'check' || old.date !== op.date || old.id === sending), op];
+  if (op.kind === 'count') return [...ops.filter((old) => old.kind !== 'count' || old.shiftId !== op.shiftId || old.date !== op.date || old.id === sending), op];
   if (op.kind !== 'status' && op.kind !== 'absent') return [...ops, op];
   const kept = ops.flatMap((old): DriverOp[] => {
     // Saving a rider settles their "Absent" tap; the tap never takes back what is saved.

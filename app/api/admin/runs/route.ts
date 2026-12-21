@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   try {
     if (body.action === 'assign') {
       const riders = listOf<Assignment>(body.riders, ['studentId']);
-      if (!riders?.length || !riders.every((item) => uuidOrNull(item.morning) && uuidOrNull(item.evening) && uuidOrNull(item.extraId))) return apiError(400, 'Choose a run for at least one rider.');
+      if (!riders?.length || !riders.every((item) => uuidOrNull(item.morning) && uuidOrNull(item.evening) && uuidOrNull(item.extraId) && Boolean(item.morning || item.evening))) return apiError(400, 'Choose a run for at least one rider.');
       const failed = await assignRuns(service, date, riders);
       if (failed.length < riders.length) await log('Put riders on runs', { count: riders.length - failed.length });
       return NextResponse.json({ ok: true, day: await loadRunDay(service, date), moved: riders.length - failed.length, failed });
@@ -61,8 +61,16 @@ export async function POST(request: Request) {
     if (body.action === 'publish') {
       const trips = listOf<TripInput>(body.trips, ['run_id', 'coaster_id', 'driver_id']);
       const places = listOf<PlaceInput>(body.places, ['student_id', 'run_id', 'coaster_id']);
-      const drop = body.drop === undefined ? [] : Array.isArray(body.drop) && body.drop.every(isUuid) ? (body.drop as string[]) : null;
-      if (!trips || !places || !drop) return apiError(400, 'Every van needs a run and a driver.');
+      const drop = body.drop === undefined ? [] : Array.isArray(body.drop) && body.drop.length <= 500 && body.drop.every(isUuid) ? (body.drop as string[]) : null;
+      const loadsValid = trips?.every((trip) => {
+        const loads = (trip as { loads?: unknown }).loads;
+        if (loads === undefined) return true;
+        return Array.isArray(loads) && loads.length > 0 && loads.length <= 60 && loads.every((load) => {
+          const item = load as { run_id?: unknown; points?: unknown };
+          return isUuid(item?.run_id) && (item.points === null || (Array.isArray(item.points) && item.points.length > 0 && item.points.every(isUuid)));
+        });
+      });
+      if (!trips || !loadsValid || !places || !drop) return apiError(400, 'Every van needs a run and a driver.');
       const { result, whatsapp } = await publishRuns(service, date, { trips, places, drop });
       await log('Published runs', { count: result.trips, riders: result.riders, waiting: result.waiting });
       return NextResponse.json({ ok: true, day: await loadRunDay(service, date), published: result, whatsapp });

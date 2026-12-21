@@ -171,7 +171,10 @@ export default function SignUp() {
           type="text"
           autoComplete="name"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            setErrors((prev) => ({ ...prev, name: undefined }));
+          }}
           error={errors.name}
           placeholder="Your full name"
           required
@@ -186,7 +189,10 @@ export default function SignUp() {
           autoCapitalize="none"
           spellCheck={false}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrors((prev) => ({ ...prev, email: undefined }));
+          }}
           onBlur={() =>
             email &&
             setErrors((prev) => ({ ...prev, email: validateEmail(email) }))
@@ -202,7 +208,10 @@ export default function SignUp() {
           password
           autoComplete="new-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setErrors((prev) => ({ ...prev, password: undefined }));
+          }}
           error={errors.password}
           placeholder="Create a password"
           minLength={PASSWORD_MIN_LENGTH}

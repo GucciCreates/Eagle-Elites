@@ -1,5 +1,5 @@
 import { NextResponse, connection } from 'next/server';
-import { drainInboxQueue, runReminderJob } from '@/lib/reminders/queue';
+import { drainInboxQueue, enqueueForStaff, runReminderJob } from '@/lib/reminders/queue';
 import { addDays, getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { safeEqual } from '@/lib/api/validate';
 import { sendDailySummary, sendScoreNotices, sendWeeklyDigest } from '@/lib/ops/nightly';
@@ -46,6 +46,14 @@ export async function GET(request: Request) {
     } catch (error) {
       planFailed = true;
       console.error('[cron] plan failed', error instanceof Error ? error.message : error);
+      await enqueueForStaff(service, ['owner', 'operations'], {
+        kind: 'plan_failed',
+        title: 'Tomorrow’s plan failed',
+        body: `Automatic planning for ${date} failed. Open Today › Board to check and publish manually.`,
+        url: '/admin/dashboard?tab=board',
+        key: `plan_failed:${date}`,
+        urgent: true,
+      }).catch(() => undefined);
     }
   }
 
@@ -62,7 +70,7 @@ export async function GET(request: Request) {
   const summary = await sendDailySummary(service, {
     today,
     tomorrow: date,
-    planned: autoPlan,
+    planned: autoPlan && !planFailed,
     holiday: planResult?.holiday ?? null,
     unplaced: planResult?.unplaced ?? 0,
   }).catch((error) => {

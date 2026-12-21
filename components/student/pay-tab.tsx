@@ -198,7 +198,7 @@ export default function PayTab({
                 <div key={row.label} className="flex min-h-[72px] items-center gap-3 py-3">
                   <div className="min-w-0 flex-1">
                     <dt className="text-[13.5px] text-[var(--st-muted)]">{row.label}</dt>
-                    <dd className={`mt-0.5 ${row.mono ? `ee-mono break-words text-[14.5px] tracking-tight sm:text-[15.5px] ${row.gold ? 'text-[var(--st-gold)]' : ''}` : 'text-[15.5px] font-semibold'}`}>{row.value}</dd>
+                    <dd className={`mt-0.5 ${row.mono ? `ee-mono break-words text-[14.5px] tracking-tight sm:text-[15.5px] ${row.gold ? 'text-[var(--st-gold-text)]' : ''}` : 'text-[15.5px] font-semibold'}`}>{row.value}</dd>
                   </div>
                   <CopyChip value={row.value} label={row.label} spaced={!row.mono} />
                 </div>

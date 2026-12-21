@@ -113,7 +113,9 @@ export function fitPlan(day: DayPlan, date: string, lists: RideLists): DayPlan {
 /** The first day still open for booking: tomorrow, or the day after once pickups have closed. */
 export function firstOpenDay(today: string, time: string, cutoffs: Cutoffs, firstRide?: string | null) {
   const tomorrow = addDays(today, 1);
-  const open = pickupOpen(tomorrow, `${today} ${time}`, cutoffs) ? tomorrow : addDays(today, 2);
+  const candidate = pickupOpen(tomorrow, `${today} ${time}`, cutoffs) ? tomorrow : addDays(today, 2);
+  // Skip Sunday (non-riding day) so Saturday bookings open on Monday instead of failing.
+  const open = isoWeekday(candidate) === 7 ? addDays(candidate, 1) : candidate;
   return firstRide && firstRide > open ? firstRide : open;
 }
 

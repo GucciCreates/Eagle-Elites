@@ -49,4 +49,11 @@ describe('receiptChecks', () => {
     const failed = receiptChecks(cash, [cash, other]).filter((check) => !check.ok);
     expect(failed).toEqual([{ key: 'cash', ok: false, text: 'Ask Ahmed Raza if they got the cash' }]);
   });
+
+  it('never matches empty/punctuation-only online transaction IDs against cash receipts', () => {
+    const cash = r('1', { method: 'cash', paid_to: 'Ahmed', transaction_id: null, proof_path: null });
+    const online = r('2', { method: 'online', transaction_id: '----' });
+    const checks = receiptChecks(online, [cash, online]);
+    expect(checks.find((check) => check.key === 'unique')?.ok).toBe(true);
+  });
 });

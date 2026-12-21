@@ -63,6 +63,7 @@ export default function StudentPhoto({
       setUrl(hit.url);
       return;
     }
+    setUrl(null);
     let cancelled = false;
     void getSignedPhotoUrl(path).then((signed) => {
       if (!cancelled) setUrl(signed);
@@ -93,6 +94,10 @@ export default function StudentPhoto({
         alt=""
         aria-hidden="true"
         loading="lazy"
+        onError={() => {
+          if (path) CACHE.delete(path);
+          setUrl(null);
+        }}
         className={`shrink-0 ${dims} ${shape} border border-white/15 bg-zinc-800 object-cover object-top`}
       />
     );

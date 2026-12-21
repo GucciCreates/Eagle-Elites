@@ -48,13 +48,14 @@ export function LeaveTab({ canEdit, compact = false }: { canEdit: boolean; compa
       .order('start_date')
       .then(({ data, error }) => {
         if (error) {
-          setReady(missingTable(error.message) ? false : null);
+          setReady(missingTable(error.message) ? false : true);
+          if (!missingTable(error.message)) say('error', `Could not load leave requests: ${error.message}`);
           return;
         }
         setRows((data ?? []) as unknown as Leave[]);
         setReady(true);
       });
-  }, [supabase]);
+  }, [say, supabase]);
 
   const decide = async (leave: Leave, status: 'approved' | 'declined') => {
     setBusy(leave.id);
@@ -206,7 +207,7 @@ export function DriverPerformanceTab() {
     ]).then(([driverRes, ratingRes, eventRes, tripRes]) => {
       if (cancelled) return;
       if (ratingRes.error) {
-        setReady(missingTable(ratingRes.error.message) ? false : null);
+        setReady(missingTable(ratingRes.error.message) ? false : true);
         return;
       }
       setDrivers((driverRes.data ?? []) as DriverRow[]);

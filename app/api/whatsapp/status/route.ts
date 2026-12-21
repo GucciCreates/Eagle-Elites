@@ -15,13 +15,10 @@ export async function GET(request: Request) {
   await connection(); // always run at request time, never prerender
   const service = createServiceClient();
   if (!service) {
-    return NextResponse.json({
-      ok: true,
-      serviceRole: false,
-      whatsapp: false,
-      cronSecret: Boolean(process.env.CRON_SECRET),
-      templates: {},
-    });
+    return NextResponse.json(
+      { ok: false, error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY.' },
+      { status: 503 },
+    );
   }
 
   if (!(await getAdminFromRequest(request, service))) {

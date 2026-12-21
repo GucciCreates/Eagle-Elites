@@ -27,6 +27,8 @@ describe('own fee dates', () => {
     const due = { fee_start_date: '2027-01-15', fee_due_date: '2027-02-15' };
     expect(['2027-02-12', '2027-02-13', '2027-02-15', '2027-02-16', '2027-02-17'].map((day) => feeReminderFor(due, day))).toEqual(['due', null, null, 'overdue', null]);
     expect(feeReminderFor({ ...due, fee_extended_until: '2027-02-25' }, '2027-02-16')).toBeNull();
+    // Reminds the day after an extended deadline passes.
+    expect(feeReminderFor({ ...due, fee_extended_until: '2027-02-25' }, '2027-02-26')).toBe('overdue');
   });
   it('shows the day someone joined', () => {
     expect(joinedOn({ fee_start_date: '2027-01-15', approved_at: '2027-01-12T08:00:00Z' })).toBe('2027-01-15');

@@ -712,13 +712,15 @@ select {
 }
 
 [data-sun] .ee-net,
-[data-admin-theme='light'] .ee-net {
+[data-admin-theme='light'] .ee-net,
+[data-student-theme='light'] .ee-net {
   background: #fff3cf;
   color: #5f4512;
 }
 
 [data-sun] .ee-net[data-online='true'],
-[data-admin-theme='light'] .ee-net[data-online='true'] {
+[data-admin-theme='light'] .ee-net[data-online='true'],
+[data-student-theme='light'] .ee-net[data-online='true'] {
   background: #dff6e9;
   color: #0b5c37;
 }
@@ -797,7 +799,9 @@ select {
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/80'],
 .admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/75'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/70'] {
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/70'],
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/60'],
+.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/50'] {
   background-color: #0f141b !important;
 }
 
@@ -936,6 +940,9 @@ select {
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/80'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/75'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/70'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/60'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/50'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/40'],
 .admin-shell[data-admin-theme='light'] [class~='bg-[#05070b]'],
 .admin-shell[data-admin-theme='light'] [class~='bg-[#090d13]/80'] {
   background-color: var(--admin-surface) !important;
@@ -944,6 +951,7 @@ select {
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-800'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/80'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/60'],
+.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/50'],
 .admin-shell[data-admin-theme='light'] [class~='bg-zinc-700'] {
   background-color: var(--admin-pill) !important;
 }
@@ -958,87 +966,97 @@ select {
   --tw-shadow-color: rgb(32 41 57 / 0.08) !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='divide-zinc-800'] > :not(:last-child) {
+.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800'] > :not(:last-child),
+.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800/80'] > :not(:last-child),
+.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800/60'] > :not(:last-child) {
   border-color: var(--admin-stroke) !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='border-zinc-800'],
-.admin-shell[data-admin-theme='light'] [class*='border-zinc-700'],
-.admin-shell[data-admin-theme='light'] [class*='border-zinc-600'],
-.admin-shell[data-admin-theme='light'] [class*='border-zinc-500'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='border-zinc-800'], [class~='border-zinc-800/80'], [class~='border-zinc-800/60'],
+  [class~='border-zinc-700'], [class~='border-zinc-700/80'], [class~='border-zinc-600'], [class~='border-zinc-500']
+) {
   border-color: var(--admin-stroke) !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-white'],
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-300'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-white'], [class~='text-zinc-100'], [class~='text-zinc-200'], [class~='text-zinc-300']
+) {
   color: #202a3b !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-400'],
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-500'],
-.admin-shell[data-admin-theme='light'] [class*='text-zinc-600'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-zinc-400'], [class~='text-zinc-500'], [class~='text-zinc-600']
+) {
   color: var(--admin-muted) !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-yellow-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-yellow-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-yellow-300'],
-.admin-shell[data-admin-theme='light'] [class*='text-yellow-400'],
-.admin-shell[data-admin-theme='light'] [class*='text-amber-50'],
-.admin-shell[data-admin-theme='light'] [class*='text-amber-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-amber-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-[#e8bb40]'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-yellow-100'], [class~='text-yellow-200'], [class~='text-yellow-300'], [class~='text-yellow-400'],
+  [class~='text-amber-50'], [class~='text-amber-100'], [class~='text-amber-200'], [class~='text-amber-300'], [class~='text-amber-400'],
+  [class~='text-[#e8bb40]']
+) {
   color: #7a5908 !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-red-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-red-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-red-300'],
-.admin-shell[data-admin-theme='light'] [class*='text-red-400'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-red-50'], [class~='text-red-100'], [class~='text-red-200'], [class~='text-red-300'], [class~='text-red-400']
+) {
   color: #a83232 !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-emerald-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-emerald-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-emerald-300'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-emerald-50'], [class~='text-emerald-100'], [class~='text-emerald-200'], [class~='text-emerald-300'], [class~='text-emerald-400']
+) {
   color: #18734b !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='text-sky-100'],
-.admin-shell[data-admin-theme='light'] [class*='text-sky-200'],
-.admin-shell[data-admin-theme='light'] [class*='text-sky-300'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-sky-50'], [class~='text-sky-100'], [class~='text-sky-200'], [class~='text-sky-300'], [class~='text-sky-400']
+) {
   color: #0c5a8a !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-yellow-400/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-yellow-500/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-[#e8bb40]/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='text-blue-200'], [class~='text-blue-300']
+) {
+  color: #1d4ed8 !important;
+}
+
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-yellow-400/10'], [class~='bg-yellow-400/15'], [class~='bg-yellow-400/20'], [class~='bg-yellow-400/[0.06]'], [class~='bg-yellow-400/[0.08]'],
+  [class~='bg-yellow-500/10'], [class~='bg-yellow-500/15'], [class~='bg-[#e8bb40]/10'], [class~='bg-[#e8bb40]/15']
+) {
   background-color: #f8efcf !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-red-400/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-red-500/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-red-400/10'], [class~='bg-red-400/15'], [class~='bg-red-500/10'], [class~='bg-red-500/15'], [class~='bg-red-500/20'], [class~='bg-red-500/[0.05]'], [class~='bg-red-500/[0.06]']
+) {
   background-color: #fae9e7 !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-emerald-400/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-emerald-500/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-emerald-400/10'], [class~='bg-emerald-400/15'], [class~='bg-emerald-500/10'], [class~='bg-emerald-500/15'], [class~='bg-emerald-500/20']
+) {
   background-color: #e5f4ec !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-amber-400/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-amber-500/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-amber-400/10'], [class~='bg-amber-400/15'], [class~='bg-amber-400/[0.05]'], [class~='bg-amber-400/[0.06]'], [class~='bg-amber-500/10'], [class~='bg-amber-500/15']
+) {
   background-color: #f7efdc !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-sky-400/'],
-.admin-shell[data-admin-theme='light'] [class*='bg-sky-500/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-sky-400/10'], [class~='bg-sky-400/[0.05]'], [class~='bg-sky-500/10'], [class~='bg-sky-500/15']
+) {
   background-color: #e6f4fb !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class*='bg-blue-500/'] {
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='bg-blue-500/10'], [class~='bg-blue-500/15'], [class~='bg-blue-500/20']
+) {
   background-color: #e8f0fe !important;
 }
 
@@ -1047,9 +1065,39 @@ select {
   background-color: #fae9e7 !important;
 }
 
-.admin-shell[data-admin-theme='light'] [class~='bg-red-500'][class*='text-white'],
-.admin-shell[data-admin-theme='light'] [class~='bg-emerald-500'][class*='text-white'],
-.admin-shell[data-admin-theme='light'] [class~='bg-[#0f9f78]'][class*='text-white'] {
+/* Light-mode hover states so dark Tailwind hover utilities never create dark-on-dark buttons. */
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='hover:bg-zinc-800']:hover,
+  [class~='hover:bg-zinc-700']:hover,
+  [class~='hover:bg-zinc-600']:hover
+) {
+  background-color: #e2e6ee !important;
+}
+.admin-shell[data-admin-theme='light'] :is(
+  [class~='hover:bg-white/[0.04]']:hover,
+  [class~='hover:bg-white/[0.06]']:hover,
+  [class~='hover:bg-white/[0.025]']:hover
+) {
+  background-color: #eef0f4 !important;
+}
+.admin-shell[data-admin-theme='light'] [class~='hover:bg-red-900']:hover,
+.admin-shell[data-admin-theme='light'] [class~='hover:bg-red-500/10']:hover {
+  background-color: #f6d5d2 !important;
+}
+.admin-shell[data-admin-theme='light'] [class~='hover:text-white']:hover {
+  color: #0f172a !important;
+}
+.admin-shell[data-admin-theme='light'] [class~='hover:text-red-300']:hover {
+  color: #a83232 !important;
+}
+.admin-shell[data-admin-theme='light'] [class~='hover:text-yellow-200']:hover {
+  color: #7a5908 !important;
+}
+
+.admin-shell[data-admin-theme='light'] [class~='bg-red-500'][class~='text-white'],
+.admin-shell[data-admin-theme='light'] [class~='bg-red-600'][class~='text-white'],
+.admin-shell[data-admin-theme='light'] [class~='bg-emerald-500'][class~='text-white'],
+.admin-shell[data-admin-theme='light'] [class~='bg-[#0f9f78]'][class~='text-white'] {
   color: #fff !important;
 }
 
@@ -1316,7 +1364,7 @@ select {
   transition: height 360ms var(--ease-out-soft);
 }
 .drv .d-panel[data-full] {
-  height: 85dvh;
+  height: min(85dvh, calc(100dvh - max(5.25rem, calc(env(safe-area-inset-top) + 4.25rem))));
 }
 .drv .d-panel[data-drag] {
   transition: none;
@@ -1523,15 +1571,6 @@ select {
     background-color: rgba(232, 187, 64, 0.1) !important;
   }
 }
-
-/* Admin light theme: pale notice text, empty bar tracks and quiet pills that vanish on white. */
-.admin-shell[data-admin-theme='light'] :is([class~='text-red-100'], [class~='text-red-50']) { color: #b42318; }
-.admin-shell[data-admin-theme='light'] :is([class~='text-amber-100'], [class~='text-amber-50']) { color: #8a6300; }
-.admin-shell[data-admin-theme='light'] :is([class~='text-emerald-100'], [class~='text-emerald-50']) { color: #067647; }
-.admin-shell[data-admin-theme='light'] :is([class~='text-sky-100'], [class~='text-sky-50']) { color: #026aa2; }
-.admin-shell[data-admin-theme='light'] .rounded-full[class~='bg-zinc-800'] { background-color: #e6eaf0; }
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/60'] { background-color: #eef1f5; }
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/40'] { background-color: #fff; }
 
 /* Public site */
 

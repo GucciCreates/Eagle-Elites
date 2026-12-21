@@ -237,8 +237,25 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const online = useOnline();
-  const [today] = useState(() => getPakistanDate());
-  const [now] = useState(() => getPakistanTime());
+  const [today, setToday] = useState(() => getPakistanDate());
+  const [now, setNow] = useState(() => getPakistanTime());
+  useEffect(() => {
+    const tick = () => {
+      setToday(getPakistanDate());
+      setNow(getPakistanTime());
+    };
+    const timer = window.setInterval(() => {
+      if (!document.hidden) tick();
+    }, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
   const [tab, setTab] = useState<Tab>("home");
   const [studentTheme, setStudentTheme] = useState<"dark" | "light">("dark");
   useEffect(() => {
@@ -383,6 +400,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         setTimeOptions(demoTimeOptions());
         setEvents(sample.events);
         setStrikes([]);
+        const demoWanted = new URLSearchParams(window.location.search).get("tab");
+        if (demoWanted === "book" || demoWanted === "fees" || demoWanted === "me") setTab(demoWanted);
+        else if (demoWanted === "pay") setTab("fees");
         setLoading(false);
         return;
       }
@@ -606,9 +626,10 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
       setTimeOptions(options);
       // A reminder or a link can open a section: /dashboard?tab=book.
       const wanted = new URLSearchParams(window.location.search).get("tab");
-      if (wanted === "book" || wanted === "fees" || wanted === "me") {
-        setTab(wanted);
-        if (wanted === "book" && !booked.some((ride) => ride.date > today)) setBookIntent({ kind: "book" });
+      if (wanted === "book" || wanted === "fees" || wanted === "me" || wanted === "pay") {
+        const nextTab: Tab = wanted === "pay" ? "fees" : wanted;
+        setTab(nextTab);
+        if (nextTab === "book" && !booked.some((ride) => ride.date > today)) setBookIntent({ kind: "book" });
         window.history.replaceState(null, "", window.location.pathname);
       }
       setLoading(false);
@@ -800,17 +821,17 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
     router.push("/auth/login");
   };
 
-  const openNews = () => {
-    const unreadIds = new Set(inbox.filter((item) => !item.read_at).map((item) => item.id));
-    setNewInboxIds(unreadIds);
-    setNewsTab(inbox.length > 0 ? "personal" : "announcements");
-    setNewsOpen(true);
-    setSeenBeforeOpen(seenAt);
-    if (unreadIds.size > 0 && !demo && profile) {
-      const readIso = new Date().toISOString();
-      setInbox((list) => list.map((item) => (item.read_at ? item : { ...item, read_at: readIso })));
-      void supabase.rpc("mark_inbox_read").then(() => undefined);
+  const markPersonalRead = (ids: string[]) => {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
+    const readIso = new Date().toISOString();
+    setInbox((list) => list.map((item) => (idSet.has(item.id) && !item.read_at ? { ...item, read_at: readIso } : item)));
+    if (!demo && profile) {
+      void supabase.rpc("mark_inbox_read", { p_ids: ids }).then(() => undefined);
     }
+  };
+
+  const markAnnouncementsRead = () => {
     const latest = notifications[0]?.created_at ?? "";
     if (!latest || !isAfter(latest, seenAt)) return;
     setSeenAt(latest);
@@ -824,6 +845,29 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         .from("notification_reads")
         .upsert({ user_id: profile.id, seen_at: latest, updated_at: new Date().toISOString() })
         .then(() => undefined);
+  };
+
+  const openNews = () => {
+    const unreadIds = new Set(inbox.filter((item) => !item.read_at).map((item) => item.id));
+    const unreadNewsCount = countUnread(notifications, seenAt);
+    const startTab: "personal" | "announcements" =
+      unreadIds.size > 0
+        ? "personal"
+        : unreadNewsCount > 0
+          ? "announcements"
+          : inbox.length > 0
+            ? "personal"
+            : "announcements";
+    setNewInboxIds(unreadIds);
+    setSeenBeforeOpen(seenAt);
+    setNewsTab(startTab);
+    setNewsOpen(true);
+    // Only mark the tab the user actually opens as read.
+    if (startTab === "personal" && unreadIds.size > 0) {
+      markPersonalRead([...unreadIds]);
+    } else if (startTab === "announcements" && unreadNewsCount > 0) {
+      markAnnouncementsRead();
+    }
   };
 
   // One van-position feed for the trip card's mini map and "Where's my van",
@@ -1238,9 +1282,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               <button
                 type="button"
                 onClick={openNews}
-                aria-label={
-                  unread ? `Announcements, ${unread} new` : "Announcements"
-                }
+                aria-label={unread ? `Messages, ${unread} new` : "Messages"}
                 className="st-press relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--st-line)] bg-[var(--st-card)] text-zinc-200"
               >
                 <Icon name="bell" size={19} />
@@ -1332,7 +1374,7 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                 onMissedVan={missedVan ? () => setMissedOpen(true) : null}
                 canCancelToday={canCancelToday}
                 cutoffLabel={formatClock(daysOff.cutoff)}
-                photoCard={<PassportPhotoCard supabase={supabase} studentId={profile.id} say={say} />}
+                photoCard={demo ? null : <PassportPhotoCard supabase={supabase} studentId={profile.id} say={say} />}
                 waitMinutes={daysOff.waitMinutes}
                 safety={<SafetyCard supabase={supabase} demo={demo} say={say} />}
                 nextOff={nextOff}
@@ -1543,27 +1585,45 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
         <Sheet title="Messages" onClose={() => setNewsOpen(false)}>
           <div role="tablist" aria-label="Message inbox" className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-[var(--st-line)] bg-[var(--st-bg)] p-1">
             <button
+              id="inbox-tab-personal"
               type="button"
               role="tab"
               aria-selected={newsTab === "personal"}
-              onClick={() => setNewsTab("personal")}
+              aria-controls="inbox-panel-personal"
+              onClick={() => {
+                setNewsTab("personal");
+                const remaining = inbox.filter((item) => !item.read_at).map((item) => item.id);
+                if (remaining.length > 0) {
+                  setNewInboxIds((prev) => new Set([...prev, ...remaining]));
+                  markPersonalRead(remaining);
+                }
+              }}
               className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${newsTab === "personal" ? "bg-[var(--st-raised)] text-white shadow-sm" : "text-[var(--st-muted)]"}`}
             >
               Personal{newInboxIds.size > 0 ? ` (${newInboxIds.size})` : ""}
             </button>
             <button
+              id="inbox-tab-announcements"
               type="button"
               role="tab"
               aria-selected={newsTab === "announcements"}
-              onClick={() => setNewsTab("announcements")}
+              aria-controls="inbox-panel-announcements"
+              onClick={() => {
+                setNewsTab("announcements");
+                if (countUnread(notifications, seenAt) > 0) {
+                  setSeenBeforeOpen(seenAt);
+                  markAnnouncementsRead();
+                }
+              }}
               className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${newsTab === "announcements" ? "bg-[var(--st-raised)] text-white shadow-sm" : "text-[var(--st-muted)]"}`}
             >
-              Announcements
+              Announcements{countUnread(notifications, seenBeforeOpen) > 0 ? ` (${countUnread(notifications, seenBeforeOpen)})` : ""}
             </button>
           </div>
 
           {newsTab === "personal" ? (
-            inbox.length === 0 ? (
+            <div id="inbox-panel-personal" role="tabpanel" aria-labelledby="inbox-tab-personal">
+            {inbox.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--st-muted)]">
                 No personal reminders yet.
               </p>
@@ -1571,13 +1631,15 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
               <ul className="divide-y divide-[var(--st-line)]">
                 {inbox.map((item) => {
                   const targetTab: Tab | null =
-                    item.url === "/dashboard?tab=book"
-                      ? "book"
-                      : item.url === "/dashboard?tab=fees" || item.url === "/dashboard?tab=pay"
-                        ? "fees"
-                        : item.url === "/dashboard?tab=me"
-                          ? "me"
-                          : null;
+                    item.url === "/dashboard"
+                      ? "home"
+                      : item.url === "/dashboard?tab=book"
+                        ? "book"
+                        : item.url === "/dashboard?tab=fees" || item.url === "/dashboard?tab=pay"
+                          ? "fees"
+                          : item.url === "/dashboard?tab=me"
+                            ? "me"
+                            : null;
                   const inner = (
                     <>
                       <p className="flex items-start justify-between gap-3 text-[15px] font-semibold">
@@ -1605,6 +1667,9 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                           onClick={() => {
                             setNewsOpen(false);
                             setTab(targetTab);
+                            if (targetTab === "book" && !rides.some((ride) => ride.date > today)) {
+                              setBookIntent({ kind: "book" });
+                            }
                           }}
                           className="block w-full text-left"
                         >
@@ -1617,32 +1682,37 @@ export default function RiderDashboard({ demo = false }: { demo?: boolean }) {
                   );
                 })}
               </ul>
-            )
-          ) : notifications.length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--st-muted)]">
-              No announcements yet.
-            </p>
+            )}
+            </div>
           ) : (
-            <ul className="divide-y divide-[var(--st-line)]">
-              {notifications.map((note) => (
-                <li key={note.id} className="py-3.5">
-                  <p className="flex items-start justify-between gap-3 text-[15px] font-semibold">
-                    <span>{note.title}</span>
-                    {isAfter(note.created_at, seenBeforeOpen) && (
-                      <span className="mt-0.5 shrink-0 rounded-full bg-[var(--st-gold-soft)] px-2 py-0.5 text-[11px] font-semibold text-yellow-200">
-                        New
-                      </span>
-                    )}
-                  </p>
-                  <p className="mt-1 text-sm leading-6 text-zinc-300">
-                    {note.message}
-                  </p>
-                  <p className="mt-1.5 text-xs text-[var(--st-muted)]">
-                    {formatDate(note.created_at)}
-                  </p>
-                </li>
-              ))}
-            </ul>
+            <div id="inbox-panel-announcements" role="tabpanel" aria-labelledby="inbox-tab-announcements">
+            {notifications.length === 0 ? (
+              <p className="py-8 text-center text-sm text-[var(--st-muted)]">
+                No announcements yet.
+              </p>
+            ) : (
+              <ul className="divide-y divide-[var(--st-line)]">
+                {notifications.map((note) => (
+                  <li key={note.id} className="py-3.5">
+                    <p className="flex items-start justify-between gap-3 text-[15px] font-semibold">
+                      <span>{note.title}</span>
+                      {isAfter(note.created_at, seenBeforeOpen) && (
+                        <span className="mt-0.5 shrink-0 rounded-full bg-[var(--st-gold-soft)] px-2 py-0.5 text-[11px] font-semibold text-yellow-200">
+                          New
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-1 text-sm leading-6 text-zinc-300">
+                      {note.message}
+                    </p>
+                    <p className="mt-1.5 text-xs text-[var(--st-muted)]">
+                      {formatDate(note.created_at)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            </div>
           )}
         </Sheet>
       )}

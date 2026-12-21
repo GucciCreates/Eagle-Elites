@@ -93,7 +93,7 @@ const VIEW_ONLY_TABS = ['vehicles', 'drivers', 'holidays', 'announcements'];
 /** Tabs each staff role does not see. The database enforces the same split. */
 const HIDDEN_TABS: Record<StaffRole, string[]> = {
   owner: [],
-  operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit'],
+  operations: ['fees', 'pricing', 'receipts', 'clean-month', 'profit', 'staff'],
   accounts: ['staff', 'older'],
 };
 
@@ -222,11 +222,15 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('overview');
   /** The smaller page open inside each page that has some, e.g. Reports › Demand. */
   const [subTab, setSubTab] = useState<Record<string, string>>({});
-  const attendanceTabOpen = activeTab === 'attendance';
+  const attendanceTabOpen = activeTab === 'attendance' || activeTab === 'drivers';
   const [activeNavGroup, setActiveNavGroup] = useState('today');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window === 'undefined') return 'dark';
-    return window.localStorage.getItem('eagle-admin-theme') === 'light' ? 'light' : 'dark';
+    try {
+      return window.localStorage.getItem('eagle-admin-theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
   });
   const [studentRouteFilter, setStudentRouteFilter] = useState('all');
   const [studentPage, setStudentPage] = useState(0);
@@ -242,6 +246,7 @@ export default function AdminDashboard() {
   const [assignDate, setAssignDate] = useState(() =>
     typeof window === 'undefined' ? '' : getPakistanDate(),
   );
+  const [assignmentsForDate, setAssignmentsForDate] = useState<DailyAssignment[]>([]);
   const [driverForm, setDriverForm] = useState({ fullName: '', email: '', phone: '', cnic: '', usualVehicleId: '' });
   const [creatingDriver, setCreatingDriver] = useState(false);
   const [weeklyAssignments, setWeeklyAssignments] = useState<DailyAssignment[]>([]);
@@ -456,31 +461,40 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (!adminReady || !assignDate) return;
+    let cancelled = false;
+    const realToday = getPakistanDate();
     const weekStart = getPakistanWeekStart();
     const weekEndDate = new Date(`${weekStart}T00:00:00Z`);
     weekEndDate.setUTCDate(weekEndDate.getUTCDate() + 6);
     const weekEnd = weekEndDate.toISOString().slice(0, 10);
     const columns = 'id, student_id, assignment_date, route_id, coaster_id, driver_id, seat_confirmed, profiles!inner(full_name, route_id), coasters(coaster_number, seat_capacity)';
-    const dayRows = () => supabase.from('daily_assignments').select(columns).eq('assignment_date', assignDate);
+    const dayRows = (date: string) => supabase.from('daily_assignments').select(columns).eq('assignment_date', date);
     const inWeek = assignDate >= weekStart && assignDate <= weekEnd;
+    const todayInWeek = realToday >= weekStart && realToday <= weekEnd;
     void Promise.all([
       supabase.from('daily_assignments').select(columns).gte('assignment_date', weekStart).lte('assignment_date', weekEnd),
-      // Another week's day always needs its own request.
-      inWeek ? Promise.resolve(null) : dayRows(),
+      inWeek ? Promise.resolve(null) : dayRows(assignDate),
+      todayInWeek ? Promise.resolve(null) : dayRows(realToday),
       supabase.from('weekly_schedules').select('student_id, week_start, day_of_week, profiles!inner(full_name, route_id, routes(name)), pickup_points(name)').eq('week_start', getPakistanWeekStart(1)),
-    ]).then(async ([week, day, plan]) => {
+    ]).then(async ([week, day, todayRes, plan]) => {
+      if (cancelled) return;
       const weekRows = week.data as unknown as DailyAssignment[] | null;
       if (weekRows) setWeeklyAssignments(weekRows);
       if (plan.data) setWeeklyPlan(plan.data as unknown as WeeklyPlanRow[]);
-      // A day inside this week comes out of the week's rows, unless the week
-      // hit the database's 1,000-row page and may be cut short.
+      if (todayInWeek && weekRows && weekRows.length < WEEK_PAGE) {
+        setTodayAssignments(weekRows.filter((row) => row.assignment_date === realToday));
+      } else {
+        const tRows = todayRes ?? (await dayRows(realToday));
+        if (!cancelled && tRows.data) setTodayAssignments(tRows.data as unknown as DailyAssignment[]);
+      }
       if (inWeek && weekRows && weekRows.length < WEEK_PAGE) {
-        setTodayAssignments(weekRows.filter((row) => row.assignment_date === assignDate));
+        setAssignmentsForDate(weekRows.filter((row) => row.assignment_date === assignDate));
         return;
       }
-      const rows = day ?? (await dayRows());
-      if (rows.data) setTodayAssignments(rows.data as unknown as DailyAssignment[]);
+      const rows = day ?? (await dayRows(assignDate));
+      if (!cancelled && rows.data) setAssignmentsForDate(rows.data as unknown as DailyAssignment[]);
     });
+    return () => { cancelled = true; };
   }, [adminReady, assignDate, supabase]);
 
   // A slot date older than what's loaded: fetch just that day.
@@ -562,10 +576,20 @@ export default function AdminDashboard() {
     (message) => message.status === 'open',
   ).length;
   const unreadMessages = helpMessages.filter((message) => !message.admin_read_at).length;
-  const today = assignDate || '';
+  const today = typeof window === 'undefined' ? '' : getPakistanDate();
   const activeStudentCount = students.filter((student) => student.status === 'active').length;
 
   const vanOf = new Map(todayAssignments.flatMap((row): [string, string][] => (row.coasters ? [[row.student_id, row.coasters.coaster_number]] : [])));
+  const driverNameById = new Map(drivers.map((driver) => [driver.id, driver.full_name]));
+  const searchableStudents = students.map((student) => {
+    const trip = todayAssignments.find((row) => row.student_id === student.id);
+    if (!trip) return student;
+    return {
+      ...student,
+      coaster_number: trip.coasters?.coaster_number ?? student.coaster_number,
+      driver_name: (trip.driver_id ? driverNameById.get(trip.driver_id) : null) ?? student.driver_name,
+    };
+  });
   const canOpen = (key: string) => !HIDDEN_TABS[staffRole].includes(key) && (key !== 'staff' || staffRole === 'owner');
   const inService = coasters.filter((van) => van.maintenance_status !== 'retired');
   const vansActive = inService.filter((van) => van.maintenance_status !== 'maintenance').length;
@@ -603,7 +627,11 @@ export default function AdminDashboard() {
   const toggleTheme = () =>
     setTheme((current) => {
       const next = current === 'dark' ? 'light' : 'dark';
-      window.localStorage.setItem('eagle-admin-theme', next);
+      try {
+        window.localStorage.setItem('eagle-admin-theme', next);
+      } catch {
+        // Storage blocked: keep the choice for this session.
+      }
       return next;
     });
   const logout = async () => {
@@ -622,7 +650,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="admin-shell min-h-screen text-white lg:grid lg:grid-cols-[14.25rem_minmax(0,1fr)]" data-admin-theme={theme}>
-      <GlobalSearch supabase={supabase} students={students} drivers={drivers} vans={coasters} onOpenTab={changeTab} open={searching} onOpenChange={setSearching} />
+      <GlobalSearch supabase={supabase} students={searchableStudents} drivers={drivers} vans={coasters} onOpenTab={changeTab} open={searching} onOpenChange={setSearching} />
       <AdminSidebar
         groups={navGroups}
         activeGroup={activeNavGroup}
@@ -644,10 +672,10 @@ export default function AdminDashboard() {
             </button>
           )}
           {activeTab === 'vehicles' && (
-            <label className="relative hidden md:block">
+            <label className="relative w-full sm:w-48">
               <span className="sr-only">Filter vans</span>
               <Icon name="search" size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-              <input type="search" value={vanQuery} onChange={(event) => setVanQuery(event.target.value)} placeholder="Filter by status, route…" className="h-9 w-48 rounded-lg border border-zinc-700 bg-zinc-950 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400" />
+              <input type="search" value={vanQuery} onChange={(event) => setVanQuery(event.target.value)} placeholder="Filter by status, route…" className="h-9 w-full rounded-lg border border-zinc-700 bg-zinc-950 pl-8 pr-2.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-yellow-400" />
             </label>
           )}
           {activeTab === 'vehicles' && canEditOps && (
@@ -760,14 +788,25 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} onFees={refreshFees} canSeeCnic={canEditOps} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
+        {activeTab === 'students' && <StudentsTab students={students} routes={routes} departureGroups={departureGroups} universities={universities} studentRouteFilter={studentRouteFilter} setStudentRouteFilter={setStudentRouteFilter} studentPage={studentPage} setStudentPage={setStudentPage} setStudents={setStudents} onFees={refreshFees} canSeeCnic={canEditOps} canEdit={canEditOps} logAdminActivity={logAdminActivity} vanOf={vanOf} canSeeMoney={staffRole !== 'operations'} />}
 
         {activeTab === 'applications' && (
           <ApplicationsTab
             applications={applications}
             onDecided={(id) => {
               setApplications((prev) => prev.filter((app) => app.id !== id));
-              void refreshFees([id]);
+              if (students.some((student) => student.id === id)) {
+                void refreshFees([id]);
+              } else {
+                void supabase
+                  .from('profiles')
+                  .select('id, wants_ac, full_name, email, status, fee_status, institution, route_id, departure_group_id, cnic_last4, user_type, pickup_area, payment_proof_url, phone, photo_path, gender, guardian_name, guardian_phone, guardian_relation, fee_start_date, fee_due_date, fee_extended_until, routes(name)')
+                  .eq('id', id)
+                  .maybeSingle()
+                  .then(({ data }) => {
+                    if (data) setStudents((prev) => (prev.some((item) => item.id === id) ? prev : [...prev, data as unknown as Student]));
+                  });
+              }
             }}
             routes={routes}
             groups={departureGroups}
@@ -809,7 +848,7 @@ export default function AdminDashboard() {
         )}
         {activeTab === 'drivers' && <div className="mt-6"><DriverPerformanceTab /></div>}
 
-        {activeTab === 'older' && sub === 'assignments' && <AssignmentsTab canEdit={canEditOps} students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={todayAssignments} assignDate={assignDate} setAssignDate={setAssignDate} />}
+        {activeTab === 'older' && sub === 'assignments' && <AssignmentsTab canEdit={canEditOps} students={students} routes={routes} coasters={coasters} drivers={drivers} todayAssignments={assignmentsForDate} assignDate={assignDate} setAssignDate={setAssignDate} />}
 
         {activeTab === 'older' && sub === 'departures' && <DeparturesTab canEdit={canEditOps} students={students} departureSelections={departureSelections} departureGroups={departureGroups} departureSlots={departureSlots} departureStatusError={departureStatusError} slotDate={slotDate} setSlotDate={setSlotDate} selectedDepartureIds={selectedDepartureIds} setDepartureGroups={setDepartureGroups} setDepartureSlots={setDepartureSlots} slotsLoadedFrom={slotsLoadedFrom} setSlotsLoadedFrom={setSlotsLoadedFrom} logAdminActivity={logAdminActivity} />}
 

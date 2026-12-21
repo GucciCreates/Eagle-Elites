@@ -82,7 +82,10 @@ export function dayStatus(date: string, now: Moment, cutoffs: Cutoffs, booked: b
     return { tone: 'open', text: `${booked ? 'Open till' : 'Add by'} ${whenLabel(pickupClosesAt(date, cutoffs), today)}` };
   }
   if (booked && returnOpen(date, now, cutoffs, returnTime)) {
-    return { tone: 'partial', text: `Return open till ${whenLabel(returnClosesAt(date, returnTime, cutoffs), today)}` };
+    const closes = returnTime
+      ? returnClosesAt(date, returnTime, cutoffs)
+      : `${date} ${cutoffs.return_cutoff >= cutoffs.late_return_cutoff ? cutoffs.return_cutoff : cutoffs.late_return_cutoff}`;
+    return { tone: 'partial', text: `Return open till ${whenLabel(closes, today)}` };
   }
   return { tone: 'locked', text: booked ? 'Locked' : 'Closed' };
 }

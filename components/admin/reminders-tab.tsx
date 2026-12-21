@@ -6,7 +6,7 @@ import { adminApi } from '@/lib/admin/api';
 import { pushState, turnOffPush, turnOnPush, type PushState } from '@/lib/push/client';
 import { reminderKindLabel, whatsappForwardLink } from '@/lib/reminders/rules';
 import { useToaster } from '@/components/ui/toast';
-import { Empty, missingTable, NeedsUpdate, Pill, Segmented } from '@/components/admin/kit';
+import { Empty, missingTable, NeedsUpdate, Pill, Segmented, Switch } from '@/components/admin/kit';
 import { ghostBtn, panel } from '@/components/admin/ui';
 import type { Driver, Student } from '@/components/admin/dashboard-types';
 
@@ -242,17 +242,7 @@ export default function RemindersTab({
             </p>
           </div>
           {(myAlerts === 'on' || myAlerts === 'off') && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={myAlerts === 'on'}
-              aria-labelledby="my-alerts"
-              disabled={myAlertsBusy}
-              onClick={() => void toggleMyAlerts(myAlerts !== 'on')}
-              className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60 ${myAlerts === 'on' ? 'bg-yellow-400' : 'bg-zinc-700'}`}
-            >
-              <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${myAlerts === 'on' ? 'left-[22px]' : 'left-0.5'}`} />
-            </button>
+            <Switch on={myAlerts === 'on'} label="Alerts on this device" disabled={myAlertsBusy} onChange={(next) => void toggleMyAlerts(next)} />
           )}
         </section>
       )}

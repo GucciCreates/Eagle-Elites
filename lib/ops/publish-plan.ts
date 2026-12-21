@@ -25,21 +25,23 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
   const runRiders = new Set(onRuns.error ? [] : dayOnly(onRuns.data).map((row) => row.student_id as string));
   const busyVans = new Set(busyTrips.error ? [] : (busyTrips.data ?? []).map((trip) => trip.coaster_id as string | null));
   const busyDrivers = new Set(busyTrips.error ? [] : (busyTrips.data ?? []).map((trip) => trip.driver_id as string | null));
-  const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays, extras, breaks] = await Promise.all([
-    service.from('profiles').select('id, full_name, route_id, status').eq('role', 'student').eq('status', 'active'),
+  const [students, routes, schedules, skips, pauses, existing, coasters, drivers, holidays, extras, breaks, leaves] = await Promise.all([
+    service.from('profiles').select('id, full_name, route_id, status').eq('role', 'student').eq('status', 'active').limit(10000),
     service.from('routes').select('id, name').order('name'),
-    service.from('weekly_schedules').select('student_id, day_of_week').eq('week_start', weekStart).ilike('day_of_week', weekday),
-    service.from('ride_skips').select('student_id').eq('skip_date', date),
-    service.from('seat_pauses').select('student_id').lte('start_date', date).gte('end_date', date),
-    service.from('daily_assignments').select('student_id, coaster_id').eq('assignment_date', date),
+    service.from('weekly_schedules').select('student_id, day_of_week').eq('week_start', weekStart).ilike('day_of_week', weekday).limit(10000),
+    service.from('ride_skips').select('student_id').eq('skip_date', date).limit(10000),
+    service.from('seat_pauses').select('student_id').lte('start_date', date).gte('end_date', date).limit(10000),
+    service.from('daily_assignments').select('student_id, coaster_id').eq('assignment_date', date).limit(10000),
     service.from('coasters').select('id, coaster_number, seat_capacity, default_route_id, maintenance_status'),
     service.from('drivers').select('id, full_name, phone, usual_vehicle_id, active').eq('active', true),
     service.from('holidays').select('reason').eq('date', date).limit(1),
-    service.from('extra_ride_requests').select('student_id').eq('ride_date', date).eq('status', 'waiting').order('created_at'),
+    service.from('extra_ride_requests').select('student_id').eq('ride_date', date).eq('status', 'waiting').order('created_at').limit(10000),
     service.rpc('students_on_break', { p_date: date }),
+    service.from('driver_leave_requests').select('driver_id').eq('status', 'approved').lte('start_date', date).gte('end_date', date).limit(500),
   ]);
   const failed = [students, routes, schedules, existing, coasters, drivers, holidays].find((r) => r.error);
   if (failed?.error) throw new Error(failed.error.message);
+  const driversOnLeave = new Set(leaves.error ? [] : ((leaves.data ?? []) as { driver_id: string }[]).map((row) => row.driver_id));
 
   return {
     date,
@@ -60,7 +62,7 @@ export async function loadPlanInput(service: SupabaseClient, date: string) {
     extraIds: extras.error ? [] : (extras.data ?? []).map((row) => row.student_id as string),
     existing: existing.data ?? [],
     coasters: (coasters.data ?? []).filter((coaster) => !busyVans.has(coaster.id)),
-    drivers: (drivers.data ?? []).filter((driver) => !busyDrivers.has(driver.id)),
+    drivers: (drivers.data ?? []).filter((driver) => !busyDrivers.has(driver.id) && !driversOnLeave.has(driver.id)),
   };
 }
 

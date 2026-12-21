@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { apiError, isUuid } from '@/lib/api/validate';
 import { latestReminders, unfinishedSignups, type SignupProfile, type SignupUser } from '@/lib/admin/signups';
-import { createServiceClient, getAdminFromRequest } from '@/lib/supabase/service';
+import { createServiceClient, getAdminFromRequest, getAdminRole } from '@/lib/supabase/service';
 
 const REMINDED = 'Sent sign-up reminder';
 const PAGE = 1000;
@@ -14,6 +14,8 @@ async function requireAdmin(request: Request) {
   if (!service) return { error: apiError(503, 'Server is missing SUPABASE_SERVICE_ROLE_KEY.') };
   const adminId = await getAdminFromRequest(request, service);
   if (!adminId) return { error: apiError(401, 'Unauthorized') };
+  const role = await getAdminRole(service, adminId);
+  if (role !== 'owner' && role !== 'operations') return { error: apiError(403, 'Your role can’t manage sign-ups.') };
   return { service, adminId };
 }
 
@@ -90,9 +92,10 @@ export async function POST(request: Request) {
     if (!person.email) return apiError(400, 'This account has no email address.');
     const { error } = await service.auth.resend({ type: 'signup', email: person.email, options: { emailRedirectTo: `${new URL(request.url).origin}/auth/confirm` } });
     if (error) {
+      const rateLimited = /rate|seconds|too many/i.test(error.message);
       return apiError(
-        429,
-        /rate|seconds|too many/i.test(error.message) ? 'An email was sent very recently. Wait a minute and try again.' : 'Could not send the email. Try again later.',
+        rateLimited ? 429 : 502,
+        rateLimited ? 'An email was sent very recently. Wait a minute and try again.' : 'Could not send the email. Try again later.',
       );
     }
   }

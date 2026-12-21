@@ -68,8 +68,8 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
         body={
           campus.direct.length
             ? campus.direct.length > 1
-              ? 'Pick your campus and add AC to see your exact first payment.'
-              : 'Add AC to see your exact first payment.'
+              ? 'Pick a route and add AC to see your monthly fare.'
+              : 'Add AC to see your monthly fare.'
             : `Ask us which route stops closest to ${campus.name}. We’ll confirm the exact pickup point and timings.`
         }
       />

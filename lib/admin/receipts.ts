@@ -32,7 +32,7 @@ export function receiptChecks(receipt: CheckableReceipt, all: CheckableReceipt[]
   const fee = receipt.route_fee ?? null;
   const txn = normalizeTransaction(receipt.transaction_id);
   const cash = receipt.method === 'cash';
-  const twin = cash ? undefined : all.find((other) => other.id !== receipt.id && other.status !== 'rejected' && normalizeTransaction(other.transaction_id) === txn);
+  const twin = cash || !txn ? undefined : all.find((other) => other.id !== receipt.id && other.status !== 'rejected' && other.method !== 'cash' && normalizeTransaction(other.transaction_id) === txn);
   return [
     {
       key: 'amount',

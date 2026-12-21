@@ -113,11 +113,12 @@ export function PrimaryButton({ children, busy, className = '', ...props }: Reac
 }
 
 export function GhostButton({ children, className = '', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const hasText = /\btext-/.test(className);
   return (
     <button
       type="button"
       {...props}
-      className={`st-press flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-4 text-[15px] font-semibold text-zinc-100 hover:border-yellow-300/30 disabled:opacity-50 ${className}`}
+      className={`st-press flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--st-line-strong)] px-4 text-[15px] font-semibold ${hasText ? '' : 'text-zinc-100'} hover:border-yellow-300/30 disabled:opacity-50 ${className}`}
     >
       {children}
     </button>

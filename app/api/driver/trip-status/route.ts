@@ -56,6 +56,7 @@ export async function POST(request: Request) {
   const run = tripId ? await runTrip(service, driver.id, tripId as string, date).catch(() => undefined) : null;
   if (run === undefined) return apiError(500, 'Could not load your trips.');
   if (tripId && !run) return apiError(404, 'This run is not yours today. Call the office.');
+  if (run?.leg && run.leg !== leg) return apiError(400, 'Trip direction does not match this run.');
   const trips = run ? run.riders : await driverTrips(service, driver.id, date).catch(() => null);
   if (!trips) return apiError(500, 'Could not load your trips.');
   if (!run && trips.length === 0) return apiError(400, 'You have no trip assigned today.');
@@ -70,8 +71,8 @@ export async function POST(request: Request) {
 
   if (kind !== 'problem') {
     let same = service.from('trip_events').select('id').eq('driver_id', driver.id).eq('trip_date', date).eq('leg', leg).eq('kind', kind);
-    if (run) same = same.eq('trip_id', run.id);
-    if (routeId) same = same.eq('route_id', routeId);
+    same = run ? same.eq('trip_id', run.id) : same.is('trip_id', null);
+    if (kind === 'campus' && routeId) same = same.eq('route_id', routeId);
     const { data: before } = await same.limit(1);
     if (before?.length) return NextResponse.json({ ok: true, notified: 0, pushed: 0, again: true });
   }

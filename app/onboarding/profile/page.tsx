@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
 import OnboardingShell from '@/components/onboarding/onboarding-shell';
 import SeatSummary from '@/components/onboarding/seat-summary';
-import { GroupTitle, Segmented, SelectRow, cardClass } from '@/components/onboarding/fields';
+import { GroupTitle, Segmented, SelectRow, SwitchCard, cardClass } from '@/components/onboarding/fields';
 import Icon from '@/components/ui/icons';
 import { normalizePkPhone } from '@/lib/phone';
 import { RELATIONS, formatCnic, normalizeCnic, relationPossessive } from '@/lib/cnic';
@@ -574,6 +574,14 @@ export default function OnboardingProfile() {
                   </div>
                 )}
               </div>
+
+              <SwitchCard
+                checked={form.wantsAc}
+                onChange={(value) => set('wantsAc', value)}
+                icon={<Icon name="snow" size={21} />}
+                title="AC vehicle"
+                note="Optional air-conditioned seating. Updates your monthly fare automatically."
+              />
 
               <p className="flex items-start gap-2.5 text-[14.5px] leading-6 text-zinc-300">
                 <Icon name="clock" size={19} className="mt-0.5 shrink-0 text-yellow-300" />

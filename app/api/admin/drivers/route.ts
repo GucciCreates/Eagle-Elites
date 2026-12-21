@@ -10,7 +10,8 @@ export async function POST(request: Request) {
   const adminId = await getAdminFromRequest(request, service);
   if (!adminId) return apiError(401, 'Unauthorized');
   // Driver logins are operations work: accounts staff can't create them.
-  if ((await getAdminRole(service, adminId)) === 'accounts') return apiError(403, 'Your role can’t add drivers.');
+  const role = await getAdminRole(service, adminId);
+  if (role !== 'owner' && role !== 'operations') return apiError(403, 'Your role can’t add drivers.');
 
   let body: { email?: string; fullName?: string; phone?: string; cnic?: string; usualVehicleId?: string };
   try {

@@ -19,7 +19,7 @@ import type { Student, Route, DepartureGroup } from '@/components/admin/dashboar
 const ProofViewer = dynamic(() => import('@/components/admin/proof-viewer'), { loading: () => <SectionLoading variant="bar" /> });
 
 /** Admin › People › Students: search, filter, edit riders and mark fees paid in bulk. */
-export default function StudentsTab({ students, routes, departureGroups, universities, studentRouteFilter, setStudentRouteFilter, studentPage, setStudentPage, setStudents, onFees, logAdminActivity, vanOf, canSeeMoney, canSeeCnic }: { students: Student[]; routes: Route[]; departureGroups: DepartureGroup[]; universities: string[]; studentRouteFilter: string; setStudentRouteFilter: (route: string) => void; studentPage: number; setStudentPage: React.Dispatch<React.SetStateAction<number>>; setStudents: React.Dispatch<React.SetStateAction<Student[]>>; /** Reads these students' fee dates again. */ onFees: (ids: string[]) => Promise<void>; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void>; /** Today's van number for each rider who has one. */ vanOf: Map<string, string>; canSeeMoney: boolean; /** Operations staff and owners only. */ canSeeCnic: boolean }) {
+export default function StudentsTab({ students, routes, departureGroups, universities, studentRouteFilter, setStudentRouteFilter, studentPage, setStudentPage, setStudents, onFees, logAdminActivity, vanOf, canSeeMoney, canSeeCnic, canEdit = true }: { students: Student[]; routes: Route[]; departureGroups: DepartureGroup[]; universities: string[]; studentRouteFilter: string; setStudentRouteFilter: (route: string) => void; studentPage: number; setStudentPage: React.Dispatch<React.SetStateAction<number>>; setStudents: React.Dispatch<React.SetStateAction<Student[]>>; /** Reads these students' fee dates again. */ onFees: (ids: string[]) => Promise<void>; logAdminActivity: (action: string, details: Record<string, unknown>) => Promise<void>; /** Today's van number for each rider who has one. */ vanOf: Map<string, string>; canSeeMoney: boolean; /** Operations staff and owners only. */ canSeeCnic: boolean; canEdit?: boolean }) {
   const [supabase] = useState(() => createClient());
   const say = useToaster();
 
@@ -207,22 +207,26 @@ export default function StudentsTab({ students, routes, departureGroups, univers
             </option>
           ))}
         </select>
-        <select aria-label="Filter by fee status" value={studentFeeFilter} onChange={filter(setStudentFeeFilter)} className={`${select} flex-1 basis-32 sm:max-w-44`}>
-          <option value="all">Fee status: All</option>
-          <option value="unpaid">Due ({unpaid})</option>
-          <option value="paid">Paid ({students.length - unpaid})</option>
-        </select>
+        {canSeeMoney && (
+          <select aria-label="Filter by fee status" value={studentFeeFilter} onChange={filter(setStudentFeeFilter)} className={`${select} flex-1 basis-32 sm:max-w-44`}>
+            <option value="all">Fee status: All</option>
+            <option value="unpaid">Due ({unpaid})</option>
+            <option value="paid">Paid ({students.length - unpaid})</option>
+          </select>
+        )}
         <button type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters((value) => !value)} className="flex min-h-10 items-center gap-1.5 rounded-lg border border-zinc-700 px-3 text-[13px] font-medium text-zinc-300 hover:border-zinc-500 hover:text-white">
           <Icon name="filter" size={15} /> More{hiddenFilters ? ` (${hiddenFilters})` : ''}
         </button>
-        <button
-          type="button"
-          disabled={!selectedStudentIds.length || bulkUpdatingFees}
-          onClick={() => void handleMarkSelectedPaid()}
-          className="ml-auto min-h-10 rounded-lg bg-yellow-400 px-4 text-[13px] font-semibold text-black transition disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {bulkUpdatingFees ? 'Updating…' : `Mark selected paid${selectedStudentIds.length ? ` (${selectedStudentIds.length})` : ''}`}
-        </button>
+        {canSeeMoney && (
+          <button
+            type="button"
+            disabled={!selectedStudentIds.length || bulkUpdatingFees}
+            onClick={() => void handleMarkSelectedPaid()}
+            className="ml-auto min-h-10 rounded-lg bg-yellow-400 px-4 text-[13px] font-semibold text-black transition disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {bulkUpdatingFees ? 'Updating…' : `Mark selected paid${selectedStudentIds.length ? ` (${selectedStudentIds.length})` : ''}`}
+          </button>
+        )}
       </div>
       {moreFilters && (
         <div className="ee-enter flex flex-wrap gap-2.5">
@@ -262,16 +266,20 @@ export default function StudentsTab({ students, routes, departureGroups, univers
             <h2 id="riders-title" className="text-[15px] font-semibold text-white">
               Riders directory
             </h2>
-            <label className="flex items-center gap-2 text-xs text-zinc-400 md:hidden">
-              <input type="checkbox" checked={allVisibleSelected} onChange={togglePage} className="h-4 w-4 accent-yellow-400" /> Select page
-            </label>
+            {canSeeMoney && (
+              <label className="flex items-center gap-2 text-xs text-zinc-400 md:hidden">
+                <input type="checkbox" checked={allVisibleSelected} onChange={togglePage} className="h-4 w-4 accent-yellow-400" /> Select page
+              </label>
+            )}
           </div>
 
           {/* Phones: one card a rider. */}
           <ul className="divide-y divide-zinc-800 md:hidden">
             {visibleStudents.map((student) => (
               <li key={student.id} className={`flex items-center gap-3 px-4 py-3 ${rider?.id === student.id ? 'bg-yellow-400/[0.08]' : ''}`}>
-                <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="h-5 w-5 shrink-0 accent-yellow-400" />
+                {canSeeMoney && (
+                  <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="h-5 w-5 shrink-0 accent-yellow-400" />
+                )}
                 <button type="button" onClick={() => setOpenRider({ id: student.id, edit: false })} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                   <RiderAvatar name={riderName(student)} photoPath={student.photo_path} />
                   <span className="min-w-0 flex-1">
@@ -281,7 +289,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                     {(scores?.get(student.id) ?? FULL_SCORE) < WARN_BELOW && <span className="mt-1 block text-xs text-amber-200">Score {scores!.get(student.id)}</span>}
                   </span>
                 </button>
-                {feePill(student)}
+                {canSeeMoney && feePill(student)}
               </li>
             ))}
           </ul>
@@ -290,14 +298,16 @@ export default function StudentsTab({ students, routes, departureGroups, univers
             <table className="w-full text-left text-[13px]">
               <thead className="bg-zinc-950/60 text-xs text-zinc-400">
                 <tr>
-                  <th className="w-12 py-2.5 pl-4">
-                    <input type="checkbox" aria-label={`Select this page (${visibleStudents.length})`} checked={allVisibleSelected} onChange={togglePage} className="block h-4 w-4 accent-yellow-400" />
-                  </th>
-                  <th className="px-2 py-2.5 font-medium">Rider</th>
+                  {canSeeMoney && (
+                    <th className="w-12 py-2.5 pl-4">
+                      <input type="checkbox" aria-label={`Select this page (${visibleStudents.length})`} checked={allVisibleSelected} onChange={togglePage} className="block h-4 w-4 accent-yellow-400" />
+                    </th>
+                  )}
+                  <th className={`px-2 py-2.5 font-medium ${canSeeMoney ? '' : 'pl-4'}`}>Rider</th>
                   <th className="px-2 py-2.5 font-medium">Campus &amp; dept</th>
                   <th className="px-2 py-2.5 font-medium">Assigned route &amp; stop</th>
-                  <th className="px-2 py-2.5 font-medium">Score</th>
-                  <th className="px-2 py-2.5 pr-4 font-medium">Fee status</th>
+                  <th className={`px-2 py-2.5 font-medium ${canSeeMoney ? '' : 'pr-4'}`}>Score</th>
+                  {canSeeMoney && <th className="px-2 py-2.5 pr-4 font-medium">Fee status</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800">
@@ -306,10 +316,12 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                   const van = vanOf.get(student.id);
                   return (
                     <tr key={student.id} onClick={() => setOpenRider({ id: student.id, edit: false })} className={`cursor-pointer transition ${on ? 'bg-yellow-400/[0.1] shadow-[inset_3px_0_0_#e8bb40,inset_0_1px_0_#e8bb40,inset_0_-1px_0_#e8bb40]' : 'hover:bg-white/[0.025]'}`}>
-                      <td className="py-3 pl-4" onClick={(event) => event.stopPropagation()}>
-                        <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="block h-4 w-4 accent-yellow-400" />
-                      </td>
-                      <td className="max-w-56 px-2 py-3">
+                      {canSeeMoney && (
+                        <td className="py-3 pl-4" onClick={(event) => event.stopPropagation()}>
+                          <input type="checkbox" aria-label={`Select ${riderName(student)}`} checked={selectedStudentIds.includes(student.id)} onChange={(event) => toggleOne(student.id, event.target.checked)} className="block h-4 w-4 accent-yellow-400" />
+                        </td>
+                      )}
+                      <td className={`max-w-56 px-2 py-3 ${canSeeMoney ? '' : 'pl-4'}`}>
                         <span className="flex items-center gap-3">
                           <RiderAvatar name={riderName(student)} photoPath={student.photo_path} />
                           <span className="min-w-0">
@@ -335,8 +347,8 @@ export default function StudentsTab({ students, routes, departureGroups, univers
                           <span className="text-amber-200">No route</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-2 py-3">{scoreCell(student)}</td>
-                      <td className="px-2 py-3 pr-4">{feePill(student)}</td>
+                      <td className={`whitespace-nowrap px-2 py-3 ${canSeeMoney ? '' : 'pr-4'}`}>{scoreCell(student)}</td>
+                      {canSeeMoney && <td className="px-2 py-3 pr-4">{feePill(student)}</td>}
                     </tr>
                   );
                 })}
@@ -361,7 +373,7 @@ export default function StudentsTab({ students, routes, departureGroups, univers
         {rider && (
           <div className="min-w-0 xl:self-stretch">
             <RiderCard key={rider.id} supabase={supabase} rider={rider} department={departmentOf.get(rider.departure_group_id ?? '') ?? null} canSeeMoney={canSeeMoney}
-          canSeeCnic={canSeeCnic} routes={routes} startEditing={openRider?.edit ?? false} onClose={closeRider} onSave={(changes) => saveRider(rider, changes)} />
+          canSeeCnic={canSeeCnic} canEdit={canEdit} routes={routes} startEditing={canEdit && (openRider?.edit ?? false)} onClose={closeRider} onSave={(changes) => saveRider(rider, changes)} />
             {rider.payment_proof_url && canSeeMoney && (
               <details className={`${panel} mt-4 hidden p-4 xl:block`}>
                 <summary className="cursor-pointer text-xs font-medium text-yellow-300">Payment proof from sign-up</summary>

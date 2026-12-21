@@ -32,6 +32,9 @@ export type StaffRole = 'owner' | 'operations' | 'accounts';
 export async function getAdminRole(service: SupabaseClient, adminId: string): Promise<StaffRole | null> {
   const { data, error } = await service.from('admin_users').select('staff_role').eq('id', adminId).maybeSingle();
   if (error) {
+    // Only fall back when the staff_role column does not exist yet; on any
+    // transient DB error, fail closed instead of escalating to 'owner'.
+    if (!/does not exist|schema cache|could not find/i.test(error.message ?? '')) return null;
     const { data: plain } = await service.from('admin_users').select('id').eq('id', adminId).maybeSingle();
     return plain ? 'owner' : null;
   }

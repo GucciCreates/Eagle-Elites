@@ -1,6 +1,7 @@
 import { NextResponse, connection } from 'next/server';
 import { safeEqual } from '@/lib/api/validate';
 import { createServiceClient } from '@/lib/supabase/service';
+import { getPakistanDate, weekdayOf } from '@/lib/date/pakistan';
 import { drainInboxQueue, runReminderJob } from '@/lib/reminders/queue';
 
 /**
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
   const service = createServiceClient();
   if (!service) return NextResponse.json({ ok: true, skipped: 'service role key missing' });
   try {
+    if (weekdayOf(getPakistanDate()) === 'Sunday') return NextResponse.json({ ok: true, skipped: 'Sunday' });
     const queued = await runReminderJob(service, 'seat_reminders');
     const drained = await drainInboxQueue(service);
     return NextResponse.json({ ok: true, queued, drained });

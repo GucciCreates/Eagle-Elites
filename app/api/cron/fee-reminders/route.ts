@@ -7,7 +7,7 @@ import { monthlyFee } from '@/lib/onboarding/pricing';
 import { refreshFeeStatus } from '@/lib/ops/fee-month';
 import { feeDate, feeReminderFor, REMIND_DAYS, type FeeFields } from '@/lib/fees';
 import { addDays, getPakistanDate } from '@/lib/date/pakistan';
-import { drainInboxQueue, enqueueFeeReminders } from '@/lib/reminders/queue';
+import { drainInboxQueue, runReminderJob } from '@/lib/reminders/queue';
 
 /**
  * Fee reminders, every morning (Vercel Cron, see vercel.json). Each student is
@@ -47,7 +47,8 @@ export async function GET(request: Request) {
       .eq('role', 'student')
       .eq('status', 'active')
       .eq('whatsapp_opt_in', true)
-      .lte('fee_due_date', addDays(today, REMIND_DAYS)),
+      .lte('fee_due_date', addDays(today, REMIND_DAYS))
+      .limit(5000),
     service.from('routes').select('id, price'),
   ]);
 
@@ -66,14 +67,22 @@ export async function GET(request: Request) {
     return student.payment_reference ? `${amount} (reference ${student.payment_reference})` : amount;
   };
 
-  const due = list.filter((student) => (only ? only === 'due' : feeReminderFor(student, today) === 'due'));
-  const overdue = list.filter((student) => (only ? only === 'overdue' : feeReminderFor(student, today) === 'overdue'));
+  const notExtended = (student: Student) => !(student.fee_extended_until && student.fee_extended_until >= today);
+  const due = list.filter((student) => {
+    if (!only) return feeReminderFor(student, today) === 'due';
+    return only === 'due' && Boolean(student.fee_due_date && student.fee_due_date >= today && student.fee_due_date <= addDays(today, REMIND_DAYS) && notExtended(student));
+  });
+  const overdue = list.filter((student) => {
+    if (!only) return feeReminderFor(student, today) === 'overdue';
+    return only === 'overdue' && Boolean(student.fee_due_date && student.fee_due_date < today && notExtended(student));
+  });
   const dueDate = (r: Recipient) => (r as Student).fee_due_date as string;
   const sentDue = await sendToRecipients(service, 'fee_due', due, (r) => [r.full_name || 'Student', amountFor(r), feeDate(dueDate(r), today)], (r) => `fee_due:${dueDate(r)}:${r.id}`);
   const sentOverdue = await sendToRecipients(service, 'fee_overdue', overdue, (r) => [r.full_name || 'Student', amountFor(r)], (r) => `fee_overdue:${dueDate(r)}:${r.id}`);
 
-  // Also queue free in-app/push fee reminders for all active students and flush the queue.
-  const inboxQueued = await enqueueFeeReminders(service, today).catch(() => 0);
+  // Also queue free in-app/push fee reminders through the once-a-day slot so
+  // this cron and the 5-minute clock never double-enqueue or double-refresh.
+  const inboxQueued = await runReminderJob(service, 'fee_reminders').catch(() => 0);
   const drained = await drainInboxQueue(service).catch(() => null);
 
   return NextResponse.json({ ok: true, date: today, refreshed, due: sentDue, overdue: sentOverdue, inboxQueued, drained });

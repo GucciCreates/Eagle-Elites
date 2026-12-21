@@ -64,6 +64,9 @@ describe('how long a booking runs', () => {
     expect(firstOpenDay('2026-12-14', '21:00', DEFAULT_OPERATIONS_SETTINGS)).toBe('2026-12-16');
     expect(firstOpenDay('2026-12-14', '12:00', DEFAULT_OPERATIONS_SETTINGS, '2026-12-20')).toBe('2026-12-20');
     expect(firstOpenDay('2026-12-14', '12:00', DEFAULT_OPERATIONS_SETTINGS, '2026-12-01')).toBe('2026-12-15');
+    // On Saturday before cutoff, skip Sunday (non-riding day) and open on Monday.
+    expect(firstOpenDay('2026-12-19', '12:00', DEFAULT_OPERATIONS_SETTINGS)).toBe('2026-12-21');
+    expect(firstOpenDay('2026-12-19', '21:00', DEFAULT_OPERATIONS_SETTINGS)).toBe('2026-12-21');
   });
 
   it('lays a month out Monday first', () => {

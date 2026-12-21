@@ -116,7 +116,10 @@ export default function Login() {
           autoCapitalize="none"
           spellCheck={false}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrors((prev) => ({ ...prev, email: undefined }));
+          }}
           onBlur={() =>
             email &&
             setErrors((prev) => ({ ...prev, email: validateEmail(email) }))
@@ -132,7 +135,10 @@ export default function Login() {
           password
           autoComplete="current-password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setErrors((prev) => ({ ...prev, password: undefined }));
+          }}
           error={errors.password}
           placeholder="Your password"
           required

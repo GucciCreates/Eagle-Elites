@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Icon, { type IconName } from '@/components/ui/icons';
 import StudentPhoto from '@/components/ui/student-photo';
@@ -476,10 +476,12 @@ type Found = { student_id: string; full_name: string; gender?: string | null; ph
  */
 export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: { supabase: SupabaseClient; shift: Shift; officeTel: string; onAdded: (name: string) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<Found[] | null>(null);
-  const [error, setError] = useState('');
+  const [result, setResult] = useState<{ word: string; rows: Found[] | null; error: string }>({ word: '', rows: null, error: '' });
   const [saving, setSaving] = useState(false);
   const word = query.trim();
+  const searching = word.length >= 3 && result.word !== word;
+  const rows = word.length >= 3 && result.word === word ? result.rows : null;
+  const error = word.length >= 3 && result.word === word ? result.error : '';
 
   useEffect(() => {
     if (word.length < 3) return;
@@ -487,8 +489,11 @@ export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: {
     const timer = window.setTimeout(() => {
       void supabase.rpc('find_their_van', { p_trip: shift.id, p_query: word }).then(({ data, error: failed }) => {
         if (off) return;
-        setError(failed ? (isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : missing(failed.message) ? NOT_READY : 'Search did not work. Call the office.') : '');
-        setRows(failed ? null : ((data ?? []) as Found[]));
+        setResult({
+          word,
+          error: failed ? (isOfflineError(failed.message) ? 'No signal. Try again in a moment.' : missing(failed.message) ? NOT_READY : 'Search did not work. Call the office.') : '',
+          rows: failed ? null : ((data ?? []) as Found[]),
+        });
       });
     }, 350);
     return () => {
@@ -499,10 +504,10 @@ export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: {
 
   const putBack = async (student: Found) => {
     setSaving(true);
-    setError('');
+    setResult((prev) => ({ ...prev, error: '' }));
     const { error: failed } = await supabase.rpc('add_walk_on', { p_trip: shift.id, p_student: student.student_id, p_point: null, p_at: new Date().toISOString() });
     setSaving(false);
-    if (failed) setError(isOfflineError(failed.message) ? 'No signal. Not saved yet: try again.' : failed.message);
+    if (failed) setResult({ word, rows, error: isOfflineError(failed.message) ? 'No signal. Not saved yet: try again.' : failed.message });
     else onAdded(student.full_name);
   };
 
@@ -548,7 +553,8 @@ export function FindVanSheet({ supabase, shift, officeTel, onAdded, onClose }: {
             </li>
           ))}
       </ul>
-      {word.length >= 3 && rows?.length === 0 && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">No active student with that name.</p>}
+      {word.length >= 3 && searching && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">Searching…</p>}
+      {word.length >= 3 && !searching && rows?.length === 0 && !error && <p className="py-4 text-center text-base text-[var(--d-muted)]">No active student with that name.</p>}
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-[var(--d-bad-soft)] px-4 py-3 text-base font-semibold text-[var(--d-bad-text)]">
           {error}
@@ -606,15 +612,22 @@ export function InboxSheet({
 }: {
   supabase: SupabaseClient;
   items: DriverInboxItem[];
-  onRead: () => void;
+  onRead: (ids: string[]) => void;
   onClose: () => void;
 }) {
+  // Snapshot initial unread IDs so "New" pills remain visible while the driver reads,
+  // and pass explicit IDs so unseen messages arriving simultaneously are never cleared.
+  const [freshIds] = useState<Set<string>>(() => new Set(items.filter((item) => !item.read_at).map((item) => item.id)));
+  const markedRef = useRef(false);
+
   useEffect(() => {
-    if (!items.some((item) => !item.read_at)) return;
-    void supabase.rpc('mark_inbox_read').then(({ error }) => {
-      if (!error) onRead();
+    if (markedRef.current || freshIds.size === 0) return;
+    markedRef.current = true;
+    const ids = [...freshIds];
+    void supabase.rpc('mark_inbox_read', { p_ids: ids }).then(({ error }) => {
+      if (!error) onRead(ids);
     });
-  }, [items, onRead, supabase]);
+  }, [freshIds, onRead, supabase]);
 
   return (
     <Sheet title="Messages" onClose={onClose}>
@@ -626,7 +639,7 @@ export function InboxSheet({
             <li key={item.id} className="py-3.5">
               <div className="flex items-start justify-between gap-3">
                 <p className="text-[16.5px] font-bold leading-snug">{item.title}</p>
-                {!item.read_at && (
+                {freshIds.has(item.id) && (
                   <span className="mt-0.5 shrink-0 rounded-full bg-[var(--d-gold-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--d-gold-text)]">
                     New
                   </span>

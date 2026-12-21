@@ -15,7 +15,7 @@
     },
     {
       "path": "/api/cron/seat-reminders",
-      "schedule": "0 1 * * *"
+      "schedule": "0 1 * * 1-6"
     },
     {
       "path": "/api/cron/weekend-reminders",

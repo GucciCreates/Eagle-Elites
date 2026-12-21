@@ -164,6 +164,7 @@ export function useDriverDay({
       setSyncedAt(Date.now());
       return;
     }
+    setLoaded(true);
   }, [driverId, supabase, today]);
 
   const send = useCallback(async (op: DriverOp): Promise<{ result: SendResult; offline?: boolean }> => {
@@ -227,7 +228,8 @@ export function useDriverDay({
           refusal.current = null;
           return;
         }
-        // Whether the office has cleared the van is the server's to say.
+        // Only apply synced ops to today's shifts/check so yesterday's delayed taps never mutate today.
+        if (op.date !== today) return;
         if (op.kind === 'check') reload = true;
         setSyncedAt(Date.now());
         setBase((old) => old && { ...old, shifts: applyOps(old.shifts, [op]), check: op.kind === 'check' ? { cleared_at: old.check?.cleared_at, ...op.check } : old.check });
@@ -235,7 +237,7 @@ export function useDriverDay({
     });
     running.current = false;
     if (reload) void refresh();
-  }, [refresh, send, write]);
+  }, [refresh, send, today, write]);
 
   /** One tap: on screen now, on the server as soon as possible. */
   const tap = useCallback((op: Distribute<DriverOp>) => {

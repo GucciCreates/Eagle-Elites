@@ -190,18 +190,48 @@ export type Assignment = { studentId: string; morning: string | null; evening: s
 export async function assignRuns(service: SupabaseClient, date: string, list: Assignment[]) {
   const failed: { studentId: string; reason: string }[] = [];
   for (const item of list) {
-    const key = { student_id: item.studentId, week_start: weekStartOf(date), day_of_week: weekdayOf(date) };
+    const week = weekStartOf(date);
+    const day = weekdayOf(date);
+    const key = { student_id: item.studentId, week_start: week, day_of_week: day };
     const runs = { ...(item.morning ? { morning_run_id: item.morning } : {}), ...(item.evening ? { evening_run_id: item.evening } : {}) };
-    if (!Object.keys(runs).length) continue;
-    const updated = item.extraId ? { data: [], error: null } : await service.from('weekly_schedules').update(runs).match(key).select('student_id');
-    const { error } = updated.error || updated.data?.length ? updated : await service.from('weekly_schedules').insert({ ...key, ...runs });
+    if (!Object.keys(runs).length) {
+      failed.push({ studentId: item.studentId, reason: 'Choose a morning or evening run.' });
+      continue;
+    }
+    const updateExisting = () =>
+      service
+        .from('weekly_schedules')
+        .update(runs)
+        .eq('student_id', item.studentId)
+        .eq('week_start', week)
+        .ilike('day_of_week', day)
+        .select('student_id');
+
+    let error: { message: string; code?: string } | null = null;
+    if (item.extraId) {
+      const inserted = await service.from('weekly_schedules').insert({ ...key, ...runs });
+      if (inserted.error && (inserted.error.code === '23505' || /duplicate key|unique constraint/i.test(inserted.error.message))) {
+        error = (await updateExisting()).error;
+      } else {
+        error = inserted.error;
+      }
+    } else {
+      const updated = await updateExisting();
+      error = updated.error || updated.data?.length ? updated.error : (await service.from('weekly_schedules').insert({ ...key, ...runs })).error;
+    }
     if (error) {
       failed.push({ studentId: item.studentId, reason: error.message });
       continue;
     }
     // The same run on their later weeks (they may have booked the whole semester).
-    if (!item.extraId) await service.rpc('repeat_run_fix', { p_student: item.studentId, p_date: date, p_morning: item.morning, p_evening: item.evening });
-    if (item.extraId) await service.from('extra_ride_requests').update({ status: 'given' }).eq('id', item.extraId).eq('status', 'waiting');
+    if (!item.extraId) {
+      const { error: repeatErr } = await service.rpc('repeat_run_fix', { p_student: item.studentId, p_date: date, p_morning: item.morning, p_evening: item.evening });
+      if (repeatErr) failed.push({ studentId: item.studentId, reason: repeatErr.message });
+    }
+    if (item.extraId) {
+      const { error: extraErr } = await service.from('extra_ride_requests').update({ status: 'given' }).eq('id', item.extraId).eq('student_id', item.studentId).eq('status', 'waiting');
+      if (extraErr) failed.push({ studentId: item.studentId, reason: extraErr.message });
+    }
   }
   return failed;
 }

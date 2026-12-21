@@ -102,6 +102,7 @@ export default function RiderCard({
   department,
   canSeeMoney,
   canSeeCnic,
+  canEdit = true,
   onClose,
   onSave,
   routes,
@@ -112,6 +113,7 @@ export default function RiderCard({
   department: string | null;
   canSeeMoney: boolean;
   canSeeCnic: boolean;
+  canEdit?: boolean;
   onClose: () => void;
   /** Saves the changes; false keeps the form open. */
   onSave: (changes: Pick<Student, 'institution' | 'route_id' | 'gender'>) => Promise<boolean>;
@@ -289,7 +291,7 @@ export default function RiderCard({
                     </p>
                   )}
                   <div className={`${box} flex items-center gap-3`}>
-                    {receipt?.proof_path && <PrivatePhoto supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${name}’s receipt`} />}
+                    {receipt?.proof_path && <PrivatePhoto key={receipt.proof_path} supabase={supabase} bucket="fee-receipts" path={receipt.proof_path} label={`${name}’s receipt`} />}
                     <div className="min-w-0 flex-1">
                       {receipt || extra.payment ? (
                         <>
@@ -372,16 +374,18 @@ export default function RiderCard({
               ) : (
                 <span className="grid min-h-11 place-items-center rounded-lg border border-dashed border-zinc-700 px-3 text-sm text-zinc-400">No phone number</span>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  setForm({ institution: rider.institution, route_id: rider.route_id, gender: rider.gender ?? null });
-                  setEditing(true);
-                }}
-                className="min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500"
-              >
-                Edit assignment
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm({ institution: rider.institution, route_id: rider.route_id, gender: rider.gender ?? null });
+                    setEditing(true);
+                  }}
+                  className="min-h-11 rounded-lg border border-zinc-700 px-3 text-sm font-medium text-zinc-200 hover:border-zinc-500"
+                >
+                  Edit assignment
+                </button>
+              )}
             </>
           )}
         </div>

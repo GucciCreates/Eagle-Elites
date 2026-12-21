@@ -108,10 +108,10 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (
         active &&
-        (event === 'PASSWORD_RECOVERY' || (authCode && event === 'SIGNED_IN'))
+        (event === 'PASSWORD_RECOVERY' || (authCode && (event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && session))))
       ) {
         recoveryAuthorized = true;
         setError('');
@@ -143,13 +143,23 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
           }
 
           // The browser client exchanges PKCE codes and hash tokens on initialization.
-          const { data, error: sessionError } = await supabase.auth.getSession();
+          let { data, error: sessionError } = await supabase.auth.getSession();
           if (!active) return;
+          if (!data.session && authCode) {
+            const exchanged = await supabase.auth.exchangeCodeForSession(authCode);
+            if (!active) return;
+            if (!exchanged.error && exchanged.data.session) {
+              data = { session: exchanged.data.session };
+              sessionError = null;
+            } else if (exchanged.error) {
+              sessionError = exchanged.error;
+            }
+          }
           const hashTokenMatchesSession =
             Boolean(accessToken) && data.session?.access_token === accessToken;
           if (
             data.session &&
-            (hashTokenMatchesSession || recoveryAuthorized)
+            (hashTokenMatchesSession || Boolean(authCode) || recoveryAuthorized)
           ) {
             setRecoveryMode(true);
           } else {
@@ -313,7 +323,10 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
             password
             autoComplete="new-password"
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+              setErrors((prev) => ({ ...prev, password: undefined }));
+            }}
             error={errors.password}
             placeholder="Create a new password"
             minLength={PASSWORD_MIN_LENGTH}
@@ -327,7 +340,10 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
             password
             autoComplete="new-password"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              setErrors((prev) => ({ ...prev, confirm: undefined }));
+            }}
             onBlur={() =>
               confirmPassword &&
               setErrors((prev) => ({
@@ -394,7 +410,10 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
           autoCapitalize="none"
           spellCheck={false}
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrors((prev) => ({ ...prev, email: undefined }));
+          }}
           error={errors.email}
           placeholder={copy.emailPlaceholder}
           required

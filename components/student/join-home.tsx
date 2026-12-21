@@ -253,7 +253,8 @@ function PhotoTile({ supabase, studentId, kind, label, short, doc, loading, onSa
   const pick = async (file: File | undefined) => {
     if (!file || busy) return;
     if (kind === 'photo') {
-      if (!file.type.startsWith('image/')) return setError('Please pick a photo (JPG, PNG or WebP).');
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') return setError('Please pick a photo (JPG, PNG or WebP).');
+      if (file.size > 15 * 1024 * 1024) return setError('That image is too large (max 15 MB). Please pick a smaller photo.');
       setError('');
       setCropFile(file);
       return;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { GhostButton, PrimaryButton, Sheet } from '@/components/student/ui';
+import { GhostButton, Notice, PrimaryButton, Sheet } from '@/components/student/ui';
 
 /** Passport aspect ratio: 35mm × 45mm (7:9). */
 const FRAME_W = 210;
@@ -11,7 +11,7 @@ const OUTPUT_H = 540;
 
 /**
  * Lets a student frame their photo to a 35×45 passport shape before upload.
- * Drag to move, slider to zoom; outputs a clean 420×540 JPEG.
+ * Drag (or arrow keys) to move, slider to zoom; outputs a clean 420×540 JPEG.
  */
 export default function PassportCropper({
   file,
@@ -27,12 +27,24 @@ export default function PassportCropper({
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const dragRef = useRef<{ startX: number; startY: number; baseX: number; baseY: number } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; baseX: number; baseY: number } | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset cropper state when a new file is chosen
+    setNatural(null);
+    setZoom(1);
+    setOffset({ x: 0, y: 0 });
+    setError(null);
+    setSaving(false);
+
+    if (file.type === 'image/svg+xml') {
+      setUrl(null);
+      setError('SVG files are not supported. Please pick a JPG or PNG photo.');
+      return;
+    }
     const objectUrl = URL.createObjectURL(file);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- create and revoke preview URL for selected file
     setUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
@@ -54,14 +66,16 @@ export default function PassportCropper({
   };
 
   const handleZoom = (next: number) => {
-    setZoom(next);
-    setOffset((prev) => clamp(prev.x, prev.y, next));
+    const clamped = Math.max(1, Math.min(3, next));
+    setZoom(clamped);
+    setOffset((prev) => clamp(prev.x, prev.y, clamped));
   };
 
   const handleConfirm = async () => {
     const img = imgRef.current;
     if (!img || !natural || saving) return;
     setSaving(true);
+    setError(null);
     try {
       const canvas = document.createElement('canvas');
       canvas.width = OUTPUT_W;
@@ -84,31 +98,59 @@ export default function PassportCropper({
       onConfirm(new File([blob], 'passport-photo.jpg', { type: 'image/jpeg' }));
     } catch {
       setSaving(false);
+      setError('Could not process this image. Please try another JPG or PNG photo.');
     }
+  };
+
+  const endDrag = (pointerId: number) => {
+    if (dragRef.current?.pointerId === pointerId) dragRef.current = null;
   };
 
   return (
     <Sheet title="Passport photo" onClose={onCancel}>
       <div className="mt-2 flex flex-col items-center">
         <div
+          tabIndex={0}
+          role="application"
+          aria-label="Passport photo crop frame. Drag or use arrow keys to position your photo."
+          onKeyDown={(event) => {
+            const step = 8;
+            if (event.key === 'ArrowLeft') {
+              event.preventDefault();
+              setOffset((prev) => clamp(prev.x - step, prev.y));
+            } else if (event.key === 'ArrowRight') {
+              event.preventDefault();
+              setOffset((prev) => clamp(prev.x + step, prev.y));
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOffset((prev) => clamp(prev.x, prev.y - step));
+            } else if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              setOffset((prev) => clamp(prev.x, prev.y + step));
+            }
+          }}
           onPointerDown={(event) => {
+            // Ignore secondary fingers so pinch gestures never teleport the photo.
+            if (dragRef.current) return;
             event.currentTarget.setPointerCapture(event.pointerId);
-            dragRef.current = { startX: event.clientX, startY: event.clientY, baseX: offset.x, baseY: offset.y };
+            dragRef.current = {
+              pointerId: event.pointerId,
+              startX: event.clientX,
+              startY: event.clientY,
+              baseX: offset.x,
+              baseY: offset.y,
+            };
           }}
           onPointerMove={(event) => {
-            if (!dragRef.current) return;
+            if (!dragRef.current || dragRef.current.pointerId !== event.pointerId) return;
             const dx = event.clientX - dragRef.current.startX;
             const dy = event.clientY - dragRef.current.startY;
             setOffset(clamp(dragRef.current.baseX + dx, dragRef.current.baseY + dy));
           }}
-          onPointerUp={() => {
-            dragRef.current = null;
-          }}
-          onPointerCancel={() => {
-            dragRef.current = null;
-          }}
+          onPointerUp={(event) => endDrag(event.pointerId)}
+          onPointerCancel={(event) => endDrag(event.pointerId)}
           style={{ width: FRAME_W, height: FRAME_H }}
-          className="relative cursor-grab touch-none select-none overflow-hidden rounded-2xl border-2 border-[var(--st-gold)] bg-zinc-950 shadow-lg active:cursor-grabbing"
+          className="relative cursor-grab touch-none select-none overflow-hidden rounded-2xl border-2 border-[var(--st-gold)] bg-zinc-950 shadow-lg focus:outline-none focus:ring-2 focus:ring-[var(--st-gold)] active:cursor-grabbing"
         >
           {url && (
             // eslint-disable-next-line @next/next/no-img-element -- local object URL for canvas crop
@@ -123,7 +165,12 @@ export default function PassportCropper({
                   setNatural({ w: naturalWidth, h: naturalHeight });
                   setZoom(1);
                   setOffset({ x: 0, y: 0 });
+                  setError(null);
                 }
+              }}
+              onError={() => {
+                setNatural(null);
+                setError('Could not open this image. Try a JPG or PNG photo (HEIC is not supported on all browsers).');
               }}
               style={{
                 width: drawW,
@@ -140,8 +187,8 @@ export default function PassportCropper({
           </svg>
         </div>
 
-        <label className="mt-5 flex w-full max-w-[230px] items-center gap-3 text-[13px] text-[var(--st-muted)]">
-          <span className="sr-only">Zoom</span>
+        <label className="mt-5 flex w-full max-w-[240px] items-center gap-2.5 text-xs text-[var(--st-muted)]">
+          <span aria-hidden="true">−</span>
           <input
             type="range"
             min={1}
@@ -152,10 +199,16 @@ export default function PassportCropper({
             aria-label="Zoom photo"
             className="w-full accent-[var(--st-gold)]"
           />
+          <span aria-hidden="true">+</span>
         </label>
-        <p className="mt-3 text-center text-[13px] text-[var(--st-muted)]">
-          Face forward · Plain background · Good light
+        <p className="mt-2.5 text-center text-[13px] text-[var(--st-muted)]">
+          Drag to position · Slide to zoom · Plain background
         </p>
+        {error && (
+          <div className="mt-3 w-full">
+            <Notice tone="error">{error}</Notice>
+          </div>
+        )}
       </div>
 
       <div className="mt-5 grid gap-2.5">

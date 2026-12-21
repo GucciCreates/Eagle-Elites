@@ -88,8 +88,12 @@ export default function PassportPhotoCard({
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (!file) return;
-          if (!file.type.startsWith('image/')) {
+          if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') {
             setError('Please pick a photo (JPG, PNG or WebP).');
+            return;
+          }
+          if (file.size > 15 * 1024 * 1024) {
+            setError('That image is too large (max 15 MB). Please pick a smaller photo.');
             return;
           }
           setError('');

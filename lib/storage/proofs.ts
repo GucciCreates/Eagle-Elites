@@ -13,7 +13,14 @@ export function toProofPath(value: string | null | undefined): string | null {
   const marker = `/${PROOF_BUCKET}/`;
   const index = value.indexOf(marker);
   const path = index >= 0 ? value.slice(index + marker.length) : value;
-  return decodeURIComponent(path.split('?')[0]).replace(/^\/+/, '') || null;
+  const raw = path.split('?')[0];
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    decoded = raw;
+  }
+  return decoded.replace(/^\/+/, '') || null;
 }
 
 export function isPdfPath(path: string | null | undefined) {

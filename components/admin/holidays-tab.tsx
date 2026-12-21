@@ -138,11 +138,12 @@ export default function HolidaysTab({ canEdit = true, holidays, setHolidays, uni
                     {holiday.reason}
                   </p>
                   <p className="text-xs text-zinc-400">
-                    {new Date(holiday.date).toLocaleDateString('en-PK', {
+                    {new Date(`${holiday.date}T00:00:00Z`).toLocaleDateString('en-PK', {
                       weekday: 'long',
                       year: 'numeric',
                       month: 'long',
                       day: 'numeric',
+                      timeZone: 'UTC',
                     })}
                   </p>
                 </div>

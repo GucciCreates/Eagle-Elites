@@ -24,34 +24,66 @@ export default function OnboardingPending() {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [loadError, setLoadError] = useState('');
+
+  const check = async () => {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) {
+      router.push('/auth/login');
+      return;
+    }
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('status, rejected_reason, rejection_code, payment_reference, full_name')
+      .eq('id', session.user.id)
+      .maybeSingle();
+    if (error || !data) {
+      setLoadError('Could not load your application right now. Please check your connection and try again.');
+      return;
+    }
+    setLoadError('');
+    const next = getPostLoginPath(data.status);
+    if (next !== '/onboarding/pending') {
+      router.push(next);
+      return;
+    }
+    setProfile(data as Profile);
+  };
 
   useEffect(() => {
-    const check = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        router.push('/auth/login');
-        return;
-      }
-      const { data } = await supabase
-        .from('profiles')
-        .select('status, rejected_reason, rejection_code, payment_reference, full_name')
-        .eq('id', session.user.id)
-        .maybeSingle();
-      if (!data) return;
-      const next = getPostLoginPath(data.status);
-      if (next !== '/onboarding/pending') {
-        router.push(next);
-        return;
-      }
-      setProfile(data as Profile);
+    const first = window.setTimeout(() => void check(), 0);
+    const stop = everyWhileVisible(() => void check(), 30_000);
+    return () => {
+      window.clearTimeout(first);
+      stop();
     };
-    void check();
-    return everyWhileVisible(() => void check(), 30_000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount and poll every 30s
   }, [router, supabase]);
 
   const card = 'mx-auto w-full max-w-[38rem] overflow-hidden rounded-2xl border border-white/10 border-t-[3px] bg-[#0d1219] px-4 py-8 sm:px-7 sm:py-9';
+
+  if (loadError && !profile) {
+    return (
+      <OnboardingShell current={2}>
+        <div className={`${card} border-t-red-400 text-center`}>
+          <h1 className="text-2xl font-bold">Could not check your application</h1>
+          <p className="mt-2 text-sm text-zinc-400">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadError('');
+              void check();
+            }}
+            className="ee-btn ee-btn-secondary mt-5"
+          >
+            Try again
+          </button>
+        </div>
+      </OnboardingShell>
+    );
+  }
 
   if (!profile) {
     return (

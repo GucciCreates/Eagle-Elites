@@ -155,20 +155,21 @@ export function vansAtStops(vans: VanPlan[], list: BoardList): Map<string, strin
  */
 export function vansFromStops(lists: BoardList[], choice: Map<string, Map<string, string[]>>, pool: PoolVan[], driverOf: (vanId: string) => string): VanPlan[] {
   const ids = [...new Set([...choice.values()].flatMap((stops) => [...stops.values()].flat()))];
-  return ids.map((vanId) => {
+  return ids.flatMap((vanId): VanPlan[] => {
     const van = pool.find((item) => item.id === vanId);
     const loads = lists.flatMap((list): Load[] => {
       const points = list.stops.filter((stop) => choice.get(list.runId)?.get(stop.id)?.includes(vanId)).map((stop) => stop.id);
       if (!points.length) return [];
       return [{ runId: list.runId, points: points.length === list.stops.length ? null : points }];
     });
+    if (!loads.length) return [];
     const size = (load: Load) => {
       const list = lists.find((item) => item.runId === load.runId)!;
       return load.points ? load.points.reduce((sum, point) => sum + at(list, point), 0) : list.riders.length;
     };
     const own = loads.find((load) => van?.homeRouteId && lists.find((list) => list.runId === load.runId)?.homeRouteId === van.homeRouteId);
     const runId = (own ?? [...loads].sort((a, b) => size(b) - size(a))[0]).runId;
-    return { vanId, driverId: driverOf(vanId), runId, loads };
+    return [{ vanId, driverId: driverOf(vanId), runId, loads }];
   });
 }
 
@@ -189,12 +190,15 @@ export function splitStops(list: BoardList, first: number, second: number): { fi
       if (here) kept += counts[index];
       if (index && here !== ((mask >> (index - 1)) & 1)) turns += 1;
     }
-    if (kept > first || all - kept > second) continue;
+    if (kept === 0 || all - kept === 0 || kept > first || all - kept > second) continue;
     if (!best || turns < best.turns || (turns === best.turns && kept > best.kept)) best = { mask, turns, kept };
   }
   if (!best) return null;
   const inFirst = (index: number) => Boolean((best!.mask >> index) & 1);
-  return { first: list.stops.filter((_, index) => inFirst(index)).map((stop) => stop.id), second: list.stops.filter((_, index) => !inFirst(index)).map((stop) => stop.id) };
+  const firstStops = list.stops.filter((_, index) => inFirst(index)).map((stop) => stop.id);
+  const secondStops = list.stops.filter((_, index) => !inFirst(index)).map((stop) => stop.id);
+  if (!firstStops.length || !secondStops.length) return null;
+  return { first: firstStops, second: secondStops };
 }
 
 /** The fewest whole stops that free at least `need` seats and fit in `room`. */
@@ -367,7 +371,13 @@ export function suggestShift({ lists: every, pool, busy, base, rules, own }: { l
         host.item.loads = [...(host.item.loads.some((load) => load.runId === host.item.runId) ? [] : [{ runId: host.item.runId, points: null }]), ...host.item.loads, { runId: list.runId, points: host.points }];
         const moved = new Set(host.points);
         for (const item of mine) {
-          item.loads = item.loads.map((load) => (load.runId === list.runId ? { runId: load.runId, points: (load.points ?? list.stops.map((stop) => stop.id)).filter((stop) => !moved.has(stop)) } : load));
+          if (item.started) continue;
+          item.loads = item.loads
+            .map((load) => (load.runId === list.runId ? { runId: load.runId, points: (load.points ?? list.stops.map((stop) => stop.id)).filter((stop) => !moved.has(stop)) } : load))
+            .filter((load) => !load.points || load.points.length > 0);
+        }
+        for (let i = vans.length - 1; i >= 0; i -= 1) {
+          if (vans[i].loads.length === 0) vans.splice(i, 1);
         }
         const count = host.points.reduce((sum, stop) => sum + at(list, stop), 0);
         say('spare', list, `${list.name} is full. ${students(count)} from ${list.stops.filter((stop) => moved.has(stop.id)).map((stop) => stop.name).join(', ')} can ride in ${num(host.item.vanId)} with ${routeOf(host.item)}.`);

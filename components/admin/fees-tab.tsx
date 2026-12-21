@@ -147,7 +147,7 @@ export default function FeesTab({ students, routes, graceDays, onChanged, onWhat
         title="Student fees"
         hint={`Each student pays monthly on the date they started, with ${graceDays} day${graceDays === 1 ? '' : 's'} to pay. Nothing stops by itself: you decide here.`}
         action={
-          <button type="button" className={ghostBtn} disabled={!shown.length || view === 'paid'} onClick={() => void remind(shown.filter((row) => !row.receipt))}>
+          <button type="button" className={ghostBtn} disabled={!shown.some((row) => !row.receipt) || view === 'paid'} onClick={() => void remind(shown.filter((row) => !row.receipt))}>
             WhatsApp this list
           </button>
         }

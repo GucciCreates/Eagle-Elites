@@ -30,7 +30,8 @@ export default function BottomSheet({ full, onFull, header, footer, children, la
       panel.current!.dataset.drag = '';
     }
     const screen = window.innerHeight;
-    panel.current!.style.height = `${Math.min(screen * FULL, Math.max(halfHeight(screen) - 40, from.height - dy))}px`;
+    const maxFull = Math.min(screen * FULL, screen - 92);
+    panel.current!.style.height = `${Math.min(maxFull, Math.max(halfHeight(screen) - 40, from.height - dy))}px`;
   };
   const end = (event: PointerEvent<HTMLDivElement>) => {
     const from = drag.current;

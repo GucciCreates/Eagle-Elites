@@ -68,13 +68,14 @@ export function ReceiptsTab({ onPaid }: { onPaid?: (studentId: string) => void }
       .limit(300)
       .then(({ data, error }) => {
         if (error) {
-          setReady(missingTable(error.message) ? false : null);
+          setReady(missingTable(error.message) ? false : true);
+          if (!missingTable(error.message)) say('error', `Could not load receipts: ${error.message}`);
           return;
         }
         setRows((data ?? []) as unknown as Receipt[]);
         setReady(true);
       });
-  }, [supabase]);
+  }, [say, supabase]);
 
   /** Saves one decision; `quiet` skips the toast (accepting several at once). */
   const review = async (receipt: Receipt, status: 'accepted' | 'rejected', note: string, quiet = false) => {
@@ -440,7 +441,8 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
     ]).then(([expenseRes, vehicleRes]) => {
       if (cancelled) return;
       if (expenseRes.error) {
-        setReady(missingTable(expenseRes.error.message) ? false : null);
+        setReady(missingTable(expenseRes.error.message) ? false : true);
+        if (!missingTable(expenseRes.error.message)) sayExpense('error', `Could not load expenses: ${expenseRes.error.message}`);
         return;
       }
       setRows((expenseRes.data ?? []) as unknown as Expense[]);
@@ -450,7 +452,7 @@ export function ExpensesTab({ canEdit }: { canEdit: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [month, supabase]);
+  }, [month, sayExpense, supabase]);
 
   const totals = useMemo(() => {
     const byKind = { fuel: 0, repair: 0, other: 0 };
@@ -628,6 +630,7 @@ export function CleanMonthTab() {
   const [strikes, setStrikes] = useState<Pick<Strike, 'student_id' | 'strike_date' | 'points' | 'status'>[]>([]);
   const [ready, setReady] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
+  const sayClean = useToaster();
 
   useEffect(() => {
     void fetchOperationsSettings(supabase).then(setSettings);
@@ -643,7 +646,8 @@ export function CleanMonthTab() {
     ]).then(([studentRes, paymentRes, strikeRes]) => {
       if (cancelled) return;
       if (strikeRes.error) {
-        setReady(missingTable(strikeRes.error.message) ? false : null);
+        setReady(missingTable(strikeRes.error.message) ? false : true);
+        if (!missingTable(strikeRes.error.message)) sayClean('error', `Could not load clean-month list: ${strikeRes.error.message}`);
         return;
       }
       setStudents((studentRes.data ?? []) as unknown as StudentRow[]);
@@ -654,7 +658,7 @@ export function CleanMonthTab() {
     return () => {
       cancelled = true;
     };
-  }, [month, supabase]);
+  }, [month, sayClean, supabase]);
 
   const graceDays = settings?.fee_grace_days ?? DEFAULT_OPERATIONS_SETTINGS.fee_grace_days;
   const discount = settings?.clean_month_discount_pkr ?? null;

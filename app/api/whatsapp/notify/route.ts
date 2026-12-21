@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   createServiceClient,
   getAdminFromRequest,
+  getAdminRole,
 } from '@/lib/supabase/service';
 import { getWhatsAppConfig } from '@/lib/whatsapp/config';
 import { sendToRecipients, type Recipient } from '@/lib/whatsapp/send';
@@ -38,6 +39,9 @@ function validate(body: Body): string | null {
     case 'announcement':
       if (!text(body.title, { max: MAX_TITLE }) || !text(body.message, { max: MAX_MESSAGE })) {
         return `Title (up to ${MAX_TITLE} characters) and message (up to ${MAX_MESSAGE}) are required.`;
+      }
+      if (body.targetType === 'departure_group') {
+        return isUuid(body.targetValue) ? null : 'Choose a valid departure group.';
       }
       return body.targetValue == null || text(body.targetValue, { max: 120 }) ? null : 'The audience value is invalid.';
     case 'announcement_students':
@@ -89,6 +93,8 @@ export async function POST(request: Request) {
   if (!adminId) {
     return apiError(401, 'Unauthorized');
   }
+  const role = await getAdminRole(service, adminId);
+  if (!role) return apiError(403, 'Your role could not be verified.');
 
   let body: Body;
   try {
@@ -97,6 +103,9 @@ export async function POST(request: Request) {
     return apiError(400, 'Invalid JSON');
   }
   if (!body || typeof body !== 'object') return apiError(400, 'Invalid request body.');
+  if (role === 'accounts' && body.event !== 'announcement_students') {
+    return apiError(403, 'Your role can only send individual payment reminders.');
+  }
   const invalid = validate(body);
   if (invalid) return apiError(400, invalid);
 
@@ -107,7 +116,8 @@ export async function POST(request: Request) {
       .select('id, phone, full_name')
       .eq('role', 'student')
       .eq('status', 'active')
-      .eq('whatsapp_opt_in', true);
+      .eq('whatsapp_opt_in', true)
+      .limit(5000);
 
   let summary;
   // Free phone alerts go to everyone in the audience, opted in to WhatsApp or not.
@@ -214,16 +224,17 @@ export async function POST(request: Request) {
         .select('id, phone, full_name')
         .eq('role', 'student')
         .eq('status', 'active')
-        .eq('whatsapp_opt_in', true);
+        .eq('whatsapp_opt_in', true)
+        .limit(5000);
       if (targetType === 'university') recipientsQuery = recipientsQuery.eq('institution', body.targetValue!);
       if (targetType === 'departure_group') recipientsQuery = recipientsQuery.eq('departure_group_id', body.targetValue!);
-      if (targetType === 'unpaid') recipientsQuery = recipientsQuery.neq('fee_status', 'paid');
+      if (targetType === 'unpaid') recipientsQuery = recipientsQuery.or('fee_status.is.null,fee_status.neq.paid');
       if (targetType === 'faculty') recipientsQuery = recipientsQuery.eq('user_type', 'faculty');
       alert = {
         ids: await activeIds((query) => {
           if (targetType === 'university') return query.eq('institution', body.targetValue!);
           if (targetType === 'departure_group') return query.eq('departure_group_id', body.targetValue!);
-          if (targetType === 'unpaid') return query.neq('fee_status', 'paid');
+          if (targetType === 'unpaid') return query.or('fee_status.is.null,fee_status.neq.paid');
           if (targetType === 'faculty') return query.eq('user_type', 'faculty');
           return query;
         }),
@@ -231,7 +242,8 @@ export async function POST(request: Request) {
         body: body.message,
         tag: `announcement-${Date.now()}`,
       };
-      const { data } = await recipientsQuery;
+      const { data, error: recError } = await recipientsQuery;
+      if (recError) return apiError(500, 'Could not load recipients.');
       summary = await sendToRecipients(
         service,
         'announcement',

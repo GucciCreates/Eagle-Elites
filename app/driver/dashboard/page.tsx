@@ -158,27 +158,41 @@ export default function DriverDashboard() {
   }, [say]);
   const { today, shifts, check, loaded, error, waiting, tap, refresh, forget } = useDriverDay({ supabase, driverId: driver?.id ?? null, onRefused, onSent });
 
-  useEffect(() => {
-    if (!driver?.id) return;
-    let off = false;
+  const driverId = driver?.id ?? null;
+  const refreshInbox = useCallback(() => {
+    if (!driverId) return;
     void supabase
       .from('inbox_messages')
       .select('id, kind, title, body, read_at, created_at')
-      .eq('user_id', driver.id)
+      .eq('user_id', driverId)
       .lte('send_at', new Date().toISOString())
       .order('created_at', { ascending: false })
       .limit(30)
       .then(({ data, error: inboxErr }) => {
-        if (!off && !inboxErr && data) setInbox(data as DriverInboxItem[]);
+        if (!inboxErr && data) setInbox(data as DriverInboxItem[]);
       });
-    return () => {
-      off = true;
-    };
-  }, [driver?.id, supabase]);
+  }, [driverId, supabase]);
 
-  const markInboxRead = useCallback(() => {
+  useEffect(() => {
+    if (!driverId) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshInbox();
+    };
+    const timer = window.setTimeout(refreshInbox, 0);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', refreshInbox);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', refreshInbox);
+    };
+  }, [driverId, refreshInbox]);
+
+  const markInboxRead = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    const idSet = new Set(ids);
     const readIso = new Date().toISOString();
-    setInbox((list) => list.map((item) => (item.read_at ? item : { ...item, read_at: readIso })));
+    setInbox((list) => list.map((item) => (idSet.has(item.id) && !item.read_at ? { ...item, read_at: readIso } : item)));
   }, []);
 
   const running = activeShift(shifts);
@@ -359,7 +373,10 @@ export default function DriverDashboard() {
     if (metres <= near.in || (metres < near.out && arrivedAt(running, step.place))) wasAt.current = key;
     else if (metres >= near.out && wasAt.current === key) {
       wasAt.current = null;
-      leave(running, step.place, true);
+      const after = afterPlace(running, step.place);
+      const last = running.leg === 'morning' && step.place.kind === 'stop' && currentStep(after).phase !== 'stop';
+      if (last) counted(running, after, () => leave(running, step.place, true));
+      else leave(running, step.place, true);
     }
   };
   const { fix, state: gps } = useVanPosition({ wanted: live || findMe, onFix });
@@ -465,7 +482,14 @@ export default function DriverDashboard() {
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 px-3.5 pt-[max(0.9rem,env(safe-area-inset-top))] [&>*]:pointer-events-auto">
           <div className="mx-auto flex max-w-xl items-center gap-2">
             <div className="relative shrink-0">
-              <GlassButton icon="menu" aria-label={unreadInbox > 0 ? `Menu, ${unreadInbox} unread messages` : 'Menu'} onClick={() => setMenu(true)} />
+              <GlassButton
+                icon="menu"
+                aria-label={unreadInbox > 0 ? `Menu, ${unreadInbox} unread messages` : 'Menu'}
+                onClick={() => {
+                  refreshInbox();
+                  setMenu(true);
+                }}
+              />
               {unreadInbox > 0 && <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-[var(--d-gold)] ring-2 ring-[var(--d-bg)]" />}
             </div>
             <div className="flex min-w-0 flex-1 justify-center">
@@ -538,7 +562,10 @@ export default function DriverDashboard() {
           onProblem={() => fromMenu('problem')}
           onTomorrow={() => fromMenu('tomorrow')}
           onLeave={() => fromMenu('leave')}
-          onMessages={() => fromMenu('inbox')}
+          onMessages={() => {
+            refreshInbox();
+            fromMenu('inbox');
+          }}
           onLogOut={() => void logOut()}
           onClose={closeMenu}
         />
