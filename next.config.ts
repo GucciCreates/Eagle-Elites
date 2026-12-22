@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { OLD_WEBSITE_REDIRECTS } from "./lib/public/old-website";
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -25,6 +26,10 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
+  },
+  // Links to the WordPress site that used to be at eagleselitepk.com.
+  redirects() {
+    return OLD_WEBSITE_REDIRECTS;
   },
   cacheComponents: true,
   partialPrefetching: true,

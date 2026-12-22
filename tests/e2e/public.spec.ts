@@ -313,3 +313,22 @@ test('every page refuses to be shown inside another site, and keeps the camera o
     ]);
   }
 });
+
+test('links to the old website lead to the closest page here', async ({ request }) => {
+  for (const [from, to] of [
+    ['/book-a-seat', '/auth/signup'],
+    ['/pricing', '/#fares'],
+    ['/pick-drop-h-11-sector', '/#fares'],
+    ['/pick-drop-f-6-f-7-blue-area', '/#fares'],
+    ['/routes/nust-h-12-sector-route', '/campus/nust'],
+    ['/routes/cpe-institute-route', '/#fares'],
+    ['/eets_faq/do-you-offer-any-discount-for-siblings', '/#faq'],
+    ['/wedding-transport', '/#contact'],
+    ['/about', '/'],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status(), from).toBe(307);
+    expect(response.headers().location, from).toBe(to);
+  }
+  expect((await request.get('/pricing/')).status()).toBe(200);
+});

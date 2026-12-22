@@ -14,7 +14,7 @@ person to the student, admin, or driver area.
    it is different from the app callback below.
 4. In Supabase **Authentication → URL Configuration**, set the Site URL to the
    production site and allow these redirects:
-   - `https://eagle-elites-liard.vercel.app/auth/callback`
+   - `https://eagleselitepk.com/auth/callback`
    - `http://localhost:3000/auth/callback` for local development
    - the full list, including email links and preview deployments, is in
      [AUTH_SETUP.md](AUTH_SETUP.md)

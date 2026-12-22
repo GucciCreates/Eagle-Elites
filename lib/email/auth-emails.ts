@@ -9,7 +9,7 @@ import { emailPage, type EmailPage } from './layout';
  * Links carry the token themselves instead of {{ .ConfirmationURL }}, which only
  * works in the browser that asked for it.
  */
-const SITE = 'https://eagle-elites-liard.vercel.app';
+const SITE = 'https://eagleselitepk.com';
 const ACCOUNT = 'You got this because of your Eagles Elite account.';
 const ONCE = 'Works once. Valid for 60 minutes.';
 const HELP = 'Not you? Reset your password at once and message us on WhatsApp.';

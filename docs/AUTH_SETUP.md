@@ -4,11 +4,11 @@ The code handles every sign-in path, but four settings live in the Supabase
 and Google dashboards. If any of them is missing, emails don't arrive or links
 land in the wrong place. Do these once, in order. Each takes a few minutes.
 
-Production site: `https://eagle-elites-liard.vercel.app`
+Production site: `https://eagleselitepk.com`
 
 ## 1. Supabase → Authentication → URL Configuration
 
-**Site URL:** `https://eagle-elites-liard.vercel.app`
+**Site URL:** `https://eagleselitepk.com`
 
 If this is `http://localhost:3000` (the default), every email link points at
 a computer that isn't yours, and the link fails.
@@ -16,12 +16,13 @@ a computer that isn't yours, and the link fails.
 **Redirect URLs**: add all of these.
 
 ```
-https://eagle-elites-liard.vercel.app/auth/callback
-https://eagle-elites-liard.vercel.app/auth/confirm
-https://eagle-elites-liard.vercel.app/auth/reset-password
-https://eagle-elites-liard.vercel.app/admin/reset-password
-https://eagle-elites-liard.vercel.app/driver/reset-password
+https://eagleselitepk.com/auth/callback
+https://eagleselitepk.com/auth/confirm
+https://eagleselitepk.com/auth/reset-password
+https://eagleselitepk.com/admin/reset-password
+https://eagleselitepk.com/driver/reset-password
 https://*-shehroz-khans-projects-2607de67.vercel.app/**
+https://eagle-elites-liard.vercel.app/auth/callback   (and the same five for the old address)
 http://localhost:3000/**
 ```
 

@@ -10,7 +10,7 @@ reached or refuses, both show the app's own drawing instead.
 2. **Billing:** add a card. Google asks for one even for free use.
 3. **APIs & Services > Library:** turn on **Maps JavaScript API**. Nothing else is needed.
 4. **APIs & Services > Credentials > Create credentials > API key.** Open the key and set:
-   - *Application restrictions:* **Websites**, then add `https://eagle-elites-liard.vercel.app/*` (and your own domain if you get one).
+   - *Application restrictions:* **Websites**, then add `https://eagleselitepk.com/*` and `https://eagle-elites-liard.vercel.app/*`.
    - *API restrictions:* **Restrict key**, then choose only **Maps JavaScript API**.
 5. **So it can never cost more than you want:** APIs & Services > Maps JavaScript API > Quotas. Set *Map loads per day* to **320**. That stays inside the 10,000 free map openings a month. Past the limit, riders see our own drawing until the next day. Raise it later if you want to pay for more.
 6. **Billing > Budgets & alerts:** make a small budget, so Google emails you if anything is ever charged.
