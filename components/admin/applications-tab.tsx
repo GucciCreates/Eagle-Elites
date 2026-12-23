@@ -10,6 +10,7 @@ import { feeDate } from '@/lib/fees';
 import { bucketForKind, documentLabel, PHOTO_REASONS, photosIn, REQUIRED_KINDS, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
 import { REJECTION_REASONS } from '@/lib/onboarding/rejection-reasons';
 import { notifyWhatsApp, type NotifyResponse } from '@/lib/whatsapp/client';
+import { formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 
 export type ApplicationRow = {
   id: string;
@@ -355,7 +356,7 @@ function Application({ supabase, app, cnic, docs, stop, routes, group, canDecide
                 <button type="button" disabled={busy || !docs || !routeId || !start || start < today} onClick={() => void approve()} className="min-h-11 rounded-xl bg-emerald-500 px-6 text-sm font-semibold text-black disabled:opacity-40">
                   {busy ? 'Approving…' : 'Approve'}
                 </button>
-                {start && <p className="text-xs text-zinc-400 sm:col-span-3">First fee due {feeDate(start, today)}, then every month on that date. They can ride first and pay after.</p>}
+                {start && <p className="text-xs text-zinc-400 sm:col-span-3">First fee due {feeDate(start, today)}, then every month on that date. The app doesn’t track the {formatPkr(RESERVE_FEE)} reserve fee.</p>}
               </div>
             )}
             <details className="mt-3 text-sm">

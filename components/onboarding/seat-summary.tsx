@@ -1,4 +1,5 @@
 import Icon from '@/components/ui/icons';
+import { formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 
 /** The torn-off ticket that follows the rider through step 2: their ride, and what happens next. */
 export default function SeatSummary({
@@ -34,14 +35,14 @@ export default function SeatSummary({
               {wantsAc && <p className="mt-1 text-[14px] leading-5 text-[var(--p-mute)]">AC vehicle</p>}
             </div>
             <ol className="mt-4 space-y-2 text-[14.5px] leading-5">
-              {['Fill in this form', 'Add your CNIC photos in your dashboard', 'The office checks them and confirms your seat', 'Ride first, pay your monthly fee after'].map((step, index) => (
+              {['Fill in this form', 'Add your CNIC photos in your dashboard', `Pay ${formatPkr(RESERVE_FEE)} to reserve your seat. The office tells you how.`, 'The office checks your photos and confirms your seat', 'Pay the full monthly fee on the day you start'].map((step, index) => (
                 <li key={step} className="flex gap-2.5">
                   <span aria-hidden="true" className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#101418] text-[12px] font-bold text-[#fff]">{index + 1}</span>
                   {step}
                 </li>
               ))}
             </ol>
-            <p className="mt-4 border-t border-dashed border-[var(--p-line-strong)] pt-4 text-[16px] font-bold">Nothing to pay now</p>
+            <p className="mt-4 border-t border-dashed border-[var(--p-line-strong)] pt-4 text-[16px] font-bold">{formatPkr(RESERVE_FEE)} to reserve</p>
             {full && (
               <p className="mt-3 rounded-lg border border-yellow-400/60 bg-[var(--p-sun-soft)] px-3 py-2 text-[14px] leading-5">
                 This route is full. You’ll join the waitlist, and we’ll confirm your seat before your month starts.
@@ -49,7 +50,7 @@ export default function SeatSummary({
             )}
           </>
         ) : (
-          <p className="mt-4 rounded-xl bg-[var(--p-river-soft)] px-4 py-5 text-[15px] leading-6">Choose your campus and route to get started. Nothing to pay now.</p>
+          <p className="mt-4 rounded-xl bg-[var(--p-river-soft)] px-4 py-5 text-[15px] leading-6">Choose your campus and route to get started. {formatPkr(RESERVE_FEE)} reserves your seat.</p>
         )}
       </div>
     </section>

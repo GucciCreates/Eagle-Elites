@@ -7,14 +7,14 @@ import SiteFooter from '@/components/marketing/site-footer';
 import SiteHeader from '@/components/marketing/site-header';
 import TransitHero from '@/components/marketing/transit-hero';
 import { BRAND, CONTACTS, WHATSAPP_GENERAL, siteUrl } from '@/lib/brand';
-import { formatPkr, EXPECTED_REVIEW_HOURS } from '@/lib/onboarding/pricing';
+import { formatPkr, EXPECTED_REVIEW_HOURS, RESERVE_FEE } from '@/lib/onboarding/pricing';
 import { fareSummary } from '@/lib/public/fare-summary';
 import type { LandingData } from '@/lib/public/landing-data';
 
 const FAQ = [
   {
     q: 'What do I pay on my first booking?',
-    a: 'Nothing when you sign up, and no reservation fee. You ride first: the monthly fee is due on the day you start, with a few days to pay it.',
+    a: `${formatPkr(RESERVE_FEE)} to reserve your seat. The full monthly fee is due on the day you start.`,
   },
   {
     q: 'How do I track the van live?',
@@ -30,7 +30,7 @@ const FAQ = [
   },
   {
     q: 'Does applying guarantee my seat?',
-    a: `Your seat is held once your CNIC photos are in, and confirmed when the office has checked them, usually within ${EXPECTED_REVIEW_HOURS} business hours. If a route is full you can join its waitlist.`,
+    a: `Your seat is held once your CNIC photos are in and your ${formatPkr(RESERVE_FEE)} reserve fee is paid. It’s confirmed when the office has checked your photos, usually within ${EXPECTED_REVIEW_HOURS} business hours. If a route is full you can join its waitlist.`,
   },
   {
     q: 'Can I switch pickup times?',

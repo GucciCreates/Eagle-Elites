@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Emblem } from '@/components/brand/logo';
 import Icon from '@/components/ui/icons';
 import { whatsappLink } from '@/lib/brand';
-import { formatPkr } from '@/lib/onboarding/pricing';
+import { formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 import { campusLabel, routeEnds } from '@/lib/public/coverage';
 import { formatTime12 } from '@/lib/time-options';
 import type { LiveRoute } from '@/lib/public/landing-data';
@@ -207,7 +207,7 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
               </dd>
             </dl>
             <p className="mt-2 text-[14px] leading-[1.5] text-[#56606B]">
-              No reservation fee and nothing to pay at sign-up. You ride first, then pay every month on the date you started.
+              {formatPkr(RESERVE_FEE)} reserves your seat. Then you pay the full fee on the day you start, and every month on that date.
             </p>
 
             <div className="mt-4 grid gap-2" data-page-cta>

@@ -4,7 +4,7 @@ import BrandStripe from '@/components/marketing/brand-stripe';
 import Landscape from '@/components/marketing/landscape';
 import SignupCta from '@/components/marketing/signup-cta';
 import { BRAND, CONTACTS } from '@/lib/brand';
-import { EXPECTED_REVIEW_HOURS } from '@/lib/onboarding/pricing';
+import { EXPECTED_REVIEW_HOURS, formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 import { campusSummary } from '@/lib/public/campus-routes';
 import type { LiveRoute } from '@/lib/public/landing-data';
 import { institutionLogo, institutionShortName, slugify } from '@/lib/public/institutions';
@@ -21,7 +21,7 @@ const STEPS: { title: string; body: string; extra?: string; badge: string; stair
   {
     title: 'Seat confirmed',
     body: `Usually in ${EXPECTED_REVIEW_HOURS} business hours.`,
-    extra: 'Ride first, pay monthly.',
+    extra: `${formatPkr(RESERVE_FEE)} reserves your seat.`,
     badge: 'bg-[#15803D] text-white',
     stair: '',
   },

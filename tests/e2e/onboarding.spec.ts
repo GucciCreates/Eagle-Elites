@@ -84,8 +84,8 @@ test('step 2: campus picks the route, the summary adds up, and times are left to
   await expect(page.getByText('Morning pickup')).toHaveCount(0);
   await expect(page.getByText(/choose your pickup and return times in your dashboard/)).toBeVisible();
   await expect(summary).toContainText('Saddar');
-  await expect(summary).toContainText('Nothing to pay now');
-  await expect(summary).not.toContainText('PKR');
+  await expect(summary).toContainText('PKR 1,000 to reserve');
+  await expect(summary).not.toContainText('a month');
   await expect(summary).toContainText('Draft saved');
 
   // Half-way through, the page is closed and opened again: everything is still there.
@@ -172,7 +172,7 @@ test('CNIC photos: each saves by itself, one can be sent back, and approval open
   // Book stays locked, and Fees asks for nothing yet.
   const nav = page.getByRole('navigation', { name: 'Sections' });
   await nav.getByRole('button', { name: 'Fees', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Fee status' })).toContainText('Nothing to pay now');
+  await expect(page.getByRole('region', { name: 'Fee status' })).toContainText('PKR 1,000 to reserve');
   await expect(page.getByRole('button', { name: 'Submit fee' })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Home', exact: true }).click();
 

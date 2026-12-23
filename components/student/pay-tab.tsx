@@ -8,7 +8,7 @@ import { SwitchCard } from '@/components/onboarding/fields';
 import { addDays } from '@/lib/date/pakistan';
 import { formatDate } from '@/lib/dashboard/student';
 import { feeDate, feeState, nextFeeDay, type FeeFields, type FeeState } from '@/lib/fees';
-import { AC_SURCHARGE } from '@/lib/onboarding/pricing';
+import { AC_SURCHARGE, RESERVE_FEE } from '@/lib/onboarding/pricing';
 import type { PaymentSettings } from '@/lib/settings/payment';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
 import { monthProgress } from '@/lib/student/streak';
@@ -281,13 +281,13 @@ function Steps({ receipt }: { receipt: FeeReceipt }) {
 function feeStatus({ fee, today, joining, pausedForFee, checking }: { fee: FeeState; today: string; joining: boolean; pausedForFee: boolean; checking: boolean }): { label: string; pill: string; text: string | null; tone: 'good' | 'gold' | 'red' } {
   const day = (iso: string) => feeDate(iso, today);
   const label = 'Monthly fee';
-  if (joining) return { label, pill: 'Nothing to pay now', text: 'You ride first and pay after. Your fee day is the day you start.', tone: 'good' };
+  if (joining) return { label, pill: `${formatPkr(RESERVE_FEE)} to reserve`, text: 'The office tells you how to pay it. The full fee is due on the day you start.', tone: 'good' };
   if (checking) return { label, pill: 'Waiting for approval', text: null, tone: 'gold' };
   if (!fee.due || !fee.payBy) return fee.state === 'paid' ? { label, pill: 'Paid', text: 'You are all set.', tone: 'good' } : { label, pill: 'Unpaid', text: 'Pay online or in cash, then submit it here.', tone: 'gold' };
   if (pausedForFee) return { label, pill: 'Unpaid', text: 'Your rides are paused. They start again once this is paid.', tone: 'red' };
   if (fee.state === 'overdue') return { label, pill: 'Unpaid', text: `This was due by ${day(fee.payBy)}. If you need more time, tell the office.`, tone: 'red' };
   if (fee.state === 'due') return { label, pill: 'Unpaid', text: `Pay by ${day(fee.payBy)}.${fee.extended ? ' The office gave you more time.' : ''}`, tone: 'gold' };
-  if (!fee.paidUntil) return { label, pill: 'Not due yet', text: `You ride first. Pay by ${day(fee.payBy)}.`, tone: 'good' };
+  if (!fee.paidUntil) return { label, pill: 'Not due yet', text: `Pay by ${day(fee.payBy)}.`, tone: 'good' };
   return { label, pill: 'Paid', text: `Paid until ${day(fee.paidUntil)}.`, tone: fee.state === 'soon' ? 'gold' : 'good' };
 }
 

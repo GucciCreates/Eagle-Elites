@@ -22,7 +22,7 @@ test.describe('public site', () => {
     await expect(fares.getByRole('switch')).toHaveCount(0);
     const receipt = fares.locator('dl[aria-live="polite"]');
     await expect(receipt).toContainText('PKR 11,000');
-    await expect(fares).toContainText('No reservation fee')
+    await expect(fares).toContainText('PKR 1,000 reserves your seat')
     await expect(fares.getByRole('link', { name: 'Join the waitlist' })).toBeVisible(); // r3 is full
 
     // The office's times: general ones for Air Uni; NUST also gets its own 6:30.

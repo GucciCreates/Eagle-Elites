@@ -12,7 +12,7 @@ import { feeDate } from '@/lib/fees';
 import { bucketForKind, REQUIRED_KINDS, documentLabel, photosIn, type DocumentKind, type StudentDocument } from '@/lib/onboarding/documents';
 import PassportCropper from '@/components/student/passport-cropper';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
-import { EXPECTED_REVIEW_HOURS } from '@/lib/onboarding/pricing';
+import { EXPECTED_REVIEW_HOURS, formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 import { compressImage, uploadPath, validateUpload } from '@/lib/upload/compress';
 import { everyWhileVisible } from '@/lib/visible-interval';
 
@@ -151,7 +151,7 @@ export default function JoinHome({ supabase, profile, routeName, onStatus, onOpe
               <p className="mt-1 text-[14.5px] leading-6 text-zinc-300">
                 {profile.waitlisted
                   ? 'Your route is full right now. We’ll confirm a seat or offer another route. You don’t pay anything while you wait.'
-                  : `Usually done within ${EXPECTED_REVIEW_HOURS} working hours (Mon–Sat). Nothing to pay now: you ride first.`}
+                  : `Usually done within ${EXPECTED_REVIEW_HOURS} working hours (Mon–Sat). ${formatPkr(RESERVE_FEE)} reserves your seat, and the office tells you how to pay it.`}
               </p>
             </section>
           ) : (

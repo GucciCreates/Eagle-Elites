@@ -21,6 +21,7 @@ import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
 import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
 import StopOptions from '@/components/stop-options';
 import { fetchSectorLinks, NO_LINKS, stopsFor, type SectorLinks } from '@/lib/sectors';
+import { formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 
 type DepartureGroup = {
   id: string;
@@ -718,7 +719,7 @@ export default function OnboardingProfile() {
                   <SubmitButton loading={loading} loadingText="Saving…">Open my dashboard</SubmitButton>
                 </div>
               </div>
-              <p className="text-center text-[13.5px] text-zinc-400">Nothing to pay now. Next: CNIC photos, in your dashboard.</p>
+              <p className="text-center text-[13.5px] text-zinc-400">{formatPkr(RESERVE_FEE)} reserves your seat, and the office tells you how to pay it. Next: CNIC photos, in your dashboard.</p>
             </form>
           )}
         </div>
