@@ -14,6 +14,12 @@ test('the test student app opens without a login and sends nothing', async ({ pa
   await page.goto('/student-app');
   const next = page.getByRole('region', { name: 'Next ride' });
   await expect(next).toContainText('8:30 AM');
+  await page.getByRole('link', { name: 'Departure', exact: true }).click();
+  await page.getByRole('region', { name: 'My departures' }).getByRole('button', { name: /Fri/ }).click();
+  const times = page.getByRole('group', { name: 'Departure' }).getByRole('button', { name: /PM/ });
+  await times.nth(1).click();
+  await expect(times.nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/^Going home at/)).toBeVisible();
   await page.getByRole('link', { name: 'Fees', exact: true }).click();
   await page.getByRole('button', { name: 'Upload receipt' }).click();
   await expect(page.getByRole('dialog')).toContainText('Example account');
