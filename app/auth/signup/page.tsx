@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/auth-shell';
@@ -12,19 +13,25 @@ import {
   SubmitButton,
   linkClass,
 } from '@/components/auth/form-ui';
+import EmailField from '@/components/auth/email-field';
+import { destinationFor } from '@/lib/auth/destination';
 import {
+  AUTH_NOTICES,
   PASSWORD_MIN_LENGTH,
   friendlyAuthError,
   normalizeEmail,
+  suggestEmail,
   validateEmail,
   validateNewPassword,
 } from '@/lib/auth/form';
+import { carryEmail, keepSentTo, rememberLogin, sentToBefore } from '@/lib/auth/this-browser';
+import { useSkipLogin } from '@/lib/auth/use-skip-login';
 import { createClient } from '@/lib/supabase/client';
 import { usePickedRide } from '@/lib/onboarding/use-picked-ride';
 import VisitBeacon from '@/components/marketing/visit-beacon';
-import Stepper from '@/components/onboarding/stepper';
 import EmailCode from '@/components/auth/email-code';
 import ResendEmailButton from '@/components/auth/resend-email-button';
+import Stepper from '@/components/onboarding/stepper';
 
 type Errors = {
   name?: string;
@@ -40,10 +47,27 @@ export default function SignUp() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState('');
+  const [taken, setTaken] = useState(false);
+  /** The email that looks misspelled, and the one they said is right. */
+  const [askEmail, setAskEmail] = useState(false);
+  const keptEmail = useRef('');
+  /** Made, but its profile isn't yet: pressing the button again only finishes that. */
+  const account = useRef<User | null>(null);
 
   const router = useRouter();
   const [supabase] = useState(() => createClient());
   const ride = usePickedRide(supabase);
+  useSkipLogin(supabase, 'student');
+
+  // Back from the inbox, or the page loaded again: they are still waiting for the same email.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSentTo(sentToBefore());
+  }, []);
+  const waitFor = (address: string) => {
+    keepSentTo(address);
+    setSentTo(address);
+  };
 
   const validate = (): Errors => ({
     name: name.trim() ? undefined : 'Enter your full name.',
@@ -55,56 +79,51 @@ export default function SignUp() {
     e.preventDefault();
     if (loading) return;
     setError('');
+    setTaken(false);
 
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) return;
 
+    // A misspelled address can never get a new password, so ask once.
+    if (suggestEmail(email) && keptEmail.current !== email) return setAskEmail(true);
+
     const cleanEmail = normalizeEmail(email);
     setLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: cleanEmail,
-        password,
-        options: {
-          // The confirmation link signs the student in and opens onboarding.
-          emailRedirectTo: `${window.location.origin}/auth/confirm`,
-          // Kept with the account so the profile can be created after the
-          // email is confirmed (there is no session to create it before).
-          data: { full_name: name.trim() },
-        },
-      });
-
-      if (authError) throw authError;
-
-      // Supabase returns a user with no identities when the email is taken.
-      if (authData.user && authData.user.identities?.length === 0) {
-        throw new Error('User already registered');
-      }
-
-      if (!authData.session) {
-        setSentTo(cleanEmail);
-        setLoading(false);
-        return;
-      }
-
-      // Email confirmation is off: signed in already, so create the profile now.
-      const { error: profileError } = await supabase.from('profiles').upsert(
-        {
-          id: authData.user!.id,
+      if (!account.current) {
+        const { data, error: authError } = await supabase.auth.signUp({
           email: cleanEmail,
-          full_name: name.trim(),
-          role: 'student',
-          status: 'incomplete',
-        },
-        { onConflict: 'id' },
-      );
-      if (profileError) throw profileError;
+          password,
+          options: {
+            // The confirmation link signs the student in and opens onboarding.
+            emailRedirectTo: `${window.location.origin}/auth/confirm`,
+            // Kept with the account so the profile can be created after the
+            // email is confirmed (there is no session to create it before).
+            data: { full_name: name.trim() },
+          },
+        });
+        if (authError) throw authError;
+        // Supabase returns a user with no identities when the email is taken.
+        if (!data.user || data.user.identities?.length === 0) throw new Error('User already registered');
+        rememberLogin('email');
+        if (!data.session) {
+          waitFor(cleanEmail);
+          setLoading(false);
+          return;
+        }
+        account.current = data.user;
+      }
 
-      router.push('/onboarding/profile');
+      // Email confirmation is off: signed in already, so this creates the profile now.
+      const destination = await destinationFor(supabase, account.current, 'student');
+      if (!destination.ok) throw new Error(AUTH_NOTICES[destination.reason].text);
+      router.push(destination.path);
     } catch (err) {
-      setError(friendlyAuthError(err, 'Sign up failed. Please try again.'));
+      const message = friendlyAuthError(err, 'Sign up failed. Please try again.');
+      setTaken(message.includes('already exists'));
+      setError(message);
       setLoading(false);
     }
   };
@@ -114,7 +133,6 @@ export default function SignUp() {
       <AuthShell
         panel="signup"
         ride={ride}
-        eyebrow="Almost there"
         title="Check your email"
         subtitle={
           <>
@@ -135,7 +153,7 @@ export default function SignUp() {
         </Link>
         <button
           type="button"
-          onClick={() => setSentTo('')}
+          onClick={() => waitFor('')}
           className={`mt-4 w-full text-center text-sm ${linkClass}`}
         >
           Use a different email
@@ -148,9 +166,10 @@ export default function SignUp() {
     <AuthShell
       panel="signup"
       ride={ride}
-      top={<Stepper current={1} captions />}
+      header={<Stepper current={1} />}
       title="Create your account"
-      subtitle="Step 1 of 4 · About five minutes in all"
+      subtitle="It takes about five minutes."
+      filled={[name.trim().length > 1, !validateEmail(email), !validateNewPassword(password)]}
       footer={
         <>
           Already have an account?{' '}
@@ -160,9 +179,18 @@ export default function SignUp() {
         </>
       }
     >
-      {error && <Alert tone="error">{error}</Alert>}
+      {error && (
+        <Alert tone="error">
+          {error}
+          {taken && (
+            <Link href="/auth/login" onClick={() => carryEmail(normalizeEmail(email))} className="ee-btn ee-btn-light mt-3 w-full">
+              Log in with this email
+            </Link>
+          )}
+        </Alert>
+      )}
 
-      <GoogleAuthOption portal="student" disabled={loading} label="Continue with Google (fastest)" divider="or sign up with email" />
+      <GoogleAuthOption portal="student" disabled={loading} />
 
       <form onSubmit={handleSignUp} noValidate className="space-y-4">
         <Field
@@ -176,30 +204,23 @@ export default function SignUp() {
             setErrors((prev) => ({ ...prev, name: undefined }));
           }}
           error={errors.name}
-          placeholder="Your full name"
+          valid={name.trim().length > 1 && !errors.name}
+          placeholder="As on your CNIC"
           required
         />
 
-        <Field
-          id="email"
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
+        <EmailField
           value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
+          error={errors.email}
+          ask={askEmail}
+          valid={Boolean(email) && !validateEmail(email) && !errors.email}
+          onChange={(value) => {
+            setAskEmail(false);
+            setEmail(value);
             setErrors((prev) => ({ ...prev, email: undefined }));
           }}
-          onBlur={() =>
-            email &&
-            setErrors((prev) => ({ ...prev, email: validateEmail(email) }))
-          }
-          error={errors.email}
-          placeholder="you@example.com"
-          required
+          onError={(found) => setErrors((prev) => ({ ...prev, email: found }))}
+          onKeep={() => { keptEmail.current = email; }}
         />
 
         <Field
@@ -213,17 +234,21 @@ export default function SignUp() {
             setErrors((prev) => ({ ...prev, password: undefined }));
           }}
           error={errors.password}
-          placeholder="Create a password"
+          placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
           minLength={PASSWORD_MIN_LENGTH}
-          aria-describedby="password-strength"
+          aria-describedby={password ? 'password-strength' : undefined}
           required
         />
-        <div id="password-strength"><PasswordStrength value={password} /></div>
+        {password && <div id="password-strength"><PasswordStrength value={password} /></div>}
 
         <SubmitButton loading={loading} loadingText="Creating account…">
-          {ride ? 'Create account & confirm route' : 'Create account & pick route'}
+          Create account
         </SubmitButton>
       </form>
+      <p className="mt-4 text-center text-sm text-zinc-400">
+        What we keep and who sees it:{' '}
+        <Link prefetch={false} href="/privacy" target="_blank" className={linkClass}>Privacy policy</Link>
+      </p>
       <VisitBeacon step="signup" />
     </AuthShell>
   );

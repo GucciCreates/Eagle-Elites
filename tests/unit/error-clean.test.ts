@@ -42,18 +42,3 @@ describe('app error cleaning', () => {
     expect(messageOf({ code: 1 })).toBe('{"code":1}');
   });
 });
-
-import { groupAppErrors } from '@/lib/admin/app-errors';
-
-describe('groupAppErrors', () => {
-  it('adds up the same error across days, most frequent first', () => {
-    const groups = groupAppErrors([
-      { error_day: '2026-12-09', source: 'rider', message: 'A', hits: 2, last_at: '2026-12-09T05:00:00Z', last_path: '/dashboard' },
-      { error_day: '2026-12-10', source: 'rider', message: 'A', hits: 3, last_at: '2026-12-10T05:00:00Z', last_path: '/dashboard/week' },
-      { error_day: '2026-12-10', source: 'driver', message: 'A', hits: 1, last_at: '2026-12-10T06:00:00Z', last_path: '/driver' },
-      { error_day: '2026-12-10', source: 'admin', message: 'B', hits: 9, last_at: '2026-12-10T04:00:00Z', last_path: null },
-    ]);
-    expect(groups.map((group) => `${group.source}:${group.message}:${group.hits}:${group.days}`)).toEqual(['admin:B:9:1', 'rider:A:5:2', 'driver:A:1:1']);
-    expect(groups[1].lastPath).toBe('/dashboard/week');
-  });
-});

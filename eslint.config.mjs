@@ -26,6 +26,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The phone app's built pages and native projects.
+    "mobile/www/**",
+    "mobile/ios/**",
+    "mobile/android/**",
+    // Poster and video scripts, not the website.
+    "docs/**",
   ]),
 ]);
 

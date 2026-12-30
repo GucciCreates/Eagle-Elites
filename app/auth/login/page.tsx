@@ -12,6 +12,8 @@ import {
   linkClass,
 } from '@/components/auth/form-ui';
 import RoleLinks from '@/components/auth/role-links';
+import EmailCode from '@/components/auth/email-code';
+import EmailField from '@/components/auth/email-field';
 import ResendEmailButton from '@/components/auth/resend-email-button';
 import { destinationFor } from '@/lib/auth/destination';
 import {
@@ -21,6 +23,8 @@ import {
   takeAuthNotice,
   validateEmail,
 } from '@/lib/auth/form';
+import { carriedEmail, carryEmail, keepSentTo, rememberLogin, useLastLogin } from '@/lib/auth/this-browser';
+import { useSkipLogin } from '@/lib/auth/use-skip-login';
 import { createClient } from '@/lib/supabase/client';
 
 type Errors = { email?: string; password?: string };
@@ -32,14 +36,19 @@ export default function Login() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState('');
+  const [wrong, setWrong] = useState(false);
+  const lastLogin = useLastLogin();
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  useSkipLogin(supabase, 'student');
 
   useEffect(() => {
     const found = takeAuthNotice();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (found) setNotice(found);
+    setEmail((typed) => typed || carriedEmail());
+    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -56,6 +65,7 @@ export default function Login() {
 
     setNotice(null);
     setUnconfirmed('');
+    setWrong(false);
     setLoading(true);
     let signedIn = false;
     try {
@@ -71,25 +81,25 @@ export default function Login() {
 
       const destination = await destinationFor(supabase, data.user, 'student');
       if (!destination.ok) throw new Error(AUTH_NOTICES[destination.reason].text);
+      rememberLogin('email');
+      keepSentTo('');
       router.push(destination.path);
     } catch (err) {
       if (signedIn) await supabase.auth.signOut();
       const text = err instanceof Error ? err.message.toLowerCase() : '';
       if (text.includes('email not confirmed')) setUnconfirmed(normalizeEmail(email));
+      setWrong(text.includes('invalid login credentials'));
       setError(friendlyAuthError(err, 'Login failed. Please try again.'));
       setLoading(false);
     }
   };
 
-  const resetHref = `/auth/reset-password${
-    email.trim() ? `?email=${encodeURIComponent(normalizeEmail(email))}` : ''
-  }`;
-
   return (
     <AuthShell
       panel="login"
       title="Welcome back"
-      subtitle="Log in to see your trip, seat and payments."
+      subtitle="Log in to see your rides and fees."
+      filled={[!validateEmail(email), Boolean(password)]}
       footer={
         <>
           New here?{' '}
@@ -102,31 +112,28 @@ export default function Login() {
     >
       {notice && !error && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
-      {unconfirmed && <ResendEmailButton email={unconfirmed} className="mb-5" />}
+      {unconfirmed && (
+        <>
+          <EmailCode email={unconfirmed} />
+          <ResendEmailButton email={unconfirmed} className="mb-5" />
+        </>
+      )}
 
-      <GoogleAuthOption portal="student" disabled={loading} />
+      <GoogleAuthOption
+        portal="student"
+        disabled={loading}
+        hint={wrong ? 'Did you join with Google? Then use this button.' : lastLogin === 'google' ? 'You used Google last time.' : undefined}
+      />
 
       <form onSubmit={handleLogin} noValidate className="space-y-4">
-        <Field
-          id="email"
-          label="Email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
+        <EmailField
           value={email}
-          onChange={(e) => {
-            setEmail(e.target.value);
+          error={errors.email}
+          onChange={(value) => {
+            setEmail(value);
             setErrors((prev) => ({ ...prev, email: undefined }));
           }}
-          onBlur={() =>
-            email &&
-            setErrors((prev) => ({ ...prev, email: validateEmail(email) }))
-          }
-          error={errors.email}
-          placeholder="you@example.com"
-          required
+          onError={(found) => setErrors((prev) => ({ ...prev, email: found }))}
         />
 
         <Field
@@ -143,7 +150,7 @@ export default function Login() {
           placeholder="Your password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-sm ${linkClass}`}>
+            <Link href="/auth/reset-password" onClick={() => carryEmail(normalizeEmail(email))} className={`text-sm ${linkClass}`}>
               Forgot password?
             </Link>
           }

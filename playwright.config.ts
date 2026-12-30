@@ -37,5 +37,13 @@ export default defineConfig({
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
     },
+    {
+      // The phone app's own copy of the student pages (mobile/). Built aside, so mobile/www never holds a test build.
+      command: 'npx vite build --outDir node_modules/.test-www && npx vite preview --outDir node_modules/.test-www --host 127.0.0.1 --port 3100 --strictPort',
+      cwd: 'mobile',
+      url: 'http://127.0.0.1:3100',
+      env: { ...appEnv, ALERTS: 'on' },
+      reuseExistingServer: !process.env.CI,
+    },
   ],
 });

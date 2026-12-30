@@ -1,6 +1,33 @@
 # Eagles Elite Portal
 
+> **Rebuilding (from 2026-12-22):** the student, office and driver dashboards were removed to be designed again from zero, one at a time. The new student dashboard is built (see [Student dashboard](#student-dashboard)); the office comes next, then the driver. What works now: the website, sign-up and sign-in, CNIC photos (`/onboarding/photos`), the student dashboard (`/dashboard`), the office's New students page (`/admin/dashboard`), and a holding page for drivers. The sections below about daily operations, bookings, fees, punctuality and safety describe the old dashboards; their code is on the branch `before-dashboard-rebuild`.
+
+## Student dashboard
+
+Approved by the owner on 2026-12-22; the mock-up is `docs/student-mockup/index.html`. Two pages, in `components/student/`:
+
+- **Rides.** On the first visit a student picks an arrival and a departure for each weekday, only from the times the office has set. After that they see the next ride, the two deadlines and their week, and can change one day or every week, or say "Not coming". An arrival has its own stops with a time each: the student sees only their own, with a link to get on somewhere else, and chooses another if that arrival misses it. A departure is only a time: the office arranges the vans.
+- **Departure.** Only the ride home: the next day whose departure is still to come, and one tap on a time saves it for that day, with Undo. After the deadline only "No ride home" is left. The week under it opens another day. "Every week" is changed under Rides.
+- **Fees.** Amount, status, dates and history, with two actions: upload a receipt, or say who got the cash. The office confirms each payment.
+
+`20270101000000_student_rides.sql` adds the tables (`ride_times`, `ride_time_stops`, `weekly_rides`, `day_rides`) and the setting `rides` in `app_settings`: `arrival_cutoff` (the day before, default 17:00), `departure_cutoff` (same day, default 10:00) and `days` (weekdays with rides, default Monday to Friday). Students write only through `save_ride()` and `save_ride_week()`, which check the deadlines. After a deadline only "Not coming" is left. The rules are tested in `supabase/tests/rides_test.sh`; its rollback is in `supabase/rollback/`.
+
+**Delete my account** is in the menu behind the student's initials. `20270102000000_delete_account.sql` adds `delete_my_account()` for students and `erase_student(id)` for the office (SQL editor only). Both remove the login and everything about the student at once, and keep the fee list with the name; `/api/cron/tick` then removes their files. Tested in `supabase/tests/delete_account_test.sh`. See step 3 in [docs/phone-apps.md](docs/phone-apps.md).
+
+**Unfinished sign-ups.** A day after someone makes an account and stops, `/api/cron/tick` sends one reminder by email (and to the phone app when alerts are on) saying what is missing: `20270104000000_signup_reminders.sql`, one per account, 9 AM to 9 PM, never to accounts older than a week. The office page lists them under “Didn’t finish signing up” with a WhatsApp or email button.
+
+**Office roles.** `20270105000000_office_roles.sql` makes the database hold the limits, not only the screens: only owners change the bank account and delete reports; accounts staff can’t approve students; receipt pictures are for accounts, passport photos for operations; a driver opens the photos of their own riders only. It can be applied on its own, before the other 2027 migrations. Tests: `supabase/tests/office_roles_test.sh`.
+
+**Phone alerts** in the Android app: joining news, payments accepted or sent back, the fee day, and changed ride times. `20270103000000_phone_alerts.sql` keeps each app phone's address (`app_phones`) and writes the messages; `lib/push/app-phones.ts` sends them through Firebase. Tested in `supabase/tests/phone_alerts_test.sh`. How to switch them on: [docs/phone-apps.md](docs/phone-apps.md).
+
+`20270101000000_student_rides.sql` adds no times. The office's real stops and times for the 2nd, 3rd and 4th arrivals are in `docs/arrival-stops.csv`, copied from its booking forms on 2026-12-23; the last column says what the office still has to check, and the morning stops are missing. Until the office has added arrival times with stops and departure times, students see "The office is adding the ride times" and only Fees works.
+
 Student transport enrollment and operations portal built with Next.js, Supabase, and Vercel. The application supports public route discovery, student onboarding and application review, student schedules, and admin operations. Product context and roadmap are in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
+
+## iPhone and Android app
+
+`mobile/` packs the student pages into a phone app for the App Store and Google Play. The roadmap, the store
+rules and the commands are in [docs/phone-apps.md](docs/phone-apps.md).
 
 ## Repository layout
 
@@ -44,6 +71,7 @@ For a production build, run `npm run lint`, `npm run build`, then `npm start`.
 | `WHATSAPP_API_VERSION` | Optional | Defaults to `v21.0` in the current integration |
 | `WHATSAPP_TEMPLATE_*` | Optional | Override the template names listed below |
 | `NEXT_PUBLIC_GOOGLE_MAPS_KEY` | Google Maps on the live maps | Browser key, limited to this site; see [docs/GOOGLE_MAPS_SETUP.md](docs/GOOGLE_MAPS_SETUP.md). Without it the app shows its own drawing |
+| `FIREBASE_SERVICE_ACCOUNT` | Alerts in the phone app | The whole key file from the Firebase project; keep secret. Without it no app phone gets alerts |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Phone trip alerts | Web Push public key; the "Trip alerts on this phone" card only appears when it's set |
 | `VAPID_PRIVATE_KEY` | Phone trip alerts | Web Push private key; keep secret |
 | `VAPID_SUBJECT` | Phone trip alerts | `mailto:` address or `https://` site URL push services can contact; falls back to `NEXT_PUBLIC_SITE_URL` |
@@ -66,7 +94,6 @@ The public homepage (`app/page.tsx`, `components/marketing/`) shows live route f
 - **Authorization** (who can read or change which rows) is enforced by Postgres row-level security and triggers in `supabase/migrations/`. Dashboards also check the role in the browser as a fallback.
 - **Drivers** read their roster only through `driver_trip_roster(date)` (name, institution, last 4 CNIC digits for their own trips), not the `profiles` table.
 - **API routes** validate input with `lib/api/validate.ts` and return errors as `{ ok: false, error }`. The cron secret is compared in constant time.
-- **Demo:** `/demo` shows the rider dashboard with sample data. It never reads or writes a real session. It isn't linked from anywhere or listed for search engines: open it by its address to show someone.
 - **Passwords:** minimum 8 characters (`PASSWORD_MIN_LENGTH` in `lib/auth/form.ts`). Set the same value in Supabase → Authentication → Policies → Minimum password length.
 - The full audit and remaining items are in [docs/AUDIT.md](docs/AUDIT.md).
 
@@ -288,12 +315,12 @@ The commands use the database in `.env.local`, so they change the live site if t
 
 ## Scheduled jobs
 
-Vercel cron configuration is in `vercel.json`. Fee reminders call `/api/cron/fee-reminders` every morning; it first marks students whose own fee date has arrived as unpaid (`refresh_fee_status`, migration `20261221000000_cnic_and_own_fee_dates.sql`), then sends "fee due" three days before that date and "fee overdue" the day after it if nothing was paid (not while the office has given more time). Add `?type=due` or `?type=overdue` to send one now. The "not riding" and pickup cutoffs can't be later than 9:15 PM, because the plan goes out at 9:30 PM. `/api/cron/plan-tomorrow` publishes tomorrow's trips every evening at 16:30 UTC (9:30 PM PKT) when auto-plan is on, and always sends new strike notes to students and, if turned on in Setup › Settings, the owner's nightly WhatsApp summary. Vercel schedules use UTC; the current `0 4` schedule corresponds to 09:00 in Pakistan Standard Time (UTC+5). `/api/cron/storage-cleanup` runs on Sundays at 22:00 UTC (3:00 AM Monday PKT) and deletes uploaded receipt, payment-proof and ID-card files that no record points to once they are 30 days old (at most 200 a run). Call it with `?dry=1` to see what it would delete without deleting. `/api/cron/weekend-reminders` runs on Saturdays at 04:00 UTC (9 AM PKT) and Sundays at 13:00 UTC (6 PM PKT); each student gets one of each kind a week, however often it runs. Set `CRON_SECRET` in the Vercel project environment before enabling the cron jobs.
+`vercel.json` runs two: `/api/cron/tick` (daily) adds the fee-day alerts, sends the messages that are waiting and removes the files of deleted accounts, and `/api/cron/storage-cleanup` (weekly) deletes uploaded files nothing points to once they are 30 days old (add `?dry=1` to only list them). Both need `CRON_SECRET`. The old planning, fee, seat and weekend jobs are gone.
 
 ## Tests
 
 - `npm test`: unit tests (Vitest) for pricing, dates and the 8-hour rule, phone numbers, login routing, form and API validation, and WhatsApp bulk sending. One test also checks that `lib/onboarding/pricing.ts` matches the database's `onboarding_amount_due()`.
-- `npm run test:e2e`: end-to-end tests (Playwright). They build the production site against a fake Supabase (`tests/e2e/fake-supabase.mjs`, sample data only) and check the landing page and fare calculator, route protection, the demo, the admin, driver and accounting pages, and phone layouts. Set `E2E_SKIP_BUILD=1` to reuse an existing build. First time on a new machine: `npx playwright install chromium`.
+- `npm run test:e2e`: end-to-end tests (Playwright). They build the production site against a fake Supabase (`tests/e2e/fake-supabase.mjs`, sample data only) and check the landing page and fare calculator, sign-up, CNIC photos, route protection, the office's New students page, and phone layouts. Set `E2E_SKIP_BUILD=1` to reuse an existing build. First time on a new machine: `npx playwright install chromium`.
 - **CI:** `.github/workflows/ci.yml` runs lint, type check, unit tests, build and end-to-end tests on every pull request and on `main`.
 
 Error pages: `app/error.tsx` plus `app/dashboard`, `app/admin` and `app/driver` error boundaries show a friendly "Try again" screen. `app/global-error.tsx` covers the root layout. Error logging records only the error type and server reference, never personal data.

@@ -1,8 +1,9 @@
 'use client';
 
 import { plainError } from '@/lib/offline';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import Icon, { type IconName } from '@/components/ui/icons';
+import { useLeave } from '@/lib/ui/use-leave';
 
 /**
  * One toast for the whole app (audit U2). The student, driver and admin apps
@@ -18,15 +19,16 @@ import Icon, { type IconName } from '@/components/ui/icons';
 export type ToastTone = 'ok' | 'warn' | 'error';
 export type ToastMessage = { id: number; tone: ToastTone; text: string; undo?: () => void };
 
+/** The badge carries the meaning; the bar itself stays calm and dark. */
 const TONE_CLASS: Record<ToastTone, string> = {
-  ok: 'bg-[#15703a] text-[#fff]',
+  ok: 'bg-[#1e9b47] text-[#fff]',
   warn: 'bg-[#f4b400] text-[#101418]',
-  error: 'bg-[#b42318] text-[#fff]',
+  error: 'bg-[#d43c2f] text-[#fff]',
 };
 
 const SIZE_CLASS = {
-  regular: { box: 'py-3 text-[15px]', icon: 18, undo: 'min-h-10 px-3.5 text-sm' },
-  large: { box: 'py-3.5 text-base', icon: 22, undo: 'min-h-11 px-4 text-base' },
+  regular: { box: 'text-[15px]', icon: 15, badge: 'h-7 w-7', undo: 'min-h-11 px-3.5 text-[15px]' },
+  large: { box: 'text-base', icon: 18, badge: 'h-8 w-8', undo: 'min-h-11 px-4 text-base' },
 } as const;
 
 /** How long a toast stays: longer for errors (so they can be read) and for Undo. */
@@ -60,15 +62,17 @@ export function Toast({
 
   const sizing = SIZE_CLASS[size];
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[70] flex justify-center px-3 sm:px-4">
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-[70] flex justify-center px-3 sm:px-4">
       {toast && (
-        <div
+        <Bubble
           key={toast.id}
           role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`${motionClass} pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl px-4 font-semibold shadow-[0_14px_34px_rgba(16,20,24,0.25)] ${sizing.box} ${TONE_CLASS[toast.tone]}`}
+          className={`${motionClass} pointer-events-auto flex min-h-14 w-full max-w-md items-center gap-3 rounded-2xl border border-[#fff]/10 bg-[#101418] py-1.5 pl-3.5 pr-1.5 font-medium text-[#fff] shadow-[0_18px_40px_-16px_rgba(16,20,24,0.45)] ${sizing.box}`}
         >
-          <Icon name={icons[toast.tone]} size={sizing.icon} className="shrink-0" />
-          <span className="min-w-0 flex-1">{toast.text}</span>
+          <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full ${sizing.badge} ${TONE_CLASS[toast.tone]}`}>
+            <Icon name={icons[toast.tone]} size={sizing.icon} strokeWidth={2.2} />
+          </span>
+          <span className="min-w-0 flex-1 py-1.5 leading-snug">{toast.text}</span>
           {toast.undo && (
             <button
               type="button"
@@ -76,7 +80,7 @@ export function Toast({
                 toast.undo?.();
                 onClose();
               }}
-              className={`${pressClass} shrink-0 rounded-xl bg-current/15 font-bold ${sizing.undo}`}
+              className={`${pressClass} shrink-0 rounded-xl font-semibold text-[#ffd35c] hover:bg-[#fff]/10 focus-visible:outline-[#ffd35c] ${sizing.undo}`}
             >
               Undo
             </button>
@@ -85,14 +89,22 @@ export function Toast({
             type="button"
             onClick={onClose}
             aria-label="Dismiss"
-            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg opacity-70 transition hover:bg-current/10 hover:opacity-100"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[#fff]/70 hover:bg-[#fff]/10 hover:text-[#fff] focus-visible:outline-[#ffd35c]"
           >
-            <span aria-hidden="true" className="text-lg leading-none">×</span>
+            <Icon name="close" size={16} />
           </button>
-        </div>
+        </Bubble>
       )}
     </div>
   );
+}
+
+const goesUp = (copy: HTMLElement) => [copy.animate({ opacity: 0, transform: 'translateY(-10px)' }, { duration: 160, easing: 'ease-in', fill: 'forwards' })];
+
+function Bubble(props: HTMLAttributes<HTMLDivElement>) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeave(box, goesUp);
+  return <div ref={box} {...props} />;
 }
 
 /** A toast kept in component state: `say(tone, text, undo?)` shows one, replacing any before it. */

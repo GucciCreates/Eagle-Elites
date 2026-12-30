@@ -1,6 +1,8 @@
 // Keep in step with Supabase: Authentication → Policies → Minimum password length.
 export const PASSWORD_MIN_LENGTH = 8;
 
+const EASY_PASSWORD = 'That password is too easy to guess. Please choose a different one.';
+
 export function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
 }
@@ -14,11 +16,41 @@ export function validateEmail(value: string): string | undefined {
   return undefined;
 }
 
+// Spelling slips that would leave a student with an address that isn't theirs. Our own students' email providers only.
+const PROVIDERS = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'];
+/** Real ones that only look like a slip. */
+const ALSO_REAL = ['mail.com', 'ymail.com', 'email.com', 'fmail.com'];
+
+/** One wrong, missing, extra or swapped letter apart. */
+function oneSlip(a: string, b: string) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let start = 0;
+  while (start < a.length && a[start] === b[start]) start += 1;
+  const [x, y] = [a.slice(start), b.slice(start)];
+  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
+
+/** "ali@gmial.com" → "ali@gmail.com". Only a suggestion: the student decides. */
+export function suggestEmail(value: string): string | null {
+  const [name, domain, ...rest] = normalizeEmail(value).split('@');
+  if (!name || !domain || rest.length || [...PROVIDERS, ...ALSO_REAL].includes(domain)) return null;
+  const meant = PROVIDERS.find((provider) => oneSlip(domain, provider) || domain === provider.replace('.com', ''));
+  return meant ? `${name}@${meant}` : null;
+}
+
+/** The first passwords anyone would try: one letter over and over, a run like 12345678, and the usual words. */
+function easyToGuess(value: string) {
+  const text = value.toLowerCase();
+  const runs = ['01234567890123456789', '98765432109876543210', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm'];
+  return /^(.{1,2})\1+$/.test(text) || runs.some((run) => run.includes(text)) || /^(password|pakistan|eagles?elite|qwerty|iloveyou|admin|student|abc)[\d@!#.]*$/.test(text);
+}
+
 export function validateNewPassword(value: string): string | undefined {
   if (!value) return 'Enter a password.';
   if (value.length < PASSWORD_MIN_LENGTH) {
     return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
+  if (easyToGuess(value)) return EASY_PASSWORD;
   return undefined;
 }
 
@@ -26,6 +58,7 @@ export function validateNewPassword(value: string): string | undefined {
 export function passwordStrength(value: string): { score: 0 | 1 | 2 | 3 | 4; label: string } {
   if (!value) return { score: 0, label: '' };
   if (value.length < PASSWORD_MIN_LENGTH) return { score: 1, label: 'Too short' };
+  if (easyToGuess(value)) return { score: 1, label: 'Too easy to guess' };
   const extras = [
     /[a-z]/.test(value) && /[A-Z]/.test(value),
     /\d/.test(value) || /[^A-Za-z0-9]/.test(value),
@@ -72,6 +105,11 @@ export function friendlyAuthError(err: unknown, fallback: string): string {
   ) {
     return 'An account with this email already exists. Try logging in instead.';
   }
+  const seconds = message.match(/only request this after (\d+) second/)?.[1];
+  if (seconds) return `Please wait ${seconds} seconds, then try again.`;
+  if (message.includes('user is banned')) return 'This account is switched off. Please message us on WhatsApp.';
+  if (message.includes('email address') && message.includes('invalid')) return 'That email address can’t be used. Please check the spelling.';
+  if (message.includes('database error')) return fallback;
   if (message.includes('rate limit') || message.includes('too many')) {
     return 'Too many attempts. Please wait a minute and try again.';
   }
@@ -82,7 +120,7 @@ export function friendlyAuthError(err: unknown, fallback: string): string {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
   if (message.includes('weak') || message.includes('pwned')) {
-    return 'That password is too easy to guess. Please choose a stronger one.';
+    return EASY_PASSWORD;
   }
   if (
     message.includes('auth session missing') ||
@@ -120,6 +158,7 @@ export const AUTH_NOTICES: Record<string, { tone: 'error' | 'info' | 'success'; 
   driver_only: { tone: 'error', text: 'This account isn’t linked to an active driver. Ask an administrator to invite you.' },
   link_invalid: { tone: 'error', text: 'That email link has expired or was already used. Log in, or ask for a new link.' },
   confirmed_login: { tone: 'success', text: 'Your email is confirmed. Log in to continue.' },
+  account_deleted: { tone: 'success', text: 'Your account is deleted.' },
 };
 
 /** Reads and clears `?auth=…` (or an error Supabase put in the URL hash). */

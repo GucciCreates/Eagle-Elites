@@ -25,11 +25,14 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
         ],
       },
+      // The phone app reads this from its own address (mobile/src/too-old.tsx).
+      { source: "/app-version.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
     ];
   },
   // Links to the WordPress site that used to be at eagleselitepk.com.
   redirects() {
-    return OLD_WEBSITE_REDIRECTS;
+    // The sample-data demo went with the old dashboards.
+    return [...OLD_WEBSITE_REDIRECTS, { source: '/demo', destination: '/', permanent: false }];
   },
   cacheComponents: true,
   partialPrefetching: true,

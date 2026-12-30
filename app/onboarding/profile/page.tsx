@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
 import OnboardingShell from '@/components/onboarding/onboarding-shell';
 import SeatSummary from '@/components/onboarding/seat-summary';
-import { GroupTitle, Segmented, SelectRow, SwitchCard, cardClass } from '@/components/onboarding/fields';
+import { GroupTitle, Segmented, SelectRow, cardClass } from '@/components/onboarding/fields';
 import Icon from '@/components/ui/icons';
 import { normalizePkPhone } from '@/lib/phone';
 import { RELATIONS, formatCnic, normalizeCnic, relationPossessive } from '@/lib/cnic';
@@ -14,13 +14,16 @@ import { campusForRoute, onlyDepartment, routeForCampus } from '@/lib/onboarding
 import { routesToCampus } from '@/lib/public/campus-routes';
 import { seatBadge } from '@/lib/public/seats';
 import { canSaveDrafts, clearDraft, loadDraft, useSaveDraft } from '@/lib/onboarding/draft';
+import { getPostLoginPath } from '@/lib/auth/post-login-path';
 import { friendlyOnboardingError } from '@/lib/onboarding/errors';
 import { findRejectionReason } from '@/lib/onboarding/rejection-reasons';
 import { clearPickedRoute, loadPickedRoute, phoneForField } from '@/lib/onboarding/picked-route';
 import { RIDE_AGREEMENT_VERSION, rideRules } from '@/lib/ride-agreement';
-import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, formatClock, type OperationsSettings } from '@/lib/settings/operations';
+import { DEFAULT_OPERATIONS_SETTINGS, fetchOperationsSettings, type OperationsSettings } from '@/lib/settings/operations';
 import StopOptions from '@/components/stop-options';
-import { fetchSectorLinks, NO_LINKS, stopsFor, type SectorLinks } from '@/lib/sectors';
+import { useStopChoice } from '@/lib/student/use-stop-choice';
+import { stopLabel } from '@/lib/stops';
+import { fetchSectorLinks, NO_LINKS, placeOf, stopsFor, type SectorLinks } from '@/lib/sectors';
 import { formatPkr, RESERVE_FEE } from '@/lib/onboarding/pricing';
 
 type DepartureGroup = {
@@ -30,7 +33,7 @@ type DepartureGroup = {
   description: string | null;
 };
 type Route = { id: string; name: string; price: number };
-type PickupPoint = { id: string; route_id: string | null; name: string; active?: boolean; home_route_id?: string | null; route_position?: number | null };
+type PickupPoint = { id: string; route_id: string | null; name: string; active?: boolean; home_route_id?: string | null; route_position?: number | null; subsector?: string | null };
 type Availability = {
   route_id: string;
   seat_capacity: number | null;
@@ -49,7 +52,6 @@ type Form = {
   guardianPhone: string;
   guardianRelation: string;
   routeId: string;
-  wantsAc: boolean;
   pickupPointId: string;
   pickupArea: string;
   pickupOther: string;
@@ -67,7 +69,6 @@ const EMPTY: Form = {
   guardianPhone: '',
   guardianRelation: 'Father',
   routeId: '',
-  wantsAc: false,
   pickupPointId: '',
   pickupArea: '',
   pickupOther: '',
@@ -164,7 +165,7 @@ export default function OnboardingProfile() {
         profile &&
         (profile.status === 'active' || (profile.status === 'pending' && profile.applied_at))
       ) {
-        router.push('/dashboard');
+        router.push(getPostLoginPath(profile.status as string));
         return;
       }
 
@@ -217,7 +218,6 @@ export default function OnboardingProfile() {
           guardianPhone: phoneForField(profile.guardian_phone),
           guardianRelation: profile.guardian_relation || 'Father',
           routeId: profile.requested_route_id ?? '',
-          wantsAc: Boolean(profile.wants_ac),
           pickupPointId: profile.pickup_point_id ?? '',
           pickupArea: profile.pickup_area ?? '',
         };
@@ -235,7 +235,7 @@ export default function OnboardingProfile() {
       // Start with the route they picked on the landing page, if any.
       const picked = loadPickedRoute();
       if (!next.routeId && picked && (routeRows ?? []).some((r: { id: string }) => r.id === picked.routeId)) {
-        next = { ...next, routeId: picked.routeId, wantsAc: picked.wantsAc };
+        next = { ...next, routeId: picked.routeId };
         // And the stop they picked on the corridor map: one of the route's own, or a pickup area.
         const point = stopsFor(picked.routeId, (pointRows ?? []) as PickupPoint[], sectorLinks).find((p) => p.name.trim() === picked.stop);
         if (point) next = { ...next, pickupPointId: point.id };
@@ -271,13 +271,17 @@ export default function OnboardingProfile() {
   );
   const departments = groups.filter((g) => g.university === form.university);
   const route = routes.find((r) => r.id === form.routeId) ?? null;
-  const routePoints = stopsFor(form.routeId, points, links).map((p) => ({ ...p, home_route: links.names.get(p.home_route_id ?? '') ?? null }));
+  const routePoints = stopsFor(form.routeId, points, links).map((p) => ({ ...p, ...placeOf(p, links) }));
+  const choice = useStopChoice(routePoints, form.pickupPointId, (id) => {
+    set('pickupPointId', id);
+    set('pickupArea', '');
+  });
   const isStudent = form.userType === 'student';
   const campusRoutes = form.university ? routesToCampus(form.university, routes) : [];
   const otherRoutes = routes.filter((r) => !campusRoutes.includes(r));
   const seatsLeft = route ? (availability[route.id]?.seats_left ?? null) : null;
   const pickup =
-    routePoints.find((p) => p.id === form.pickupPointId)?.name ??
+    routePoints.filter((p) => p.id === form.pickupPointId).map(stopLabel)[0] ??
     (routePoints.length ? '' : form.pickupArea === 'Other' ? form.pickupOther.trim() : form.pickupArea);
 
   const chooseRoute = (routeId: string) => {
@@ -357,7 +361,7 @@ export default function OnboardingProfile() {
       if (value) setOps(value);
     });
   }, [supabase]);
-  const rules = rideRules({ waitMinutes: ops.wait_minutes, cutoff: formatClock(ops.skip_cutoff), graceDays: ops.fee_grace_days });
+  const rules = rideRules({ waitMinutes: ops.wait_minutes, graceDays: ops.fee_grace_days });
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -396,14 +400,14 @@ export default function OnboardingProfile() {
         guardian_phone: `+${guardianPhone}`,
         guardian_relation: form.guardianRelation,
         requested_route_id: form.routeId,
-        wants_ac: form.wantsAc,
+        wants_ac: false,
         pickup_point_id: point?.id ?? null,
         pickup_area:
-          point?.name ??
+          (point && stopLabel(point)) ??
           (form.pickupArea === 'Other'
             ? form.pickupOther.trim()
             : form.pickupArea),
-        // Asked on this form until Dec 2026; times are now picked day by day in the dashboard.
+        // Asked on this form until Dec 2026; times now come after approval.
         preferred_morning: null,
         preferred_evening: null,
         status: 'payment_pending',
@@ -417,7 +421,7 @@ export default function OnboardingProfile() {
       await supabase.from('ride_agreements').upsert({ student_id: userId, version: RIDE_AGREEMENT_VERSION }, { onConflict: 'student_id,version', ignoreDuplicates: true });
       clearDraft(`profile:${userId}`);
       clearPickedRoute();
-      router.push('/dashboard');
+      router.push('/onboarding/photos');
     } catch (err) {
       setError(
         friendlyOnboardingError(
@@ -433,9 +437,35 @@ export default function OnboardingProfile() {
   if (!ready) {
     return (
       <OnboardingShell current={2} title="Loading your application…">
-        <div className="grid gap-6 lg:grid-cols-[1.75fr_1fr]">
-          <div className="h-96 animate-pulse rounded-2xl bg-zinc-900" />
-          <div className="h-64 animate-pulse rounded-2xl bg-zinc-900" />
+        <div aria-hidden="true" className="grid gap-6 lg:grid-cols-[1.75fr_1fr] lg:items-start">
+          <div className="ee-sk-card space-y-6 p-5 sm:p-6">
+            <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--p-line)] bg-[var(--p-inset)] p-1">
+              <span className="ee-sk-line !h-10 w-full !rounded-lg" />
+              <span className="ee-sk-line !h-10 w-full !rounded-lg opacity-50" />
+            </div>
+            <div className="space-y-2.5">
+              <span className="ee-sk-line w-28" />
+              <span className="ee-sk-line !h-12 w-full !rounded-xl" />
+            </div>
+            <div className="space-y-2.5">
+              <span className="ee-sk-line w-36" />
+              <span className="ee-sk-line !h-12 w-full !rounded-xl" />
+            </div>
+            <div className="space-y-2.5">
+              <span className="ee-sk-line w-32" />
+              <span className="ee-sk-line !h-12 w-full !rounded-xl" />
+            </div>
+            <span className="ee-sk-line !h-12 w-full !rounded-xl" />
+          </div>
+          <div className="ee-sk-card space-y-4 p-5 sm:p-6">
+            <span className="ee-sk-line w-28" />
+            <span className="ee-sk-line !h-7 w-2/3" />
+            <div className="space-y-3 border-t border-[var(--p-line)] pt-4">
+              <div className="flex justify-between gap-4"><span className="ee-sk-line w-20" /><span className="ee-sk-line w-24" /></div>
+              <div className="flex justify-between gap-4"><span className="ee-sk-line w-24" /><span className="ee-sk-line w-20" /></div>
+              <div className="flex justify-between gap-4"><span className="ee-sk-line w-16" /><span className="ee-sk-line w-28" /></div>
+            </div>
+          </div>
         </div>
       </OnboardingShell>
     );
@@ -465,9 +495,12 @@ export default function OnboardingProfile() {
     );
   };
 
+  const answers = [form.university, form.routeId, form.pickupPointId || form.pickupArea, normalizeCnic(form.cnic), form.phone, form.gender, form.guardianName, form.guardianPhone, agreed];
+
   return (
     <OnboardingShell
       current={2}
+      part={answers.filter(Boolean).length / answers.length}
       name={name}
       eyebrow={rejection ? 'Fix and resubmit' : undefined}
       title="Route & rider details"
@@ -541,7 +574,24 @@ export default function OnboardingProfile() {
                         routes.map(routeOption)
                       )}
                     </SelectRow>
-                    {routePoints.length > 0 ? (
+                    {choice ? (
+                      <>
+                        <SelectRow id="area" label="Area you live in" value={choice.area} onChange={choice.pickArea} error={choice.area ? undefined : errors.pickupArea}>
+                          <option value="">Select your area…</option>
+                          {choice.areas.map((area) => <option key={area.name} value={area.name}>{area.name}</option>)}
+                        </SelectRow>
+                        <SelectRow id="subsector" label="Subsector" value={choice.subsector} onChange={choice.pickSubsector} error={choice.area && !choice.subsector ? errors.pickupArea : undefined} disabled={!choice.area}>
+                          <option value="">{choice.area ? 'Select your subsector…' : 'Choose an area first'}</option>
+                          {choice.subsectors.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+                        </SelectRow>
+                        {choice.stops.length > 0 && (
+                          <SelectRow id="pickup" label="Pickup stop" value={form.pickupPointId} onChange={(id) => set('pickupPointId', id)} error={errors.pickupArea}>
+                            <option value="">Select your stop…</option>
+                            {choice.stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.name}</option>)}
+                          </SelectRow>
+                        )}
+                      </>
+                    ) : routePoints.length > 0 ? (
                       <SelectRow
                         id="pickup"
                         label="Pickup area"
@@ -576,17 +626,9 @@ export default function OnboardingProfile() {
                 )}
               </div>
 
-              <SwitchCard
-                checked={form.wantsAc}
-                onChange={(value) => set('wantsAc', value)}
-                icon={<Icon name="snow" size={21} />}
-                title="AC vehicle"
-                note="Optional air-conditioned seating. Updates your monthly fare automatically."
-              />
-
               <p className="flex items-start gap-2.5 text-[14.5px] leading-6 text-zinc-300">
                 <Icon name="clock" size={19} className="mt-0.5 shrink-0 text-yellow-300" />
-                You’ll choose your pickup and return times in your dashboard.
+                Your pickup and return times are set after the office approves you.
               </p>
 
               <div>
@@ -634,7 +676,7 @@ export default function OnboardingProfile() {
                       aria-checked={form.gender === option}
                       aria-invalid={errors.gender && index === 0 ? true : undefined}
                       onClick={() => set('gender', option)}
-                      className={`min-h-12 rounded-xl border text-[15px] font-semibold transition ${form.gender === option ? 'border-yellow-400 bg-[var(--p-sun-soft)] text-white' : `${errors.gender ? 'border-red-500/60' : 'border-zinc-800 hover:border-zinc-600'} bg-[#0b1018] text-zinc-200`}`}
+                      className={`min-h-12 rounded-xl border text-[15px] font-semibold transition ${form.gender === option ? 'border-yellow-600 bg-[var(--p-sun-soft)] text-white ring-[3px] ring-yellow-400/20' : `${errors.gender ? 'border-red-500/60' : 'border-[var(--p-line-strong)] hover:border-zinc-500'} bg-[var(--p-card)] text-zinc-200`}`}
                     >
                       {option === 'female' ? 'Female' : 'Male'}
                     </button>
@@ -683,10 +725,10 @@ export default function OnboardingProfile() {
               </fieldset>
 
               <div className={`rounded-xl border ${errors.agreement ? 'border-red-400/60' : 'border-[var(--p-line-strong)]'} bg-[var(--p-card)]`}>
-                <details className="group [&_summary::-webkit-details-marker]:hidden">
+                <details className="ee-fold group [&_summary::-webkit-details-marker]:hidden">
                   <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[15px] font-medium text-zinc-200">
                     Read the ride rules
-                    <Icon name="plus" size={18} className="text-yellow-300 transition-transform group-open:rotate-45" />
+                    <Icon name="plus" size={18} className="text-zinc-400 transition-transform duration-300 ease-[var(--ease)] group-open:rotate-45" />
                   </summary>
                   <ol className="space-y-3 px-4 pb-4 text-[14.5px] leading-6 text-zinc-300">
                     {rules.map((rule, index) => (
@@ -716,15 +758,15 @@ export default function OnboardingProfile() {
               <div className="flex gap-3">
                 <button type="button" onClick={() => setStage('route')} className="ee-btn ee-btn-secondary">Back</button>
                 <div className="flex-1">
-                  <SubmitButton loading={loading} loadingText="Saving…">Open my dashboard</SubmitButton>
+                  <SubmitButton loading={loading} loadingText="Saving…">Continue to CNIC photos</SubmitButton>
                 </div>
               </div>
-              <p className="text-center text-[13.5px] text-zinc-400">{formatPkr(RESERVE_FEE)} reserves your seat, and the office tells you how to pay it. Next: CNIC photos, in your dashboard.</p>
+              <p className="text-center text-[13.5px] text-zinc-400">{formatPkr(RESERVE_FEE)} reserves your seat, and the office tells you how to pay it. Next: CNIC photos.</p>
             </form>
           )}
         </div>
 
-        <SeatSummary route={route} wantsAc={form.wantsAc} pickup={pickup} full={seatsLeft === 0} saved={canSave && Boolean(userId)} />
+        <SeatSummary route={route} pickup={pickup} full={seatsLeft === 0} saved={canSave && Boolean(userId)} />
       </div>
     </OnboardingShell>
   );

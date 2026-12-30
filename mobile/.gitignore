@@ -1,0 +1,5 @@
+node_modules/
+www/
+# The Firebase file for alerts. The repository is public, so it stays on this computer.
+google-services.json
+GoogleService-Info.plist

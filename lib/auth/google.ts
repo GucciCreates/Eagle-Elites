@@ -1,5 +1,6 @@
 'use client';
 
+import { insideAnotherApp } from '@/lib/auth/this-browser';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type AuthPortal = 'student' | 'admin' | 'driver';
@@ -13,6 +14,7 @@ export async function startGoogleSignIn(
   supabase: SupabaseClient,
   portal: AuthPortal = 'student',
 ) {
+  if (insideAnotherApp()) throw new Error('Google sign-in doesn’t work inside this app. Open this page in Chrome or Safari, or use your email.');
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {

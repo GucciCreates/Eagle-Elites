@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Alert, Field, SubmitButton } from '@/components/auth/form-ui';
 import { destinationFor } from '@/lib/auth/destination';
 import { AUTH_NOTICES, friendlyAuthError } from '@/lib/auth/form';
+import { keepSentTo } from '@/lib/auth/this-browser';
 import { createClient } from '@/lib/supabase/client';
 
 /**
@@ -37,6 +38,7 @@ export default function EmailCode({ email }: { email: string }) {
       signedIn = true;
       const destination = await destinationFor(supabase, data.user, 'student');
       if (!destination.ok) throw new Error(AUTH_NOTICES[destination.reason].text);
+      keepSentTo('');
       router.push(destination.path);
     } catch (err) {
       if (signedIn) await supabase.auth.signOut();

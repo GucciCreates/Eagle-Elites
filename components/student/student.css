@@ -1,418 +1,908 @@
-/* Student app: motion and a few shared surfaces. Colours follow the brand
-   tokens; everything here respects prefers-reduced-motion (see bottom). */
-
-.st-app {
-  --st-bg: var(--p-bg);
-  --st-card: var(--p-card);
-  --st-raised: var(--p-inset);
-  --st-line: var(--p-line);
-  --st-line-strong: var(--p-line-strong);
-  --st-muted: var(--p-mute);
-  --st-gold: var(--p-sun);
-  --st-gold-soft: var(--p-sun-soft);
-  --st-gold-text: var(--p-sun-ink);
-  --st-good: var(--p-good);
-  --st-good-soft: var(--p-good-soft);
-  --st-good-text: var(--p-good-ink);
-  --st-bad-soft: var(--p-bad-soft);
-  --st-bad-text: var(--p-bad);
-  --st-info-soft: var(--p-river-soft);
-  --st-info-text: var(--p-river);
-  background: var(--st-bg);
-  color: var(--p-ink);
-}
-
-.st-card {
-  border: 1px solid var(--st-line);
-  background: var(--st-card);
-  border-radius: 18px;
-}
-
-/* By day: the screens are written with light-on-dark classes, so those are
-   turned to ink here. The colours above change by themselves. */
-.st-app[data-student-theme='light'] :is([class~='text-white'], [class~='text-zinc-100'], [class~='text-zinc-200'], [class~='text-zinc-300']) {
-  color: var(--p-ink) !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='text-zinc-400'], [class~='text-zinc-500']) {
-  color: var(--st-muted) !important;
-}
-
-.st-app[data-student-theme='light'] [class~='text-zinc-700'] {
-  color: #c9c5ba !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='text-yellow-100'], [class~='text-yellow-200'], [class~='text-yellow-300']) {
-  color: var(--st-gold-text) !important;
-}
-
-.st-app[data-student-theme='light'] :is(
-  [class~='bg-white/[0.03]'], [class~='bg-white/[0.035]'], [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.07]'], [class~='bg-white/[0.08]'], [class~='bg-white/[0.1]'], [class~='bg-white/15'],
-  [class~='bg-black/25'], [class~='bg-[#262e3b]'], [class~='bg-[#1d2129]']
-) {
-  background-color: var(--st-raised) !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='bg-[#0b1018]'], [class~='bg-[#0b1016]']) {
-  background-color: var(--st-card) !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='hover:bg-white/[0.04]']:hover, [class~='hover:bg-white/[0.06]']:hover) {
-  background-color: var(--st-raised) !important;
-}
-
-.st-app[data-student-theme='light'] [class~='hover:text-white']:hover {
-  color: var(--p-ink) !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='border-white/10'], [class~='border-white/15'], [class~='border-white/20']) {
-  border-color: var(--st-line-strong) !important;
-}
-
-.st-app[data-student-theme='light'] :is(
-  [class~='bg-emerald-500'][class~='text-white'],
-  [class~='bg-red-500'][class~='text-white'],
-  [class~='bg-red-600'][class~='text-white'],
-  [class~='bg-red-700'][class~='text-white']
-) {
-  color: #fff !important;
-}
-
-.st-app[data-student-theme='light'] :is([class~='bg-[var(--st-gold)]'], [class~='bg-yellow-400']) {
-  color: #101418 !important;
-}
-
-.st-app[data-student-theme='light'] .st-switch:not([aria-checked='true']) {
-  background: #c9c5ba;
-}
-
-.st-app[data-student-theme='light'] .st-photo {
-  background: var(--st-raised);
-}
-
-.st-app[data-student-theme='light'] .st-photo-state {
-  background: rgba(16, 20, 24, 0.82);
-  color: #fff !important;
-}
-
-.st-app[data-student-theme='light'] input,
-.st-app[data-student-theme='light'] select,
-.st-app[data-student-theme='light'] textarea {
-  background-color: var(--st-card) !important;
-  color: var(--p-ink) !important;
-  border-color: var(--st-line-strong) !important;
-  color-scheme: light !important;
-}
-
-.st-app[data-student-theme='light'] textarea[class~='bg-transparent'] {
-  background-color: transparent !important;
-  border-color: transparent !important;
-}
-
-/* White on a solid brand colour, day and night. */
-.st-app .st-solid {
-  color: #fff !important;
-}
-
-/* The sketch map (live-route-card.tsx). */
-.st-map {
-  --sm-ground: #1a2329;
-  --sm-road: #2d3941;
-  --sm-green: #1c3328;
-  --sm-route: #2fa6de;
-  background: var(--sm-ground);
-}
-.st-app[data-student-theme='light'] .st-map {
-  --sm-ground: #f1eee6;
-  --sm-road: #ffffff;
-  --sm-green: #d9ebd3;
-  --sm-route: #1f6f99;
-}
-
-/* The coaster on Home's hills moves with the trip. */
-.ee-land-bus {
-  transition: left 1.1s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.st-press {
-  transition: transform 120ms var(--ease-out-soft, ease-out), background-color 160ms, border-color 160ms, color 160ms, opacity 160ms;
-  -webkit-tap-highlight-color: transparent;
-}
-.st-press:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.st-rise {
-  animation: st-rise 420ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
-.st-rise-2 {
-  animation: st-rise 420ms 70ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
-.st-rise-3 {
-  animation: st-rise 420ms 140ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
-.st-rise-4 {
-  animation: st-rise 420ms 210ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
-@keyframes st-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.st-live {
-  animation: st-live 1.4s ease-in-out infinite;
-}
-@keyframes st-live {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
-/* The van glides along the trip track. */
-.st-van {
-  transition: left 1.1s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.st-fill {
-  transition: width 1.1s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.st-van-bob {
-  animation: st-bob 1.6s ease-in-out infinite;
-}
-@keyframes st-bob {
-  0%,
-  100% {
-    transform: translate(-50%, -50%);
-  }
-  50% {
-    transform: translate(-50%, calc(-50% - 2px));
-  }
-}
-
-/* Switch */
-.st-switch {
-  position: relative;
-  display: inline-flex;
-  height: 30px;
-  width: 52px;
-  flex: none;
-  border-radius: 999px;
-  background: #44515b;
-  transition: background-color 200ms;
-}
-.st-switch[aria-checked='true'] {
-  background: var(--st-good);
-}
-.st-switch::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  height: 24px;
-  width: 24px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: transform 200ms cubic-bezier(0.3, 1.3, 0.5, 1);
-}
-.st-switch[aria-checked='true']::after {
-  transform: translateX(22px);
-}
-.st-switch:disabled {
-  opacity: 0.45;
-}
-.st-switch[aria-checked='true']:disabled {
-  opacity: 0.7;
-}
-
-/* Sheets: from the bottom on phones, a centred card on wider screens. */
-.st-sheet {
-  animation: st-sheet 320ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-@keyframes st-sheet {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: none;
-  }
-}
-@media (min-width: 640px) {
-  .st-sheet {
-    animation-name: st-pop;
-  }
-}
-@keyframes st-pop {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.st-fade {
-  animation: st-fade 220ms ease-out both;
-}
-@keyframes st-fade {
-  from {
-    opacity: 0;
-  }
-}
-
-.st-toast {
-  animation: st-toast 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-@keyframes st-toast {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.97);
-  }
-}
-
-.st-star {
-  transition: transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1), color 160ms;
-}
-.st-star[aria-checked='true'] {
-  transform: scale(1.12);
-}
-
-/* Swipe to confirm: the knob springs back or home unless a finger holds it. */
-.st-swipe {
-  cursor: grab;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 300ms, border-color 300ms;
-}
-.st-swipe[data-dragging] {
-  cursor: grabbing;
-}
-.st-swipe-knob {
-  transition: left 420ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms, color 200ms;
-}
-.st-swipe-fill {
-  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.st-swipe[data-dragging] .st-swipe-knob,
-.st-swipe[data-dragging] .st-swipe-fill {
-  transition: none;
-}
-.st-swipe-chevrons {
-  animation: st-chevrons 1.6s ease-in-out infinite;
-}
-.st-swipe-nudge .st-swipe-knob {
-  animation: st-nudge 600ms cubic-bezier(0.3, 1.4, 0.5, 1);
-}
-@keyframes st-chevrons {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
-}
-@keyframes st-nudge {
-  0%, 100% { transform: none; }
-  40% { transform: translateX(18px); }
-}
-
-.st-ring {
-  transition: stroke-dashoffset 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-/* "Van is here": a soft glow ring so the gold card is hard to miss. */
-.st-arrived {
-  box-shadow: 0 0 0 0 rgba(244, 180, 0, 0.55);
-  animation: st-arrived 2s ease-out infinite;
-}
-@keyframes st-arrived {
-  0% { box-shadow: 0 0 0 0 rgba(244, 180, 0, 0.55); }
-  70%, 100% { box-shadow: 0 0 0 14px rgba(244, 180, 0, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .st-app *,
-  .st-app *::after {
-    animation: none !important;
-    transition: none !important;
-  }
-}
-
-/* The open section in the phone tab bar: the sun behind its icon. */
-.st-tab-icon {
-  display: grid;
-  height: 30px;
-  width: 58px;
-  place-items: center;
-  border-radius: 999px;
-  transition: background-color 200ms;
-}
-.st-tab-on .st-tab-icon {
-  background: var(--st-gold);
-  color: #101418;
-}
-
-/* Joining: the boarding pass is grey until the office says yes, then gold. */
-.st-join-pass {
-  border-radius: 20px;
-  border: 1px solid var(--st-line-strong);
-  background: var(--st-raised);
-  color: var(--st-muted);
-  padding: 16px 18px;
-  transition: background 0.5s, color 0.5s;
-}
-.st-join-pass.is-gold {
-  border-color: var(--st-gold);
-  background: var(--st-gold);
-  color: #101418;
-}
-.st-join-stamp {
-  border: 1.5px solid currentColor;
-  border-radius: 999px;
-  padding: 3px 11px;
-  font-size: 13px;
-  font-weight: 700;
-}
-.st-join-dt {
-  font-size: 12.5px;
-  opacity: 0.8;
-}
-
-/* One photo of a card: empty, saved (green edge) or sent back (red edge). */
-.st-photo {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1.586;
-  overflow: hidden;
-  border: 2px dashed var(--st-line-strong);
-  border-radius: 14px;
-  background: var(--st-raised);
-}
-.st-photo.is-in {
-  border: 2px solid var(--st-good);
-}
-.st-photo.is-bad {
-  border: 2px solid var(--st-bad-text);
-}
-.st-photo-state {
-  position: absolute;
-  inset: auto 6px 6px;
+/* The student's Rides, Departure and Fees pages, as in the approved mock-up
+   (docs/student-mockup/index.html). Always in day colours. */
+.sd {
+  min-height: 100dvh;
+  padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  /* What slides in from the side must not make the page wider. */
+  overflow-x: clip;
+}
+/* Stays at the top. In the phone app it stops under the clock and battery (mobile/src/app.css). */
+.sd-head {
+  position: sticky;
+  top: var(--safe-top, 0px);
+  z-index: 30;
+  border-bottom: 1px solid var(--p-line);
+}
+.sd-top {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
+  gap: 10px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 8px 16px;
+}
+.sd-top b {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sd-body {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.sd-body > *,
+.sd-sheet > * {
+  min-width: 0;
+}
+.sd :is(h1, h2) {
+  font-size: 25px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.sd [role='dialog'] h2 {
+  font-size: 21px;
+}
+.sd h3 {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.sd-sub {
+  color: var(--p-mute);
+  font-size: 0.9375rem;
+  text-wrap: pretty;
+}
+.sd-off {
+  color: var(--p-bad);
+}
+.sd-soon {
+  color: var(--p-sun-ink);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.sd-jump {
+  display: inline-flex;
+  align-items: center;
   min-height: 28px;
-  border-radius: 9px;
-  background: rgba(16, 20, 24, 0.86);
+  border: 1px solid color-mix(in srgb, var(--p-sun-ink) 22%, transparent);
+  border-radius: 999px;
+  background: var(--p-sun-soft);
+  padding: 2px 10px;
+  color: var(--p-sun-ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  transition: background-color var(--t-press) ease, border-color var(--t-press) ease;
+}
+@media (hover: hover) {
+  .sd-jump:hover {
+    border-color: color-mix(in srgb, var(--p-sun-ink) 40%, transparent);
+  }
+}
+.sd-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  border: 1px solid var(--p-line);
+  object-fit: cover;
+  box-shadow: var(--e-1);
+}
+/* Closed, or not riding: nothing is wrong, so not red. */
+.sd-rows .sd-none,
+.sd-none {
+  color: var(--p-mute);
+}
+.sd-card {
+  border: 1px solid var(--p-line);
+  border-radius: 18px;
+  background: var(--p-card);
+  padding: 18px;
+  box-shadow: var(--e-1);
+}
+.sd-two {
+  display: grid;
+  /* Side by side, or one under the other when the phone's text is set large. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 10px;
+}
+.sd-spread {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+/* The amount stays on one line; the label drops under it on a small phone. */
+.sd-amount {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.sd-amount h2 {
+  white-space: nowrap;
+}
+
+.sd-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  border-bottom: 1px solid var(--p-line);
+  padding: 11px 2px;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.sd-rows > div:last-child {
+  border: 0;
+}
+/* In a card its lines start and end with the card's own words. */
+.sd-card > .sd-rows {
+  margin-bottom: -10px;
+}
+.sd-card > .sd-rows > div {
+  padding-inline: 0;
+}
+.sd-rows dt {
+  color: var(--p-mute);
+}
+.sd-rows dd {
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* With large text the time drops under its words, whole. */
+.sd-until > div {
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.sd-until dd {
+  margin-left: auto;
+}
+
+/* The way to the office, as the last line under the deadlines. */
+.sd-ask {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  border-top: 1px solid var(--p-line);
+  border-radius: 2px;
+  padding: 0 2px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.sd-ask > svg:last-child,
+.sd-go,
+.sd-end > svg {
+  flex: none;
+  color: var(--p-mute);
+  transition: transform var(--t-move) var(--ease), color var(--t-press) ease;
+}
+.sd-ask > svg:last-child {
+  margin-left: auto;
+}
+.sd-ask:active {
+  opacity: 0.6;
+}
+.sd-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 350px) {
+  .sd-body > section > .rc > div:first-child {
+    letter-spacing: -0.02em;
+  }
+  .sd-rows > div {
+    gap: 0 8px;
+    font-size: 0.875rem;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* My week */
+.sd-week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: -8px 0 4px;
+}
+/* The arrows' own space reaches into the card's edge, so the last one ends where the rows do. */
+.sd-nav {
+  display: flex;
+  align-items: center;
+  margin-right: -13px;
+  color: var(--p-mute);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sd-nav > span {
+  padding: 0 2px;
+}
+.sd-nav button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--p-ink);
+}
+.sd-nav button:disabled {
+  opacity: 0.25;
+}
+.sd-days li {
+  border-bottom: 1px solid var(--p-line);
+}
+.sd-days li:last-child {
+  border: 0;
+}
+.sd-days {
+  container-type: inline-size;
+  margin-bottom: -10px;
+}
+/* The row reaches past its words, so pressing it lights up a whole tile. */
+.sd-days button {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% + 20px);
+  min-height: 60px;
+  margin: 3px -10px;
+  border-radius: 12px;
+  padding: 9px 10px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+/* A day that is over: one short line. */
+.sd-days [data-past] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 40px;
+  padding-block: 6px;
+}
+.sd-days [data-past] small {
+  display: inline;
+}
+.sd-days [data-past] b + small {
+  margin-left: 6px;
+}
+.sd-days [data-today] {
+  color: var(--p-sun-ink);
+  font-weight: 650;
+}
+/* Every time takes the same room, so the words after them start on one line. */
+.sd-clock {
+  display: inline-block;
+  min-width: 4.3em;
+}
+/* rem here follows the phone's text size, so this is also for large text. */
+@container (max-width: 17rem) {
+  .sd-days button {
+    column-gap: 8px;
+  }
+}
+/* No room for three columns: the day on top, its rides under it. */
+@container (max-width: 15rem) {
+  .sd-days button:not([data-past]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+  .sd-days button > :first-child small {
+    display: inline;
+    margin-left: 6px;
+  }
+  .sd-days button:not([data-past]) > :nth-child(2) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+}
+/* After the day's name, so the names themselves stay in line. */
+.sd-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 999px;
+  vertical-align: 0.08em;
+}
+.sd-status-dot[data-tone='good'] {
+  background: var(--p-good);
+}
+.sd-status-dot[data-tone='warn'] {
+  background: var(--p-sun);
+}
+.sd-status-dot[data-tone='bad'] {
+  background: var(--p-bad);
+}
+/* Not riding: an empty ring. */
+.sd-status-dot[data-tone='off'] {
+  box-shadow: inset 0 0 0 1.5px var(--p-mute);
+}
+
+/* A small "copy": under the first day, and next to a bank number. */
+.sd-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 0 10px;
+  color: var(--p-river);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+}
+.sd-copy > svg {
+  flex: none;
+}
+.sd-copy[data-copied] {
+  color: var(--p-good-ink);
+}
+@media (hover: hover) {
+  .sd-copy:hover {
+    background: var(--p-river-soft);
+  }
+  .sd-copy[data-copied]:hover {
+    background: var(--p-good-soft);
+  }
+}
+.sd-week .sd-copy {
+  grid-column: 2 / -1;
+  justify-self: start;
+  margin: -6px 0 -6px -10px;
+}
+/* The account to pay: each name over its value, so a long number stays whole. */
+.sd-bank > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--p-line);
+  padding: 9px 0;
+}
+.sd-bank > div:first-child {
+  padding-top: 0;
+}
+.sd-bank > div:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.sd-bank dt {
+  color: var(--p-mute);
+  font-size: 0.84375rem;
+}
+.sd-bank dt + dd {
+  grid-column: 1;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sd-bank dd + dd {
+  grid-area: 1 / 2 / span 2;
+  margin-right: -10px;
+}
+/* As wide for "Copied" as for "Copy", so the number beside it never moves. */
+.sd-bank .sd-copy {
+  min-width: 5.75rem;
+  justify-content: flex-end;
+}
+@media (max-width: 350px) {
+  .sd-bank .sd-copy {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .sd-copy-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Compact inline day switcher at the top of Departure. */
+.sd-daystrip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(48px, 1fr);
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px;
+  border-radius: 14px;
+  background: var(--p-inset);
+}
+.sd-daystrip button {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  padding: 5px 6px;
+  color: var(--p-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--t-press) ease, border-color var(--t-press) ease, color var(--t-press) ease, transform var(--t-press) var(--ease);
+}
+.sd-daystrip button small {
+  font-size: 0.78125rem;
+  font-weight: 500;
+  color: var(--p-mute);
+}
+.sd-daystrip button[aria-pressed='true'] {
+  border-color: var(--p-line);
+  background: var(--p-card);
+  box-shadow: var(--e-1);
+}
+.sd-daystrip button[aria-pressed='true'] small {
+  color: var(--p-sun-ink);
+  font-weight: 650;
+}
+.sd-daystrip button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (hover: hover) {
+  .sd-daystrip button:not(:disabled, [aria-pressed='true']):hover {
+    background: color-mix(in srgb, var(--p-card) 60%, transparent);
+  }
+}
+.sd-days button:disabled {
+  color: var(--p-mute);
+}
+.sd-days b {
+  font-weight: 650;
+}
+.sd-days small,
+.sd-stop small {
+  display: block;
+  color: var(--p-mute);
+  font-size: 0.84375rem;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .sd-days button:not(:disabled):hover .sd-go,
+  .sd-ask:hover > svg:last-child,
+  a.sd-card:hover .sd-end > svg {
+    color: var(--p-ink);
+    transform: translateX(2px);
+  }
+  .sd-days button:not(:disabled, [aria-current]):hover,
+  .sd-nav button:not(:disabled):hover {
+    background: var(--p-inset);
+  }
+}
+.sd-days button:not(:disabled, [aria-current]):active,
+.sd-nav button:not(:disabled):active {
+  background: var(--p-inset);
+}
+
+/* The day shown at the top of the Departure page. */
+.sd-days [aria-current] {
+  background: var(--p-sun-soft);
+}
+
+/* Picking */
+.sd-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.sd-chips {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.sd-chips button {
+  min-height: 52px;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 12px;
+  background: var(--p-card);
+  padding: 7px 8px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  font-variant-numeric: tabular-nums;
+}
+.sd-chips button > span {
+  color: var(--p-mute);
+  font-size: 0.84375rem;
+  font-weight: 500;
+}
+/* One left over fills its row. */
+.sd-chips button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  min-height: 48px;
+}
+@media (hover: hover) {
+  .sd-chips button:not([aria-pressed='true']):hover {
+    border-color: var(--color-zinc-600);
+    background: var(--p-bg);
+  }
+}
+/* Picked: a gold tint, an edge dark enough to see, and a soft ring. */
+.sd-chips [aria-pressed='true'] {
+  border-color: var(--color-yellow-600);
+  background: var(--p-sun-soft);
+}
+.sd-chips [aria-pressed='true'] {
+  box-shadow: 0 0 0 3px rgb(244 180 0 / 0.18);
+}
+.sd-chips [aria-pressed='true'] > span {
+  color: var(--p-sun-ink);
+}
+/* Their own stop is told, not picked: no edge, so it doesn't look like a button. */
+.sd-stop {
+  border-radius: 12px;
+  background: var(--p-inset);
+  padding: 9px 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.sd-stop b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sd-link {
+  min-height: 44px;
+  color: var(--p-river);
+  font-weight: 600;
+}
+.sd-week {
+  display: grid;
+  grid-template-columns: minmax(38px, max-content) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 9px 8px;
+}
+.sd select,
+.sd-field {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--p-line-strong);
+  border-radius: 12px;
+  padding: 6px 8px;
+  font-size: 16px;
+}
+.sd :is(select, .sd-field):focus {
+  border-color: var(--color-yellow-600) !important;
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(244 180 0 / 0.2);
+}
+/* Our own arrow: an iPhone's own list box ignores the height above and presses its arrow against the edge. */
+.sd select {
+  appearance: none;
+  padding-right: 26px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2356606b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 9px center / 11px auto;
+}
+@media (max-width: 420px) {
+  .sd-week {
+    grid-template-columns: minmax(32px, max-content) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 9px 6px;
+    margin: 0 -8px;
+  }
+  .sd select {
+    padding: 6px 22px 6px 8px;
+    background-position: right 7px center;
+  }
+}
+
+/* Notes */
+.sd-warn,
+.sd-info {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.sd-warn {
+  border-color: rgb(178 131 0 / 0.22);
+  background: var(--p-sun-soft);
+  color: #5f4300;
+}
+.sd-info {
+  border-color: rgb(31 111 153 / 0.16);
+  background: var(--p-river-soft);
+  color: #174f6e;
+}
+.sd-pill {
+  flex: none;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 99px;
+  padding: 2px 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.sd-pill[data-tone='good'] {
+  background: var(--p-good-soft);
+  color: var(--p-good-ink);
+}
+.sd-pill[data-tone='bad'] {
+  background: var(--p-bad-soft);
+  color: var(--p-bad);
+}
+.sd-pill[data-tone='wait'] {
+  background: var(--p-river-soft);
+  color: var(--p-river);
+}
+.sd-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--p-line);
+  padding: 12px 0;
+}
+.sd-history li:last-child {
+  border: 0;
+  padding-bottom: 0;
+}
+.sd-history small {
+  display: block;
+  color: var(--p-mute);
+  font-size: 0.84375rem;
+}
+
+/* Inside the pop-up panel */
+.sd-sheet {
+  display: grid;
+  gap: 20px;
+}
+/* The button that finishes a panel stays in reach, and what scrolls under it fades away. */
+.sd-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+}
+.sd-foot::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  /* As far as the panel's own padding, and no further. */
+  inset: -28px -1.25rem calc(-1 * max(1.5rem, env(safe-area-inset-bottom)));
+  background: linear-gradient(transparent, var(--p-card) 28px);
+  pointer-events: none;
+}
+.sd .st-sheet {
+  scroll-padding-bottom: 6rem;
+}
+/* This day or every week: always in sight, next to the button that saves it. */
+.sd-foot-scope {
+  gap: 10px;
+}
+.sd .st-sheet:has(.sd-foot-scope) {
+  scroll-padding-bottom: 10rem;
+}
+.sd-foot-scope .sd-chips {
+  gap: 4px;
+  margin: 0;
+  border-radius: 14px;
+  background: var(--p-inset);
+  padding: 4px;
+}
+.sd-foot-scope .sd-chips button {
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  padding: 5px 6px;
+  color: var(--p-mute);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+}
+.sd-foot-scope .sd-chips [aria-pressed='true'] {
+  border-color: var(--p-line);
+  background: var(--p-card);
+  box-shadow: var(--e-1);
+  color: var(--p-ink);
+}
+/* A phone on its side has no room to spare. */
+@media (max-height: 480px) {
+  .sd-foot-scope {
+    position: static;
+  }
+}
+.sd-save:disabled {
+  background: #efece5;
+  border-color: #efece5;
+  color: var(--p-mute);
+  opacity: 1 !important;
+}
+.sd-file {
+  display: grid;
+  min-height: 84px;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border: 1.5px dashed var(--p-line-strong);
+  border-radius: 14px;
+  background: var(--p-bg);
+  padding: 12px;
+  text-align: center;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color var(--t-press) ease, background-color var(--t-press) ease;
+}
+@media (hover: hover) {
+  .sd-file:hover {
+    border-color: var(--color-zinc-600);
+    background: var(--p-inset);
+  }
+}
+.sd-file:focus-within {
+  outline: 2px solid var(--p-river);
+  outline-offset: 2px;
+}
+
+/* The tabs: at the thumb on a phone, under the header on a big screen */
+.sd-tabs {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  border-top: 1px solid var(--p-line);
+  padding: 6px 14px calc(8px + env(safe-area-inset-bottom));
+}
+.sd-tabs div {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  max-width: 532px;
+  margin: 0 auto;
+}
+/* The gold behind the open page slides to the next one. */
+.sd-tabs div::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% / 3);
+  border-radius: 14px;
+  background: var(--p-sun-soft);
+  box-shadow: inset 0 0 0 1px rgb(178 131 0 / 0.16);
+  transition: transform var(--t-arrive) var(--ease);
+}
+.sd-tabs [data-page='departure']::before {
+  transform: translateX(100%);
+}
+.sd-tabs [data-page='fees']::before {
+  transform: translateX(200%);
+}
+.sd-tabs a {
+  position: relative;
+  display: grid;
+  min-height: 54px;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  border-radius: 14px;
+  color: var(--p-mute);
   font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  line-height: 1.3;
+  transition: color var(--t-move) ease, transform var(--t-press) var(--ease);
+}
+.sd-tabs [aria-current='page'] {
+  color: var(--p-sun-ink);
+}
+.sd-tab-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sd-tab-dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--p-bad);
+  box-shadow: 0 0 0 2px var(--p-card);
+}
+.sd-tabs a:active,
+a.sd-card:active {
+  transform: scale(0.97);
+}
+a.sd-card {
+  transition: transform var(--t-press) var(--ease), border-color var(--t-press) ease;
+}
+@media (hover: hover) {
+  .sd-tabs a:not([aria-current='page']):hover {
+    color: var(--p-ink);
+  }
+  a.sd-card:hover {
+    border-color: var(--p-line-strong);
+  }
+}
+
+/* Another page or week comes in from its own side. No "both": a finished animation would trap what is fixed to the screen. */
+.sd-move[data-from] {
+  animation: sd-move 260ms var(--ease) backwards;
+}
+.sd-move[data-from='left'] {
+  --sd-from: -18px;
+}
+@keyframes sd-move {
+  from {
+    opacity: 0;
+    transform: translateX(var(--sd-from, 18px));
+  }
+}
+.sd-appear {
+  animation: sd-appear var(--t-move) var(--ease) backwards;
+}
+@keyframes sd-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (min-width: 700px) {
+  .sd {
+    padding-bottom: 40px;
+  }
+  .sd-tabs {
+    position: static;
+    border-top: 0;
+    border-bottom: 1px solid var(--p-line);
+    padding-bottom: 6px;
+  }
+  .sd-tabs a {
+    grid-auto-flow: column;
+    align-items: center;
+    min-height: 44px;
+    gap: 8px;
+    font-size: 15px;
+  }
+}
+
+/* While a page loads: the same page without its words, and a slow shine (.ee-sk-card in app/globals.css). */
+.sd-outline {
+  display: grid;
+  gap: 14px;
+}
+.sd-outline .ee-sk-card {
+  border-radius: 18px;
+}
+.sd-outline .rc {
+  --sk-block: rgb(16 20 24 / 0.12);
+  --sk-shine: rgb(255 255 255 / 0.3);
+  border-color: rgb(138 98 0 / 0.2);
+  border-radius: 1.25em;
+  background: radial-gradient(120% 100% at 0 0, #ffdc7a, transparent 62%), #f8bd1a;
+}
+
+/* The van the office sent. */
+.sd-van {
+  display: grid;
+  gap: 8px;
+}
+.sd-plate {
+  justify-self: start;
+  border-radius: 10px;
+  background: var(--p-ink);
+  padding: 2px 14px;
+  color: var(--p-card);
+  font-size: 30px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }

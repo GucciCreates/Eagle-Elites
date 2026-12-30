@@ -2,28 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
     {
-      "path": "/api/cron/fee-reminders",
+      "path": "/api/cron/tick",
       "schedule": "0 4 * * *"
-    },
-    {
-      "path": "/api/cron/evening-warning",
-      "schedule": "0 15 * * *"
-    },
-    {
-      "path": "/api/cron/plan-tomorrow",
-      "schedule": "30 16 * * *"
-    },
-    {
-      "path": "/api/cron/seat-reminders",
-      "schedule": "0 1 * * 1-6"
-    },
-    {
-      "path": "/api/cron/weekend-reminders",
-      "schedule": "0 4 * * 6"
-    },
-    {
-      "path": "/api/cron/weekend-reminders",
-      "schedule": "0 13 * * 0"
     },
     {
       "path": "/api/cron/storage-cleanup",

@@ -89,25 +89,36 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
           <HeroBackdrop />
           <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-28 pt-6 sm:px-8 sm:pb-[calc(11.2vw+1.25rem)] sm:pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12">
             <div className="ee-stagger min-w-0">
-              <nav aria-label="Breadcrumb" className="text-[13px] text-[#56606B]">
-                <Link href="/" className="hover:text-[#101418]">Home</Link>
-                <span aria-hidden="true" className="mx-1.5 text-[#56606B]">/</span>
-                <span className="font-semibold text-[#101418]" aria-current="page">{campus.short}</span>
-              </nav>
-              <h1 className="ee-display mt-5 max-w-[15ch] text-[2.6rem] leading-[1.06] tracking-tight text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <nav aria-label="Breadcrumb" className="text-[14px] text-[#56606B]">
+                  <Link href="/" className="-my-3 inline-block py-3 transition-colors hover:text-[#101418]">Home</Link>
+                  <span aria-hidden="true" className="mx-1.5 text-[#56606B]">/</span>
+                  <Link href="/#fares" className="-my-3 inline-block py-3 transition-colors hover:text-[#101418]">Campuses</Link>
+                  <span aria-hidden="true" className="mx-1.5 text-[#56606B]">/</span>
+                  <span className="font-semibold text-[#101418]" aria-current="page">{campus.short}</span>
+                </nav>
+                {campus.institutions.length > 1 && (
+                  <a
+                    href="#other-campuses"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-full border border-[#E4E2DC] bg-white/85 px-3 text-[13px] font-semibold text-[#1F6F99] transition-colors hover:border-[#CFCBC0] hover:bg-white hover:text-[#101418]"
+                  >
+                    Switch campus
+                  </a>
+                )}
+              </div>
+              <h1 className="ee-display mt-5 max-w-[15ch] text-[2.65rem] !leading-[1.05] text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
                 Your daily ride to{' '}
                 <span className="ee-gold-swash text-[#101418]">{campus.short}</span>
                 , handled.
               </h1>
               <p className="mt-5 max-w-xl text-[16.5px] leading-7 text-[#56606B] sm:text-[17.5px]">
-                Door-to-campus vans for {campus.name} students and staff from {placeList}, with live van tracking and your driver named before every trip.
+                Daily vans to {campus.name} for students and staff from {placeList}. Choose your times for each day, and see your stop and when to be there.
               </p>
               {fare && (
-                <p className="mt-5 inline-flex flex-wrap items-center gap-x-2 rounded-full border border-[#E4E2DC] bg-white/95 px-3.5 py-1.5 text-[14px] text-[#56606B]">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#F4B400]" />
+                <p className="mt-4 text-[16px] text-[#56606B] sm:text-[17px]">
                   <span>
                     <span className="font-semibold text-[#101418]">{fare}</span>
-                    {pickups && ` · morning pickups ${pickups}`}
+                    {pickups && <> · morning pickups <span className="whitespace-nowrap">{pickups}</span></>}
                   </span>
                 </p>
               )}
@@ -149,6 +160,7 @@ export default async function CampusPage({ params }: { params: Promise<Params> }
 
         <JoinAndParents stepsId="campus-steps" parentsId="campus-parents" />
         <CampusCards
+          id="other-campuses"
           institutions={campus.institutions}
           routes={campus.routes}
           exclude={campus.name}

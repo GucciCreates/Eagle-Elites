@@ -7,11 +7,11 @@ const KEY = 'ee-picked-route';
 const MAX_AGE_MS = 7 * 24 * 3_600_000;
 
 /** `stop` is the office's name for the pickup stop, when they chose one on the corridor map. */
-export type PickedRoute = { routeId: string; wantsAc: boolean; stop?: string };
+export type PickedRoute = { routeId: string; stop?: string };
 
-export function savePickedRoute(routeId: string, wantsAc = false, stop?: string) {
+export function savePickedRoute(routeId: string, stop?: string) {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify({ routeId, wantsAc, stop, at: Date.now() }));
+    window.localStorage.setItem(KEY, JSON.stringify({ routeId, stop, at: Date.now() }));
   } catch {
     // Storage blocked: onboarding just starts with no route picked.
   }
@@ -21,9 +21,9 @@ export function loadPickedRoute(): PickedRoute | null {
   try {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return null;
-    const value = JSON.parse(raw) as { routeId?: unknown; wantsAc?: unknown; stop?: unknown; at?: unknown };
+    const value = JSON.parse(raw) as { routeId?: unknown; stop?: unknown; at?: unknown };
     if (typeof value.routeId !== 'string' || typeof value.at !== 'number' || Date.now() - value.at > MAX_AGE_MS) return null;
-    return { routeId: value.routeId, wantsAc: value.wantsAc === true, ...(typeof value.stop === 'string' && { stop: value.stop }) };
+    return { routeId: value.routeId, ...(typeof value.stop === 'string' && { stop: value.stop }) };
   } catch {
     return null;
   }

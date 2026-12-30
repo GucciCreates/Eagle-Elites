@@ -16,9 +16,9 @@ export default function NotFound() {
         <Link href="/" aria-label="Eagles Elite home" className="inline-block"><Logo size={46} /></Link>
       </header>
       <main className="flex flex-1 items-center justify-center px-5 pb-32 sm:pb-44 pt-12">
-        <section className="ee-enter w-full max-w-xl rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] px-5 py-10 text-center sm:px-10 sm:py-12">
+        <section className="ee-enter w-full max-w-xl rounded-3xl border border-[var(--p-line)] bg-[var(--p-card)] px-5 py-10 text-center sm:px-10 sm:py-12">
           <Detour />
-          <h1 className="mt-8 text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[2rem]">This stop isn’t on our route.</h1>
+          <h1 className="mt-8 text-balance text-[1.75rem] font-bold leading-tight tracking-[-0.035em] sm:text-[2rem]">This stop isn’t on our route.</h1>
           <p className="mx-auto mt-3 max-w-sm text-[16px] leading-7 text-zinc-300">
             The link may have moved or been mistyped. Hop back onto the main line below.
           </p>

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: `${BRAND.name} Rider Portal`,
     short_name: BRAND.name,
-    description: 'Your trips, timetable, payments and updates with Eagles Elite.',
+    description: 'Join Eagles Elite and see your details.',
     start_url: '/dashboard',
     scope: '/',
     display: 'standalone',

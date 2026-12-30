@@ -44,7 +44,7 @@ export async function sendTemplate(
     type: 'template',
     template: {
       name: getTemplateName(event),
-      language: { code: event === 'test' ? 'en_US' : config.language },
+      language: { code: config.language },
       ...(params.length > 0 && {
         components: [
           {

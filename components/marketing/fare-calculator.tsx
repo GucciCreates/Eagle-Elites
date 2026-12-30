@@ -22,7 +22,7 @@ function routeParts(name: string) {
   return { from: to ? from : null, place: detail ? last.slice(0, detail.index).trim() : last, detail: detail?.[1] ?? null };
 }
 
-const INCLUDED = ['Fixed seat', 'Live GPS', 'Named driver', 'Digital receipts'] as const;
+const INCLUDED = ['Arrival and departure', 'Your own times each day', 'Receipts in the app'] as const;
 
 /**
  * Pick a campus; the pass shows its times, fare and booking button. Equal fares
@@ -47,7 +47,7 @@ export default function FaresBoard({ routes, heading, institutions = [] }: { rou
       <div className="min-w-0">
         <fieldset className="min-w-0">
           <legend className="sr-only">Pick your route</legend>
-          <div className={`grid gap-2.5 ${routes.length > 1 ? 'grid-cols-2 md:grid-cols-1 lg:grid-cols-2' : ''}`}>
+          <div className={`grid gap-2.5 ${routes.length > 1 ? 'grid-cols-[repeat(auto-fit,minmax(min(100%,max(9.5rem,calc(50%_-_5px))),1fr))] md:grid-cols-1 lg:grid-cols-2 [&>label:last-child:nth-child(odd)]:col-span-full' : ''}`}>
             {routes.map((route) => {
               const badge = seatBadge(route.seatsLeft, 'light');
               const { from, place, detail } = routeParts(route.name);
@@ -56,10 +56,10 @@ export default function FaresBoard({ routes, heading, institutions = [] }: { rou
               return (
                 <label
                   key={route.id}
-                  className={`relative flex min-h-[4.25rem] cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 transition-[border-color,background-color,box-shadow] duration-200 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#101418] sm:gap-3 sm:p-3 ${
+                  className={`relative flex min-h-[4.25rem] cursor-pointer items-center gap-2.5 rounded-2xl border p-3 transition-[border-color,background-color,box-shadow] duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#1F6F99] sm:gap-3 sm:p-3.5 ${
                     active
-                      ? 'border-[#F4B400] bg-[#FFF9E8] shadow-[0_0_0_1px_#F4B400]'
-                      : 'border-[#E4E2DC] bg-white hover:border-[#2FA6DE] hover:bg-[#F4FAFD]'
+                      ? 'border-[#B28300] bg-[#FFFBEF] shadow-[0_0_0_3px_rgba(244,180,0,0.18)]'
+                      : 'border-[#E4E2DC] bg-white hover:border-[#A9A69B]'
                   }`}
                 >
                   <input type="radio" name={group} value={route.id} checked={active} onChange={() => setPickedId(route.id)} className="sr-only" />
@@ -115,9 +115,9 @@ export default function FaresBoard({ routes, heading, institutions = [] }: { rou
 function ShiftBlock({ label, values }: { label: string; values: string[] }) {
   const shown = values.slice(0, 4);
   return (
-    <div className="rounded-xl border border-[#D6ECF8] bg-[#EAF6FD]/75 px-3.5 py-2.5">
-      <p className="text-[13px] font-semibold text-[#1F6F99]">{label}</p>
-      <p className="mt-0.5 text-[14px] font-semibold tabular-nums leading-5 text-[#101418]">
+    <div>
+      <p className="text-[13.5px] text-[#56606B]">{label}</p>
+      <p className="mt-0.5 text-[15px] font-semibold tabular-nums leading-6 text-[#101418]">
         {shown.map(formatTime12).join(' · ')}
         {values.length > shown.length && <span className="text-[#56606B]"> · +{values.length - shown.length}</span>}
       </p>
@@ -125,7 +125,7 @@ function ShiftBlock({ label, values }: { label: string; values: string[] }) {
   );
 }
 
-/** Tactile physical Eagles Elite Boarding Pass with vertical 4-color spine & die-cut notches. */
+/** The picked route as a pass: the seal's four colours down its edge, and the fare on its stub. */
 function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string | null }) {
   const full = route.seatsLeft === 0;
   const times = route.times;
@@ -134,23 +134,12 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
   const hasTimes = Boolean(times && (times.pickup.length > 0 || times.back.length > 0));
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-[#D6ECF8] bg-[#EAF6FD] p-3 sm:p-5 lg:p-8">
-      {/* Subtle daylight mountain wave watermark */}
-      <svg
-        viewBox="0 0 600 180"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full opacity-55"
-      >
-        <path d="M0 180 L110 78 L210 132 L335 42 L465 128 L545 86 L600 130 V180 Z" fill="#D6ECF8" />
-      </svg>
-
       <section
         aria-label="Fare Summary"
-        className="relative z-10 flex overflow-hidden rounded-2xl border border-[#E4E2DC] bg-white shadow-[0_24px_54px_-22px_rgba(16,20,24,0.24)] transition-transform duration-300 lg:rotate-[1deg] lg:hover:rotate-0"
+        className="relative flex overflow-hidden rounded-[20px] border border-[#E4E2DC] bg-white shadow-[0_1px_2px_rgba(16,20,24,0.04),0_32px_64px_-36px_rgba(16,20,24,0.28)]"
       >
         {/* Vertical 4-color Eagles Elite spine */}
-        <div aria-hidden="true" className="flex w-2 shrink-0 flex-col">
+        <div aria-hidden="true" className="flex w-1.5 shrink-0 flex-col">
           <span className="flex-1 bg-[#F4B400]" />
           <span className="flex-1 bg-[#8FD0F2]" />
           <span className="flex-1 bg-[#1E9B47]" />
@@ -159,7 +148,7 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
 
         <div className="min-w-0 flex-1">
           {/* Top half of pass */}
-          <div className="p-5 pb-5 sm:p-6 sm:pb-5">
+          <div className="p-5 sm:p-7 sm:pb-6">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Emblem width={26} />
@@ -171,21 +160,21 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
             </div>
 
             {from && <p className="mt-4 text-[14.5px] text-[#56606B]">{from} to</p>}
-            <p className={`${from ? '' : 'mt-4'} text-[1.35rem] font-extrabold leading-tight tracking-tight text-[#101418] sm:text-[1.5rem]`}>
+            <p className={`${from ? '' : 'mt-4'} text-[1.4rem] font-bold leading-tight tracking-[-0.03em] text-[#101418] sm:text-[1.6rem]`}>
               {place}
               {detail && <span className="block text-[14.5px] font-medium leading-6 tracking-normal text-[#56606B]">{detail}</span>}
             </p>
             {campus && (
               <Link
                 href={`/campus/${slugify(campus)}`}
-                className="mt-1 inline-flex min-h-9 items-center gap-1 text-[14px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
+                className="mt-0.5 inline-flex min-h-11 items-center gap-1 text-[14px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
               >
                 About rides to {institutionShortName(campus)} <Icon name="arrow-right" size={14} />
               </Link>
             )}
 
             {hasTimes ? (
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {times!.pickup.length > 0 && <ShiftBlock label="Morning" values={times!.pickup} />}
                 {times!.back.length > 0 && <ShiftBlock label="Return" values={times!.back} />}
               </div>
@@ -195,13 +184,13 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
           </div>
 
           {/* Die-cut perforated tear line */}
-          <div className="ee-pass-tear border-t border-dashed border-[#D5D2CA]" />
+          <div className="ee-pass-tear border-t border-dashed border-[#CFCBC0]" />
 
           {/* Bottom stub of pass */}
-          <div className="p-5 pt-5 sm:p-6 sm:pt-5">
+          <div className="p-5 sm:p-7 sm:pt-6">
             <dl aria-live="polite">
-              <dt className="text-[14px] font-medium text-[#56606B]">Monthly fare</dt>
-              <dd className="whitespace-nowrap text-[2.1rem] font-extrabold tabular-nums leading-[1.1] tracking-tight sm:text-[2.75rem] lg:text-[2.35rem] xl:text-[2.75rem] text-[#101418]">
+              <dt className="text-[13.5px] text-[#56606B]">Monthly fare</dt>
+              <dd className="flex flex-wrap items-baseline whitespace-nowrap mt-0.5 text-[2.1rem] font-bold tabular-nums leading-[1.1] tracking-[-0.04em] sm:text-[2.6rem] lg:text-[2.35rem] xl:text-[2.6rem] text-[#101418]">
                 {formatPkr(route.price)}
                 <span className="ml-1.5 text-[15px] font-medium tracking-normal text-[#56606B]">a month</span>
               </dd>
@@ -210,7 +199,7 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
               {formatPkr(RESERVE_FEE)} reserves your seat. Then you pay the full fee on the day you start, and every month on that date.
             </p>
 
-            <div className="mt-4 grid gap-2" data-page-cta>
+            <div className="mt-5 grid gap-1.5" data-page-cta>
               {full ? (
                 <a
                   href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)}
@@ -245,6 +234,5 @@ function BoardingPassCard({ route, campus }: { route: LiveRoute; campus: string 
           </div>
         </div>
       </section>
-    </div>
   );
 }

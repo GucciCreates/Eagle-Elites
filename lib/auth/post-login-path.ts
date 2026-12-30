@@ -1,9 +1,10 @@
 /**
- * Once the sign-up form is in, everything else happens in the dashboard:
- * CNIC photos ('payment_pending'), the office's check ('pending') and rides.
+ * The page for each step: the form, then CNIC photos ('payment_pending') and
+ * the office's check ('pending') on one page, then the approved student's own.
  */
 export function getPostLoginPath(status?: string | null) {
-  if (status === 'payment_pending' || status === 'pending' || status === 'active') return '/dashboard';
+  if (status === 'payment_pending' || status === 'pending') return '/onboarding/photos';
+  if (status === 'active') return '/dashboard';
   if (status === 'rejected') return '/onboarding/pending';
   return '/onboarding/profile';
 }

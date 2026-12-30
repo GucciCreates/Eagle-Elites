@@ -302,7 +302,7 @@ function Covered({ answer }: { answer: Extract<StopAnswer, { kind: 'covered' }> 
           Join the waitlist
         </a>
       ) : (
-        <Link prefetch={false} href="/auth/signup" onClick={() => savePickedRoute(route.id, false, place)} className="ee-btn ee-btn-primary mt-3 min-h-11 w-full px-3 text-sm">
+        <Link prefetch={false} href="/auth/signup" onClick={() => savePickedRoute(route.id, place)} className="ee-btn ee-btn-primary mt-3 min-h-11 w-full px-3 text-sm">
           Select this stop <Icon name="arrow-right" size={16} />
         </Link>
       )}

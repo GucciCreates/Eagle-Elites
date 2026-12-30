@@ -4,11 +4,11 @@ The code handles every sign-in path, but four settings live in the Supabase
 and Google dashboards. If any of them is missing, emails don't arrive or links
 land in the wrong place. Do these once, in order. Each takes a few minutes.
 
-Production site: `https://eagleselitepk.com`
+Production site: `https://portal.eagleselitepk.com`
 
 ## 1. Supabase → Authentication → URL Configuration
 
-**Site URL:** `https://eagleselitepk.com`
+**Site URL:** `https://portal.eagleselitepk.com`
 
 If this is `http://localhost:3000` (the default), every email link points at
 a computer that isn't yours, and the link fails.
@@ -16,15 +16,19 @@ a computer that isn't yours, and the link fails.
 **Redirect URLs**: add all of these.
 
 ```
-https://eagleselitepk.com/auth/callback
-https://eagleselitepk.com/auth/confirm
-https://eagleselitepk.com/auth/reset-password
-https://eagleselitepk.com/admin/reset-password
-https://eagleselitepk.com/driver/reset-password
+https://portal.eagleselitepk.com/auth/callback
+https://portal.eagleselitepk.com/auth/confirm
+https://portal.eagleselitepk.com/auth/reset-password
+https://portal.eagleselitepk.com/admin/reset-password
+https://portal.eagleselitepk.com/driver/reset-password
 https://*-shehroz-khans-projects-2607de67.vercel.app/**
 https://eagle-elites-liard.vercel.app/auth/callback   (and the same five for the old address)
 http://localhost:3000/**
+com.eagleselitepk.app://login
+com.eagleselitepk.app.test://login
 ```
+
+The last two bring people back into the phone app and its test version after Google.
 
 The wildcard line lets Vercel preview links sign in too. An address missing
 from this list makes Supabase fall back to the Site URL. The app now catches

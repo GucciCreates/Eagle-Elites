@@ -7,12 +7,12 @@ const ROLES = [
   ['admin', 'Admin login', '/admin/login'],
 ] as const;
 
-const linkStyle = 'rounded py-1 text-zinc-300 underline-offset-4 transition hover:text-white hover:underline';
+const linkStyle = 'inline-flex min-h-11 items-center rounded text-zinc-300 underline-offset-4 transition-colors hover:text-white hover:underline';
 
 /** The quiet bar under every login form: the other logins, and the demo for visitors. */
 export default function RoleLinks({ current, onDemo }: { current: 'student' | 'driver' | 'admin'; onDemo?: () => void }) {
   return (
-    <p className="mt-6 border-t border-zinc-800 pt-5 text-sm text-zinc-400">
+    <p className="mt-6 border-t border-zinc-800 pt-3 text-sm text-zinc-400">
       {current === 'student' && 'Staff: '}
       {ROLES.filter(([role]) => role !== current).map(([role, label, href], index) => (
         <Fragment key={role}>

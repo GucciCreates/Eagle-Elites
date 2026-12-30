@@ -1,0 +1,73 @@
+/* The morning on every log-in and joining page (sunrise.tsx). Its box says how tall it is. */
+.sr {
+  --bus: 6.5rem;
+  --road: 2.625rem;
+  --go: 1.1s cubic-bezier(0.25, 0.75, 0.25, 1);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sr > svg {
+  position: absolute;
+  bottom: calc(var(--road) - 1.5rem);
+  width: 100%;
+  height: calc(100% - var(--road) + 1.5rem);
+  overflow: visible;
+}
+.sr-sun {
+  transform: translateY(calc(34px - var(--sr) * 44px));
+  transition: transform var(--go);
+}
+.sr-road {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--road);
+  background:
+    repeating-linear-gradient(90deg, #fff 0 1rem, transparent 1rem 2.125rem) 0 0.625rem / 100% 2px no-repeat,
+    #23292f;
+}
+/* As wide as the road, so that "all the way" is a share of it. */
+.sr-drive {
+  position: absolute;
+  bottom: calc(var(--road) - 0.14 * var(--bus));
+  left: 0;
+  width: 100%;
+  transform: translateX(calc(1.25rem + var(--sr) * (100% - var(--bus) - 3rem)));
+  transition: transform var(--go);
+}
+/* It is drawn facing left. */
+.sr-drive > div {
+  width: var(--bus);
+  transform: scaleX(-1);
+}
+/* Tall, beside the form. */
+@media (min-width: 64rem) {
+  .sr-side .sr {
+    --bus: 12rem;
+    --road: 4.5rem;
+    top: auto;
+    height: min(56%, 30rem);
+  }
+  .sr-side .sr-road {
+    background-position: 0 2rem;
+    background-size: 100% 3px, auto;
+  }
+}
+/* Short phones: a lower picture, so the form still fits. */
+@media (max-width: 63.99rem) and (max-height: 700px) {
+  .sr-sky {
+    height: 150px !important;
+  }
+  .sr-sky .sr {
+    --bus: 5.25rem;
+  }
+  .sr-sky a img {
+    width: 48px !important;
+    height: 48px !important;
+  }
+}
+/* Where the sky meets the phone's own clock and battery, the app paints this same blue (mobile/src/app.css). */
+.sr-sky {
+  background: linear-gradient(#bfe4f7, #eef8fd 70%);
+}

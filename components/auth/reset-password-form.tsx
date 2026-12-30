@@ -18,6 +18,7 @@ import {
   validateEmail,
   validateNewPassword,
 } from '@/lib/auth/form';
+import { carriedEmail } from '@/lib/auth/this-browser';
 import { createClient } from '@/lib/supabase/client';
 
 type Variant = 'student' | 'admin' | 'driver';
@@ -28,7 +29,6 @@ const COPY = {
     path: '/auth/reset-password',
     loginPath: '/auth/login',
     loginLabel: 'Back to log in',
-    eyebrow: 'Account help',
     requestTitle: 'Reset your password',
     requestSubtitle: "Enter your email and we'll send you a reset link.",
     setTitle: 'Set a new password',
@@ -40,7 +40,6 @@ const COPY = {
     path: '/admin/reset-password',
     loginPath: '/admin/login',
     loginLabel: 'Back to admin log in',
-    eyebrow: 'Admin',
     requestTitle: 'Reset admin password',
     requestSubtitle: "Enter your admin email and we'll send you a reset link.",
     setTitle: 'Set a new admin password',
@@ -52,7 +51,6 @@ const COPY = {
     path: '/driver/reset-password',
     loginPath: '/driver/login',
     loginLabel: 'Back to driver log in',
-    eyebrow: 'Driver account help',
     requestTitle: 'Reset your driver password',
     requestSubtitle: "Enter your driver account email and we'll send a secure reset link.",
     setTitle: 'Set a new driver password',
@@ -81,7 +79,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const emailParam = params.get('email');
+    const typed = carriedEmail();
     const type = params.get('type') ?? hash.get('type');
     const tokenHash = params.get('token_hash') ?? hash.get('token_hash');
     const authCode = params.get('code');
@@ -95,7 +93,7 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
 
     /* eslint-disable react-hooks/set-state-in-effect */
     if (hasRecoveryCallback) setCheckingRecovery(true);
-    if (emailParam) setEmail(emailParam);
+    if (typed) setEmail(typed);
     if (linkError) {
       setError(
         friendlyAuthError(
@@ -260,7 +258,6 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
     return (
       <AuthShell
         panel={copy.panel}
-        eyebrow={copy.eyebrow}
         title="Check your email"
         subtitle={
           <>
@@ -292,7 +289,6 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
       return (
         <AuthShell
           panel={copy.panel}
-        eyebrow={copy.eyebrow}
           title="Password updated"
           subtitle="Your new password is ready to use. Sign in with it to continue."
           footer={footer}
@@ -311,9 +307,9 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
     return (
       <AuthShell
         panel={copy.panel}
-        eyebrow={copy.eyebrow}
         title={copy.setTitle}
         subtitle="Choose a new password for your account."
+        filled={[!validateNewPassword(newPassword), Boolean(confirmPassword) && newPassword === confirmPassword]}
         footer={footer}
       >
         {error && <Alert tone="error">{error}</Alert>}
@@ -372,7 +368,6 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
     return (
       <AuthShell
         panel={copy.panel}
-        eyebrow={copy.eyebrow}
         title="Verifying your reset link"
         subtitle="Please wait while we securely verify this one-time link."
         footer={footer}
@@ -394,9 +389,9 @@ export default function ResetPasswordForm({ variant }: { variant: Variant }) {
   return (
     <AuthShell
       panel={copy.panel}
-        eyebrow={copy.eyebrow}
       title={copy.requestTitle}
       subtitle={copy.requestSubtitle}
+      filled={[!validateEmail(email)]}
       footer={footer}
     >
       {error && <Alert tone="error">{error}</Alert>}

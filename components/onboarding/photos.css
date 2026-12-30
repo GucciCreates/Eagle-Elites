@@ -1,0 +1,302 @@
+/* Student app: motion and a few shared surfaces. Colours follow the brand
+   tokens; everything here respects prefers-reduced-motion (see bottom). */
+
+.st-app {
+  --st-bg: var(--p-bg);
+  --st-card: var(--p-card);
+  --st-raised: var(--p-inset);
+  --st-line: var(--p-line);
+  --st-line-strong: var(--p-line-strong);
+  --st-muted: var(--p-mute);
+  --st-gold: var(--p-sun);
+  --st-gold-soft: var(--p-sun-soft);
+  --st-gold-text: var(--p-sun-ink);
+  --st-good: var(--p-good);
+  --st-good-soft: var(--p-good-soft);
+  --st-good-text: var(--p-good-ink);
+  --st-bad-soft: var(--p-bad-soft);
+  --st-bad-text: var(--p-bad);
+  --st-info-soft: var(--p-river-soft);
+  --st-info-text: var(--p-river);
+  background: var(--st-bg);
+  color: var(--p-ink);
+}
+
+.st-card {
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  border-radius: 18px;
+  box-shadow: var(--e-1);
+}
+
+/* By day: the screens are written with light-on-dark classes, so those are
+   turned to ink here. The colours above change by themselves. */
+.st-app[data-student-theme='light'] :is([class~='text-white'], [class~='text-zinc-100'], [class~='text-zinc-200'], [class~='text-zinc-300']) {
+  color: var(--p-ink) !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='text-zinc-400'], [class~='text-zinc-500']) {
+  color: var(--st-muted) !important;
+}
+
+.st-app[data-student-theme='light'] [class~='text-zinc-700'] {
+  color: #c9c5ba !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='text-yellow-100'], [class~='text-yellow-200'], [class~='text-yellow-300']) {
+  color: var(--st-gold-text) !important;
+}
+
+.st-app[data-student-theme='light'] :is(
+  [class~='bg-white/[0.03]'], [class~='bg-white/[0.035]'], [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.07]'], [class~='bg-white/[0.08]'], [class~='bg-white/[0.1]'], [class~='bg-white/15'],
+  [class~='bg-black/25'], [class~='bg-[#262e3b]'], [class~='bg-[#1d2129]']
+) {
+  background-color: var(--st-raised) !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='bg-[#0b1018]'], [class~='bg-[#0b1016]']) {
+  background-color: var(--st-card) !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='hover:bg-white/[0.04]']:hover, [class~='hover:bg-white/[0.06]']:hover) {
+  background-color: var(--st-raised) !important;
+}
+
+.st-app[data-student-theme='light'] [class~='hover:text-white']:hover {
+  color: var(--p-ink) !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='border-white/10'], [class~='border-white/15'], [class~='border-white/20']) {
+  border-color: var(--st-line-strong) !important;
+}
+
+.st-app[data-student-theme='light'] :is(
+  [class~='bg-emerald-500'][class~='text-white'],
+  [class~='bg-red-500'][class~='text-white'],
+  [class~='bg-red-600'][class~='text-white'],
+  [class~='bg-red-700'][class~='text-white']
+) {
+  color: #fff !important;
+}
+
+.st-app[data-student-theme='light'] :is([class~='bg-[var(--st-gold)]'], [class~='bg-yellow-400']) {
+  color: #101418 !important;
+}
+
+.st-app[data-student-theme='light'] .st-switch:not([aria-checked='true']) {
+  background: #c9c5ba;
+}
+
+.st-app[data-student-theme='light'] .st-photo {
+  background: var(--st-raised);
+}
+
+.st-app[data-student-theme='light'] .st-photo-state {
+  background: rgba(16, 20, 24, 0.82);
+  color: #fff !important;
+}
+
+.st-app[data-student-theme='light'] input,
+.st-app[data-student-theme='light'] select,
+.st-app[data-student-theme='light'] textarea {
+  background-color: var(--st-card) !important;
+  color: var(--p-ink) !important;
+  border-color: var(--st-line-strong) !important;
+  color-scheme: light !important;
+}
+
+.st-app[data-student-theme='light'] textarea[class~='bg-transparent'] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+}
+
+/* The coaster on Home's hills moves with the trip. */
+.ee-land-bus {
+  transition: left 1.1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.st-press {
+  transition: transform var(--t-press) var(--ease), background-color var(--t-press), border-color var(--t-press), color var(--t-press), opacity var(--t-press);
+  -webkit-tap-highlight-color: transparent;
+}
+.st-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.st-rise {
+  animation: st-rise 360ms var(--ease) both;
+}
+.st-rise-2 {
+  animation: st-rise 360ms 60ms var(--ease) both;
+}
+.st-rise-3 {
+  animation: st-rise 360ms 120ms var(--ease) both;
+}
+@keyframes st-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Switch */
+.st-switch {
+  position: relative;
+  display: inline-flex;
+  height: 30px;
+  width: 52px;
+  flex: none;
+  border-radius: 999px;
+  background: #44515b;
+  transition: background-color 200ms;
+}
+.st-switch[aria-checked='true'] {
+  background: var(--st-good);
+}
+.st-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: 24px;
+  width: 24px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(16 20 24 / 0.25);
+  transition: transform var(--t-move) var(--ease);
+}
+.st-switch[aria-checked='true']::after {
+  transform: translateX(22px);
+}
+.st-switch:disabled {
+  opacity: 0.45;
+}
+.st-switch[aria-checked='true']:disabled {
+  opacity: 0.7;
+}
+
+/* Sheets: from the bottom on phones, a centred card on wider screens. */
+.st-sheet {
+  animation: st-sheet var(--t-arrive) var(--ease) both;
+}
+@keyframes st-sheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (min-width: 640px) {
+  .st-sheet {
+    animation-name: st-pop;
+  }
+}
+@keyframes st-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.st-fade {
+  animation: st-fade 220ms ease-out both;
+  background: rgb(16 20 24 / 0.44);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+@keyframes st-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.st-toast {
+  animation: st-toast var(--t-arrive) var(--ease) both;
+}
+@keyframes st-toast {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-app *,
+  .st-app *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Joining: the boarding pass is grey until the office says yes, then gold. */
+.st-join-pass {
+  border-radius: 20px;
+  border: 1px solid var(--st-line);
+  background: var(--st-raised);
+  color: var(--st-muted);
+  padding: 16px 18px;
+  transition: background-color 0.5s, color 0.5s;
+}
+.st-join-pass.is-gold {
+  /* The same gold as the next-ride pass (components/brand/road-card.css). */
+  border-color: rgb(138 98 0 / 0.2);
+  background: radial-gradient(120% 100% at 0 0, #ffdc7a, transparent 62%), #f8bd1a;
+  box-shadow: 0 14px 28px -18px rgb(138 98 0 / 0.5);
+  color: #101418;
+}
+.st-join-stamp {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.st-join-dt {
+  font-size: 12.5px;
+}
+
+/* One photo of a card: empty, saved (green edge) or sent back (red edge). */
+.st-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.586;
+  overflow: hidden;
+  border: 1.5px dashed var(--st-line-strong);
+  border-radius: 14px;
+  background: var(--st-raised);
+}
+/* Clear of the label along the bottom. */
+.st-photo > svg {
+  transform: translateY(-15px);
+}
+.st-photo.is-in {
+  border: 1.5px solid var(--st-good);
+}
+.st-photo.is-bad {
+  border: 1.5px solid var(--st-bad-text);
+}
+.st-photo-state {
+  position: absolute;
+  inset: auto 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  border-radius: 8px;
+  background: rgba(16, 20, 24, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}

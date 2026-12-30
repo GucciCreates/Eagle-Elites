@@ -64,7 +64,7 @@ describe('WhatsApp bulk sending', () => {
     const key = (r: Recipient) => (r.id === 'dup' ? 'k-s0' : r.id === 'old' ? 'k-old' : `k-${r.id}`);
     const { service, logged, lookups } = fakeService(['k-old']);
 
-    const summary = await sendToRecipients(service, 'announcement', recipients, () => ['Title', 'Body'], key);
+    const summary = await sendToRecipients(service, 'approval', recipients, () => ['Title', 'Body'], key);
 
     expect(summary).toEqual({ sent: 19, failed: 1, skipped: 3 });
     expect(calls).toBe(20);
@@ -79,7 +79,7 @@ describe('WhatsApp bulk sending', () => {
   it('skips everyone when WhatsApp is not configured', async () => {
     vi.stubEnv('WHATSAPP_TOKEN', '');
     const { service } = fakeService([]);
-    const summary = await sendToRecipients(service, 'announcement', [{ id: 'a', phone: '03001234567' }], () => []);
+    const summary = await sendToRecipients(service, 'approval', [{ id: 'a', phone: '03001234567' }], () => []);
     expect(summary).toEqual({ sent: 0, failed: 0, skipped: 1 });
     expect(calls).toBe(0);
   });

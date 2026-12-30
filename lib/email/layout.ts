@@ -24,6 +24,8 @@ export type EmailPage = {
   heading: string;
   /** Paragraphs, already safe HTML. */
   body: string[];
+  /** The account this is about, set apart so it can be checked at a glance. */
+  account?: string;
   button?: { label: string; href: string };
   /** Small line under the button. */
   buttonNote?: string;
@@ -32,6 +34,8 @@ export type EmailPage = {
   steps?: string[];
   /** Quiet last line, usually "wasn't you?". */
   closing?: string;
+  /** The same warning given its own panel, for emails where it matters most. */
+  safety?: { heading: string; lines: string[] };
   /** Why this person got the email. */
   why: string;
 };
@@ -42,6 +46,14 @@ export function emailPage(page: EmailPage): string {
   const rows: string[] = [];
   rows.push(`<h1 style="margin:0 0 12px;${FONT};font-size:26px;line-height:33px;font-weight:bold;color:${INK};">${page.heading}</h1>`);
   for (const text of page.body) rows.push(p(text, `padding:0 0 14px;font-size:16px;line-height:25px;color:#2f3942;`));
+  if (page.account) {
+    rows.push(
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 14px;"><tr><td bgcolor="#eaf6fd" style="background-color:#eaf6fd;border-radius:12px;padding:14px 18px 15px;">
+<p style="margin:0 0 2px;${FONT};font-size:13px;line-height:19px;color:#1a5675;">Your account</p>
+<p style="margin:0;${FONT};font-size:17px;line-height:24px;font-weight:bold;color:${INK};word-break:break-word;">${page.account}</p>
+</td></tr></table>`,
+    );
+  }
   if (page.button) {
     rows.push(
       `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;"><tr><td align="center" bgcolor="#f4b400" style="background-color:#f4b400;border-radius:12px;">
@@ -70,6 +82,15 @@ export function emailPage(page: EmailPage): string {
     );
   }
   if (page.closing) rows.push(p(page.closing, `padding:24px 0 0;font-size:14px;line-height:22px;color:${MUTE};`));
+
+  if (page.safety) {
+    rows.push(
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;"><tr><td style="border-top:1px solid ${LINE};padding:22px 0 0;">
+<p style="margin:0 0 4px;${FONT};font-size:15px;line-height:23px;font-weight:bold;color:${INK};">${page.safety.heading}</p>
+${page.safety.lines.map((line) => p(line, `padding:0 0 8px;font-size:15px;line-height:23px;color:${MUTE};`)).join('\n')}
+</td></tr></table>`,
+    );
+  }
 
   const [contact] = CONTACTS;
   return `<!DOCTYPE html>

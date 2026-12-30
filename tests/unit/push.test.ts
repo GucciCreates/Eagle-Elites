@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isGone, pushConfig } from '@/lib/push/send';
-import { isIos, keyToBytes } from '@/lib/push/client';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -34,18 +33,5 @@ describe('push delivery', () => {
     expect(isGone({ statusCode: 429 })).toBe(false);
     expect(isGone(new Error('socket hang up'))).toBe(false);
     expect(isGone(null)).toBe(false);
-  });
-});
-
-describe('push in the browser', () => {
-  it('turns the base64url VAPID key into the raw bytes', () => {
-    expect([...keyToBytes('AQID_w')]).toEqual([1, 2, 3, 255]);
-  });
-
-  it('spots iPhones and iPads, including iPads that say they are Macs', () => {
-    expect(isIos('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)')).toBe(true);
-    expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe(true);
-    expect(isIos('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe(false);
-    expect(isIos('Mozilla/5.0 (Linux; Android 14; Pixel 8)')).toBe(false);
   });
 });

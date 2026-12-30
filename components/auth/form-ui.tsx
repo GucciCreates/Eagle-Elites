@@ -7,12 +7,12 @@ import { PASSWORD_MIN_LENGTH, passwordStrength } from '@/lib/auth/form';
 
 // 16px text on phones: anything smaller makes iPhones zoom in on every field.
 export const inputClass =
-  'w-full min-h-12 rounded-xl border bg-[var(--p-card)] px-4 py-3 text-base text-white placeholder:text-zinc-500 transition outline-none! focus:ring-4 disabled:opacity-60 sm:text-[15px]';
+  'w-full min-h-12 rounded-xl border bg-[var(--p-card)] px-4 py-3 text-base text-white placeholder:text-zinc-500 transition-[border-color,box-shadow] duration-150 outline-none! focus:ring-4 disabled:opacity-60 sm:text-[15px]';
 
 export function stateClass(error?: string) {
   return error
     ? 'border-red-500/60 focus:border-red-400 focus:ring-red-500/15'
-    : 'border-[var(--p-line-strong)] hover:border-zinc-500 focus:border-yellow-400 focus:ring-yellow-400/15';
+    : 'border-[var(--p-line-strong)] hover:border-zinc-500 focus:border-[var(--p-river)] focus:ring-[color-mix(in_srgb,var(--p-river)_14%,transparent)]';
 }
 
 type FieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> & {
@@ -55,7 +55,7 @@ export function Field({
         <label htmlFor={id} className="text-sm font-medium text-zinc-200">
           {label}
         </label>
-        {labelAction}
+        {labelAction && <span className="[&>a]:-my-3 [&>a]:inline-block [&>a]:py-3">{labelAction}</span>}
       </div>
       {password ? (
         <PasswordInput {...shared} />
@@ -63,7 +63,7 @@ export function Field({
         <div className="relative">
           <input {...shared} />
           {valid && (
-            <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full border-2 border-emerald-400 text-emerald-300">
+            <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full bg-[var(--p-good-soft)] text-[var(--p-good-ink)]">
               <Icon name="check" size={13} strokeWidth={2.4} />
             </span>
           )}
@@ -114,15 +114,15 @@ export function Alert({
   children: ReactNode;
 }) {
   const styles = {
-    error: 'border-red-500/30 bg-red-500/10 text-red-200',
-    success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
-    info: 'border-yellow-400/60 bg-yellow-400/10 text-yellow-100',
+    error: 'border-red-500/20 bg-red-500/[0.07] text-red-200',
+    success: 'border-emerald-500/20 bg-emerald-500/[0.07] text-emerald-200',
+    info: 'border-yellow-400/40 bg-yellow-400/10 text-yellow-100',
   }[tone];
 
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`ee-enter mb-5 rounded-xl border px-3.5 py-3 text-sm leading-6 ${styles}`}
+      className={`ee-enter mb-5 rounded-xl border px-4 py-3 text-[14.5px] leading-6 ${styles}`}
     >
       {children}
     </div>
@@ -150,7 +150,7 @@ export function SubmitButton({
       {loading && (
         <span
           aria-hidden="true"
-          className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-black border-t-transparent"
+          className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
         />
       )}
       <span>{loading ? loadingText : children}</span>

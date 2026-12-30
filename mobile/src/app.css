@@ -1,0 +1,57 @@
+@import '../../app/globals.css';
+@source '../../app/auth';
+@source '../../app/onboarding';
+@source '../../components';
+
+/* The same two typefaces as the website, kept inside the app. */
+:root {
+  --font-archivo: 'Archivo Variable';
+  --font-plex-mono: 'IBM Plex Mono';
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+/* Pages start under the clock and battery, and stay under them while they scroll. */
+#app {
+  padding-top: var(--safe-top);
+}
+#app :is(.ee-paper, .min-h-dvh) {
+  min-height: calc(100dvh - var(--safe-top));
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: var(--safe-top);
+  background: var(--p-card);
+}
+body:has(.ee-sky)::before {
+  background: var(--p-sky);
+}
+body:has(.sr-sky)::before {
+  background: #bfe4f7;
+}
+
+/* An app doesn't bounce, or select its buttons' words, the way a web page does. */
+html,
+body {
+  overscroll-behavior: none;
+  /* A tap counts at once: there is no double tap to zoom to wait for. */
+  touch-action: manipulation;
+}
+html {
+  scroll-behavior: auto;
+}
+/* One page fades into the next (next.tsx). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+a,
+button,
+nav,
+label {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

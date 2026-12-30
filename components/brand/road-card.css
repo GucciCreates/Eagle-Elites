@@ -1,0 +1,124 @@
+/* The gold next-ride pass, with the day as a line of stops (road-card.tsx). */
+.rc {
+  --rc-ink: #101418;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 1.125em 1.25em 1.25em;
+  border: 1px solid rgb(138 98 0 / 0.2);
+  border-radius: 1.25em;
+  /* Light from the top corner, then the sun's own gold. */
+  background: radial-gradient(120% 100% at 0 0, #ffdc7a, transparent 62%), #f8bd1a;
+  box-shadow: 0 1px 2px rgb(95 68 0 / 0.08), 0 0.875em 1.75em -1.125em rgb(138 98 0 / 0.5);
+  color: var(--rc-ink);
+  line-height: 1.45;
+}
+.rc ol {
+  margin: 0.875em 0 0;
+  padding: 0.875em 0 0;
+  border-top: 1px solid rgb(16 20 24 / 0.12);
+  list-style: none;
+}
+.rc li + li {
+  margin-top: 0.875em;
+}
+.rc-row {
+  position: relative;
+  /* The time goes under the name when the phone's text is set large. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 0 0.5em;
+  min-height: 2.75em;
+  padding-left: 1.875em;
+}
+/* The line: from the middle of the first stop to the middle of the last, past any words between them. */
+.rc-row::after,
+.rc li:not(:last-child) > p::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: -0.875em;
+  left: 0.4375em;
+  width: 0.125em;
+  background: var(--rc-ink);
+}
+.rc li:first-child > .rc-row::after {
+  top: 50%;
+}
+.rc li:last-child > .rc-row::after {
+  bottom: 50%;
+}
+.rc-row::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 0.5em);
+  left: 0;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: 0.1875em solid var(--rc-ink);
+  border-radius: 50%;
+  background: #fff;
+}
+/* Where they get on: the one solid stop. */
+.rc-pickup > .rc-row::before {
+  background: var(--rc-ink);
+  box-shadow: 0 0 0 0.25em rgb(16 20 24 / 0.14);
+}
+.rc :is(.rc-off, .rc-past) > .rc-row::before {
+  border-color: #6b5a2a;
+  background: #f8d778;
+}
+.rc strong {
+  flex: 1 1 5.5em;
+  min-width: 0;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+/* Under the name and the time, so a short line stays on one line. */
+.rc li > p {
+  position: relative;
+  margin: -0.375em 0 0;
+  padding-left: 1.875em;
+}
+.rc li > p > span {
+  display: block;
+  font-size: 0.8125em;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.rc li b {
+  font-size: 1.875em;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.rc .rc-pickup b,
+.rc .rc-past b {
+  font-size: 1.5em;
+}
+.rc .rc-off b {
+  font-size: 1.125em;
+  letter-spacing: -0.01em;
+}
+.rc .rc-past {
+  color: #594711;
+}
+/* AM and PM are one size and one width, so the times above each other end on one line. */
+.rc li b small {
+  display: inline-block;
+  min-width: 1.75em;
+  font-size: 0.4375em;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-align: right;
+}
+.rc :is(.rc-pickup, .rc-past) b small {
+  font-size: 0.546875em;
+}

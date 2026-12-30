@@ -17,32 +17,32 @@ const FAQ = [
     a: `${formatPkr(RESERVE_FEE)} to reserve your seat. The full monthly fee is due on the day you start.`,
   },
   {
-    q: 'How do I track the van live?',
-    a: 'Open your dashboard on the morning of your ride. Once the driver starts the trip and shares the van’s location, Home shows the van on a map, how far away it is and when to leave home.',
+    q: 'How do I know when to be at my stop?',
+    a: 'Open Rides in the app. It shows your next ride, your stop and the time to be there. If the van is late, message the office on WhatsApp from the same page.',
   },
   {
     q: 'When are monthly fees due?',
-    a: 'On the date you started. If your first ride is on the 15th, you pay on the 15th of every month. Your dashboard shows how long you’re paid for, and riders who opted in get a WhatsApp reminder three days before.',
+    a: 'On the date you started. If your first ride is on the 15th, you pay on the 15th of every month. Fees in the app shows the amount, the last day to pay and your past payments. You can upload a bank receipt there, or say who you gave cash to.',
   },
   {
     q: 'What do I need to sign up?',
-    a: 'Your CNIC number, your mobile, and your father’s, mother’s or guardian’s name and mobile. Then, in your dashboard, photos of your CNIC and theirs, front and back. A B-Form works if you’re under 18. Only our office can see the photos.',
+    a: 'Your CNIC number, your mobile, and your father’s, mother’s or guardian’s name and mobile. Then photos of your CNIC and theirs, front and back. A B-Form works if you’re under 18. Only our office can see the photos.',
   },
   {
     q: 'Does applying guarantee my seat?',
     a: `Your seat is held once your CNIC photos are in and your ${formatPkr(RESERVE_FEE)} reserve fee is paid. It’s confirmed when the office has checked your photos, usually within ${EXPECTED_REVIEW_HOURS} business hours. If a route is full you can join its waitlist.`,
   },
   {
-    q: 'Can I switch pickup times?',
-    a: 'Yes. Pick your pickup and return time for each day in the app, from the times the office runs. Change them as often as you like until the evening before (pickup) or the morning of the day (return).',
+    q: 'Can I change my times?',
+    a: 'Yes. Pick an arrival and a departure time for each day, from the times the office runs. You can change your arrival until the day before and your departure until that morning. The app shows the exact time each one closes.',
   },
   {
     q: 'What if I miss my morning van?',
-    a: 'The driver waits a few minutes at your stop and then has to go on for the other riders. Your driver and the office are one tap away in your dashboard. If you know you’re not going, skip the ride in the app so the van doesn’t wait: missing it without telling us takes 10 points off your monthly score.',
+    a: 'The van has to go on for the other riders. Message the office on WhatsApp from your Rides page and ask what they can do. If you know you’re not going, press “Not coming” in the app so nobody waits for you.',
   },
   {
     q: 'What if my application needs changes?',
-    a: 'You’ll see exactly what to fix in your portal (and on WhatsApp if you opted in). Update it and resubmit, with no need to start over.',
+    a: 'Your page shows exactly what to fix. Change it and send it again, with no need to start over.',
   },
   {
     q: 'Do you serve faculty and staff?',
@@ -50,15 +50,15 @@ const FAQ = [
   },
   {
     q: 'What about holidays and cancelled classes?',
-    a: 'Holidays are announced in the portal and on WhatsApp, so you’ll know before you leave home.',
+    a: 'The office marks holidays, and they show in your week in the app. If only your class is cancelled, press “Not coming” for that day.',
   },
   {
     q: 'What vehicles do you use?',
-    a: 'Coasters with 27–28 seats, and Toyota Hiace and Mercedes Panther vans with 17–18. Executive Coasters have extra legroom, and Hiace Grand Cabins have a high roof and AC. The vehicle for your trip is shown in your dashboard before you leave.',
+    a: 'Coasters with 27–28 seats, and Toyota Hiace and Mercedes Panther vans with 17–18. Executive Coasters have extra legroom, and Hiace Grand Cabins have a high roof and AC.',
   },
   {
-    q: 'What else is in the rider dashboard?',
-    a: 'Fee status, receipts and payment history, a help desk with tracked replies, announcements and holiday notices. Registered passengers also get a free annual trip.',
+    q: 'What’s in the student app?',
+    a: 'Three pages. Rides has your next ride, your stop and your week. Departure lets you change your ride home in one tap. Fees has what you owe, your receipts and past payments. Registered passengers also get a free annual trip.',
   },
 ];
 

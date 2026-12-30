@@ -1,11 +1,11 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import webpush, { type PushSubscription, type WebPushError } from 'web-push';
+import { firebaseAccount, sendToAppPhones } from './app-phones';
 
 /**
- * Web Push to riders' phones (the installed student app). Free to send, so it
- * goes out with every trip update whether or not the paid WhatsApp messages
- * are switched on. Needs three env vars (see README → Push notifications):
+ * Free alerts: to the phone app (app-phones.ts) and to browsers that turned them
+ * on (Web Push). Browsers need three env vars (see README → Push notifications):
  * NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT.
  */
 
@@ -38,11 +38,28 @@ export function isGone(error: unknown) {
   return status === 404 || status === 410;
 }
 
-/** Sends one notification to every phone of these users. Never throws. `ttl`: seconds a phone that is off may still get it. */
+/** Which of these people have a phone or browser that alerts can reach now. */
+export async function peopleWithAlerts(service: SupabaseClient, userIds: string[]) {
+  const people = new Set<string>();
+  const find = async (table: 'app_phones' | 'push_subscriptions') => {
+    // A table that isn't there yet has nobody in it.
+    const { data } = await service.from(table).select('user_id').in('user_id', userIds).limit(5000);
+    for (const row of (data ?? []) as { user_id: string }[]) people.add(row.user_id);
+  };
+  await Promise.all([firebaseAccount() && find('app_phones'), pushConfig() && find('push_subscriptions')]);
+  return people;
+}
+
+/** Sends one alert to every phone and browser of these users. Never throws. `ttl`: seconds a phone that is off may still get it. */
 export async function sendPushToUsers(service: SupabaseClient, userIds: string[], payload: PushPayload, ttl = TRIP_TTL): Promise<PushSummary> {
+  const ids = [...new Set(userIds)].filter(Boolean);
+  const [app, web] = await Promise.all([sendToAppPhones(service, ids, payload, ttl), sendToBrowsers(service, ids, payload, ttl)]);
+  return { sent: app.sent + web.sent, failed: app.failed + web.failed, removed: app.removed + web.removed, configured: app.configured || web.configured };
+}
+
+async function sendToBrowsers(service: SupabaseClient, ids: string[], payload: PushPayload, ttl: number): Promise<PushSummary> {
   const config = pushConfig();
   const summary: PushSummary = { sent: 0, failed: 0, removed: 0, configured: Boolean(config) };
-  const ids = [...new Set(userIds)].filter(Boolean);
   if (!config || ids.length === 0) return summary;
 
   const { data, error } = await service.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids);

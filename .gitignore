@@ -44,3 +44,7 @@ next-env.d.ts
 # end-to-end test output
 /test-results/
 /playwright-report/
+
+# The signing key never goes in the project
+*.jks
+*.keystore

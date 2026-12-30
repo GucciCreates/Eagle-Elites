@@ -11,8 +11,8 @@ export const metadata: Metadata = {
 };
 
 const DOORS = [
-  { href: '/driver/login', icon: 'van', title: 'Drivers', body: 'Today’s trips, seats and attendance.' },
-  { href: '/admin/login', icon: 'shield', title: 'Office', body: 'Riders, payments, routes and the day board.' },
+  { href: '/driver/login', icon: 'van', title: 'Drivers', body: 'Your driver page.' },
+  { href: '/admin/login', icon: 'shield', title: 'Office', body: 'Check and approve new students.' },
 ] as const;
 
 /** One link in the public footer leads here, so riders don't see staff doors. */
@@ -32,7 +32,7 @@ export default function StaffPage() {
               <Link
                 prefetch={false}
                 href={door.href}
-                className="group flex min-h-20 items-center gap-4 rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] px-4 transition hover:border-yellow-400"
+                className="group flex min-h-20 items-center gap-4 rounded-2xl border border-[var(--p-line)] bg-[var(--p-card)] px-4 transition-colors hover:border-[var(--p-line-strong)]"
               >
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--p-sun-soft)] text-yellow-300">
                   <Icon name={door.icon} size={22} />
@@ -41,14 +41,14 @@ export default function StaffPage() {
                   <span className="block font-semibold">{door.title}</span>
                   <span className="block text-sm text-zinc-400">{door.body}</span>
                 </span>
-                <Icon name="arrow-right" size={18} className="shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-yellow-300" />
+                <Icon name="arrow-right" size={18} className="shrink-0 text-zinc-500 transition group-hover:translate-x-0.5 group-hover:text-white" />
               </Link>
             </li>
           ))}
         </ul>
         <p className="mt-8 text-sm text-zinc-400">
           Riding with us?{' '}
-          <Link prefetch={false} href="/auth/login" className="font-semibold text-sky-200 underline-offset-4 hover:underline">
+          <Link prefetch={false} href="/auth/login" className="-my-3 inline-block py-3 font-semibold text-sky-200 underline-offset-4 hover:underline">
             Rider log in
           </Link>
         </p>

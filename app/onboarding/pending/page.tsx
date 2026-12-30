@@ -62,13 +62,13 @@ export default function OnboardingPending() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount and poll every 30s
   }, [router, supabase]);
 
-  const card = 'mx-auto w-full max-w-[38rem] overflow-hidden rounded-2xl border border-[var(--p-line)] border-t-[3px] bg-[var(--p-card)] px-4 py-8 sm:px-7 sm:py-9';
+  const card = 'sm:rounded-2xl sm:border sm:border-[var(--p-line)] sm:bg-[var(--p-card)] sm:p-7';
 
   if (loadError && !profile) {
     return (
-      <OnboardingShell current={2}>
-        <div className={`${card} border-t-red-400 text-center`}>
-          <h1 className="text-2xl font-bold">Could not check your application</h1>
+      <OnboardingShell current={2} narrow>
+        <div className={card}>
+          <h1 className="text-[1.95rem] font-bold leading-[1.08] tracking-[-0.04em]">Could not check your application</h1>
           <p className="mt-2 text-sm text-zinc-400">{loadError}</p>
           <button
             type="button"
@@ -87,10 +87,10 @@ export default function OnboardingPending() {
 
   if (!profile) {
     return (
-      <OnboardingShell current={2}>
-        <div className={`${card} border-t-yellow-400`}>
-          <h1 className="text-center text-2xl font-bold">Checking your application…</h1>
-          <div className="mt-6 h-56 animate-pulse rounded-2xl bg-zinc-900" />
+      <OnboardingShell current={2} narrow>
+        <div className={card}>
+          <h1 className="text-[1.95rem] font-bold leading-[1.08] tracking-[-0.04em]">Checking your application…</h1>
+          <div className="ee-sk-fill mt-6 h-56 rounded-2xl" />
         </div>
       </OnboardingShell>
     );
@@ -98,14 +98,11 @@ export default function OnboardingPending() {
 
   const reason = findRejectionReason(profile.rejection_code);
   return (
-    <OnboardingShell current={2} name={profile.full_name}>
-      <div className={`${card} border-t-red-400`}>
-        <span aria-hidden="true" className="mx-auto grid h-16 w-16 place-items-center rounded-full border-2 border-red-400/70 bg-red-500/10 text-red-300">
-          <Icon name="alert" size={30} />
-        </span>
-        <h1 className="mt-5 text-balance text-center text-[1.6rem] font-extrabold leading-tight tracking-[-0.03em] sm:text-[1.85rem]">Your application needs a fix</h1>
-        <p className="mt-2 text-center text-[15.5px] leading-6 text-zinc-400">Nothing is lost. Update the details below and resubmit.</p>
-        <div className="mt-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-[15px] leading-6 text-red-100">
+    <OnboardingShell current={2} name={profile.full_name} narrow>
+      <div className={card}>
+        <h1 className="text-balance text-[1.95rem] font-bold leading-[1.08] tracking-[-0.04em] sm:text-[2.2rem]">Your application needs a fix</h1>
+        <p className="mt-1.5 text-base leading-6 text-zinc-400">Nothing is lost. Update the details below and resubmit.</p>
+        <div className="mt-6 rounded-xl border border-red-500/20 bg-red-500/[0.07] p-4 text-[15px] leading-6 text-red-100">
           <p className="font-semibold text-red-200">{reason?.label ?? 'Reason'}</p>
           <p className="mt-1">{profile.rejected_reason || reason?.message || 'Please contact us for details.'}</p>
           {reason?.fix && <p className="mt-2 text-red-100/85">What to do: {reason.fix}</p>}

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds a throwaway database named "ops" from ops_stub_schema.sql, applies the
 # migrations below in order, then runs ops_migrations_test.sh. The office's list
-# import gets a fresh one (import_setup.sh, import_test.sh). Exits non-zero
+# import, the student dashboard's rides, phone alerts, the sign-up reminder, deleting an account, the office roles and the vans get a fresh one
+# (import_setup.sh, then the other *_test.sh files). Exits non-zero
 # if a migration fails or any check fails. Used by CI (.github/workflows/ci.yml).
 #
 # Never point this at a real project: it drops and recreates the "ops" database.
@@ -51,3 +52,51 @@ out=$(bash supabase/tests/import_test.sh)
 echo "$out"
 summary=$(tail -1 <<<"$out")
 [[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Import tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/rides_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Ride tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/phone_alerts_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Phone alert tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/delete_account_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Delete account tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/signup_reminders_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Sign-up reminder tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/office_roles_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Office role tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/vans_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Van tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/payments_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Payment tests failed."; exit 1; }
+
+echo
+out=$(bash supabase/tests/tasks_test.sh)
+echo "$out"
+summary=$(tail -1 <<<"$out")
+[[ "$summary" =~ ^[0-9]+\ passed,\ 0\ failed$ ]] || { echo "Office task tests failed."; exit 1; }

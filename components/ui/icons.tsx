@@ -28,6 +28,7 @@ export type IconName =
   | 'gps'
   | 'clipboard'
   | 'copy'
+  | 'trash'
   | 'logout'
   | 'sun'
   | 'moon'
@@ -101,6 +102,7 @@ const PATHS: Record<IconName, string> = {
   gps: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm0-4a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0-12v2m0 14v2M3 12h2m14 0h2',
   copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1ZM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1',
   clipboard: 'M9 4h6v3H9V4Zm-2 1H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1m-8 8 2 2 4-4',
+  trash: 'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
   logout: 'M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4m-4 4h10',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0-13v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z',
@@ -193,11 +195,11 @@ export function IconTile({
   className?: string;
 }) {
   const tones = {
-    gold: 'border-yellow-300/20 bg-yellow-300/10 text-yellow-200',
-    green: 'border-emerald-300/20 bg-emerald-300/10 text-emerald-200',
-    blue: 'border-sky-300/20 bg-sky-300/10 text-sky-200',
-    red: 'border-red-300/20 bg-red-300/10 text-red-200',
-    neutral: 'border-white/10 bg-white/[0.04] text-zinc-200',
+    gold: 'border-[var(--p-sun)]/30 bg-[var(--p-sun-soft)] text-[var(--p-sun-ink)]',
+    green: 'border-[var(--p-good)]/20 bg-[var(--p-good-soft)] text-[var(--p-good-ink)]',
+    blue: 'border-[var(--p-river)]/20 bg-[var(--p-river-soft)] text-[var(--p-river)]',
+    red: 'border-[var(--p-bad)]/20 bg-[var(--p-bad-soft)] text-[var(--p-bad)]',
+    neutral: 'border-[var(--p-line)] bg-[var(--p-inset)] text-[var(--p-ink)]',
   } as const;
   return (
     <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${tones[tone]} ${className}`}>

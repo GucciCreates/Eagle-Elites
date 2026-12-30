@@ -296,7 +296,7 @@ export function buildDemoData({ now, ids, routes }) {
     })),
   ];
 
-  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 3 }));
+  const agreements = riders.map((rider) => ({ student_id: rider.id, version: 4 }));
 
   /* Booked days: plain times in the past weeks, runs from this week on. The demo
      student has nothing after this week, so booking for longer can be shown.

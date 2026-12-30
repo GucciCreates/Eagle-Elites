@@ -9,7 +9,7 @@ const GIVE_UP_MS = 12_000;
 const never = () => () => undefined;
 
 /**
- * The 3px golden bar along the top. It grows while a page is loading, the
+ * The thin golden bar along the top. It grows while a page is loading, the
  * first one included, and runs to the end once the page is there.
  */
 export default function RouteProgress() {

@@ -134,6 +134,16 @@
   --p-bad: #b42318; /* a problem */
   --p-bad-soft: #fdecea;
   --p-sky: #dff1fb;
+
+  /* Depth: a hairline does most of the work, and these add a little air. */
+  --e-1: 0 1px 2px rgb(16 20 24 / 0.04);
+  --e-2: 0 1px 2px rgb(16 20 24 / 0.04), 0 8px 24px -12px rgb(16 20 24 / 0.1);
+  --e-3: 0 2px 6px -2px rgb(16 20 24 / 0.06), 0 24px 48px -20px rgb(16 20 24 / 0.2);
+  /* Motion: a finger's answer, something changing, something arriving. */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-press: 140ms;
+  --t-move: 240ms;
+  --t-arrive: 300ms;
   color-scheme: light;
 }
 
@@ -160,6 +170,9 @@
   --p-bad: #ff9e94;
   --p-bad-soft: #3e1f1d;
   --p-sky: #17303f;
+  --e-1: 0 1px 2px rgb(0 0 0 / 0.2);
+  --e-2: 0 1px 2px rgb(0 0 0 / 0.2), 0 8px 24px -12px rgb(0 0 0 / 0.4);
+  --e-3: 0 2px 6px -2px rgb(0 0 0 / 0.3), 0 24px 48px -20px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
 body:has(.st-app:not([data-student-theme='light']), .drv:not([data-sun]), .admin-shell:not([data-admin-theme='light'])) {
@@ -207,12 +220,14 @@ body:has(.st-app:not([data-student-theme='light']), .drv:not([data-sun]), .admin
 
 html {
   scroll-behavior: smooth;
+  /* Lets a closed answer open to its own height (.ee-fold). */
+  interpolate-size: allow-keywords;
   -webkit-tap-highlight-color: transparent;
 }
 
 :focus-visible {
-  outline: 2px solid var(--yellow);
-  outline-offset: 3px;
+  outline: 2px solid var(--p-river); /* gold is too pale to see on paper */
+  outline-offset: 2px;
 }
 
 body {
@@ -229,11 +244,12 @@ input,
 select,
 textarea {
   transition:
-    color 160ms ease,
-    background-color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms var(--ease-out-soft);
+    color var(--t-press) ease,
+    background-color var(--t-press) ease,
+    border-color var(--t-press) ease,
+    box-shadow var(--t-press) ease,
+    opacity var(--t-press) ease,
+    transform var(--t-press) var(--ease);
 }
 
 button:not(:disabled):not(.ee-btn):active,
@@ -242,7 +258,7 @@ a[class*='rounded']:not(.ee-btn):active {
 }
 
 ::selection {
-  background: rgba(244, 180, 0, 0.35);
+  background: rgba(244, 180, 0, 0.3);
 }
 
 /* Thin, unobtrusive scrollbars for tab rows and panels. */
@@ -256,10 +272,11 @@ a[class*='rounded']:not(.ee-btn):active {
    ========================================================================== */
 @layer components {
   .ee-card {
-    border-radius: 1.5rem;
+    border-radius: 1.125rem;
     border: 1px solid var(--p-line);
     background: var(--p-card);
     padding: 1.25rem;
+    box-shadow: var(--e-1);
   }
 
   .ee-inset {
@@ -286,8 +303,19 @@ a[class*='rounded']:not(.ee-btn):active {
   }
 
   .ee-input:focus {
-    border-color: var(--color-yellow-400);
+    border-color: var(--color-yellow-600);
     box-shadow: 0 0 0 3px rgba(244, 180, 0, 0.2);
+  }
+
+  /* A list box with our own arrow: the browser's own sits against the edge. */
+  .ee-select {
+    appearance: none;
+    padding-right: 2.25rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2356606b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 11px auto;
+    text-overflow: ellipsis;
   }
 
   .ee-label {
@@ -299,10 +327,10 @@ a[class*='rounded']:not(.ee-btn):active {
   }
 
   .ee-eyebrow {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.08em;
     color: var(--p-sun-ink);
   }
 
@@ -324,43 +352,57 @@ a[class*='rounded']:not(.ee-btn):active {
     justify-content: center;
     gap: 0.5rem;
     border: 1px solid transparent;
-    border-radius: 0.875rem;
+    border-radius: 0.75rem;
     padding: 0.625rem 1.25rem;
     font-size: 0.9375rem;
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.2;
-    letter-spacing: -0.005em;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     text-decoration: none;
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
     transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      box-shadow 200ms ease,
-      transform 160ms var(--ease-out-soft);
+      background-color var(--t-press) ease,
+      border-color var(--t-press) ease,
+      color var(--t-press) ease,
+      box-shadow var(--t-press) ease,
+      opacity var(--t-press) ease,
+      transform var(--t-press) var(--ease);
+  }
+
+  .ee-btn > svg {
+    flex-shrink: 0;
+  }
+
+  /* Small phones and large text: two lines rather than off the edge. */
+  @media (max-width: 420px) {
+    .ee-btn {
+      min-width: 0;
+      max-width: 100%;
+      white-space: normal;
+    }
   }
 
   /* A trailing arrow nudges forward on hover. */
   .ee-btn > svg:last-child:not(:first-child) {
-    transition: transform 200ms var(--ease-out-soft);
+    transition: transform var(--t-move) var(--ease);
   }
 
   @media (hover: hover) {
     .ee-btn:not(:disabled):hover > svg:last-child:not(:first-child) {
-      transform: translateX(3px);
+      transform: translateX(2px);
     }
   }
 
   .ee-btn:focus-visible {
     outline: 2px solid var(--p-ink);
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   .ee-btn:not(:disabled):not([aria-busy='true']):active {
-    transform: translateY(1px) scale(0.985);
+    transform: scale(0.98);
   }
 
   .ee-btn:disabled,
@@ -398,40 +440,33 @@ a[class*='rounded']:not(.ee-btn):active {
 
   .ee-btn-lg {
     min-height: 3.5rem;
-    border-radius: 1rem;
+    border-radius: 0.875rem;
     padding: 0.75rem 1.5rem;
     font-size: 1rem;
   }
 
-  /* The sun: solid gold with a bright top edge and a darker base, like a physical key. */
+  /* The sun: flat gold with a hairline edge. */
   .ee-btn-primary,
   .ee-btn-sun {
     --ee-spinner: #101418;
-    border-color: rgba(138, 98, 0, 0.35);
+    border-color: rgb(138 98 0 / 0.24);
     background: #f4b400;
     color: #101418;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.45),
-      inset 0 -2px 0 rgba(138, 98, 0, 0.25),
-      0 1px 2px rgba(16, 20, 24, 0.14);
+    box-shadow: var(--e-1);
   }
 
   @media (hover: hover) {
     .ee-btn-primary:not(:disabled):hover,
     .ee-btn-sun:not(:disabled):hover {
-      background: #ffc21a;
-      transform: translateY(-1px);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.5),
-        inset 0 -2px 0 rgba(138, 98, 0, 0.25),
-        0 8px 20px -6px rgba(244, 180, 0, 0.5);
+      background: #ffc020;
+      box-shadow: 0 6px 16px -8px rgb(178 131 0 / 0.55);
     }
   }
 
   .ee-btn-primary:not(:disabled):active,
   .ee-btn-sun:not(:disabled):active {
-    background: #e5a800;
-    box-shadow: inset 0 2px 3px rgba(138, 98, 0, 0.3);
+    background: #eaac00;
+    box-shadow: none;
   }
 
   /* Outline. */
@@ -455,49 +490,50 @@ a[class*='rounded']:not(.ee-btn):active {
 
   /* White, for Google sign-in and other high-contrast actions. */
   .ee-btn-light {
-    border-color: rgba(0, 0, 0, 0.08);
+    border-color: #cfcbc0;
     background: #fff;
-    color: #12161c;
-    box-shadow:
-      inset 0 -2px 0 rgba(0, 0, 0, 0.08),
-      0 1px 2px rgba(0, 0, 0, 0.3);
+    color: #101418;
+    box-shadow: 0 1px 2px rgb(16 20 24 / 0.05);
   }
 
   @media (hover: hover) {
     .ee-btn-light:not(:disabled):hover {
-      background: #f3f5f8;
-      transform: translateY(-1px);
-      box-shadow:
-        inset 0 -2px 0 rgba(0, 0, 0, 0.08),
-        0 8px 20px -8px rgba(0, 0, 0, 0.5);
+      border-color: #a9a69b;
+      background: #fbfaf6;
     }
   }
 
-  .ee-btn-whatsapp {
+  /* White words on a deep fill: WhatsApp, yes, and no. */
+  .ee-btn-whatsapp,
+  .ee-btn-good,
+  .ee-btn-bad {
     --ee-spinner: #fff;
-    border-color: #0b6b38;
-    background: #0f8345; /* deep enough for white text to stay easy to read */
+    background: var(--fill);
     color: #fff;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      inset 0 -2px 0 rgba(4, 60, 28, 0.3),
-      0 1px 2px rgba(16, 20, 24, 0.18);
+    box-shadow: var(--e-1);
+  }
+  .ee-btn-whatsapp {
+    --fill: #0f8345; /* deep enough for white text to stay easy to read */
+    --fill-over: #0c743c;
+  }
+  .ee-btn-good {
+    --fill: #15803d;
+    --fill-over: #126e35;
+  }
+  .ee-btn-bad {
+    --fill: #b42318;
+    --fill-over: #9c1d13;
   }
 
   @media (hover: hover) {
-    .ee-btn-whatsapp:not(:disabled):hover {
-      background: #0c743c;
-      transform: translateY(-1px);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.22),
-        inset 0 -2px 0 rgba(4, 60, 28, 0.3),
-        0 8px 20px -8px rgba(15, 131, 69, 0.6);
+    :is(.ee-btn-whatsapp, .ee-btn-good, .ee-btn-bad):not(:disabled):hover {
+      background: var(--fill-over);
     }
   }
 
-  .ee-btn-whatsapp:not(:disabled):active {
-    background: #0a6534;
-    box-shadow: inset 0 2px 3px rgba(4, 60, 28, 0.4);
+  :is(.ee-btn-whatsapp, .ee-btn-good, .ee-btn-bad):not(:disabled):active {
+    background: var(--fill-over);
+    box-shadow: none;
   }
 
   .ee-btn-ghost {
@@ -511,31 +547,29 @@ a[class*='rounded']:not(.ee-btn):active {
     }
   }
 
-  /* Ink buttons for light surfaces (the fare receipt). */
+  /* Ink buttons for light surfaces. */
   .ee-btn-ink {
     --ee-spinner: #fff;
-    background: #15110a;
+    background: #101418;
     color: #fff;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--e-1);
   }
 
   @media (hover: hover) {
     .ee-btn-ink:not(:disabled):hover {
-      background: #000;
-      transform: translateY(-1px);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 18px -8px rgba(0, 0, 0, 0.55);
+      background: #2a333a;
     }
   }
 
   .ee-btn-ink-outline {
-    border-color: rgba(21, 17, 10, 0.25);
-    color: #15110a;
+    border-color: #cfcbc0;
+    color: #101418;
   }
 
   @media (hover: hover) {
     .ee-btn-ink-outline:not(:disabled):hover {
-      border-color: rgba(21, 17, 10, 0.6);
-      background: rgba(255, 255, 255, 0.45);
+      border-color: #8a959f;
+      background: #fbfaf6;
     }
   }
 
@@ -546,9 +580,9 @@ a[class*='rounded']:not(.ee-btn):active {
 
   /* Heavy "signage" display type for marketing headlines. */
   .ee-display {
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 0.98;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 1;
   }
 
   .ee-mono {
@@ -589,7 +623,7 @@ a[class*='rounded']:not(.ee-btn):active {
 @keyframes ee-fade-up {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -623,19 +657,19 @@ a[class*='rounded']:not(.ee-btn):active {
 /* Page / tab content entering. Re-mount with a `key` to replay. */
 .ee-enter {
   /* Not "both": a finished animation that still holds a transform would trap sheets and dialogs inside the page. */
-  animation: ee-fade-up 420ms var(--ease-out-soft) backwards;
+  animation: ee-fade-up var(--t-arrive) var(--ease) backwards;
 }
 
 /* Children enter one after another. */
 .ee-stagger > * {
-  animation: ee-fade-up 480ms var(--ease-out-soft) both;
+  animation: ee-fade-up 360ms var(--ease) both;
 }
-.ee-stagger > *:nth-child(2) { animation-delay: 50ms; }
-.ee-stagger > *:nth-child(3) { animation-delay: 100ms; }
-.ee-stagger > *:nth-child(4) { animation-delay: 150ms; }
-.ee-stagger > *:nth-child(5) { animation-delay: 200ms; }
-.ee-stagger > *:nth-child(6) { animation-delay: 250ms; }
-.ee-stagger > *:nth-child(n + 7) { animation-delay: 300ms; }
+.ee-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.ee-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.ee-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.ee-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.ee-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.ee-stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
 
 /* Headings slide in without fading: browsers don't count transparent text as
    painted, so a fade would delay the page's Largest Contentful Paint. */
@@ -695,12 +729,12 @@ a[class*='rounded']:not(.ee-btn):active {
 /* Dropdowns and popovers. */
 .ee-pop {
   transform-origin: top right;
-  animation: ee-pop 180ms var(--ease-out-soft) both;
+  animation: ee-pop 220ms var(--ease) both;
 }
 
 /* Shared toast (components/ui/toast.tsx) when an app has no motion of its own. */
 .ee-toast {
-  animation: ee-toast 280ms var(--ease-out-soft) both;
+  animation: ee-toast var(--t-arrive) var(--ease) both;
 }
 @keyframes ee-toast {
   from {
@@ -714,7 +748,7 @@ a[class*='rounded']:not(.ee-btn):active {
   position: fixed;
   inset: 0 0 auto;
   z-index: 90;
-  height: 3px;
+  height: 2px;
   pointer-events: none;
 }
 
@@ -722,8 +756,7 @@ a[class*='rounded']:not(.ee-btn):active {
   display: block;
   height: 100%;
   border-radius: 0 999px 999px 0;
-  background: linear-gradient(90deg, #d39f25, #f4b400 60%, #fbe29a);
-  box-shadow: 0 0 12px rgba(244, 180, 0, 0.75), 0 0 3px rgba(244, 180, 0, 0.9);
+  background: #f4b400;
   transform-origin: left;
 }
 
@@ -733,7 +766,7 @@ a[class*='rounded']:not(.ee-btn):active {
 }
 
 .ee-route-bar[data-state='done'] > span {
-  animation: ee-route-end 420ms ease-out both;
+  animation: ee-route-end 360ms var(--ease) both;
 }
 
 @keyframes ee-route-go {
@@ -753,7 +786,8 @@ a[class*='rounded']:not(.ee-btn):active {
 }
 
 .ee-loader-fill {
-  stroke-dasharray: 100;
+  transform-box: fill-box;
+  transform-origin: left;
   animation: ee-loader-fill 2.6s cubic-bezier(0.45, 0.05, 0.4, 1) infinite;
 }
 
@@ -762,9 +796,9 @@ a[class*='rounded']:not(.ee-btn):active {
 }
 
 @keyframes ee-loader-fill {
-  0% { stroke-dashoffset: 100; opacity: 1; }
-  82% { stroke-dashoffset: 0; opacity: 1; }
-  100% { stroke-dashoffset: 0; opacity: 0; }
+  0% { transform: scaleX(0); opacity: 1; }
+  82% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 0; }
 }
 
 @keyframes ee-loader-dot {
@@ -774,7 +808,7 @@ a[class*='rounded']:not(.ee-btn):active {
   100% { transform: translateX(440px); opacity: 0; }
 }
 
-/* Outlines of what is loading (components/ui/skeleton.tsx), with a gold shine. */
+/* Outlines of what is loading (components/ui/skeleton.tsx), with a soft light passing over. */
 :root,
 .st-app,
 .drv,
@@ -783,15 +817,15 @@ a[class*='rounded']:not(.ee-btn):active {
   --sk-bg: var(--p-card);
   --sk-soft: var(--p-inset);
   --sk-line: var(--p-line);
-  --sk-block: var(--p-line-strong);
-  --sk-shine: rgba(244, 180, 0, 0.16);
+  --sk-block: color-mix(in srgb, var(--p-line) 75%, var(--p-line-strong));
+  --sk-shine: color-mix(in srgb, var(--p-card) 65%, transparent);
 }
 
 .ee-sk-card {
   position: relative;
   overflow: hidden;
   border: 1px solid var(--sk-line);
-  border-radius: 1rem;
+  border-radius: 1.125rem;
   background: var(--sk-bg);
 }
 
@@ -799,8 +833,9 @@ a[class*='rounded']:not(.ee-btn):active {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(115deg, transparent 38%, var(--sk-shine) 50%, transparent 62%);
-  animation: ee-sk-shine 2.2s ease-in-out infinite;
+  background: linear-gradient(100deg, transparent 25%, var(--sk-shine) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: ee-sk-shine 1.8s ease-in-out infinite;
 }
 
 .ee-sk-box {
@@ -818,8 +853,26 @@ a[class*='rounded']:not(.ee-btn):active {
 }
 
 @keyframes ee-sk-shine {
-  from { transform: translateX(-70%); }
-  to { transform: translateX(70%); }
+  /* Out of sight at both ends, so it never jumps. */
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* One plain block, where a form or a picture is coming. */
+.ee-sk-fill {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--p-inset);
+}
+
+.ee-sk-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, var(--sk-shine) 50%, transparent 75%);
+  transform: translateX(-100%);
+  animation: ee-sk-shine 1.8s ease-in-out infinite;
 }
 
 /* Sections that open straight away never show an outline. */
@@ -872,13 +925,13 @@ a[class*='rounded']:not(.ee-btn):active {
 /* Hover lift for clickable cards. */
 .ee-lift {
   transition:
-    transform 220ms var(--ease-out-soft),
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform var(--t-move) var(--ease),
+    border-color var(--t-move) ease,
+    box-shadow var(--t-move) ease;
 }
 .ee-lift:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.32);
+  transform: translateY(-2px);
+  box-shadow: var(--e-3);
 }
 
 /* Sections settle into place while scrolling. Movement only: text is never
@@ -922,62 +975,52 @@ a[class*='rounded']:not(.ee-btn):active {
   }
 }
 
-/* The office at night: three steps of blue-green ink. */
-.admin-shell[data-admin-theme='dark'] {
+/* The office is written in the shared colours above, so day and night need nothing more. */
+.admin-shell {
   background: var(--p-bg);
   color: var(--p-ink);
 }
 
-.admin-shell .ee-admin-side {
+/* Frosted bars: what scrolls under them stays a hint. Solid where the browser can't blur. */
+.ee-frost {
   background: var(--p-card);
 }
-
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/80'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/70'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/60'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-950/50'] {
-  background-color: var(--p-inset) !important;
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .ee-frost {
+    background: color-mix(in srgb, var(--p-card) 82%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ee-frost {
+    background: var(--p-card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/80'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/75'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/70'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/60'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-900/50'] {
-  background-color: var(--p-card) !important;
-}
-
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800/80'],
-.admin-shell[data-admin-theme='dark'] [class~='bg-zinc-800/60'] {
-  background-color: #2a333a !important;
-}
-
-.admin-shell[data-admin-theme='dark'] [class~='border-zinc-800'],
-.admin-shell[data-admin-theme='dark'] [class*='divide-zinc-800'] > :not(:last-child) {
-  border-color: var(--p-line) !important;
-}
-
-.admin-shell[data-admin-theme='dark'] [class~='border-zinc-700'] {
-  border-color: var(--p-line-strong) !important;
-}
-
-/* Where you are is the sun. */
-.admin-shell .ee-nav-active,
-.admin-shell .ee-nav-active:hover {
-  background-color: var(--p-sun) !important;
-  color: #101418 !important;
-}
-/* A choice inside a page is quieter: a raised key on a flat tray. */
-.admin-shell .ee-seg-active {
-  background-color: var(--p-card) !important;
-  color: var(--p-ink) !important;
-  box-shadow: 0 1px 3px rgb(16 20 24 / 0.16), inset 0 0 0 1px var(--p-line);
-}
-.admin-shell[data-admin-theme='dark'] .ee-seg-active {
-  background-color: #3a454e !important;
+/* An answer or a list of rules that opens to its own height. Browsers without it just open. */
+@supports selector(::details-content) {
+  .ee-fold::details-content {
+    block-size: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      block-size var(--t-arrive) var(--ease),
+      opacity var(--t-move) ease,
+      content-visibility var(--t-arrive) allow-discrete;
+  }
+  .ee-fold[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+  /* "*" doesn't reach this part of the page. */
+  @media (prefers-reduced-motion: reduce) {
+    .ee-fold::details-content {
+      transition: none;
+    }
+  }
 }
 
 /* A van's number is a number plate, everywhere. */
@@ -992,8 +1035,7 @@ a[class*='rounded']:not(.ee-btn):active {
   white-space: nowrap;
 }
 
-/* The logo's four colours, side by side or stacked. */
-.ee-four { background: linear-gradient(90deg, #f4b400 25%, #8fd0f2 25% 50%, #1e9b47 50% 75%, #a4583c 75%); }
+/* The logo's four colours, stacked. */
 .ee-four-y { background: linear-gradient(#f4b400 25%, #8fd0f2 25% 50%, #1e9b47 50% 75%, #a4583c 75%); }
 
 /* The logo's sky and hills, behind a greeting. */
@@ -1091,245 +1133,6 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
 .ee-pin:focus-visible { outline: none; }
 .ee-pin:focus-visible .ee-pin-tag { outline: 3px solid #1f6f99; outline-offset: 2px; }
 .ee-map-all { position: absolute; left: 12px; top: 12px; z-index: 5; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: 13px; font-weight: 650; color: #101418; background: #fff; border: 1px solid #d5d0c4; box-shadow: 0 1px 4px rgb(16 20 24 / 0.2); }
-
-/* The office by day. */
-.admin-shell[data-admin-theme='light'] {
-  --admin-canvas: var(--p-bg);
-  --admin-surface: var(--p-card);
-  --admin-inset: var(--p-inset);
-  --admin-pill: var(--p-inset);
-  --admin-stroke: var(--p-line);
-  --admin-ink: var(--p-ink);
-  --admin-muted: var(--p-mute);
-  background: var(--admin-canvas) !important;
-  color: var(--admin-ink) !important;
-  color-scheme: light;
-}
-
-.admin-shell[data-admin-theme='light'] .ee-admin-side {
-  background: var(--admin-surface);
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/70'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/60'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/50'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/80'] {
-  background-color: var(--admin-inset) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/80'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/75'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/70'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/60'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-900/50'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-950/40'],
-.admin-shell[data-admin-theme='light'] [class~='bg-[#05070b]'],
-.admin-shell[data-admin-theme='light'] [class~='bg-[#090d13]/80'] {
-  background-color: var(--admin-surface) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/80'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/60'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-800/50'],
-.admin-shell[data-admin-theme='light'] [class~='bg-zinc-700'] {
-  background-color: var(--admin-pill) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-white/[0.1]'],
-.admin-shell[data-admin-theme='light'] [class~='bg-white/[0.04]'],
-.admin-shell[data-admin-theme='light'] [class~='bg-white/[0.025]'] {
-  background-color: var(--admin-inset) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class*='shadow-'] {
-  --tw-shadow-color: rgb(32 41 57 / 0.08) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800'] > :not(:last-child),
-.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800/80'] > :not(:last-child),
-.admin-shell[data-admin-theme='light'] [class~='divide-zinc-800/60'] > :not(:last-child) {
-  border-color: var(--admin-stroke) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='border-zinc-800'], [class~='border-zinc-800/80'], [class~='border-zinc-800/60'],
-  [class~='border-zinc-700'], [class~='border-zinc-700/80'], [class~='border-zinc-600'], [class~='border-zinc-500']
-) {
-  border-color: var(--admin-stroke) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-white'], [class~='text-zinc-100'], [class~='text-zinc-200'], [class~='text-zinc-300']
-) {
-  color: var(--p-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-zinc-400'], [class~='text-zinc-500'], [class~='text-zinc-600']
-) {
-  color: var(--admin-muted) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-yellow-100'], [class~='text-yellow-200'], [class~='text-yellow-300'], [class~='text-yellow-400'],
-  [class~='text-amber-50'], [class~='text-amber-100'], [class~='text-amber-200'], [class~='text-amber-300'], [class~='text-amber-400'],
-  [class~='text-[#f4b400]']
-) {
-  color: var(--p-sun-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-red-50'], [class~='text-red-100'], [class~='text-red-200'], [class~='text-red-300'], [class~='text-red-400']
-) {
-  color: var(--p-bad) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-emerald-50'], [class~='text-emerald-100'], [class~='text-emerald-200'], [class~='text-emerald-300'], [class~='text-emerald-400']
-) {
-  color: var(--p-good-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-sky-50'], [class~='text-sky-100'], [class~='text-sky-200'], [class~='text-sky-300'], [class~='text-sky-400']
-) {
-  color: var(--p-river) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='text-blue-200'], [class~='text-blue-300']
-) {
-  color: var(--p-river) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-yellow-400/10'], [class~='bg-yellow-400/15'], [class~='bg-yellow-400/20'], [class~='bg-yellow-400/[0.06]'], [class~='bg-yellow-400/[0.08]'],
-  [class~='bg-yellow-500/10'], [class~='bg-yellow-500/15'], [class~='bg-[#f4b400]/10'], [class~='bg-[#f4b400]/15']
-) {
-  background-color: var(--p-sun-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-red-400/10'], [class~='bg-red-400/15'], [class~='bg-red-500/10'], [class~='bg-red-500/15'], [class~='bg-red-500/20'], [class~='bg-red-500/[0.05]'], [class~='bg-red-500/[0.06]']
-) {
-  background-color: var(--p-bad-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-emerald-400/10'], [class~='bg-emerald-400/15'], [class~='bg-emerald-500/10'], [class~='bg-emerald-500/15'], [class~='bg-emerald-500/20']
-) {
-  background-color: var(--p-good-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-amber-400/10'], [class~='bg-amber-400/15'], [class~='bg-amber-400/[0.05]'], [class~='bg-amber-400/[0.06]'], [class~='bg-amber-500/10'], [class~='bg-amber-500/15']
-) {
-  background-color: var(--p-sun-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-sky-400/10'], [class~='bg-sky-400/[0.05]'], [class~='bg-sky-500/10'], [class~='bg-sky-500/15']
-) {
-  background-color: var(--p-river-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='bg-blue-500/10'], [class~='bg-blue-500/15'], [class~='bg-blue-500/20']
-) {
-  background-color: var(--p-river-soft) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-red-950'],
-.admin-shell[data-admin-theme='light'] [class~='bg-red-900'] {
-  background-color: var(--p-bad-soft) !important;
-}
-
-/* Light-mode hover states so dark Tailwind hover utilities never create dark-on-dark buttons. */
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='hover:bg-zinc-800']:hover,
-  [class~='hover:bg-zinc-700']:hover,
-  [class~='hover:bg-zinc-600']:hover
-) {
-  background-color: #eae7de !important;
-}
-.admin-shell[data-admin-theme='light'] :is(
-  [class~='hover:bg-white/[0.04]']:hover,
-  [class~='hover:bg-white/[0.06]']:hover,
-  [class~='hover:bg-white/[0.025]']:hover
-) {
-  background-color: var(--p-inset) !important;
-}
-.admin-shell[data-admin-theme='light'] [class~='hover:bg-red-900']:hover,
-.admin-shell[data-admin-theme='light'] [class~='hover:bg-red-500/10']:hover {
-  background-color: #f9d6d2 !important;
-}
-.admin-shell[data-admin-theme='light'] [class~='hover:text-white']:hover {
-  color: var(--p-ink) !important;
-}
-.admin-shell[data-admin-theme='light'] [class~='hover:text-red-300']:hover {
-  color: var(--p-bad) !important;
-}
-.admin-shell[data-admin-theme='light'] [class~='hover:text-yellow-200']:hover {
-  color: var(--p-sun-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-red-500'][class~='text-white'],
-.admin-shell[data-admin-theme='light'] [class~='bg-red-600'][class~='text-white'],
-.admin-shell[data-admin-theme='light'] [class~='bg-emerald-500'][class~='text-white'],
-.admin-shell[data-admin-theme='light'] [class~='bg-[#0f9f78]'][class~='text-white'] {
-  color: #fff !important;
-}
-
-.admin-shell[data-admin-theme='light'] [class~='bg-yellow-400'] {
-  color: #101418 !important;
-}
-
-.admin-shell[data-admin-theme='light'] input,
-.admin-shell[data-admin-theme='light'] select,
-.admin-shell[data-admin-theme='light'] textarea {
-  color: var(--admin-ink) !important;
-  background-color: var(--admin-surface) !important;
-  border-color: var(--p-line-strong) !important;
-}
-
-.admin-shell[data-admin-theme='light'] input::placeholder,
-.admin-shell[data-admin-theme='light'] textarea::placeholder {
-  color: #7a838c !important;
-}
-
-/* Shared ee-* components in the admin light theme. */
-.admin-shell[data-admin-theme='light'] .ee-card {
-  background: var(--admin-surface) !important;
-  border-color: var(--admin-stroke) !important;
-  box-shadow: none !important;
-}
-
-.admin-shell[data-admin-theme='light'] .ee-inset,
-.admin-shell[data-admin-theme='light'] .ee-chip {
-  background: var(--admin-inset) !important;
-  border-color: var(--admin-stroke) !important;
-  color: var(--admin-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] .ee-tabbar {
-  background: var(--admin-surface) !important;
-  border-color: var(--admin-stroke) !important;
-}
-
-.admin-shell[data-admin-theme='light'] .ee-btn-secondary {
-  background: var(--admin-surface) !important;
-  border-color: var(--p-line-strong) !important;
-  color: var(--admin-ink) !important;
-}
-
-.admin-shell[data-admin-theme='light'] .ee-input {
-  background: var(--admin-surface) !important;
-  border-color: var(--p-line-strong) !important;
-  color: var(--admin-ink) !important;
-}
 
 /* ==========================================================================
    Landing page motion
@@ -1440,15 +1243,6 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
     opacity: 1;
     transform: none;
   }
-}
-
-/* Fare receipt: torn paper edge. */
-.ee-receipt::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 -9px 0;
-  height: 10px;
-  background: conic-gradient(from -45deg at bottom, #f4efe2 90deg, transparent 0) 50% / 16px 100%;
 }
 
 /* ==========================================================================
@@ -1726,14 +1520,6 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
   from { opacity: 0; transform: translateY(-14px); }
   to { opacity: 1; transform: none; }
 }
-/* The receipt shown beside the queue. Phones open it as a sheet, so nothing is marked there. */
-@media (min-width: 80rem) {
-  .admin-shell[data-admin-theme] .ee-picked {
-    border-color: #f4b400 !important;
-    background-color: rgba(244, 180, 0, 0.1) !important;
-  }
-}
-
 /* Public site */
 
 /* A faint street grid behind the heroes, fading out towards the bottom. */
@@ -1743,18 +1529,6 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
     linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: linear-gradient(#000 30%, transparent 95%);
-}
-
-/* The fare receipt: cream paper with a torn zigzag bottom edge. */
-.ee-receipt {
-  --tooth: 9px;
-  background: #f4efe2;
-  border-radius: 14px 14px 0 0;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%;
-}
-
-.ee-receipt :focus-visible {
-  outline-color: #15110a;
 }
 
 /* A campus's initials on a gold coin, until its official logo is added. */
@@ -1784,10 +1558,9 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
   padding: 9px;
   background: linear-gradient(148deg, #4a515b 0%, #1c2026 24%, #0c0f13 64%, #323943 100%);
   box-shadow:
-    0 38px 76px -26px rgba(16, 20, 24, 0.44),
-    0 14px 30px -14px rgba(16, 20, 24, 0.24),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.36),
-    inset 0 -1.5px 2px rgba(0, 0, 0, 0.65);
+    0 40px 72px -32px rgba(16, 20, 24, 0.34),
+    0 12px 28px -16px rgba(16, 20, 24, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.3);
 }
 
 .ee-phone-frame::before {
@@ -1821,106 +1594,14 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
   box-shadow: inset 0 0 0 1px rgba(16, 20, 24, 0.1);
 }
 
-.ee-phone-glare {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  border-radius: 37px;
-  background: linear-gradient(132deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.04) 24%, transparent 48%);
-}
-
-.ee-cutout-shadow {
-  position: absolute;
-  bottom: -18px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 78%;
-  height: 26px;
-  border-radius: 999px;
-  background: radial-gradient(ellipse at center, rgba(16, 20, 24, 0.24) 0%, transparent 72%);
-  filter: blur(6px);
-  pointer-events: none;
-}
-
-.ee-phone-tilt {
-  transform: perspective(1200px) rotateY(-8deg) rotateX(2.5deg);
-  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ee-phone-tilt:hover {
-  transform: perspective(1200px) rotateY(-2deg) rotateX(0.5deg) translateY(-4px);
-}
-
+/* The one word that matters, underlined in the sun's gold. */
 .ee-gold-swash {
-  background-image: linear-gradient(#f4b400, #f4b400);
-  background-repeat: no-repeat;
-  background-position: 0 88%;
-  background-size: 100% 28%;
-  padding: 0 2px;
-  animation: ee-swash-in 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  background: linear-gradient(#f4b400, #f4b400) 0 94% / 100% 0.075em no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-@keyframes ee-swash-in {
-  from { background-size: 0% 28%; }
-  to { background-size: 100% 28%; }
-}
-
-@keyframes ee-float-a {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-7px); }
-}
-
-@keyframes ee-radar {
-  0% { transform: scale(0.75); opacity: 0.72; }
-  100% { transform: scale(2.45); opacity: 0; }
-}
-
-@keyframes ee-dash-flow {
-  to { stroke-dashoffset: -28; }
-}
-
-@keyframes ee-island-pulse {
-  0%, 100% { width: 96px; }
-  18%, 72% { width: 174px; }
-}
-
-@keyframes ee-island-text {
-  0%, 14%, 76%, 100% { opacity: 0; transform: scale(0.92); }
-  24%, 68% { opacity: 1; transform: scale(1); }
-}
-
-@keyframes ee-eta-bar {
-  0% { width: 20%; }
-  88%, 100% { width: 92%; }
-}
-
-.ee-float-a { animation: ee-float-a 5.2s ease-in-out infinite; }
-.ee-radar { transform-box: fill-box; transform-origin: center; animation: ee-radar 2.2s cubic-bezier(0.2, 0.7, 0.3, 1) infinite; }
-.ee-radar-delay { transform-box: fill-box; transform-origin: center; animation: ee-radar 2.2s cubic-bezier(0.2, 0.7, 0.3, 1) 1.1s infinite; }
-.ee-dash-flow { stroke-dasharray: 7 7; animation: ee-dash-flow 1.2s linear infinite; }
-.ee-island-pulse { animation: ee-island-pulse 7.5s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
-.ee-island-text { animation: ee-island-text 7.5s ease infinite; }
-.ee-eta-bar { animation: ee-eta-bar 9s linear infinite; }
-
-@media (prefers-reduced-motion: reduce) {
-  .ee-float-a,
-  .ee-radar,
-  .ee-radar-delay,
-  .ee-dash-flow,
-  .ee-island-pulse,
-  .ee-island-text,
-  .ee-eta-bar,
-  .ee-gold-swash {
-    animation: none !important;
-  }
-  .ee-phone-tilt,
-  .ee-phone-tilt:hover {
-    transform: none;
-  }
-}
-
-/* Die-cut boarding pass semicircular notches (match sky-soft backdrop #eaf6fd) */
+/* Die-cut notches in the fare pass: the page's own paper shows through. */
 .ee-pass-tear {
   position: relative;
 }
@@ -1930,11 +1611,11 @@ button.ee-pin { cursor: pointer; pointer-events: auto; }
   content: '';
   position: absolute;
   top: 50%;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
-  background: #eaf6fd;
-  border: 1px solid #d6ecf8;
+  background: #fbfaf6;
+  border: 1px solid #e4e2dc;
   transform: translateY(-50%);
   z-index: 2;
 }

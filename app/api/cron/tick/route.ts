@@ -1,16 +1,15 @@
 import { NextResponse, connection } from 'next/server';
 import { safeEqual } from '@/lib/api/validate';
-import { drainInboxQueue, runScheduledReminders } from '@/lib/reminders/queue';
+import { drainInboxQueue, queueFeeDays, queueUnfinishedSignups } from '@/lib/messages/queue';
+import { removeDeletedFiles } from '@/lib/storage/deleted-accounts';
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
- * 5-minute reminder clock (called by Supabase pg_cron `eagles-elite-reminders`
- * once the Vault secrets are saved, or manually for testing).
- *
- * 1. Runs any daily reminder job whose Pakistan-time window is open (each job
- *    claims a once-per-day slot in `reminder_runs`, so repeats stay quiet).
- * 2. Drains due `inbox_messages` through free Web Push notifications while
- *    respecting quiet hours (10 PM–7 AM PKT) and the daily non-urgent cap.
+ * Sends what is waiting: news for new students that couldn't go at once
+ * (/api/whatsapp/notify sends it the moment the office decides), and phone
+ * alerts about fees and changed times, and one reminder to finish signing up. Also removes the photos and receipts of
+ * deleted accounts. Called daily at 9 AM by Vercel, and every 5 minutes by
+ * Supabase pg_cron `eagles-elite-reminders` once its Vault secrets are saved.
  */
 export async function GET(request: Request) {
   await connection();
@@ -22,7 +21,7 @@ export async function GET(request: Request) {
   const service = createServiceClient();
   if (!service) return NextResponse.json({ ok: true, skipped: 'service role key missing' });
 
-  const scheduled = await runScheduledReminders(service);
-  const drained = await drainInboxQueue(service);
-  return NextResponse.json({ ok: true, scheduled, drained });
+  const [feeDays, unfinished] = await Promise.all([queueFeeDays(service), queueUnfinishedSignups(service)]);
+  const [drained, deletedFiles] = await Promise.all([drainInboxQueue(service), removeDeletedFiles(service)]);
+  return NextResponse.json({ ok: true, feeDays, unfinished, drained, deletedFiles });
 }

@@ -17,7 +17,7 @@ export default function CopyButton({ value, label, round = false }: { value: str
         }
       }}
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
-      className={`min-h-10 min-w-[4.75rem] flex-none border ${round ? 'rounded-full' : 'rounded-lg'} px-3 text-[14px] font-medium transition ${copied ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border-zinc-700 bg-zinc-800 text-zinc-100 hover:border-yellow-400/60'}`}
+      className={`min-h-11 min-w-[4.75rem] flex-none border ${round ? 'rounded-full' : 'rounded-lg'} px-3 text-[14px] font-medium transition ${copied ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border-zinc-700 bg-zinc-800 text-zinc-100 hover:border-yellow-400/60'}`}
     >
       {copied ? '✓ Copied' : 'Copy'}
     </button>

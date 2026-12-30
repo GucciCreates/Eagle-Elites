@@ -1,13 +1,13 @@
-import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { horizontalOverflow, trackErrors } from './helpers';
+import { PRIVACY } from '../../lib/public/privacy';
 
 test.describe('public site', () => {
   test('landing page shows live fares, and picking a route shows its monthly total', async ({ page }) => {
     const errors = trackErrors(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Your daily ride to campus, handled.');
-    await expect(page.locator('#home')).toContainText('Door-to-campus vans from Islamabad, Rawalpindi and Wah Cantt,');
+    await expect(page.locator('#home')).toContainText('Daily vans to campus from Islamabad, Rawalpindi and Wah Cantt.');
     const fares = page.locator('#fares');
     const airUni = fares.getByRole('radio', { name: /E-9 \/ Air Uni/ });
     const airCard = fares.locator('label').filter({ hasText: 'E-9 / Air Uni' });
@@ -95,147 +95,6 @@ test.describe('public site', () => {
     expect(manifest).toMatchObject({ start_url: '/dashboard', display: 'standalone' });
   });
 
-  test('demo opens without touching the real session', async ({ page }) => {
-    // Not linked from the login page: real students never land on sample data.
-    await page.goto('/auth/login');
-    await expect(page.getByRole('button', { name: 'Try the demo' })).toHaveCount(0);
-    await page.goto('/demo');
-    await expect(page.getByText(/viewing a demo with sample data/)).toBeVisible();
-    expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
-  });
-
-  const openTab = (page: Page, name: 'Home' | 'Book' | 'Fees' | 'Me') => page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
-
-  test('demo rider marks one day as not riding, and can stop a weekday from now on', async ({ page }) => {
-    await page.goto('/demo');
-    await openTab(page, 'Book');
-    await page.getByRole('button', { name: /^Fri 11 Dec:/ }).click();
-    const day = page.getByRole('region', { name: 'Fri 11 Dec' });
-    await day.getByRole('button', { name: 'Not riding' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Not riding on Fri 11 Dec' });
-    await expect(sheet.getByRole('button', { name: 'Every Friday from now on' })).toBeVisible();
-    await sheet.getByRole('button', { name: 'Only this day' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Not riding on Fri 11 Dec' })).toBeVisible();
-    await expect(day.getByRole('button', { name: 'I’m riding' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Fri 18 Dec: pickup 7:15 AM' })).toBeVisible();
-  });
-
-  test('demo rider books the whole semester in three steps', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/demo');
-    await page.getByRole('region', { name: 'Coming up' }).getByRole('button', { name: 'Book a ride' }).click();
-    await expect(page.getByRole('heading', { name: 'Which days do you ride?' })).toBeVisible();
-    // This week's times are already filled in: only Wednesday changes.
-    await page.getByRole('button', { name: /^Wednesday .*Change$/ }).click();
-    await page.getByLabel('Pickup').selectOption({ label: '9:50 AM' });
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect(page.getByRole('radio', { name: /^Semester/ })).toBeChecked();
-    await page.getByRole('button', { name: 'Next', exact: true }).click();
-    await expect(page.getByText('No ride on these days')).toBeVisible();
-    // The other Wednesday is the holiday.
-    await expect(page.getByText('New times on 1 day you already booked: Wed 23 Dec')).toBeVisible();
-    await expect(page.getByText('Your monthly fee stays the same. You can change any day later.')).toBeVisible();
-    await page.getByRole('button', { name: 'Confirm booking' }).click();
-    await expect(page.getByRole('status').filter({ hasText: /^Booked until/ })).toBeVisible();
-    await openTab(page, 'Home');
-    await expect(page.getByRole('region', { name: 'Coming up' }).getByText(/^Booked until \w{3} \d+ Mar$/)).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-
-  test('demo rider changes one day, or that weekday from now on', async ({ page }) => {
-    await page.goto('/demo');
-    await openTab(page, 'Book');
-    await page.getByRole('button', { name: /^Mon 14 Dec:/ }).click();
-    await page.getByRole('button', { name: 'Change Mon 14 Dec' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Mon 14 Dec' });
-    await sheet.getByLabel('Pickup').selectOption({ label: '9:50 AM' });
-    await sheet.getByRole('button', { name: 'Only this day' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Mon 14 Dec changed' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Mon 14 Dec' })).toContainText('9:50 AM');
-    await page.getByRole('button', { name: /^Mon 21 Dec:/ }).click();
-    await expect(page.getByRole('region', { name: 'Mon 21 Dec' })).not.toContainText('9:50 AM');
-    await expect(page.getByText(/close at 9:00 PM the day before/)).toBeVisible();
-  });
-
-  test('demo home shows the live trip, tomorrow and the fee', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/demo');
-    await expect(page.getByRole('heading', { name: 'Good morning, Ayesha' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Where’s my van' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Coming up' }).getByText('Tomorrow')).toBeVisible();
-    await page.getByRole('button', { name: /^Monthly fee/ }).click();
-    await expect(page.getByRole('region', { name: 'Fee status' })).toBeVisible();
-    await page.getByRole('button', { name: 'Submit fee' }).click();
-    await expect(page.getByLabel('Transaction ID')).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-
-  test('demo Me keeps the whole record in one card, and the driver’s checks', async ({ page }) => {
-    await page.goto('/demo');
-    await openTab(page, 'Me');
-    const record = page.getByRole('region', { name: 'My record' });
-    await expect(record.getByText('clean rides in a row')).toBeVisible();
-    await expect(record.getByText('Last month:')).toHaveCount(0);
-    await record.getByRole('button', { name: 'See details' }).click();
-    await expect(record.getByText(/Last month: 38 rides.*score 90/)).toBeVisible();
-    await expect(record.getByText(/No points lost/)).toBeVisible();
-    await record.getByRole('button', { name: 'Rules' }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('heading', { name: 'Your driver: Imran' })).toBeVisible();
-  });
-
-  test('demo Me asks why someone is leaving', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/demo');
-    await openTab(page, 'Me');
-    await expect(page.getByRole('heading', { name: 'Need help?' })).toBeVisible();
-    await page.getByRole('button', { name: 'Leaving Eagles Elite?' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Leaving Eagles Elite?' });
-    await sheet.getByRole('radio', { name: 'Too expensive' }).click();
-    await sheet.getByRole('button', { name: 'Tell the office' }).click();
-    await expect(page.getByText(/Thanks for telling us/)).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-
-  test('demo Home has SOS and private reports; Book takes an extra-day request', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/demo');
-    await page.getByRole('button', { name: /Safety and SOS/ }).click();
-    const sheet = page.getByRole('dialog', { name: 'Safety and SOS' });
-    await expect(sheet.getByRole('link', { name: /Rescue 1122/ })).toBeVisible();
-    await sheet.getByRole('radio', { name: 'Unsafe driving' }).click();
-    await sheet.getByRole('button', { name: 'Send report' }).click();
-    await expect(page.getByText('Report sent privately to the office.')).toBeVisible();
-    await openTab(page, 'Book');
-    await page.getByRole('heading', { name: 'Need an extra day?' }).scrollIntoViewIfNeeded();
-    await page.getByRole('button', { name: 'Ask', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Ask for an extra day' }).getByRole('button', { name: 'Ask for this day' }).click();
-    await expect(page.getByText('Waiting for a free seat')).toBeVisible();
-    expect(errors).toEqual([]);
-  });
-
-  test('demo rider can pause their seat, or stop their rides', async ({ page }) => {
-    await page.goto('/demo');
-    await openTab(page, 'Book');
-    const away = page.getByRole('region', { name: 'Away for longer?' });
-    await away.getByRole('button', { name: /Pause seat for exams/ }).click();
-    const sheet = page.getByRole('dialog', { name: 'Pause my seat' });
-    await expect(sheet.getByText(/7 days · back on/)).toBeVisible();
-    await sheet.getByRole('button', { name: 'Pause my seat' }).click();
-    await expect(away.getByText(/7 days/)).toBeVisible();
-    await expect(away.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await away.getByRole('button', { name: 'Stop my rides' }).click();
-    await page.getByRole('dialog', { name: 'Stop my rides' }).getByRole('button', { name: /^Stop from/ }).click();
-    await expect(page.getByRole('status').filter({ hasText: /ride days taken away/ })).toBeVisible();
-    // Today's ride has closed for changes, so it stays.
-    await expect(page.getByRole('heading', { name: 'Booked: Wed 9 Dec' })).toBeVisible();
-  });
-
   test('landing page keeps its business and FAQ data for search engines', async ({ page }) => {
     await page.goto('/');
     const data = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent()) ?? '{}');
@@ -296,7 +155,22 @@ test.describe('phone layout', () => {
     await expect(bar).not.toBeInViewport();
   });
 
-  for (const path of ['/', '/campus/nust', '/auth/login', '/auth/signup', '/demo']) {
+  test('the privacy policy says who we are, what is kept and how to be deleted', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('navigation', { name: 'Footer' }).getByRole('link', { name: 'Privacy' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+    await expect(page.getByText('“We” means Eagles Elite Transport Service (SMC-Private) Limited.')).toBeVisible();
+    // Google Play gets this address for deleting an account.
+    await page.goto('/privacy#delete');
+    await expect(page.getByRole('heading', { name: 'Delete your account' })).toBeInViewport();
+    await expect(page.locator('#delete')).toContainText('tap your initials at the top and choose “Delete my account”');
+    await expect(page.locator('#delete').getByRole('link', { name: 'an email' })).toHaveAttribute('href', /^mailto:.+subject=Delete/);
+    // Until the owner has decided the open parts, it says so and stays out of Google.
+    expect(await page.getByText('Draft.', { exact: true }).count()).toBe(PRIVACY.draft ? 1 : 0);
+    expect(await page.locator('meta[name=robots][content*=noindex]').count()).toBe(PRIVACY.draft ? 1 : 0);
+  });
+
+  for (const path of ['/', '/campus/nust', '/privacy', '/auth/login', '/auth/signup']) {
     test(`${path} has no sideways scrolling`, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
@@ -312,6 +186,12 @@ test('every page refuses to be shown inside another site, and keeps the camera o
       path, 'DENY', "frame-ancestors 'none'", 'nosniff', 'camera=(), microphone=(), geolocation=(self)',
     ]);
   }
+});
+
+test('the old demo link goes home', async ({ request }) => {
+  const response = await request.get('/demo', { maxRedirects: 0 });
+  expect(response.status()).toBe(307);
+  expect(response.headers().location).toBe('/');
 });
 
 test('links to the old website lead to the closest page here', async ({ request }) => {
@@ -331,4 +211,14 @@ test('links to the old website lead to the closest page here', async ({ request 
     expect(response.headers().location, from).toBe(to);
   }
   expect((await request.get('/pricing/')).status()).toBe(200);
+});
+
+test('the website promises only what the student app does', async ({ page }) => {
+  for (const path of ['/', '/campus/nust', '/auth/login', '/auth/signup']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The whole page, with the closed answers and the description Google shows.
+    const words = await page.evaluate(() => `${document.body.textContent} ${document.querySelector('meta[name=description]')?.getAttribute('content')}`);
+    expect(words, path).not.toMatch(/live (van|GPS|track)|track the van|on the map|driver named|named driver|door-to-campus|help desk|WhatsApp (reminder|alert)|boarding logged/i);
+  }
 });

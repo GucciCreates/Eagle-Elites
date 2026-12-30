@@ -39,7 +39,7 @@ export default function PasswordInput({
         aria-pressed={visible}
         aria-controls={props.id}
         title={visible ? 'Hide password' : 'Show password'}
-        className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-400 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
+        className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-zinc-400 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/40"
       >
         {visible ? (
           <svg

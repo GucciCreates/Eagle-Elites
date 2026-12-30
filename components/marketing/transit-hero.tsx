@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import Icon from '@/components/ui/icons';
-import BrandStripe from '@/components/marketing/brand-stripe';
 import HeroBackdrop from '@/components/marketing/hero-backdrop';
 import StudentAppPreview from '@/components/marketing/student-app-preview';
 import { whatsappLink } from '@/lib/brand';
@@ -26,7 +25,7 @@ type Props = {
 
 /**
  * Brand Landscape hero: answers "is my area covered?" right at the top next to a
- * live-tracking preview of the Student App, over the logo-inspired landscape.
+ * picture of the student's Rides page, over the logo-inspired landscape.
  */
 export default function TransitHero({ routes, zones, stops, cities, registration }: Props) {
   const [query, setQuery] = useState('');
@@ -39,13 +38,12 @@ export default function TransitHero({ routes, zones, stops, cities, registration
   const matchedRouteId = answer.kind === 'covered' ? answer.routes[0]?.route.id : undefined;
   const activeRoute = routes.find((r) => r.id === matchedRouteId) ?? routes[0] ?? null;
   const campus = activeRoute ? campusLabel(activeRoute.name) : 'campus';
-  const firstPickup = activeRoute?.times?.pickup?.[0] ? formatTime12(activeRoute.times.pickup[0]) : null;
 
   const reserveHref = session.state === 'signed-in' ? session.href : '/auth/signup';
   const reserveLabel = session.state === 'signed-in' ? session.label : 'Reserve my seat';
   const suggestions = allAreas ? zones : zones.slice(0, 4);
   const chip =
-    'min-h-10 rounded-full border border-[#E4E2DC] bg-[#FBFAF6] px-3.5 text-[13.5px] font-medium text-[#101418] transition hover:border-[#2FA6DE] hover:bg-[#EAF6FD]';
+    'min-h-11 rounded-full border border-[#E4E2DC] bg-white px-4 text-[14px] font-medium text-[#101418] transition-colors hover:border-[#A9A69B] hover:bg-[#FBFAF6]';
   const fareLine = fareSummary(routes.map((route) => route.price));
   const flatFare = routes.length > 1 && routes.every((route) => route.price === routes[0].price);
   const placeList = cities.length > 1 ? `${cities.slice(0, -1).join(', ')} and ${cities.at(-1)}` : cities[0];
@@ -60,24 +58,23 @@ export default function TransitHero({ routes, zones, stops, cities, registration
       <HeroBackdrop />
       <div className="mx-auto grid max-w-6xl gap-12 px-5 pb-28 pt-6 sm:px-8 sm:pb-[calc(11.2vw+1.25rem)] sm:pt-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-12">
         <div className="ee-stagger min-w-0">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E2DC] bg-white/95 px-3.5 py-1.5 text-[13px] font-medium text-[#101418] shadow-[0_1px_2px_rgba(16,20,24,0.05)]">
-            <Icon name="shield" size={15} className="shrink-0 text-[#1E9B47]" />
+          <p className="flex items-center gap-2 text-[14px] font-medium text-[#39434C]">
+            <Icon name="shield" size={17} className="shrink-0 text-[#15703A]" />
             <span>
-              {registration.replace('Company No. ', 'No. ')}
+              {registration}
               <span className="hidden sm:inline"> · Students &amp; faculty</span>
             </span>
           </p>
 
-          <h1 className="ee-display mt-5 max-w-[14ch] text-[2.65rem] leading-[1.06] tracking-tight text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
+          <h1 className="ee-display mt-5 max-w-[14ch] text-[2.65rem] !leading-[1.05] text-[#101418] sm:text-[3.5rem] xl:text-[4rem]">
             Your daily ride to campus,{' '}
             <span className="ee-gold-swash text-[#101418]">handled.</span>
           </h1>
           <p className="mt-4 max-w-xl text-[16px] leading-[1.6] text-[#56606B] sm:mt-5 sm:text-[17.5px] sm:leading-7">
-            Door-to-campus vans from {placeList}, with live van tracking and your driver named before every trip.
+            Daily vans to campus from {placeList}. Choose your times for each day, and see your stop and when to be there.
           </p>
           {fareLine && (
-            <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-[#E4E2DC] bg-white/95 px-3.5 py-1.5 text-[14px] text-[#56606B]">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#F4B400]" />
+            <p className="mt-4 text-[16px] text-[#56606B] sm:text-[17px]">
               <span>
                 <span className="font-semibold text-[#101418]">{fareLine}</span>
                 {flatFare && ', any campus'}
@@ -86,10 +83,9 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           )}
 
           {/* Instant area coverage card */}
-          <div className="mt-6 max-w-[34rem] overflow-hidden rounded-2xl border border-[#E4E2DC] bg-white shadow-[0_18px_44px_-22px_rgba(16,20,24,0.18)] sm:mt-7">
-            <BrandStripe className="rounded-none" />
+          <div className="mt-6 max-w-[34rem] overflow-hidden rounded-[20px] border border-[#101418]/[0.08] bg-white shadow-[0_1px_2px_rgba(16,20,24,0.04),0_28px_56px_-32px_rgba(16,20,24,0.28)] sm:mt-8">
             <div className="p-4 sm:p-5">
-              <label htmlFor={inputId} className="block text-[15.5px] font-semibold text-[#101418]">
+              <label htmlFor={inputId} className="block text-[16px] font-semibold tracking-[-0.015em] text-[#101418]">
                 Is my area covered?
               </label>
               <div className="relative mt-3">
@@ -102,19 +98,18 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                   onChange={(event) => setQuery(event.target.value)}
                   aria-describedby={answerId}
                   placeholder="Sector or town, e.g. B-17"
-                  className="min-h-12 w-full rounded-xl border border-[#E4E2DC] bg-[#FBFAF6] pl-4 pr-12 text-base text-[#101418] outline-none! transition placeholder:text-[#56606B]/65 focus:border-[#2FA6DE] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,166,222,0.16)] [&::-webkit-search-cancel-button]:hidden"
+                  className="min-h-[52px] w-full rounded-xl border border-[#CFCBC0] bg-white pl-11 pr-12 text-base text-[#101418] outline-none! transition placeholder:text-[#66707A] hover:border-[#A9A69B] focus:border-[#1F6F99] focus:shadow-[0_0_0_4px_rgba(31,111,153,0.14)] [&::-webkit-search-cancel-button]:hidden"
                 />
-                {query ? (
+                <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#56606B]" />
+                {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Clear"
-                    className="absolute right-1 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#56606B] hover:text-[#101418]"
+                    className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-lg text-[#56606B] active:-translate-y-1/2! hover:text-[#101418]"
                   >
                     <Icon name="close" size={17} />
                   </button>
-                ) : (
-                  <Icon name="search" size={18} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#56606B]" />
                 )}
               </div>
 
@@ -125,10 +120,10 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                       const badge = seatBadge(route.seatsLeft, 'light');
                       const pickups = route.times?.pickup ?? [];
                       return (
-                        <li key={route.id} className="rounded-xl border border-[#1E9B47]/30 bg-[#E8F6EC] p-3.5">
+                        <li key={route.id} className="rounded-2xl border border-[#1E9B47]/20 bg-[#EFF9F2] p-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-0.5 text-[12.5px] font-semibold text-[#15703A]">
-                              <Icon name="check" size={13} strokeWidth={2.5} className="shrink-0" />
+                            <p className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#15703A]">
+                              <Icon name="check" size={15} strokeWidth={2.4} className="shrink-0" />
                               <span>
                                 Covered
                                 {pickups.length > 0 &&
@@ -157,7 +152,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                                 href={whatsappLink(`Hi Eagles Elite, the ${route.name} route shows as full. Please add me to the waitlist.`)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="ee-btn ee-btn-ink-outline min-h-10 bg-white px-4 text-sm"
+                                className="ee-btn ee-btn-ink-outline min-h-11 bg-white px-4 text-[14.5px]"
                               >
                                 Join waitlist
                               </a>
@@ -166,7 +161,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                                 prefetch={false}
                                 href={reserveHref}
                                 onClick={() => savePickedRoute(route.id)}
-                                className="ee-btn ee-btn-sun min-h-10 px-4 text-sm"
+                                className="ee-btn ee-btn-sun min-h-11 px-4 text-[14.5px]"
                               >
                                 Book this route <Icon name="arrow-right" size={15} />
                               </Link>
@@ -187,23 +182,23 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                 )}
 
                 {answer.kind === 'covered' && matches.length === 0 && (
-                  <div className="ee-enter mt-3 rounded-xl border border-[#1E9B47]/30 bg-[#E8F6EC] p-3.5">
-                    <p className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-0.5 text-[12.5px] font-semibold text-[#15703A]">
-                      <Icon name="check" size={13} strokeWidth={2.5} className="shrink-0" /> Covered · we pick up here
+                  <div className="ee-enter mt-3 rounded-2xl border border-[#1E9B47]/20 bg-[#EFF9F2] p-4">
+                    <p className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#15703A]">
+                      <Icon name="check" size={15} strokeWidth={2.4} className="shrink-0" /> Covered · we pick up here
                     </p>
                     <p className="mt-2.5 text-[15.5px] font-semibold leading-snug text-[#101418]">{coveredPlace ?? query.trim()}</p>
                     <p className="mt-0.5 text-[13.5px] leading-5 text-[#56606B]">
                       {fareLine && <>{fareLine}. </>}We&apos;ll confirm your exact stop and time on WhatsApp.
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-sun min-h-10 px-4 text-sm">
+                      <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-sun min-h-11 px-4 text-[14.5px]">
                         {reserveLabel} <Icon name="arrow-right" size={15} />
                       </Link>
                       <a
                         href={whatsappLink(`Hi Eagles Elite, where is the nearest stop to ${coveredPlace ?? query.trim()}, and what time is pickup?`)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="ee-btn ee-btn-ink-outline min-h-10 bg-white px-4 text-sm"
+                        className="ee-btn ee-btn-ink-outline min-h-11 bg-white px-4 text-[14.5px]"
                       >
                         <Icon name="whatsapp" size={17} className="text-[#1E9B47]" /> Ask about my stop
                       </a>
@@ -212,7 +207,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                 )}
 
                 {answer.kind === 'not-listed' && (
-                  <div className="ee-enter mt-3 rounded-xl border border-[#E4E2DC] bg-[#FBFAF6] p-3.5">
+                  <div className="ee-enter mt-3 rounded-2xl border border-[#E4E2DC] bg-[#FBFAF6] p-4">
                     <p className="text-[14.5px] leading-6 text-[#56606B]">
                       <span className="font-semibold text-[#101418]">&ldquo;{answer.query}&rdquo; isn&apos;t on our list yet.</span> New stops open where riders ask for them.
                     </p>
@@ -220,7 +215,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                       href={whatsappLink(`Hi Eagles Elite, do you pick up from ${answer.query}? I'd like transport to campus.`)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="ee-btn ee-btn-whatsapp mt-3 min-h-10 px-4 text-sm"
+                      className="ee-btn ee-btn-whatsapp mt-3 min-h-11 px-4 text-[14.5px]"
                     >
                       <Icon name="whatsapp" size={17} /> Ask for a stop here
                     </a>
@@ -244,7 +239,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
                         type="button"
                         aria-expanded={allAreas}
                         onClick={() => setAllAreas((v) => !v)}
-                        className="min-h-10 rounded-full px-2 text-[13.5px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
+                        className="min-h-11 rounded-full px-2.5 text-[13.5px] font-semibold text-[#1F6F99] underline-offset-4 hover:underline"
                       >
                         {allAreas ? 'Fewer' : `All ${zones.length} areas`}
                       </button>
@@ -256,7 +251,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
               {answer.kind === 'idle' && (
                 <div className="mt-4 hidden items-center justify-between gap-4 border-t border-[#E4E2DC] pt-4 md:flex" data-page-cta>
                   <p className="text-[14px] text-[#56606B]">Already know your route?</p>
-                  <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-sun min-h-10 px-4 text-sm">
+                  <Link prefetch={false} href={reserveHref} className="ee-btn ee-btn-sun min-h-11 px-4 text-[14.5px]">
                     {reserveLabel} <Icon name="arrow-right" size={15} />
                   </Link>
                 </div>
@@ -266,7 +261,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
         </div>
 
         <div className="ee-enter hidden [animation-delay:120ms] lg:block">
-          <StudentAppPreview campus={campus} pickupTime={firstPickup} />
+          <StudentAppPreview campus={campus} />
         </div>
       </div>
     </section>

@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
-import { formatPkr, monthlyFee } from '@/lib/onboarding/pricing';
+import { formatPkr } from '@/lib/onboarding/pricing';
 import { loadPickedRoute } from '@/lib/onboarding/picked-route';
 import { campusLabel, routeEnds } from '@/lib/public/coverage';
 
@@ -27,7 +27,7 @@ export function usePickedRide(supabase: SupabaseClient) {
         setRide({
           from: to ? from : null,
           to: campusLabel(data.name),
-          fare: `${formatPkr(monthlyFee(data.price, picked.wantsAc))} a month${picked.wantsAc ? ' with AC' : ''}`,
+          fare: `${formatPkr(data.price)} a month`,
         });
       });
     return () => {

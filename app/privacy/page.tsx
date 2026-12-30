@@ -27,7 +27,7 @@ const COLLECTED: [string, string][] = [
 const COMPANIES: [string, string][] = [
   ['Supabase', 'keeps our database, photos and logins.'],
   ['Vercel', 'runs our website. Like any website, it sees your internet address and browser.'],
-  ['Google', 'sends our emails. If you log in with Google, it gives us your name, email and profile picture.'],
+  ['Google', 'sends our emails, and the app’s alerts if you turn them on. If you log in with Google, it gives us your name, email and profile picture.'],
   ['WhatsApp (Meta)', 'carries our WhatsApp messages with you.'],
 ];
 
@@ -60,7 +60,7 @@ export default async function PrivacyPage() {
             <b>Draft.</b> The owner still has to agree to this page and decide the parts in yellow.
           </p>
         )}
-        <h1 className="ee-display text-[2.3rem] leading-[1.1] tracking-tight text-[#101418] sm:text-[2.9rem]">Privacy policy</h1>
+        <h1 className="ee-display text-[2.3rem] !leading-[1.1] text-[#101418] sm:text-[2.9rem]">Privacy policy</h1>
         <p className="mt-3 text-[15px] text-[#56606B]">Last updated {PRIVACY.updated}</p>
         <p className="mt-6">
           This page is for everyone who rides with {BRAND.name}, and their parents or guardians. It covers our website and the {BRAND.name} app. “We” means {BRAND.legalName}.
@@ -106,6 +106,7 @@ export default async function PrivacyPage() {
           <ul className={listClass}>
             <li>Your login, so you don’t have to log in every time.</li>
             <li>In the app, your last saved rides, so you can see them without internet. Logging out removes them.</li>
+            <li>If you turn on alerts, an address Google gives your phone. We keep it too, so alerts reach you. They stop when you log out.</li>
             <li>On the website, a sign-up form you haven’t finished, without your CNIC number.</li>
           </ul>
           <p>We don’t use advertising cookies. We count visits to the website with a random number that says nothing about you. When a page breaks, we get a report of what went wrong and keep it for about 30 days.</p>
@@ -115,17 +116,18 @@ export default async function PrivacyPage() {
           <ul className={listClass}>
             <li>While you ride with us, we keep your details.</li>
             <li>If you stop riding, we delete the CNIC photos after <Open>{PRIVACY.idPhotosKept}</Open>.</li>
-            <li>If you ask us to delete your account, we do it within <Open>{PRIVACY.deletedWithin}</Open>.</li>
+            <li>You can <a href="#delete" className={linkClass}>delete your account</a> any time.</li>
           </ul>
         </Part>
 
         <Part id="delete" title="Delete your account">
+          <p>Log in, in the app or on this website, tap your initials at the top and choose “Delete my account”. It is deleted at once. Files such as photos can take a day more.</p>
           <p>
-            Send us <a href={deleteLink} target="_blank" rel="noopener noreferrer" className={linkClass}>a WhatsApp message</a> or <a href={`mailto:${BRAND.email}?subject=${encodeURIComponent('Delete my account')}`} className={linkClass}>an email</a> that says “Delete my account”. Use the phone number or email on your account, so we know it’s you. You don’t need the app for this.
+            You can also send us <a href={deleteLink} target="_blank" rel="noopener noreferrer" className={linkClass}>a WhatsApp message</a> or <a href={`mailto:${BRAND.email}?subject=${encodeURIComponent('Delete my account')}`} className={linkClass}>an email</a> that says “Delete my account”. Use the phone number or email on your account, so we know it’s you. We do it within <Open>{PRIVACY.deletedWithin}</Open>.
           </p>
           <ul className={listClass}>
             <li><b>We delete</b> your login, name, phone number, CNIC number, all photos and receipts, your guardian’s details and your rides.</li>
-            <li><b>We keep</b> a list of the fees you paid, with your name, the amounts and the dates, for <Open>{PRIVACY.feesKept}</Open>. We need it for the company’s accounts.</li>
+            <li><b>We keep</b> a list of the fees you paid or told us you paid, with your name, the amounts and the dates, for <Open>{PRIVACY.feesKept}</Open>. We need it for the company’s accounts.</li>
           </ul>
           <p>Your seat ends when the account is deleted, and we can’t bring the account back.</p>
         </Part>

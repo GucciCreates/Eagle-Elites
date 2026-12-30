@@ -18,6 +18,8 @@ import {
   validateEmail,
   takeAuthNotice,
 } from '@/lib/auth/form';
+import { carryEmail } from '@/lib/auth/this-browser';
+import { useSkipLogin } from '@/lib/auth/use-skip-login';
 import { createClient } from '@/lib/supabase/client';
 
 type Errors = { email?: string; password?: string };
@@ -30,6 +32,7 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  useSkipLogin(supabase, 'admin');
 
   useEffect(() => {
     const notice = takeAuthNotice();
@@ -77,16 +80,12 @@ export default function AdminLogin() {
     }
   };
 
-  const resetHref = `/admin/reset-password${
-    email.trim() ? `?email=${encodeURIComponent(normalizeEmail(email))}` : ''
-  }`;
-
   return (
     <AuthShell
       panel="admin"
-      eyebrow="Staff access"
       title="Admin log in"
       subtitle="For Eagles Elite staff only."
+      filled={[!validateEmail(email), Boolean(password)]}
       footer={<RoleLinks current="admin" />}
     >
       {error && <Alert tone="error">{error}</Alert>}
@@ -120,7 +119,7 @@ export default function AdminLogin() {
           placeholder="Admin password"
           required
           labelAction={
-            <Link href={resetHref} className={`text-sm ${linkClass}`}>
+            <Link href="/admin/reset-password" onClick={() => carryEmail(normalizeEmail(email))} className={`text-sm ${linkClass}`}>
               Forgot password?
             </Link>
           }

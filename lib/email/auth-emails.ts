@@ -9,10 +9,9 @@ import { emailPage, type EmailPage } from './layout';
  * Links carry the token themselves instead of {{ .ConfirmationURL }}, which only
  * works in the browser that asked for it.
  */
-const SITE = 'https://eagleselitepk.com';
+const SITE = 'https://portal.eagleselitepk.com';
 const ACCOUNT = 'You got this because of your Eagles Elite account.';
 const ONCE = 'Works once. Valid for 60 minutes.';
-const HELP = 'Not you? Reset your password at once and message us on WhatsApp.';
 
 type AuthEmail = { file: string; template: string; subject: string; page: Omit<EmailPage, 'site'> };
 
@@ -30,7 +29,7 @@ export const AUTH_EMAILS: AuthEmail[] = [
       buttonNote: ONCE,
       code: { label: 'Button not working? Type this code on the sign-up page:', value: '{{ .Token }}' },
       steps: ['Choose your university and home route', 'Add your details and photos', 'We check them and approve your seat'],
-      closing: 'Didn’t sign up? You can ignore this email.',
+      safety: { heading: 'Didn’t sign up?', lines: ['You can ignore this email. The account can’t be used until this address is confirmed.'] },
       why: 'You got this because someone signed up with this email address.',
     },
   },
@@ -41,11 +40,15 @@ export const AUTH_EMAILS: AuthEmail[] = [
     page: {
       title: 'Reset your password',
       preheader: 'Choose a new password. The link works for 60 minutes.',
-      heading: 'Set a new password',
-      body: ['Someone asked to reset the password for {{ .Email }}. If it was you, choose a new one here.'],
-      button: { label: 'Set a new password', href: '{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery' },
-      buttonNote: ONCE,
-      closing: 'Didn’t ask for this? You can ignore this email. Your password stays the same.',
+      heading: 'Let’s get you back in',
+      body: ['Forgot your password? It happens. Press the button, choose a new one, and you’re back in your account.'],
+      account: '{{ .Email }}',
+      button: { label: 'Choose a new password', href: '{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery' },
+      buttonNote: 'Works once, for 60 minutes.<br>Too late? <a href="{{ .RedirectTo }}" target="_blank" style="color:#1a5675;font-weight:bold;text-decoration:underline;">Get a new link</a>',
+      safety: {
+        heading: 'Didn’t ask for this?',
+        lines: ['You can ignore this email. Your password stays the same.', 'Please don’t forward it. Anyone with this link can change your password.'],
+      },
       why: ACCOUNT,
     },
   },
@@ -57,10 +60,11 @@ export const AUTH_EMAILS: AuthEmail[] = [
       title: 'Your driver account',
       preheader: 'Choose a password to open the driver app.',
       heading: 'Your driver account is ready',
-      body: ['The Eagles Elite office made a driver account for {{ .Email }}. Choose a password, then sign in to see your shifts, stops and riders.'],
+      body: ['The Eagles Elite office made a driver account for you. Choose a password, then sign in to see your shifts, stops and riders.'],
+      account: '{{ .Email }}',
       button: { label: 'Choose my password', href: '{{ .SiteURL }}/driver/reset-password?token_hash={{ .TokenHash }}&amp;type=invite' },
       buttonNote: 'Works once. If the link has expired, open the driver sign-in page and tap “Forgot password?”.',
-      closing: 'Not a driver with us? You can ignore this email.',
+      safety: { heading: 'Not a driver with us?', lines: ['You can ignore this email.'] },
       why: 'You got this because the office added you as a driver.',
     },
   },
@@ -72,10 +76,11 @@ export const AUTH_EMAILS: AuthEmail[] = [
       title: 'Sign in',
       preheader: 'Tap once to sign in.',
       heading: 'Sign in to Eagles Elite',
-      body: ['Tap the button to sign in as {{ .Email }}.'],
+      body: ['Press the button and you’re in. No password needed.'],
+      account: '{{ .Email }}',
       button: { label: 'Sign in', href: '{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=magiclink' },
       buttonNote: ONCE,
-      closing: 'Didn’t ask for this? You can ignore this email.',
+      safety: { heading: 'Didn’t ask for this?', lines: ['You can ignore this email.', 'Please don’t forward it. Anyone with this link can sign in as you.'] },
       why: ACCOUNT,
     },
   },
@@ -90,7 +95,7 @@ export const AUTH_EMAILS: AuthEmail[] = [
       body: ['Someone asked to change the email on this account from {{ .Email }} to {{ .NewEmail }}. For safety, both addresses get this email and both need to confirm.'],
       button: { label: 'Confirm the change', href: '{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email_change' },
       buttonNote: ONCE,
-      closing: 'Didn’t ask for this? Don’t press the button, and message us on WhatsApp.',
+      safety: { heading: 'Didn’t ask for this?', lines: ['Don’t press the button, and message us on WhatsApp.'] },
       why: ACCOUNT,
     },
   },
@@ -104,7 +109,7 @@ export const AUTH_EMAILS: AuthEmail[] = [
       heading: 'Check that it’s you',
       body: ['Type this code in the app to continue.'],
       code: { label: 'Your code', value: '{{ .Token }}' },
-      closing: 'Never share this code. Our staff will not ask you for it.',
+      safety: { heading: 'Keep this code to yourself', lines: ['Our staff will never ask you for it.'] },
       why: ACCOUNT,
     },
   },
@@ -116,9 +121,9 @@ export const AUTH_EMAILS: AuthEmail[] = [
       title: 'Password changed',
       preheader: 'If this was you, there is nothing to do.',
       heading: 'Your password was changed',
-      body: ['The password for {{ .Email }} was just changed. If this was you, there is nothing to do.'],
-      button: { label: 'Not me: reset my password', href: '{{ .SiteURL }}/auth/reset-password' },
-      closing: HELP,
+      body: ['Your new password is ready to use. If this was you, there is nothing to do.'],
+      account: '{{ .Email }}',
+      safety: { heading: 'Wasn’t you?', lines: ['<a href="{{ .SiteURL }}/auth/reset-password" target="_blank" style="color:#1a5675;font-weight:bold;text-decoration:underline;">Reset your password now</a>, then message us on WhatsApp.'] },
       why: ACCOUNT,
     },
   },
@@ -131,7 +136,7 @@ export const AUTH_EMAILS: AuthEmail[] = [
       preheader: 'If this was you, there is nothing to do.',
       heading: 'Your email was changed',
       body: ['The email on your account was changed from {{ .OldEmail }} to {{ .Email }}. If this was you, there is nothing to do.'],
-      closing: 'Not you? Message us on WhatsApp at once.',
+      safety: { heading: 'Wasn’t you?', lines: ['Message us on WhatsApp straight away.'] },
       why: ACCOUNT,
     },
   },

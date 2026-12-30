@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import RiderDashboard from '@/components/dashboard/rider-dashboard';
+import StudentApp from '@/components/student/student-app';
 
 export const metadata: Metadata = {
-  title: 'My dashboard',
+  title: 'My rides',
   robots: { index: false, follow: false },
 };
 
 export default function Page() {
-  return <RiderDashboard />;
+  return <StudentApp />;
 }

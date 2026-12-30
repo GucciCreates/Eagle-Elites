@@ -30,7 +30,7 @@ export default function MobileActionBar({ whatsapp }: { whatsapp: string }) {
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E4E2DC] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_32px_-16px_rgba(16,20,24,0.18)] backdrop-blur-xl transition-transform duration-300 ease-out md:hidden ${shown ? 'translate-y-0' : 'pointer-events-none translate-y-[110%]'}`}
+      className={`fixed inset-x-0 bottom-0 z-40 border-t border-[#E4E2DC] bg-white/90 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl backdrop-saturate-150 transition-transform duration-300 ease-[var(--ease)] md:hidden ${shown ? 'translate-y-0' : 'pointer-events-none translate-y-[110%]'}`}
       inert={!shown}
     >
       <div className="flex items-center gap-3">
@@ -39,7 +39,7 @@ export default function MobileActionBar({ whatsapp }: { whatsapp: string }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Chat with us on WhatsApp"
-          className="ee-btn ee-btn-whatsapp h-14 w-14 shrink-0 rounded-2xl px-0"
+          className="ee-btn ee-btn-whatsapp h-14 w-14 shrink-0 rounded-[0.875rem] px-0"
         >
           <Icon name="whatsapp" size={26} />
         </a>

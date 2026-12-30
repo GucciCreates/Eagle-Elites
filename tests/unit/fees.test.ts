@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { feeReminderFor, feeState, joinedOn, nextFeeDay } from '@/lib/fees';
 import { formatCnic, normalizeCnic, relationPossessive } from '@/lib/cnic';
 import { documentLabel, photosIn } from '@/lib/onboarding/documents';
-import { seatingCount } from '@/lib/seating';
 
 describe('own fee dates', () => {
   const started = { fee_start_date: '2027-01-15', fee_due_date: '2027-01-15' };
@@ -49,14 +48,5 @@ describe('CNIC', () => {
     expect(documentLabel('guardian_back', 'Mother')).toBe('Mother’s CNIC, back');
     expect(relationPossessive('Other')).toBe('Guardian’s');
     expect(photosIn([{ kind: 'cnic_front', status: 'pending' }, { kind: 'cnic_back', status: 'rejected' }, { kind: 'uni_card', status: 'pending' }])).toBe(1);
-  });
-});
-
-describe('seatingCount', () => {
-  it('counts women and men, and who hasn’t said', () => {
-    const of = (...list: (string | null)[]) => seatingCount(list.map((gender) => ({ gender })));
-    expect(of('female', 'male', 'male')).toBe('1 woman, 2 men');
-    expect(of('female', 'female', null)).toBe('2 women, 0 men, 1 not said');
-    expect(of(null)).toBe('');
   });
 });

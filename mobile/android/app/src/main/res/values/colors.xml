@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sky">#DFF1FB</color>
+    <color name="colorPrimary">#F4B400</color>
+    <color name="colorPrimaryDark">#8A6200</color>
+    <color name="colorAccent">#1F6F99</color>
+</resources>

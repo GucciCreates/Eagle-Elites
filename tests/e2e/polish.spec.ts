@@ -1,17 +1,16 @@
 import fs from 'node:fs';
 import { expect, test } from './fixtures';
 import { horizontalOverflow, signIn, trackErrors } from './helpers';
-import { serveDriverDay } from './driver-day';
 
 test.describe('daylight landing page', () => {
-  test('shows the live tracking phone preview on desktop', async ({ page }) => {
+  test('shows the student’s Rides page on a phone, on desktop', async ({ page }) => {
     const errors = trackErrors(page);
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto('/');
-    const preview = page.locator('[aria-label^="Example live tracking screen"]');
+    const preview = page.getByRole('img', { name: /^Example of the student app/ });
     await expect(preview).toBeVisible();
-    await expect(preview).toContainText('Van 6 min away');
-    await expect(preview).toContainText('EE-12');
+    await expect(preview).toContainText('Be at Qaiser Karyana by 6:40 AM');
+    await expect(preview).toContainText('Not coming');
     expect(errors).toEqual([]);
   });
 
@@ -100,22 +99,6 @@ test('the emailed code confirms a new account', async ({ page }) => {
   await expect(page.getByText(/That code didn’t work/)).toHaveCount(0);
 });
 
-test('the driver is told taps are safe without signal, and when they have arrived', async ({ page, context }) => {
-  await signIn(context);
-  const state = await serveDriverDay(page);
-  await page.goto('/driver/dashboard');
-  await expect(page.locator('.drv')).toBeVisible();
-  await expect(page.getByText(/Weak or no internet/)).toHaveCount(0);
-  state.offline = true;
-  await context.setOffline(true);
-  await expect(page.getByText(/your taps are saved on this phone/)).toBeVisible();
-  state.offline = false;
-  await context.setOffline(false);
-  await expect(page.getByText(/All your taps have reached the office/)).toBeVisible();
-  await page.clock.runFor(6000);
-  await expect(page.getByText(/Back online/)).toHaveCount(0);
-});
-
 test('the emails keep the parts Supabase fills in, and nothing mail apps strip', () => {
   const read = (name: string) => fs.readFileSync(`docs/emails/${name}.html`, 'utf8');
   expect(read('confirm-signup')).toContain('{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email');
@@ -147,3 +130,30 @@ test('a new driver’s invitation link opens “set a password”, and so does a
   await expect(page.getByText(/invalid or has expired/)).toBeVisible();
   await expect(page.getByLabel('Email')).toBeVisible();
 });
+
+// The smallest phones still in use, and text set large in the phone's settings.
+for (const size of [100, 130]) {
+  test(`a 320-wide phone shows everything with text at ${size}%`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript((percent) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${percent}%`; }), size);
+    const inside = async (name: RegExp) => {
+      const box = (await page.getByRole('button', { name }).or(page.getByRole('link', { name })).first().boundingBox())!;
+      expect(box.x + box.width, String(name)).toBeLessThanOrEqual(320);
+    };
+    await page.goto('/');
+    await inside(/open menu/i);
+    await inside(/reserve seat on this route/i);
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/tiny-home-${size}.png` });
+    await page.goto('/auth/login');
+    await inside(/^log in$/i);
+    await signIn(context);
+    const me = { id: 'u1', full_name: 'Ayesha Khan', role: 'student', status: 'incomplete', payment_reference: 'EE-7K3P9' };
+    await page.route('**/rest/v1/profiles*', (route) => route.fulfill({ json: (route.request().headers().accept ?? '').includes('vnd.pgrst.object') ? me : [me], headers: { 'Access-Control-Allow-Origin': '*' } }));
+    await page.goto('/onboarding/profile');
+    const steps = page.getByRole('navigation', { name: 'Onboarding progress' });
+    await expect(steps).toBeVisible();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/tiny-steps-${size}.png` });
+    expect(await steps.evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+}

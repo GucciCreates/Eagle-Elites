@@ -1,22 +1,25 @@
 'use client';
 
+import { rememberLogin } from '@/lib/auth/this-browser';
+
 export default function GoogleButton({
   onClick,
   loading = false,
   disabled = false,
-  label = 'Continue with Google',
   large = false,
 }: {
   onClick: () => void;
   loading?: boolean;
   disabled?: boolean;
-  label?: string;
   large?: boolean;
 }) {
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        rememberLogin('google');
+        onClick();
+      }}
       disabled={loading || disabled}
       aria-busy={loading}
       className={`ee-btn ee-btn-light w-full gap-3 ${large ? 'ee-btn-lg' : ''}`}
@@ -29,7 +32,7 @@ export default function GoogleButton({
       ) : (
         <svg
           viewBox="0 0 48 48"
-          className="h-5 w-5"
+          className="h-5 w-5 shrink-0"
           aria-hidden="true"
           focusable="false"
         >
@@ -39,7 +42,7 @@ export default function GoogleButton({
           <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
         </svg>
       )}
-      <span>{loading ? 'Connecting to Google…' : label}</span>
+      <span>{loading ? 'Connecting to Google…' : 'Continue with Google'}</span>
     </button>
   );
 }

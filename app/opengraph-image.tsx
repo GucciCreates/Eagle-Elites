@@ -7,7 +7,7 @@ export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 /** Claims here must match the landing page: nothing it doesn't say itself. */
-const CHIPS = ['Door-to-campus vans', 'Driver named before every trip', 'SECP registered'];
+const CHIPS = ['Daily vans to campus', 'Your own times each day', 'SECP registered'];
 
 export default async function Image() {
   // The same logo file the site header uses, so the share card never goes stale.

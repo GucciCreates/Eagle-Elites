@@ -1,0 +1,145 @@
+/* The opening screen. The phone's own first picture is the eagle, still, on a white circle (icons.mjs makes it).
+   This starts as the same picture in the same place, then the eagle's world comes up around it.
+   Drawn before any code runs, so its colours are written out: they are --p-sky, --p-bg and --p-ink. */
+#opening {
+  --big: min(244px, 62vw);
+  --land: cubic-bezier(0.16, 0.84, 0.3, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #dff1fb;
+}
+#opening::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#dff1fb 30%, #fbfaf6);
+  opacity: 0;
+}
+.op-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--big);
+  height: var(--big);
+  margin: calc(var(--big) / -2);
+  will-change: transform;
+}
+.op-grow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #fff;
+  /* As small as the phone's own picture. src/opening.ts measures it. */
+  transform: scale(var(--start, 0.754));
+}
+.op-land {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+}
+#opening svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+/* Not quite 0: the phone then draws the pieces while the eagle still stands alone, and nothing stutters when they move. */
+#opening :is(.op-land, .op-words, .op-name) {
+  opacity: 0.004;
+}
+.op-name {
+  position: absolute;
+  top: calc(50% + var(--big) / 2 + 26px);
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: #101418;
+  font-family: 'Archivo Variable', sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+
+/* Going. The eagle stays still; everything else arrives softly, one after the other. */
+#opening.go .op-land {
+  opacity: 1;
+}
+#opening.go::before {
+  animation: op-show 700ms ease-out both;
+}
+#opening.go .op-grow {
+  animation: op-grow 900ms var(--land) both;
+}
+#opening.go .op-sun {
+  animation: op-rise 800ms 40ms var(--land) both;
+}
+#opening.go .op-peaks {
+  transform-origin: 50% 36.9%;
+  animation: op-stand 640ms 150ms var(--land) both;
+}
+#opening.go .op-earth {
+  animation: op-rise 680ms 190ms var(--land) both;
+}
+#opening.go .op-forest {
+  animation: op-rise 680ms 260ms var(--land) both;
+}
+#opening.go .op-river {
+  animation: op-flow 560ms 440ms ease-out both;
+}
+#opening.go .op-words {
+  animation:
+    op-show 340ms 140ms ease-out both,
+    op-turn 900ms 140ms var(--land) both;
+}
+#opening.go .op-name {
+  animation: op-show 380ms 440ms ease-out both;
+}
+/* Still loading: the lettering keeps turning behind the hills and the eagle, like a wheel. */
+#opening.wait .op-words {
+  opacity: 1;
+  animation: op-wheel 2.6s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+}
+
+@keyframes op-show {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes op-grow {
+  to { transform: none; }
+}
+@keyframes op-rise {
+  from { transform: translateY(26%); }
+}
+@keyframes op-stand {
+  from { transform: scaleY(0); }
+}
+@keyframes op-flow {
+  from { clip-path: inset(73% 0 27% 0); }
+  to { clip-path: inset(73% 0 12% 0); }
+}
+@keyframes op-turn {
+  from { transform: rotate(-80deg); }
+}
+@keyframes op-wheel {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #opening::before,
+  #opening :is(.op-land, .op-words, .op-name) {
+    opacity: 1;
+  }
+  #opening .op-grow {
+    transform: none;
+  }
+  #opening,
+  #opening::before,
+  #opening * {
+    animation: none !important;
+  }
+}

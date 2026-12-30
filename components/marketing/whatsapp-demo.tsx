@@ -140,7 +140,6 @@ export default function WhatsAppDemo({ campus }: { campus: string }) {
         </div>
         <div className="absolute bottom-0 right-0 flex flex-col items-end gap-2 xl:bottom-14 xl:translate-x-6">
           <FactPill icon="user">Driver named</FactPill>
-          <FactPill icon="snow">AC available</FactPill>
         </div>
       </div>
       <p className="text-center text-xs text-zinc-400">Example trip</p>

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     absolute: 'Eagles Elite | Student & Staff Transport in Islamabad, Rawalpindi & Wah Cantt',
   },
   description:
-    'Daily door-to-campus vans for students and staff. One clear monthly fare, your own timetable, and your driver named before every trip. Reserve your seat in minutes.',
+    'Daily vans to campus for students and staff. One clear monthly fare, your own times for each day, and your stop and pickup time in the app. Reserve your seat in minutes.',
   alternates: { canonical: '/' },
 };
 

@@ -112,6 +112,7 @@ const data = {
   semesters: [{ id: 'm1', university: 'NUST', starts_on: '2026-09-01', ends_on: '2027-01-22' }],
   term_breaks: [{ id: 'b1', university: 'NUST', starts_on: '2026-12-28', ends_on: '2026-12-31', reason: 'Winter break' }],
   // Who books and doesn't come, who has nothing booked next week, and which vans are too full.
+  'rpc/office_payments': { students: [], waiting: [], cash: [], takers: [] },
   'rpc/missed_riders': [{ id: 's2', name: 'Bilal Ahmed', phone: '03001234561', university: 'NUST', streak: 4, absent: 4, recorded: 9, last_rode: '2026-12-02', ahead: 12, answer: null, answered_on: null, ask: true }],
   'rpc/week_outlook': [
     { id: 's1', name: 'Ayesha Khan', phone: '03001234560', university: 'Air University', state: 'booked', rides: [{ date: '2026-12-14', morning: '07:10:00', evening: '16:30:00' }], last_ride: '2027-01-15' },

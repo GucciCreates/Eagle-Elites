@@ -2,14 +2,7 @@
 
 import { createClient } from '@/lib/supabase/client';
 
-export type NotifyPayload =
-  | { event: 'approval'; studentId: string }
-  | { event: 'rejection'; studentId: string }
-  | { event: 'holiday'; date: string; reason: string }
-  | { event: 'assignment'; date: string; studentIds: string[] }
-  | { event: 'announcement'; title: string; message: string; targetType?: string; targetValue?: string | null }
-  | { event: 'announcement_students'; title: string; message: string; studentIds: string[] }
-  | { event: 'test'; phone: string };
+export type NotifyPayload = { event: 'approval' | 'rejection'; studentId: string };
 
 export type NotifyResponse = {
   ok: boolean;

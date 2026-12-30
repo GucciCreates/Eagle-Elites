@@ -28,11 +28,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install the phone app's dependencies
+        run: npm ci --prefix mobile
+
       - name: Lint
         run: npm run lint
 
       - name: Type check
-        run: npm run typecheck
+        run: npm run typecheck && npx --prefix mobile tsc --noEmit -p mobile
 
       - name: Unit tests
         run: npm test

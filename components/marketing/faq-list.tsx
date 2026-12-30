@@ -25,13 +25,13 @@ export default function FaqList({ items }: { items: readonly Item[] }) {
                 <details
                   key={item.q}
                   open={i === 0}
-                  className={`group border-b border-[#E4E2DC] [&_summary::-webkit-details-marker]:hidden ${i >= INITIAL_COUNT && !expanded ? 'hidden' : ''}`}
+                  className={`ee-fold group border-b border-[#E4E2DC] [&_summary::-webkit-details-marker]:hidden ${i >= INITIAL_COUNT && !expanded ? 'hidden' : ''}`}
                 >
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[16px] font-semibold leading-6 text-[#101418] transition-colors hover:text-[#1F6F99]">
+                  <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 py-4 text-[16px] font-semibold leading-6 tracking-[-0.012em] text-[#101418] transition-colors hover:text-[#56606B]">
                     <span>{item.q}</span>
-                    <Icon name="plus" size={18} className="shrink-0 text-[#1F6F99] transition-transform duration-200 group-open:rotate-45" />
+                    <Icon name="plus" size={18} className="shrink-0 text-[#56606B] transition-transform duration-300 ease-[var(--ease)] group-open:rotate-45" />
                   </summary>
-                  <p className="ee-enter max-w-[62ch] pb-5 text-[15px] leading-6 text-[#56606B]">{item.a}</p>
+                  <p className="max-w-[60ch] pb-6 pr-8 text-[15.5px] leading-[1.6] text-[#56606B]">{item.a}</p>
                 </details>
               );
             })}
@@ -44,7 +44,7 @@ export default function FaqList({ items }: { items: readonly Item[] }) {
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[14.5px] font-semibold text-[#101418] underline decoration-[#F4B400] decoration-2 underline-offset-4 transition hover:text-[#8A6200]"
+          className="ee-btn ee-btn-secondary mt-6 min-h-11 px-4 text-[14.5px]"
         >
           {expanded ? 'Show fewer questions' : `Show ${extra} more questions`}
           <Icon name={expanded ? 'minus' : 'plus'} size={15} />

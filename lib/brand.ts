@@ -22,9 +22,11 @@ export const CONTACTS = [
 
 const PRIMARY_WHATSAPP = CONTACTS[0].e164;
 
-export function whatsappLink(message: string) {
-  return `https://wa.me/${PRIMARY_WHATSAPP}?text=${encodeURIComponent(message)}`;
-}
+/** `phone` as digits with the country code (normalizePkPhone). */
+export const whatsappLinkTo = (phone: string, message: string) => `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+/** To the office. */
+export const whatsappLink = (message: string) => whatsappLinkTo(PRIMARY_WHATSAPP, message);
 
 export const WHATSAPP_GENERAL = whatsappLink(
   "Hi Eagles Elite, I'd like to ask about student transport.",

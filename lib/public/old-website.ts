@@ -1,8 +1,8 @@
 /**
- * eagleselitepk.com was a WordPress site until December 2026. Its pages are still
- * in Google and in old WhatsApp chats, so each old address leads to the closest
- * page here. Temporary (307) on purpose: browsers don't remember it, so the old
- * site can be put back.
+ * eagleselitepk.com was this portal's address from 22 to 31 December 2026. The
+ * WordPress site is back there and this portal is at portal.eagleselitepk.com.
+ * These lead from the WordPress addresses to the closest page here. Temporary
+ * (307) on purpose: browsers don't remember them.
  */
 const CAMPUS: [string, string][] = [
   ['air-university', 'air-university'],

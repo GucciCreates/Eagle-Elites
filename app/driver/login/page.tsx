@@ -8,6 +8,8 @@ import RoleLinks from '@/components/auth/role-links';
 import GoogleAuthOption from '@/components/auth/google-auth-option';
 import { Alert, Field, SubmitButton, linkClass } from '@/components/auth/form-ui';
 import { friendlyAuthError, normalizeEmail, takeAuthNotice, validateEmail } from '@/lib/auth/form';
+import { carryEmail } from '@/lib/auth/this-browser';
+import { useSkipLogin } from '@/lib/auth/use-skip-login';
 import { createClient } from '@/lib/supabase/client';
 
 export default function DriverLogin() {
@@ -17,6 +19,7 @@ export default function DriverLogin() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const [supabase] = useState(() => createClient());
+  useSkipLogin(supabase, 'driver');
 
   useEffect(() => {
     const notice = takeAuthNotice();
@@ -48,12 +51,12 @@ export default function DriverLogin() {
     }
   };
 
-  return <AuthShell panel="driver" eyebrow="Driver access" title="Driver log in" subtitle="View your assigned trips and record who boarded." footer={<RoleLinks current="driver" />}>
+  return <AuthShell panel="driver" title="Driver log in" subtitle="View your assigned trips and record who boarded." filled={[!validateEmail(email), Boolean(password)]} footer={<RoleLinks current="driver" />}>
     {error && <Alert tone="error">{error}</Alert>}
     <GoogleAuthOption portal="driver" disabled={loading} />
     <form onSubmit={handleLogin} noValidate className="space-y-4">
       <Field id="email" label="Driver email" type="email" autoComplete="username" autoCapitalize="none" spellCheck={false} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="driver@example.com" required />
-      <Field id="password" label="Password" password autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" required labelAction={<Link href={`/driver/reset-password${email.trim() ? `?email=${encodeURIComponent(normalizeEmail(email))}` : ''}`} className={`text-sm ${linkClass}`}>Forgot password?</Link>} />
+      <Field id="password" label="Password" password autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Your password" required labelAction={<Link href="/driver/reset-password" onClick={() => carryEmail(normalizeEmail(email))} className={`text-sm ${linkClass}`}>Forgot password?</Link>} />
       <SubmitButton loading={loading} loadingText="Logging in…">Log in</SubmitButton>
     </form>
   </AuthShell>;

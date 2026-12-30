@@ -11,6 +11,7 @@ ALTER TABLE public.drivers ADD COLUMN IF NOT EXISTS email text, ADD COLUMN IF NO
 ALTER TABLE public.coasters ADD COLUMN IF NOT EXISTS vehicle_type text NOT NULL DEFAULT 'van', ADD COLUMN IF NOT EXISTS maintenance_status text NOT NULL DEFAULT 'active', ADD COLUMN IF NOT EXISTS default_route_id uuid;
 ALTER TABLE public.pickup_points ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true, ADD COLUMN IF NOT EXISTS latitude numeric, ADD COLUMN IF NOT EXISTS longitude numeric;
 CREATE TABLE IF NOT EXISTS public.admin_activity_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), admin_id uuid, action text NOT NULL, details jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS auth.users (id uuid PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS public.push_subscriptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, endpoint text);
 SQL
 for file in supabase/migrations/*.sql; do

@@ -39,8 +39,3 @@ export async function fetchPaymentSettings(
   };
 }
 
-export function isValidPkIban(iban: string) {
-  return /^PK\d{2}[A-Z]{4}[A-Z0-9]{16}$/.test(
-    iban.replace(/\s/g, '').toUpperCase(),
-  );
-}

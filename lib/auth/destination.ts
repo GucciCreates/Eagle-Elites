@@ -34,27 +34,21 @@ export async function destinationFor(supabase: SupabaseClient, user: User, porta
     return !error && data ? { ok: true, path: '/driver/dashboard' } : { ok: false, reason: 'driver_only' };
   }
 
-  const { data: admin, error: adminError } = await supabase.from('admin_users').select('id').eq('id', user.id).maybeSingle();
-  if (adminError) return { ok: false, reason: 'setup_failed' };
-  if (admin) return { ok: true, path: '/admin/dashboard' };
-
-  const { data: driver, error: driverError } = await supabase
-    .from('drivers')
-    .select('id')
-    .eq('id', user.id)
-    .eq('active', true)
-    .maybeSingle();
-  if (driverError) return { ok: false, reason: 'setup_failed' };
-  if (driver) return { ok: true, path: '/driver/dashboard' };
+  // Asked together, so logging in waits once and not three times.
+  const [admin, driver, student] = await Promise.all([
+    supabase.from('admin_users').select('id').eq('id', user.id).maybeSingle(),
+    supabase.from('drivers').select('id').eq('id', user.id).eq('active', true).maybeSingle(),
+    supabase.from('profiles').select('id, role, status, full_name').eq('id', user.id).maybeSingle(),
+  ]);
+  if (admin.error) return { ok: false, reason: 'setup_failed' };
+  if (admin.data) return { ok: true, path: '/admin/dashboard' };
+  if (driver.error) return { ok: false, reason: 'setup_failed' };
+  if (driver.data) return { ok: true, path: '/driver/dashboard' };
 
   if (user.user_metadata?.account_type === 'driver') return { ok: false, reason: 'driver_only' };
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, role, status, full_name')
-    .eq('id', user.id)
-    .maybeSingle();
-  if (profileError) return { ok: false, reason: 'setup_failed' };
+  if (student.error) return { ok: false, reason: 'setup_failed' };
+  const profile = student.data;
 
   const fullName = nameFromUser(user);
 

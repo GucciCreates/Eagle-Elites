@@ -1,7 +1,7 @@
 export type SkeletonVariant = 'default' | 'boarding-pass' | 'admin' | 'bar';
 
 /**
- * The outline of what is loading, with a slow gold shine across it. Colours
+ * The outline of what is loading, with a soft light passing over it. Colours
  * are variables (--sk-…, app/globals.css) so it fits the office's light screen too.
  */
 export default function Skeleton({ variant = 'default' }: { variant?: SkeletonVariant }) {
