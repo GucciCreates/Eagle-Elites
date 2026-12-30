@@ -3,11 +3,11 @@
 
 export const BRAND = {
   name: 'Eagles Elite',
-  legalName: 'Eagles Elite Transport Service & Tour Planners (SMC) Pvt Ltd',
+  legalName: 'Eagles Elite Transport Service (SMC-Private) Limited',
   tagline: 'Student & staff transport',
-  registration: 'SECP Registered · License No. 023072',
+  registration: 'SECP Registered · Company No. 0230722',
   email: 'eagleselitepk@gmail.com',
-  address: 'Office 01, GT Road, Barrier No. 03, Wah Cantt, Pakistan',
+  address: 'EETS Office, Opp J., Barrier 03, Wah Cantt 47040, Pakistan',
   cities: ['Islamabad', 'Rawalpindi', 'Wah Cantt'],
   /** The official seal: a white circle on a transparent square, 512 px. */
   logoSrc: '/brand/logo.png',

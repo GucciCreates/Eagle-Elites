@@ -63,7 +63,7 @@ export default function TransitHero({ routes, zones, stops, cities, registration
           <p className="inline-flex items-center gap-2 rounded-full border border-[#E4E2DC] bg-white/95 px-3.5 py-1.5 text-[13px] font-medium text-[#101418] shadow-[0_1px_2px_rgba(16,20,24,0.05)]">
             <Icon name="shield" size={15} className="shrink-0 text-[#1E9B47]" />
             <span>
-              {registration.replace('License No. ', 'License ')}
+              {registration.replace('Company No. ', 'No. ')}
               <span className="hidden sm:inline"> · Students &amp; faculty</span>
             </span>
           </p>

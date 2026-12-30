@@ -90,7 +90,7 @@ export default function LandingPage({ data }: { data: LandingData }) {
         description: 'Daily student and staff transport to universities across Islamabad, Rawalpindi and Wah Cantt.',
         email: BRAND.email,
         telephone: `+${CONTACTS[0].e164}`,
-        address: { '@type': 'PostalAddress', streetAddress: 'Office 01, GT Road, Barrier No. 03', addressLocality: 'Wah Cantt', addressCountry: 'PK' },
+        address: { '@type': 'PostalAddress', streetAddress: 'EETS Office, Opp J., Barrier 03', addressLocality: 'Wah Cantt', postalCode: '47040', addressCountry: 'PK' },
         areaServed: BRAND.cities,
         ...(lowestFare !== null && { priceRange: `From ${formatPkr(lowestFare)} / month` }),
       },

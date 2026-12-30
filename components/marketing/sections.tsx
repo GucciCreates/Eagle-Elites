@@ -37,7 +37,7 @@ const TRUST: { icon: IconName; title: string; tone: string }[] = [
 /** The office's checks, as the rider's app shows them on the driver card. */
 const DRIVER_CHECKS = ['ID checked', 'Licence valid', 'Police check'];
 
-const PARENT_FACTS = ['Guardian’s number on file', 'Fee receipts in the app', `SECP registered, ${REGISTRATION.replace('License', 'Licence')}`];
+const PARENT_FACTS = ['Guardian’s number on file', 'Fee receipts in the app', `SECP registered, ${REGISTRATION.replace('Company', 'company')}`];
 
 function monogram(name: string) {
   const words = name.split(/[\s-]+/).filter(Boolean);
