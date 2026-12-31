@@ -160,13 +160,14 @@ check "after a rejection the student can send again" "INSERT 0 1" "$(as $S1 "ins
 
 echo "--- Admin app v2: pickup times and strikes"
 S4=50000000-0000-0000-0000-000000000004; S5=50000000-0000-0000-0000-000000000005; S7=50000000-0000-0000-0000-000000000007
-MSTART=$($P -c "select date_trunc('month', '$TOMORROW'::date)::date")
+# Two days in tomorrow's month, never tomorrow itself: a day can only be cancelled once.
+read -r EARLIER1 EARLIER2 <<<"$($P -c "select string_agg(d::text, ' ') from (select date_trunc('month', '$TOMORROW'::date)::date + n as d from generate_series(0, 2) n where date_trunc('month', '$TOMORROW'::date)::date + n <> '$TOMORROW'::date order by 1 limit 2) x")"
 $P -c "insert into profiles (id, full_name, phone) values ('$S4', 'Student Four', '03000000004'), ('$S5', 'Student Five', '03000000005'), ('$S7', 'Student Seven', '03000000007');
   insert into daily_assignments (student_id, assignment_date, driver_id, coaster_id) values
   ('$S4', '$TODAY', '$D1', '$C1'), ('$S4', '$TODAY'::date - 1, '$D1', '$C1'), ('$S4', '$TODAY'::date - 2, '$D1', '$C1'), ('$S4', '$TODAY'::date - 3, '$D1', '$C1'),
   ('$S5', '$TODAY', '$D1', '$C1'), ('$S5', '$TOMORROW', '$D1', '$C1'), ('$S5', '$TODAY'::date - 1, '$D1', '$C1'), ('$S7', '$TOMORROW', '$D1', '$C1');
   insert into weekly_schedules values ('$S5', ('$TODAY'::date - 1) - (extract(isodow from '$TODAY'::date - 1)::int - 1), to_char('$TODAY'::date - 1, 'FMDay'), null, '07:30', '16:30');
-  insert into student_strikes (student_id, strike_date, kind, points, note) values ('$S7', '$MSTART', 'late_cancel', 0, 'x'), ('$S7', '$MSTART'::date + 1, 'late_cancel', 0, 'x')" >/dev/null
+  insert into student_strikes (student_id, strike_date, kind, points, note) values ('$S7', '$EARLIER1', 'late_cancel', 0, 'x'), ('$S7', '$EARLIER2', 'late_cancel', 0, 'x')" >/dev/null
 # What a student has lost this far, in stored points (1 = 10 points off the score).
 lost() { $P -c "select coalesce(sum(points) filter (where status <> 'forgiven'), 0) from student_strikes where student_id = '$1'"; }
 check "new settings have defaults" "3|2|" "$($P -c "select value->>'wait_minutes', value->>'fee_due_day', coalesce(value->>'clean_month_discount_pkr', '') from app_settings where key = 'operations'")"
@@ -502,7 +503,8 @@ save $A2 "'$M9'" 'Morning 9' "$SWAP" >/dev/null
 check "a stop can be dropped, added and moved" "$PB,$PC" "$($P -c "select string_agg(pickup_point_id::text, ',' order by position) from run_stops where run_id = '$M9' and kind = 'stop'")"
 fails "a stop without a time: refused" "$(save $A2 "'$M9'" 'Broken' "$(printf '[{"kind":"stop","place":"%s","time":null}]' $PA)")"
 check "and the run stays as it was" "Morning 9|3" "$($P -c "select name, (select count(*) from run_stops where run_id = '$M9') from runs where id = '$M9'")"
-$P -c "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_departure) select '$(sid 05)', '$TWS', 'Sunday', '$PB', '$M9', '15:00'" >/dev/null
+# Next week's Sunday, never tomorrow: a run with a rider on a published day can't be deleted.
+$P -c "insert into weekly_schedules (student_id, week_start, day_of_week, pickup_point_id, morning_run_id, evening_departure) select '$(sid 05)', '$TWS'::date + 7, 'Sunday', '$PB', '$M9', '15:00'" >/dev/null
 BEFORE=$($P -c "select morning_departure from weekly_schedules where student_id = '$(sid 05)' and day_of_week = 'Sunday'")
 $P -c "delete from runs where id = '$M9'" >/dev/null
 check "a deleted run leaves its time behind, so the office can suggest another" "$BEFORE|" "$($P -c "select morning_departure, morning_run_id from weekly_schedules where student_id = '$(sid 05)' and day_of_week = 'Sunday'")"
