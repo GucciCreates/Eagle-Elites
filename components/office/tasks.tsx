@@ -67,6 +67,11 @@ export default function Tasks({ tools, supabase, universities, sector, onSector,
     if (!plan) element.reset();
     setOpenId(String(done.data));
   };
+  /** Answers with the days it still has: only today, when that can't change any more. */
+  const revoke = async (id: string) => {
+    const { error } = await supabase.rpc('revoke_task', { p_id: id });
+    return error ? { data: null, error } : supabase.from('plan_days').select('ride_date').eq('plan_id', id).gte('ride_date', now.date);
+  };
   const ask = (next: typeof asking) => {
     setProblem(null);
     setAsking(next);
@@ -157,9 +162,9 @@ export default function Tasks({ tools, supabase, universities, sector, onSector,
       )}
       {asking?.what === 'revoke' && (
         <Box title={`Revoke ${asking.plan.name}?`} onClose={() => setAsking(null)}>
-          <p>{asking.plan.days.map(short).join(', ')} {asking.plan.days.length === 1 ? 'goes' : 'go'} back to the {REGULAR} times, and students get an alert. Vans already chosen for those departures are taken off.</p>
+          <p>{asking.plan.days.map(short).join(', ')} {asking.plan.days.length === 1 ? 'goes' : 'go'} back to the {REGULAR} times. Students whose time changes get one alert. Vans already chosen for those departures are taken off.{asking.plan.days[0] === now.date && asking.plan.days.length > 1 ? ' If a departure has already left today, today stays as it is.' : ''}</p>
           {problem && <p role="alert" className="of-note" data-tone="bad">{problem}</p>}
-          <button type="button" className="ee-btn ee-btn-sun" disabled={busy} onClick={() => void save(() => supabase.rpc('revoke_task', { p_id: asking.plan.id }), `${asking.plan.name} is revoked`)}>{busy ? 'Saving…' : 'Revoke it'}</button>
+          <button type="button" className="ee-btn ee-btn-sun" disabled={busy} onClick={() => void save(() => revoke(asking.plan.id), (left) => ((left as unknown[] | null)?.length ? `${asking.plan.name} is revoked from tomorrow. Today can’t change any more.` : `${asking.plan.name} is revoked`))}>{busy ? 'Saving…' : 'Revoke it'}</button>
           <button type="button" className="ee-btn ee-btn-secondary" onClick={() => setAsking(null)}>Keep it</button>
         </Box>
       )}

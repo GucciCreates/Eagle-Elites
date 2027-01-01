@@ -146,6 +146,20 @@ test.describe('the office', () => {
     await expect(row('Exam Session')).toContainText('10/12Not published');
   });
 
+  test('revoking a task after a departure has left: today stays, the coming days don’t', async ({ page }) => {
+    const { calls } = await office(page, { exam: ['2026-12-09', '2026-12-10', '2026-12-11'] });
+    await page.goto('/admin/dashboard');
+    const row = page.getByRole('row', { name: /Exam Session/ });
+    const box = page.getByRole('dialog');
+    await row.getByRole('button', { name: 'Revoke Exam Session' }).click();
+    await expect(box).toContainText('Students whose time changes get one alert.');
+    await expect(box).toContainText('If a departure has already left today, today stays as it is.');
+    await box.getByRole('button', { name: 'Revoke it' }).click();
+    await expect(page.getByText('Exam Session is revoked from tomorrow. Today can’t change any more.')).toBeVisible();
+    await expect(row).toContainText('09/12Published');
+    expect(calls.filter((call) => call.name === 'revoke_task')).toHaveLength(1);
+  });
+
   test('the picture: vans side by side, a setup to use again, and set for departure', async ({ page }) => {
     const { calls } = await office(page);
     await page.setViewportSize({ width: 1500, height: 1000 });

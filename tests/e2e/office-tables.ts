@@ -12,7 +12,7 @@ const people = (day: string, timeId: string, n: number): Rider[] => Array.from({
 }));
 
 /** A small stand-in for the office's tables. The real rules are tested in supabase/tests/vans_test.sh. */
-export async function office(page: Page, start: { role?: string; missing?: boolean; empty?: boolean } = {}) {
+export async function office(page: Page, start: { role?: string; missing?: boolean; empty?: boolean; /** Days an 'Exam Session' is published on, while today's departures have begun to leave. */ exam?: string[] } = {}) {
   const times = [
     time('a1', 'arrival', '08:30', null, [['s1', 'Qaiser Karyana', '06:40'], ['s2', 'Test stop', '06:55']]),
     time('d1', 'departure', '12:35', '10:00'), time('d2', 'departure', '14:35', '11:30'), time('d3', 'departure', '15:05', '12:00'), time('d4', 'departure', '17:40', '14:00'),
@@ -28,9 +28,9 @@ export async function office(page: Page, start: { role?: string; missing?: boole
   const onRoad: Record<string, unknown>[] = [];
   const cancelled: Record<string, unknown>[] = [];
   const gates = [{ ride_time_id: 'd2', university: 'Air University', leaves_at: '14:35:00' }, { ride_time_id: 'd2', university: 'NUST', leaves_at: '14:45:00' }];
-  const plans: { id: string; name: string; next_day: string | null }[] = [];
+  const plans: { id: string; name: string; next_day: string | null }[] = start.exam ? [{ id: 'exam', name: 'Exam Session', next_day: null }] : [];
   const setups: Record<string, unknown>[] = [];
-  const planDays: { ride_date: string; plan_id: string }[] = [];
+  const planDays: { ride_date: string; plan_id: string }[] = (start.exam ?? []).map((ride_date) => ({ ride_date, plan_id: 'exam' }));
   const sectors: Record<string, unknown>[] = [];
   const universities = ['Air University', 'NUST', 'Bahria University'].map((university, i) => ({ id: `g${i}`, university, department: '', active: true }));
   // Fees: Student A owes one month, B two (and sent one receipt twice over), C gave cash, D has paid.
@@ -113,8 +113,10 @@ export async function office(page: Page, start: { role?: string; missing?: boole
       return id;
     },
     revoke_task: (body) => {
-      plans.find((plan) => plan.id === body.p_id)!.next_day = planDays[0].ride_date;
-      planDays.splice(0);
+      // A departure has left, so today stays.
+      const from = start.exam && planDays[0].ride_date === '2026-12-09' ? 1 : 0;
+      plans.find((plan) => plan.id === body.p_id)!.next_day = planDays[from].ride_date;
+      planDays.splice(from);
       state.unpicked = 0;
       return null;
     },

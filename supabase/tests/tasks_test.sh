@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tasks with a date, saved van setups and a whole departure's vans at once
-# (20270108000000_office_tasks.sql). supabase/tests/run.sh runs it last.
+# (20270108000000_office_tasks.sql), and revoking all of a task's days together
+# (20270109000000_revoke_days.sql). supabase/tests/run.sh runs it last.
 P="psql -d ops -tAq"
 pass=0; fail=0
 q() { $P -c "$1" 2>&1; }
@@ -9,7 +10,9 @@ fails() { if [[ "$2" == *ERROR*"$3"* ]]; then pass=$((pass+1)); echo "PASS  $1 (
 id() { printf 'f3000000-0000-0000-0000-%012d' "$1"; }
 as() { q "set role authenticated; set request.jwt.claim.sub = '$1'; $2"; }
 M=supabase/migrations/20270108000000_office_tasks.sql
+N=supabase/migrations/20270109000000_revoke_days.sql
 r=$($P -v ON_ERROR_STOP=1 -f $M 2>&1 | grep ERROR); check "it goes on" "" "$r"
+r=$($P -v ON_ERROR_STOP=1 -f $N 2>&1 | grep ERROR); check "so does the one for revoking" "" "$r"
 OPS=$(id 1); ACC=$(id 2); A=$(id 11); B=$(id 12); C=$(id 13); D1=$(id 41); V1=$(id 51); V2=$(id 52); OFF=$(id 53)
 q "set session_replication_role = replica; insert into auth.users select x::uuid from unnest(array['$A','$B','$C']) x;
 insert into admin_users (id, staff_role) values ('$OPS', 'operations'), ('$ACC', 'accounts');
@@ -44,6 +47,35 @@ check "revoking twice changes nothing" "$DAY" "$(as "$OPS" "select revoke_task('
 q "update ride_plans set next_day = pk_today() - 3 where id = '$PLAN'" >/dev/null
 check "one with an old date can still get a new name" "$PLAN" "$(as "$OPS" "select save_task('$PLAN', 'Exams 2', pk_today() - 3, null)")"
 
+echo "--- Revoke more than one day"
+REV=$(as "$OPS" "select save_task(null, 'Long exam', null, null)"); OTHER=$(as "$OPS" "select save_task(null, 'Other task', null, null)")
+TODAY=$(q "select pk_today()"); IN6=$(q "select to_char(pk_today() + 6, 'FMDay FMDD FMMonth')"); IN8=$(q "select to_char(pk_today() + 8, 'FMDay FMDD FMMonth')"); IN9=$(q "select to_char(pk_today() + 9, 'FMDay FMDD FMMonth')")
+on() { q "select coalesce(string_agg((ride_date - pk_today())::text, ',' order by ride_date), '-') from plan_days where plan_id = '$1' and ride_date >= pk_today()"; }
+told() { q "select count(*) from inbox_messages where user_id = '$A' and kind = 'times_changed'"; }
+days() { q "delete from plan_days where ride_date >= pk_today(); insert into plan_days select pk_today() + n, '$REV' from unnest(array[$1]) n; delete from inbox_messages"; }
+days 5,6,7,8,9
+check "five days: all Regular again" "-" "$(as "$OPS" "select revoke_task('$REV')" >/dev/null; on "$REV")"
+check "one alert, not five" "1" "$(told)"
+check "it names the days" "t" "$(q "select body like (select to_char(pk_today() + 5, 'FMDay FMDD FMMonth')) || ' to $IN9: the usual%' from inbox_messages where user_id = '$A'")"
+days 6,8; q "insert into plan_days values (pk_today() + 7, '$OTHER')" >/dev/null
+check "another task's day in between stays" "- 7" "$(as "$OPS" "select revoke_task('$REV')" >/dev/null; echo "$(on "$REV") $(on "$OTHER")")"
+check "and isn't in the alert" "t" "$(q "select body like '$IN6, $IN8: the usual%' from inbox_messages where user_id = '$A'")"
+# Today, with a departure that left at midnight and someone in it.
+GONE=$(id 42); q "insert into ride_times (id, kind, ride_time, plan_id) values ('$GONE', 'departure', '00:00', '$REV'); insert into day_rides (student_id, ride_date, departure_id) values ('$B', '$TODAY', '$GONE')" | grep ERROR
+days 0,1,2
+check "a departure has left: the coming days still go back, today stays" "0" "$(as "$OPS" "select revoke_task('$REV')" >/dev/null; on "$REV")"
+check "the date to publish again is the first one taken off" "$TOM" "$(q "select next_day from ride_plans where id = '$REV'")"
+check "one alert, about the coming days" "1 t" "$(told) $(q "select body like to_char(pk_today() + 1, 'FMDay FMDD FMMonth') || ' to %' from inbox_messages where user_id = '$A'")"
+fails "only today left" "$(as "$OPS" "select revoke_task('$REV')")" "Today can’t change any more"
+check "and today is still on it" "0" "$(on "$REV")"
+fails "the shared part is not for anyone to call" "$(as "$OPS" "select change_plan_days(array['$TOM'::date], null)")" "permission denied"
+q "delete from day_rides where ride_date = '$TODAY'; delete from ride_times where id = '$GONE'" | grep ERROR
+# Nothing has left, but every regular departure has closed for today.
+q "create table kept_closes as select id, closes_at, active from ride_times where kind = 'departure' and plan_id is null; update ride_times set closes_at = case when ride_time > '00:00' then time '00:00' end, active = active and ride_time > '00:00' where kind = 'departure' and plan_id is null" | grep ERROR
+days 0,1
+check "the regular ones have closed: today stays" "0" "$(as "$OPS" "select revoke_task('$REV')" >/dev/null; on "$REV")"
+q "update ride_times t set closes_at = k.closes_at, active = k.active from kept_closes k where k.id = t.id; drop table kept_closes; delete from plan_days where ride_date >= pk_today()" >/dev/null
+
 echo "--- A departure's vans at once"
 check "nobody sees it before it is sent" "0" "$(set_vans "$BOTH" false)"
 check "saved, not sent" "TT-1/none TT-2/none TT-2/none" "$(seats)"
@@ -75,9 +107,12 @@ fails "nobody without a login" "$(q "set role anon; select set_vans('$TOM', '$D1
 check "the office removes one" "0" "$(as "$OPS" "delete from van_setups; select count(*) from van_setups")"
 
 echo "--- Undo"
+r=$($P -v ON_ERROR_STOP=1 -f supabase/rollback/20270109000000_revoke_days_rollback.sql 2>&1 | grep ERROR); check "the undo of revoking runs" "" "$r"
+check "publishing and revoking work as before" "-" "$(as "$OPS" "select set_plan_days('$DAY', '$DAY'::date + 1, '$REV')" >/dev/null; as "$OPS" "select revoke_task('$REV')" >/dev/null; on "$REV")"
 r=$($P -v ON_ERROR_STOP=1 -f supabase/rollback/20270108000000_office_tasks_rollback.sql 2>&1 | grep ERROR); check "the undo runs" "" "$r"
 check "the vans stay" "TT-1/TT-1 TT-2/TT-2 TT-2/TT-2" "$(seats)"
 r=$($P -v ON_ERROR_STOP=1 -f $M 2>&1 | grep ERROR); check "and it goes on again" "" "$r"
 r=$($P -v ON_ERROR_STOP=1 -f $M 2>&1 | grep ERROR); check "twice is safe" "" "$r"
+for n in 1 2; do r=$($P -v ON_ERROR_STOP=1 -f $N 2>&1 | grep ERROR); check "the one for revoking too ($n)" "" "$r"; done
 
 echo; echo "$pass passed, $fail failed"
